@@ -154,12 +154,11 @@ def main():
             total_concepts += cc
             total_modern += mc
 
-            if ":::" in html or "```" in html:
+            no_code = re.sub(r"<(pre|code)\b.*?</\1>", "", html, flags=re.DOTALL)
+            if ":::" in no_code or "```" in no_code:
                 errors.append(f"[{bid}] Unrendered markdown marker (::: or ```) in ch{cid}.json")
             if "MATHPLACEHOLDER" in html:
                 errors.append(f"[{bid}] Unrestored MATHPLACEHOLDER in ch{cid}.json")
-
-            no_code = re.sub(r"<(pre|code)\b.*?</\1>", "", html, flags=re.DOTALL)
             for mm in re.finditer(r"(?<!\\)(?<!\$)\$(?!\s)([^$\n]+?)(?<!\\)(?<!\s)\$(?!\$)", no_code):
                 if "<em>" in mm.group(1) or "</em>" in mm.group(1):
                     errors.append(f"[{bid}] Mangled LaTeX math containing <em> tag in ch{cid}.json: {mm.group(0)[:80]}")

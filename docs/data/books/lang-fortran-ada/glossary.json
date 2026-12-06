@@ -1,0 +1,191 @@
+{
+  "categories": [
+    "Hệ Kiểu & Cú pháp",
+    "Bộ nhớ & Tối ưu Compiler",
+    "Chứng minh Hình thức (SPARK)",
+    "Song song & Thời gian thực",
+    "FFI & Toolchain 2026"
+  ],
+  "terms": [
+    {
+      "id": "non-aliasing-rule",
+      "term": "Quy tắc Không Alias Nghiêm ngặt",
+      "en": "Fortran Strict Non-Aliasing Rule",
+      "category": "Bộ nhớ & Tối ưu Compiler",
+      "chapters": ["02", "04", "06"],
+      "status2026": "valid",
+      "summary": "Luật ngôn ngữ ISO Fortran cấm hai tham số hình thức chồng lấn vùng nhớ nếu một trong hai bị sửa đổi.",
+      "deepDive": "Khác với con trỏ thô trong C vốn buộc trình biên dịch phải chèn nhánh kiểm tra alias lúc chạy hoặc từ bỏ vector hóa, luật không alias mặc định của Fortran cho phép Flang/ifx/gfortran tự động gắn thuộc tính `noalias` trong LLVM IR, mở khóa tối ưu hóa AVX-512/SVE mà không cần từ khóa `restrict` thủ công."
+    },
+    {
+      "id": "dope-vector",
+      "term": "Bộ mô tả Mảng (Dope Vector / CFI_cdesc_t)",
+      "en": "Array Descriptor / Dope Vector",
+      "category": "Bộ nhớ & Tối ưu Compiler",
+      "chapters": ["02", "04", "05"],
+      "status2026": "valid",
+      "summary": "Cấu trúc siêu dữ liệu đi kèm mảng assumed-shape chứa địa chỉ gốc, kiểu, bậc, biên dưới, kích thước và byte stride cho từng chiều.",
+      "deepDive": "Chuẩn Fortran 2018 chuẩn hóa cấu trúc này thành `CFI_cdesc_t` trong `<ISO_Fortran_binding.h>`, cho phép truyền lát cắt mảng nhiều chiều không cần sao chép và chia sẻ trực tiếp giữa Fortran với C/C++."
+    },
+    {
+      "id": "column-major",
+      "term": "Thứ tự Lưu trữ Ưu tiên Cột",
+      "en": "Column-Major Memory Layout",
+      "category": "Bộ nhớ & Tối ưu Compiler",
+      "chapters": ["01", "04", "06"],
+      "status2026": "valid",
+      "summary": "Cách bố trí mảng đa chiều trong Fortran mà chỉ số đầu tiên biến thiên liên tục trong bộ nhớ vật lý.",
+      "deepDive": "Để đạt hiệu suất đỉnh SIMD và tránh cache miss L1/L2, vòng lặp trong cùng của Fortran luôn phải duyệt theo chỉ số thứ nhất (khác ngược với thứ tự ưu tiên hàng Row-Major của C và Ada mặc định)."
+    },
+    {
+      "id": "implicit-save-trap",
+      "term": "Bẫy Thuộc tính SAVE Ngầm",
+      "en": "Implicit SAVE Attribute Footgun",
+      "category": "Hệ Kiểu & Cú pháp",
+      "chapters": ["01", "03", "06"],
+      "status2026": "valid",
+      "summary": "Hành vi đặc tả Fortran tự động biến biến cục bộ thành biến tĩnh khi gán giá trị khởi tạo ngay trong dòng khai báo.",
+      "deepDive": "Khai báo `real :: x = 0.0` bên trong một subroutine tương đương `static double x = 0.0;` trong C, làm hỏng tính tái nhập (reentrancy) và gây data race nguy hiểm trong mã đa luồng. Giải pháp bắt buộc là tách dòng khai báo và dòng gán hoặc bật linter kiểm tra tự động."
+    },
+    {
+      "id": "pure-elemental-simple",
+      "term": "Thủ tục Pure, Elemental & Simple",
+      "en": "Pure, Elemental & Simple Procedures",
+      "category": "Hệ Kiểu & Cú pháp",
+      "chapters": ["01", "02"],
+      "status2026": "evolved",
+      "summary": "Bộ thuộc tính hàm thuần túy của Fortran giúp trình biên dịch tự động nâng cấp phép toán scalar lên mảng và tối ưu song song.",
+      "deepDive": "`pure` cấm hiệu ứng phụ toàn cục/I/O; `elemental` cho phép áp dụng hàm vô hướng lên mảng mọi chiều với loop fusion; `simple` (mới trong Fortran 2023) cấm cả việc đọc biến ngoại phạm vi để đảm bảo tính thuần hàm tuyệt đối."
+    },
+    {
+      "id": "do-concurrent",
+      "term": "Vòng lặp Do Concurrent & Reduce",
+      "en": "Do Concurrent with Locality & Reduction",
+      "category": "Song song & Thời gian thực",
+      "chapters": ["02", "05", "06"],
+      "status2026": "evolved",
+      "summary": "Cấu trúc vòng lặp chuẩn ISO khẳng định các bước lặp độc lập thứ tự để chạy đa luồng CPU hoặc đẩy xuống GPU.",
+      "deepDive": "Fortran 2018 bổ sung đặc tả `local`/`shared`/`default(none)` và Fortran 2023 bổ sung mệnh đề `reduce(+:...)`, cho phép biên dịch thẳng xuống CUDA/OpenMP GPU target qua `nvfortran -stdpar=gpu` hoặc `ifx`."
+    },
+    {
+      "id": "coarrays-pgas",
+      "term": "Coarrays PGAS",
+      "en": "Partitioned Global Address Space Coarrays",
+      "category": "Song song & Thời gian thực",
+      "chapters": ["02", "05", "06"],
+      "status2026": "evolved",
+      "summary": "Mô hình song song bộ nhớ phân tán tích hợp thẳng vào cú pháp mảng Fortran qua cặp ngoặc vuông `[*]`.",
+      "deepDive": "Cho phép truy cập bộ nhớ từ xa một chiều (one-sided RDMA) giữa các image trên cụm siêu máy tính cùng các phép tập thể `co_sum`, `co_broadcast` và phân nhóm chịu lỗi `teams`."
+    },
+    {
+      "id": "range-modular-types",
+      "term": "Kiểu Ràng buộc Miền & Kiểu Mô-đun",
+      "en": "Range-Constrained & Modular Types (Ada)",
+      "category": "Hệ Kiểu & Cú pháp",
+      "chapters": ["01", "02"],
+      "status2026": "valid",
+      "summary": "Hệ kiểu danh định mạnh của Ada ràng buộc chặt chẽ tập giá trị hợp lệ hoặc số học modulo chống tràn bất định.",
+      "deepDive": "Khai báo `type Altitude is range -500 .. 50_000;` tạo ra kiểu riêng biệt ngăn cộng nhầm đơn vị vật lý và cung cấp trực tiếp tiền đề toán học cho GNATprove chứng minh không bao giờ tràn số nguyên."
+    },
+    {
+      "id": "aorte",
+      "term": "Chứng nhận Vắng bóng Lỗi Runtime (AoRTE)",
+      "en": "Absence of Runtime Errors",
+      "category": "Chứng minh Hình thức (SPARK)",
+      "chapters": ["02", "03", "04", "06"],
+      "status2026": "evolved",
+      "summary": "Mức chứng minh hình thức cốt lõi của SPARK bảo đảm toán học chương trình không bao giờ tràn số, chia 0 hay truy cập ngoài biên.",
+      "deepDive": "Đạt được qua chuỗi công cụ GNATprove → Why3 → bộ giải SMT (Z3, CVC5, Alt-Ergo), giúp đáp ứng chuẩn hàng không DO-178C / DO-333 và cho phép tắt kiểm tra runtime (`-gnatp`) mà vẫn đảm bảo an toàn tuyệt đối."
+    },
+    {
+      "id": "gnatprove-smt",
+      "term": "Chuỗi Chứng minh GNATprove / Why3 / Z3",
+      "en": "GNATprove & SMT Verification Pipeline",
+      "category": "Chứng minh Hình thức (SPARK)",
+      "chapters": ["02", "04", "06"],
+      "status2026": "evolved",
+      "summary": "Hệ thống dịch mã SPARK và hợp đồng thành Điều kiện Kiểm chứng (VC) để các bộ giải định lý SMT tự động chứng minh.",
+      "deepDive": "Tích hợp phân tích luồng dữ liệu (`Global`, `Depends`, khởi tạo biến) và suy diễn logic bậc nhất trên Why3; hỗ trợ kết hợp song song nhiều solver (Z3, CVC5, Alt-Ergo) và mã `Ghost` bị xóa sạch khi tạo nhị phân."
+    },
+    {
+      "id": "design-by-contract",
+      "term": "Lập trình theo Hợp đồng (Pre/Post/Contract_Cases)",
+      "en": "Design by Contract Aspects",
+      "category": "Chứng minh Hình thức (SPARK)",
+      "chapters": ["02", "03"],
+      "status2026": "valid",
+      "summary": "Các khía cạnh đặc tả tiền điều kiện, hậu điều kiện và bất biến gắn trực tiếp lên giao diện thủ tục/kiểu trong Ada 2022.",
+      "deepDive": "Vừa có thể chạy như khẳng định động trong kiểm thử (assertion), vừa đóng vai trò đặc tả hình thức cho GNATprove chứng minh tính đúng đắn chức năng (Gold/Platinum SPARK)."
+    },
+    {
+      "id": "ravenscar-profile",
+      "term": "Hồ sơ Thời gian thực Ravenscar & Jorvik",
+      "en": "Ravenscar / Jorvik Real-Time Profiles",
+      "category": "Song song & Thời gian thực",
+      "chapters": ["03", "05"],
+      "status2026": "evolved",
+      "summary": "Tập con chuẩn hóa của Ada Tasking bảo đảm lập lịch tất định, tính toán được thời gian đáp ứng (RTA) và không đảo ngược ưu tiên.",
+      "deepDive": "Áp đặt tập task tĩnh và giao thức trần ưu tiên tức thời (ICPP) cho mọi Protected Object, cho phép chứng minh toán học deadline trên hệ thống nhúng avionics/vệ tinh với runtime siêu nhẹ (light-tasking)."
+    },
+    {
+      "id": "protected-object",
+      "term": "Đối tượng Bảo vệ (Protected Object)",
+      "en": "Ada Protected Object",
+      "category": "Song song & Thời gian thực",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Cơ chế đồng bộ dữ liệu bậc cao trong Ada thay thế mutex, rwlock và biến điều kiện thủ công.",
+      "deepDive": "Tách biệt truy cập đọc song song (`function`), ghi độc quyền (`procedure`) và chờ có điều kiện rào cản (`entry ... when Barrier`), tự động bảo vệ dữ liệu và tích hợp chặt với ICPP."
+    },
+    {
+      "id": "secondary-stack",
+      "term": "Ngăn xếp Phụ (Secondary Stack)",
+      "en": "GNAT Secondary Stack",
+      "category": "Bộ nhớ & Tối ưu Compiler",
+      "chapters": ["04", "06"],
+      "status2026": "valid",
+      "summary": "Vùng đệm tuyến tính theo từng task trong runtime Ada dùng để trả về kiểu không ràng buộc (như String) mà không cần heap malloc.",
+      "deepDive": "Giải phóng bộ nhớ theo cơ chế lùi con trỏ $O(1)$ ngay khi kết thúc biểu thức gọi, loại bỏ hoàn toàn phân mảnh heap trên hệ thống nhúng nhưng cần cấu hình dung lượng hợp lý để tránh `Storage_Error`."
+    },
+    {
+      "id": "representation-clause",
+      "term": "Mệnh đề Biểu diễn Bit & Endianness",
+      "en": "Ada Representation Clauses & Scalar_Storage_Order",
+      "category": "Bộ nhớ & Tối ưu Compiler",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Cú pháp khai báo vị trí chính xác từng bit và thứ tự byte (Big/Little Endian) cho bản ghi ánh xạ phần cứng.",
+      "deepDive": "Cho phép ánh xạ trực tiếp khung tin hàng không (ARINC 429, MIL-STD-1553) hoặc thanh ghi MMIO mà không cần dịch bit thủ công dễ lỗi nền tảng như C."
+    },
+    {
+      "id": "hlfir-fir",
+      "term": "Ngôn ngữ Trung gian HLFIR / FIR (MLIR)",
+      "en": "High-Level Fortran IR on MLIR",
+      "category": "Bộ nhớ & Tối ưu Compiler",
+      "chapters": ["03", "04"],
+      "status2026": "evolved",
+      "summary": "Biểu diễn trung gian bậc cao trên MLIR của LLVM Flang và Intel ifx giúp bảo toàn ngữ nghĩa đại số mảng trước khi hạ xuống LLVM IR.",
+      "deepDive": "Nhờ giữ thông tin hình dạng mảng, biểu thức nguyên tố và tính thuần túy ở tầng MLIR, trình biên dịch dễ dàng hợp nhất vòng lặp và loại bỏ mảng tạm tốt hơn nhiều so với hạ cấp sớm về con trỏ."
+    },
+    {
+      "id": "iso-c-binding",
+      "term": "Chuẩn Liên kết C (iso_c_binding & Interfaces.C)",
+      "en": "Standard C ABI Interoperability",
+      "category": "FFI & Toolchain 2026",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Cơ chế FFI chuẩn hóa trong ngôn ngữ giúp Fortran và Ada gọi hoặc xuất hàm trực tiếp theo C ABI mà không cần lớp keo trung gian.",
+      "deepDive": "Fortran dùng `bind(C, name=...)`, `value`, `c_f_pointer`; Ada dùng `Interfaces.C` với aspect `Import`/`Export` và `Convention => C`, đảm bảo symbol sạch trong tệp `.so`/`.dll`."
+    },
+    {
+      "id": "fpm-alire",
+      "term": "Hệ quản lý Gói Hiện đại fpm & Alire",
+      "en": "Fortran Package Manager (fpm) & Alire (alr)",
+      "category": "FFI & Toolchain 2026",
+      "chapters": ["03", "06"],
+      "status2026": "evolved",
+      "summary": "Hai trình quản lý gói và điều phối build lấy cảm hứng từ Cargo giúp hiện đại hóa hệ sinh thái Fortran và Ada/SPARK.",
+      "deepDive": "`fpm` tự động phân giải đồ thị module/submodule và chạy test Fortran qua `fpm.toml`; `alr` (Alire) quản lý đồng bộ cả crate thư viện lẫn toolchain biên dịch chéo và `gnatprove` qua `alire.toml`."
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "title": "Cập nhật Thực tế Công nghệ R — Chuẩn 2026",
+  "subtitle": "Đối chiếu kiến trúc GNU R cổ điển với làn sóng nâng cấp 2024–2026: R 4.4/4.5, S7 OOP, mirai async, out-of-core engines (duckplyr/arrow/polars), Rust FFI (extendr) và Toolchain viết bằng Rust (Air, pak, Positron)",
+  "pillars": [
+    {
+      "id": "core-language-oop",
+      "title": "Cú pháp R 4.4+ & Thống nhất OOP với S7",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "R 3.x phụ thuộc pipe `%>%` runtime của `magrittr`, thiếu toán tử null-coalescing chuẩn, và phân mảnh gay gắt giữa S3 thiếu kiểm kiểu với S4 rườm rà.",
+      "reality2026": "R 4.4+ chuẩn hóa native pipe `|>` + placeholder `_`, lambda `\\(x)`, toán tử `%||%` ngay trong `base`, ép lỗi cứng khi `if()` nhận vector dài > 1; đồng thời dự án S7 của R Consortium hợp nhất tính nhẹ của S3 với validator và multiple dispatch của S4.",
+      "verdict": "Dùng mặc định `|>`, `\\()`, `%||%` cho mọi mã R mới; chọn S7 khi xây dựng thư viện mới cần kiểm chứng lược đồ và đa điều phối, giữ S3 cho wrapper đơn giản và R6 cho tài nguyên trạng thái tham chiếu."
+    },
+    {
+      "id": "out-of-core-memory",
+      "title": "Vượt trần Copy-on-Modify bằng ALTREP & Out-of-Core Engines",
+      "status": "evolved",
+      "statusLabel": "Đột phá kiến trúc",
+      "originalText": "Dữ liệu phân tích bị trói trong giới hạn RAM đơn máy và nhân bản bộ nhớ 3–5x do Copy-on-Modify trên `data.frame` truyền thống.",
+      "reality2026": "ALTREP kết hợp hệ sinh thái `arrow`, `duckplyr` (DuckDB C++ backend với cú pháp `dplyr`) và `polars`/`tidypolars` (Rust) cho phép truy vấn Parquet/CSV hàng trăm GB ngoài bộ nhớ với tốc độ đa nhân ngay trong phiên R, song song với `data.table` in-place trong RAM.",
+      "verdict": "Không bao giờ dùng `data.frame` base cho bảng > 1 triệu dòng; dùng `data.table` cho xử lý in-memory cực nhanh và `duckplyr`/`arrow` khi dữ liệu tiệm cận hoặc vượt quá dung lượng RAM."
+    },
+    {
+      "id": "async-concurrency",
+      "title": "Đồng thời Bất đồng bộ thế hệ mới: `mirai` & `purrr::in_parallel()`",
+      "status": "evolved",
+      "statusLabel": "Thay đổi cuộc chơi",
+      "originalText": "Song song hóa trong R dựa vào `parallel::mclapply` (gãy trên Windows/GUI) hoặc PSOCK cluster độ trễ cao, thiếu mô hình async sạch cho web/Shiny.",
+      "reality2026": "`mirai` xây trên thư viện C NNG (`nanonext`) hạ độ trễ điều phối xuống micro-giây với daemon trường tồn không chặn, tích hợp thẳng vào `purrr::in_parallel()` (purrr 1.1+), `shiny::ExtendedTask` và backend `future.mirai`.",
+      "verdict": "Ưu tiên `mirai` (hoặc `purrr::in_parallel()`) cho tác vụ async, ứng dụng Shiny và vòng lặp phân tán độ trễ thấp; giữ `future` khi cần chuyển đổi hạ tầng sang HPC/Slurm."
+    },
+    {
+      "id": "native-ffi-abi",
+      "title": "Biên giới Native FFI: `cpp11`, `extendr` (Rust) & Siết chặt Public C API",
+      "status": "evolved",
+      "statusLabel": "Chuyển dịch chuẩn",
+      "originalText": "Mở rộng hiệu năng chủ yếu dựa vào `.C()` cũ hoặc `Rcpp`, nhiều gói CRAN gọi thẳng ký hiệu C nội bộ không nằm trong Public API của GNU R.",
+      "reality2026": "R 4.4–4.5 loại bỏ dần các non-API C entry points để bảo toàn tiến hóa runtime; `cpp11` giải quyết triệt để an toàn destructor trước `longjmp` bằng `R_UnwindProtect`, còn `extendr` đưa Rust + `rayon` trở thành lựa chọn hàng đầu cho mã native an toàn bộ nhớ đa nhân.",
+      "verdict": "Bắt buộc dùng `.Call()` đăng ký tĩnh; ưu tiên `cpp11` cho C++ mới và `extendr` (Rust) khi cần song song hóa đa nhân không data-race hoặc tái sử dụng crates.io."
+    },
+    {
+      "id": "rust-toolchain-ide",
+      "title": "Hệ sinh thái Toolchain Rust (`Air`, `pak`, `rig`) & `Positron` / `WebR`",
+      "status": "evolved",
+      "statusLabel": "Hiện đại hóa toàn diện",
+      "originalText": "Cài gói chậm qua `install.packages()`, định dạng/lint chậm bằng `styler`/`lintr` viết bằng R thuần, và IDE RStudio chỉ tối ưu đơn ngôn ngữ.",
+      "reality2026": "`pak` + P3M/R-universe cài gói binary song song cực nhanh; `Air` (formatter/LSP bằng Rust) và `jarl` (linter Rust) đạt tốc độ mili-giây; `Positron` mang đến IDE đa ngôn ngữ R+Python hiện đại; `WebR` đưa runtime R hoàn chỉnh lên WebAssembly trình duyệt.",
+      "verdict": "Chuẩn hóa toàn bộ dự án R 2026 với bộ công cụ: `rig` + `pak` + `renv` + `Air` + `testthat` 3e + `R CMD check --as-cran` trong CI."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    }
+  ]
+}

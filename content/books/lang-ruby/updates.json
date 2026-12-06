@@ -1,0 +1,95 @@
+{
+  "title": "Cập nhật Công nghệ Ruby 3.3/3.4 & Thực tế Sản xuất 2026",
+  "subtitle": "Đánh giá năm trụ cột tiến hóa lớn nhất của CRuby từ kỷ nguyên Ruby 2.x/3.0 đến chuẩn triển khai 2026",
+  "pillars": [
+    {
+      "id": "yjit-and-memory-layout",
+      "title": "YJIT viết bằng Rust + VWA + Object Shapes",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa Vượt bậc",
+      "originalText": "CRuby 2.x sử dụng thuần trình thông dịch YARV, mọi đối tượng vượt 40 byte phải gọi `malloc()` rời rạc và tra cứu `@ivar` qua bảng băm `iv_index_tbl` trên lớp; MJIT đời đầu gọi trình biên dịch C ngoài nên ít dùng được trên production.",
+      "reality2026": "Từ Ruby 3.2–3.4, YJIT (Lazy Basic Block Versioning viết bằng Rust) đạt độ ổn định sản xuất toàn diện, kết hợp VWA Size Pools (40B–640B) và Object Shapes mang lại tốc độ nhanh hơn 30–60% trên ứng dụng Rails thực tế với chi phí metadata giảm hơn 3 lần. RJIT thay thế MJIT làm nền tảng nghiên cứu thuần Ruby.",
+      "verdict": "Bật `--yjit` (hoặc `RUBY_YJIT_ENABLE=1`) đã trở thành cấu hình chuẩn mặc định cho mọi dịch vụ Ruby chạy dài ngày năm 2026, miễn là cấp đủ ngân sách RAM cho vùng mã thực thi của từng worker."
+    },
+    {
+      "id": "prism-and-toolchain",
+      "title": "Prism Default Parser, Ruby LSP & Gradual Typing",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa Hệ sinh thái",
+      "originalText": "Hệ sinh thái công cụ Ruby từng phân mảnh nặng quanh bộ parser Bison `parse.y` gắn cứng với CRuby, khiến IDE (Solargraph), linter và công cụ tái cấu trúc chậm và dễ gãy khi có lỗi cú pháp; kiểm tra kiểu tĩnh gần như vắng bóng.",
+      "reality2026": "Ruby 3.4 chính thức chuyển sang **Prism** làm parser mặc định; **Ruby LSP** (Shopify) trở thành chuẩn IDE thống nhất; **Zeitwerk** thống trị cơ chế autoloading; và gradual typing phát triển mạnh theo hai nhánh RBS/Steep và Sorbet/Tapioca (cùng định dạng RBS inline comments).",
+      "verdict": "Trải nghiệm lập trình và phân tích tĩnh của Ruby năm 2026 đã cải thiện một bậc thế hệ, dù sự phân đôi giữa RBS/Steep và Sorbet vẫn tạo chi phí lựa chọn cho đội ngũ mới."
+    },
+    {
+      "id": "concurrency-fiber-vs-ractor",
+      "title": "Đồng thời Phi chặn `Fiber::Scheduler` vs `Ractor` Đa nhân",
+      "status": "evolved",
+      "statusLabel": "Phân hóa Rõ rệt",
+      "originalText": "Ruby 3.0 công bố tầm nhìn đồng thời 3x3 với `Fiber::Scheduler` cho I/O phi chặn và `Ractor` hứa hẹn mở khóa song song đa nhân CPU ngay trong tiến trình CRuby.",
+      "reality2026": "`Fiber::Scheduler` (cùng hệ sinh thái `async` / `io-event` / Falcon) đã chín muồi và hoạt động trơn tru không cần `async`/`await`. Trái lại, `Ractor` ở Ruby 3.4 vẫn ở trạng thái thử nghiệm do tranh chấp khóa VM nội bộ, GC Stop-The-World dùng chung và đa số gem/C extension chưa tương thích Share-Nothing.",
+      "verdict": "Dùng Puma (multi-process + Threads) hoặc Falcon (`Fiber::Scheduler`) cho workload I/O thực tế; chỉ dùng `Ractor` cho worker tính toán cô lập thuần Ruby, chưa coi là giải pháp thay thế `fork()` cho web app đầy đủ."
+    },
+    {
+      "id": "modular-gc-and-cow",
+      "title": "RGenGC, Auto-Compaction & Modular GC (MMTk)",
+      "status": "evolved",
+      "statusLabel": "Mở đường Tương lai",
+      "originalText": "Bộ thu gom rác truyền thống của CRuby bị phân mảnh mạnh sau nhiều chu kỳ chạy, phá hỏng khả năng chia sẻ bộ nhớ Copy-on-Write giữa các tiến trình worker và gắn cứng chặt vào mã nguồn lõi VM.",
+      "reality2026": "Auto-Compaction (`GC.auto_compact = true`) ổn định trong sản xuất giúp cải thiện mật độ Heap, và Ruby 3.4 giới thiệu kiến trúc **Modular GC** cho phép cắm thử nghiệm MMTk (viết bằng Rust). Tuy nhiên, dấu chân 180–450 MB RSS trên mỗi worker fork vẫn là điểm yếu cấu trúc khó xóa bỏ.",
+      "verdict": "Chi phí RAM trên mỗi tiến trình worker vẫn là yếu tố số một cần tính trong dự toán hạ tầng container Ruby năm 2026."
+    },
+    {
+      "id": "immutability-and-modern-syntax",
+      "title": "Chilled Strings, `Data.define`, `it` & Pattern Matching",
+      "status": "evolved",
+      "statusLabel": "Định hình Chuẩn Mới",
+      "originalText": "Ruby 2.x phụ thuộc vào chuỗi khả biến mặc định, `Struct` dễ bị đột biến ngoài ý muốn, tham số keyword lẫn lộn với positional `Hash`, và chưa có structural pattern matching.",
+      "reality2026": "Ruby 3.3/3.4 đã hoàn tất tách biệt keyword arguments, chuẩn hóa `Data.define` bất biến, hoàn thiện structural pattern matching (`case ... in`, `=>`), giới thiệu tham số block ẩn danh `it`, và triển khai **chilled strings** để chuẩn bị tiến tới frozen strings mặc định.",
+      "verdict": "Mã Ruby hiện đại năm 2026 súc tích, an toàn và thân thiện với trình biên dịch hơn rõ rệt so với phong cách Ruby 2.x cổ điển."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "chapter": "01",
+      "title": "Chương 1: Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "status": "evolved",
+      "statusLabel": "Cập nhật 3.3/3.4",
+      "summary": "Tích hợp `Data.define`, chilled strings (3.4), tham số block `it` (3.4), tách biệt strict keyword arguments và structural pattern matching."
+    },
+    {
+      "chapter": "02",
+      "title": "Chương 2: Cú pháp Đặc trưng & Idioms Độc bản",
+      "status": "valid",
+      "statusLabel": "Nền tảng Bền vững",
+      "summary": "Object Model với Eigenclass, `prepend`/`include`, `yield` vs `Proc`/`Lambda`, Clean Room DSL và `Refinements` giữ nguyên giá trị cốt lõi."
+    },
+    {
+      "chapter": "03",
+      "title": "Chương 3: Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "status": "evolved",
+      "statusLabel": "Chuẩn 2026 Mới",
+      "summary": "Chuyển đổi sang Prism default parser, Ruby LSP, `mise`, Bundler multi-platform precompiled gems, Zeitwerk và gradual typing (RBS/Steep vs Sorbet)."
+    },
+    {
+      "chapter": "04",
+      "title": "Chương 4: Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "status": "evolved",
+      "statusLabel": "Đại tu Runtime",
+      "summary": "Giải phẫu VWA Size Pools (40B–640B), Object Shapes, Modular GC (3.4), Rust-written YJIT (LBBV) và RJIT thay thế MJIT."
+    },
+    {
+      "chapter": "05",
+      "title": "Chương 5: Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa Không đồng đều",
+      "summary": "`Fiber::Scheduler` đã trưởng thành cho I/O phi chặn; `Ractor` vẫn thử nghiệm; Rust (`rb_sys`/`magnus`) nổi lên song hành cùng C extensions và `Fiddle`/`ffi`."
+    },
+    {
+      "chapter": "06",
+      "title": "Chương 6: Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "status": "evolved",
+      "statusLabel": "Phản biện 2026",
+      "summary": "Phân tích thẳng thắn cái giá của open classes/BOP invalidation, dấu chân RAM mỗi worker fork + YJIT, phân mảnh RBS/Sorbet và ranh giới không nên chọn Ruby."
+    }
+  ]
+}

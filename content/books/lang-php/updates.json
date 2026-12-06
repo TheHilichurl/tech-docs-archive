@@ -1,0 +1,101 @@
+{
+  "title": "Đánh giá Thực tế 2026: PHP 8.3/8.4, Zend Engine 4 & Hạ tầng Thực thi Hiện đại",
+  "subtitle": "Đối chiếu chuẩn mực PHP cổ điển (PHP 5/7 + Nginx/FPM + PECL) với thực tế kỹ thuật và hệ sinh thái sản xuất năm 2026.",
+  "pillars": [
+    {
+      "id": "oop-syntax-ergonomics",
+      "title": "Hệ thống Kiểu & OOP Hiện đại (Property Hooks, Asymmetric Visibility, DNF)",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "PHP truyền thống dựa vào kiểu động lỏng lẻo, ép kiểu yếu mặc định, boilerplate getter/setter dày đặc và magic methods __get/__set thiếu an toàn kiểu.",
+      "reality2026": "PHP 8.3/8.4 hoàn thiện bộ công cụ mô hình hóa miền: declare(strict_types=1), DNF types, typed class constants, readonly classes với deep clone, Backed Enums, Attributes (#[\\Override], #[\\Deprecated]), Property Hooks và Asymmetric Visibility (public private(set)).",
+      "verdict": "Bản sắc cú pháp OOP của PHP 8.4 tiệm cận C#/Kotlin về độ cô đọng và an toàn, nhưng vẫn thiếu Runtime Generics và Package Visibility — buộc kết hợp PHPStan 2.0/Psalm trong CI."
+    },
+    {
+      "id": "execution-model",
+      "title": "Mô hình Thực thi: Shared-Nothing PHP-FPM vs Persistent Workers",
+      "status": "evolved",
+      "statusLabel": "Đa mô hình",
+      "originalText": "PHP-FPM kết hợp Nginx qua FastCGI là mô hình triển khai duy nhất, chịu chi phí boot framework lặp lại trên mỗi request nhưng đạt zero leak tuyệt đối.",
+      "reality2026": "FrankenPHP (được The PHP Foundation bảo trợ) cùng RoadRunner và Swoole đưa Persistent Worker Mode, HTTP/3, Early Hints và đóng gói static binary vào dòng chính sản xuất; trong khi PHP-FPM + OPcache Preloading vẫn là chuẩn mặc định an toàn cho đại đa số hệ thống CRUD.",
+      "verdict": "Chọn Shared-Nothing khi ưu tiên sự đơn giản vận hành và cô lập tuyệt đối; chuyển sang FrankenPHP/RoadRunner khi cần hạ độ trễ nền và tăng thông lượng nhưng phải thực thi kỷ luật ResetInterface nghiêm ngặt."
+    },
+    {
+      "id": "zend-engine-jit",
+      "title": "Nội tại Zend Engine 4, OPcache SHM & IR Tracing JIT",
+      "status": "evolved",
+      "statusLabel": "Tối ưu hóa sâu",
+      "originalText": "PHP 5 nổi tiếng tốn RAM do zval 24-byte cấp phát heap rời rạc và chỉ chạy trên vòng lặp thông dịch bytecode thuần túy.",
+      "reality2026": "Zend Engine 4 dùng zval 16-byte inline, Packed Array tối ưu danh sách, ZendMM xả bộ nhớ O(1), OPcache SHM + Preloading, và PHP 8.4 viết lại toàn bộ backend Tracing JIT trên IR Framework mới.",
+      "verdict": "Hiệu năng vượt xa định kiến cũ, nhưng Tracing JIT chủ yếu phát huy tác dụng trên workload CPU-bound; tải web I/O-bound vẫn bị chi phối bởi DB/mạng, Hash Array RAM overhead và chu kỳ Cyclic GC."
+    },
+    {
+      "id": "async-and-ffi",
+      "title": "Đồng thời Hợp tác (Fibers) & Giao tiếp Native (FFI)",
+      "status": "valid",
+      "statusLabel": "Ổn định & Thực dụng",
+      "originalText": "Lập trình bất đồng bộ đòi hỏi chuỗi Promise/Generator phức tạp (function coloring); tích hợp thư viện C đòi hỏi biên dịch PHP C-extension riêng.",
+      "reality2026": "Fibers (PHP 8.1+) đã chuẩn hóa nền tảng stackful coroutines cho RevoltPHP/AMPHP v3 mà không làm phân màu hàm; FFI::load() kết hợp opcache.preload cho phép gọi trực tiếp thư viện C/Rust an toàn hơn và tránh chi phí phân tích header trên mỗi request.",
+      "verdict": "Đủ mạnh cho các tác vụ I/O bất đồng bộ chọn lọc và gọi khối tính toán native theo lô (coarse-grained), nhưng không thay thế được mô hình đa luồng chia sẻ bộ nhớ thực thụ của Go/Rust."
+    },
+    {
+      "id": "toolchain-2026",
+      "title": "Hệ sinh thái Toolchain: Composer 2.8, PHPStan 2.0, PIE & Rust Tooling",
+      "status": "evolved",
+      "statusLabel": "Hiện đại hóa toàn diện",
+      "originalText": "Hệ sinh thái từng dựa vào PEAR/PECL cũ kỹ, PSR-12, annotation comment PHPUnit và thiếu công cụ tái cấu trúc tự động quy mô lớn.",
+      "reality2026": "PIE (PHP Installer for Extensions) thay thế dần PECL; Composer 2.8 tích hợp audit bảo mật và classmap-authoritative; PHPStan 2.0 (Level 10), Rector 2.0, PHPUnit 11 Attributes, PER-CS 2.0 và công cụ viết bằng Rust (Mago) trở thành tiêu chuẩn công nghiệp.",
+      "verdict": "Toolchain PHP 2026 trưởng thành ngang hàng các hệ sinh thái backend hiện đại, giúp giảm mạnh ma sát nâng cấp phiên bản thường niên dù vẫn còn điểm đau ABI C-extension (NTS vs ZTS)."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "id": "01",
+      "chapter": "Ch.01",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "status": "valid",
+      "statusLabel": "Chuẩn mực 2026",
+      "summary": "declare(strict_types=1), DNF types, typed class constants, Packed Array, array_find/array_any/array_all (8.4), match và first-class callables là nền tảng cố định."
+    },
+    {
+      "id": "02",
+      "chapter": "Ch.02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa 8.3/8.4",
+      "summary": "Property Hooks, Asymmetric Visibility, #[\\Override], #[\\Deprecated], deep clone cho readonly và new Class()->method() tái định hình OOP PHP."
+    },
+    {
+      "id": "03",
+      "chapter": "Ch.03",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa mới",
+      "summary": "Error-to-Exception bridge, classmap-authoritative, Composer 2.8 audit, PHPStan 2.0 Level 10, PHPUnit 11 Attributes, PIE thay PECL và làn sóng công cụ Rust (Mago)."
+    },
+    {
+      "id": "04",
+      "chapter": "Ch.04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "status": "evolved",
+      "statusLabel": "IR JIT 8.4",
+      "summary": "zval 16-byte, CoW, Packed Array, ZendMM và OPcache SHM ổn định cốt lõi; PHP 8.4 nâng cấp toàn bộ Tracing JIT lên IR Framework mới."
+    },
+    {
+      "id": "05",
+      "chapter": "Ch.05",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "status": "evolved",
+      "statusLabel": "Mở rộng mạnh",
+      "summary": "FrankenPHP Worker Mode gia nhập hệ sinh thái chính thức cùng RoadRunner/Swoole; Fibers + RevoltPHP và FFI::load() preload định hình tầng mở rộng hiệu năng."
+    },
+    {
+      "id": "06",
+      "chapter": "Ch.06",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "status": "evolved",
+      "statusLabel": "Phản biện 2026",
+      "summary": "Định vị rõ đánh đổi Shared-Nothing, bẫy weak-type/stdlib legacy, giới hạn JIT trên I/O-bound, gãy ABI C-extension và các bài toán không nên chọn PHP."
+    }
+  ]
+}

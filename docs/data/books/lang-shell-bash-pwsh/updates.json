@@ -1,0 +1,95 @@
+{
+  "title": "Cập nhật Công nghệ & Đối chiếu Thực tế 2026: POSIX/Bash vs PowerShell",
+  "subtitle": "Đánh giá 5 trụ cột tiến hóa từ tiêu chuẩn shell cổ điển đến POSIX.1-2024, GNU Bash 5.3, PowerShell 7.5 (.NET 9) và thế hệ shell mới năm 2026.",
+  "pillars": [
+    {
+      "id": "posix-2024-bash53",
+      "title": "POSIX.1-2024 (Issue 8) & GNU Bash 5.3",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "Kịch bản POSIX `sh` di động từng không có `pipefail`, không có chuỗi thoát `$'...'` và không đọc được luồng phân cách NUL (`read -d`), buộc kỹ sư phải lệ thuộc Bash hoặc công cụ ngoài; command substitution `$(...)` luôn đòi hỏi `fork()`.",
+      "reality2026": "POSIX.1-2024 chính thức chuẩn hóa `set -o pipefail`, ANSI-C quoting `$'...'` và `read -d`, thu hẹp đáng kể khoảng cách với Bash trong môi trường container tối giản. GNU Bash 5.2/5.3 bổ sung `patsub_replacement` (`&`), toán tử `${var@K}` và in-process command substitution `${ ...; }` giúp giảm mạnh độ trễ `fork()`.",
+      "verdict": "Dùng `#!/bin/sh` chuẩn POSIX.1-2024 cho entrypoint container nhẹ, và Bash 5.2+ (tự khai báo rõ phiên bản) khi cần mảng kết hợp, nameref và `wait -n -p`."
+    },
+    {
+      "id": "pwsh75-dotnet9-native",
+      "title": "PowerShell 7.5 (.NET 9) & Cầu nối Native CLI",
+      "status": "evolved",
+      "statusLabel": "Hoàn thiện đa nền tảng",
+      "originalText": "PowerShell truyền thống thường làm hỏng luồng nhị phân qua đường ống native, cắt sai ngoặc kép đối số CLI trên Windows và hoàn toàn bỏ qua mã thoát lệnh native trong `try/catch`.",
+      "reality2026": "Từ PowerShell 7.4 đến 7.5 trên nền .NET 9, bộ ba cải tiến gồm `$PSNativeCommandUseErrorActionPreference = $true`, `$PSNativeCommandArgumentPassing = 'Standard'` và bảo toàn luồng byte thô giữa các lệnh native đã giải quyết dứt điểm điểm mù tương tác CLI, cộng thêm khối `clean` (7.3+) chống rò rỉ tài nguyên.",
+      "verdict": "PowerShell 7.5 là lựa chọn chuẩn mực cho tự động hóa quản trị đa nền tảng và doanh nghiệp, nhưng cần bật tường minh `$PSNativeCommandUseErrorActionPreference = $true` trong mọi kịch bản CI/CD."
+    },
+    {
+      "id": "toolchain-lint-test-2026",
+      "title": "Hệ sinh thái Lint, Format, Test & Đóng gói 2026",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa CI/CD",
+      "originalText": "Kịch bản shell thường được viết thủ công không có kiểm thử tự động, không phân tích tĩnh; phía PowerShell phụ thuộc `PowerShellGet` v2 chậm chạp dựa trên OneGet.",
+      "reality2026": "Cổng chất lượng CI năm 2026 đã định hình rõ: `ShellCheck` + `shfmt` + `bats-core`/`ShellSpec` cho Bash; `PSScriptAnalyzer` + `Pester v5` + `Microsoft.PowerShell.PSResourceGet` (hỗ trợ PSGallery & NuGet v3 gốc) cho PowerShell 7.5.",
+      "verdict": "Không đưa bất kỳ kịch bản shell sản xuất nào vào kho mã mà thiếu phân tích tĩnh AST (`ShellCheck` hoặc `PSScriptAnalyzer`) và bộ kiểm thử tự động trong CI."
+    },
+    {
+      "id": "concurrency-remoting-cliffs",
+      "title": "Đồng thời In-Process vs Ngưỡng gãy CLIXML/Fork",
+      "status": "valid",
+      "statusLabel": "Quy luật kiến trúc bền vững",
+      "originalText": "Vòng lặp gọi tiến trình ngoài trong Bash vướng vách đá `fork()`/`execve()`, trong khi `Start-Job` và PowerShell Remoting chịu gánh nặng tuần tự hóa CLIXML khử mất phương thức sống.",
+      "reality2026": "Các đặc tính cốt lõi ở tầng hệ điều hành và giao thức này vẫn giữ nguyên giá trị vào năm 2026: Bash tối ưu bằng `wait -n -p` Worker Pool + `coproc`/zero-fork builtins; PowerShell chuyển dịch triệt để sang `ForEach-Object -Parallel` trên `RunspacePool` + bộ sưu tập `System.Collections.Concurrent` để tránh CLIXML cục bộ.",
+      "verdict": "Hiểu rõ ranh giới tiến trình và bộ nhớ là chìa khóa tránh vách đá hiệu năng ở cả hai nền tảng."
+    },
+    {
+      "id": "migration-threshold-nextgen",
+      "title": "Ngưỡng Di trú >150 Dòng & Thế hệ Shell Mới (Nushell / Oils)",
+      "status": "evolved",
+      "statusLabel": "Xu hướng kiến trúc 2026",
+      "originalText": "Các đội ngũ thường kéo dài kịch bản Bash hoặc PowerShell lên hàng nghìn dòng cho đến khi không thể bảo trì hoặc sửa lỗi an toàn.",
+      "reality2026": "Kỷ luật kỹ thuật năm 2026 thiết lập ngưỡng rõ ràng ~150 dòng logic (hoặc khi có JSON lồng sâu, đồng thời phức tạp, yêu cầu phân phối nhị phân đơn) để chuyển sang Python (`uv`), Go hoặc Rust. Song song, các shell thế hệ mới như Nushell (Rust, structured tables) và Oils/YSH đang mở ra lựa chọn dung hòa giữa tốc độ khởi động native và an toàn dữ liệu.",
+      "verdict": "Giữ shell làm lớp keo điều phối gọn nhẹ; di trú sớm sang Go/Rust/Python ngay khi logic nghiệp vụ và cấu trúc dữ liệu vượt quá ngưỡng ~150 dòng."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "",
+      "title": "Chương 1: Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "originalTopic": "",
+      "status2026": "valid",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Chương 2: Cú pháp Đặc trưng & Idioms Độc bản",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Chương 3: Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Chương 4: Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "originalTopic": "",
+      "status2026": "valid",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Chương 5: Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Chương 6: Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    }
+  ]
+}
