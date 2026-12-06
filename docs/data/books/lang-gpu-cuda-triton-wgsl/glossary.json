@@ -1,0 +1,202 @@
+{
+  "categories": [
+    {
+      "id": "simt-execution",
+      "name": "Kiến trúc SIMT & Thực thi Warp"
+    },
+    {
+      "id": "memory-hierarchy",
+      "name": "Phân cấp Bộ nhớ, Coalescing & SRAM"
+    },
+    {
+      "id": "tensor-and-compiler",
+      "name": "Tensor Cores, Triton MLIR & Biên dịch"
+    },
+    {
+      "id": "concurrency-ffi-webgpu",
+      "name": "Đồng thời, FFI & WebGPU WGSL"
+    }
+  ],
+  "terms": [
+    {
+      "id": "simt-warp",
+      "term": "SIMT & Warp (32-thread Execution Unit)",
+      "en": "Single Instruction, Multiple Threads / Warp",
+      "category": "simt-execution",
+      "chapters": ["01", "02", "04"],
+      "status2026": "valid",
+      "summary": "Mô hình thực thi trong đó 32 luồng (Warp trên NVIDIA, Wavefront 32/64 trên AMD) chia sẻ một bộ nạp/giải mã lệnh và được lập lịch đồng thời trên SM.",
+      "deepDive": "Khác với SIMD cổ điển trên CPU nơi lập trình viên phải đóng gói vector tường minh, SIMT cho phép mỗi luồng giữ chỉ số và thanh ghi riêng nhưng phần cứng gom 32 luồng vào một Warp để phát chung một lệnh trên mỗi chu kỳ. Từ kiến trúc Volta trở đi, Independent Thread Scheduling cấp PC riêng cho từng luồng nhưng các nhánh phân kỳ vẫn bị tuần tự hóa thực thi."
+    },
+    {
+      "id": "warp-divergence",
+      "term": "Warp Divergence (Phân kỳ Warp)",
+      "en": "Warp Divergence Serialization",
+      "category": "simt-execution",
+      "chapters": ["01", "04", "06"],
+      "status2026": "valid",
+      "summary": "Hiện tượng các luồng trong cùng một Warp rẽ sang các nhánh điều kiện khác nhau khiến phần cứng phải tuần tự hóa thực thi từng nhánh bằng Execution Mask.",
+      "deepDive": "Khi 16 luồng chạy nhánh if và 16 luồng chạy nhánh else, SM phải thực thi nhánh if (tắt 16 luồng kia) rồi mới thực thi nhánh else (tắt 16 luồng đầu), làm giảm ngay một nửa thông lượng ALU. Cách khắc phục là dùng predication (SEL, tl.where, WGSL select) hoặc sắp xếp lại dữ liệu để các luồng cùng warp đi chung nhánh."
+    },
+    {
+      "id": "sm-occupancy",
+      "term": "SM Occupancy & Volkov's Law",
+      "en": "Streaming Multiprocessor Occupancy",
+      "category": "simt-execution",
+      "chapters": ["04", "06"],
+      "status2026": "valid",
+      "summary": "Tỷ lệ giữa số lượng warp cư trú thực tế trên một SM so với giới hạn phần cứng tối đa (thường 48–64 warps/SM).",
+      "deepDive": "Occupancy bị chặn bởi ba nguồn tài nguyên: Register File (256 KB/SM), Shared Memory (128–228 KB/SM) và giới hạn block/SM. Tuy nhiên, theo Volkov's Law, 100% Occupancy không phải lúc nào cũng nhanh nhất: giữ nhiều phần tử hơn trong thanh ghi (Register Tiling) để tăng ILP thường đánh bại Occupancy cao trong các kernel GEMM/Attention."
+    },
+    {
+      "id": "register-spill",
+      "term": "Register Spill (Tràn Thanh ghi)",
+      "en": "Register Spilling to Local Memory",
+      "category": "simt-execution",
+      "chapters": ["01", "04", "06"],
+      "status2026": "valid",
+      "summary": "Tình trạng ptxas phải đẩy các biến vượt quá hạn mức thanh ghi (tối đa 255 thanh ghi 32-bit/luồng) xuống Local Memory nằm trên HBM.",
+      "deepDive": "Trái với tên gọi gây hiểu lầm, Local Memory không nằm trên SRAM mà cư trú trên Global HBM (chỉ được đệm qua L1/L2). Lệnh LDL/STL sinh ra do Register Spill làm tăng vọt độ trễ và chiếm dụng băng thông L1/HBM; có thể phát hiện trực tiếp bằng cờ --ptxas-options=-v."
+    },
+    {
+      "id": "warp-shuffle",
+      "term": "Warp-Level Primitives (__shfl_down_sync)",
+      "en": "Warp Shuffle & Ballot Intrinsics",
+      "category": "simt-execution",
+      "chapters": ["02", "05"],
+      "status2026": "valid",
+      "summary": "Nhóm lệnh cho phép 32 luồng trong cùng warp trao đổi trực tiếp dữ liệu trong Register File mà không cần qua Shared Memory.",
+      "deepDive": "Các lệnh như __shfl_down_sync, __shfl_xor_sync và __ballot_sync chạy chỉ tốn 1–2 chu kỳ xung nhịp, cực kỳ lý tưởng cho thuật toán Reduction, Prefix Scan và Softmax. Từ Volta+, mọi lệnh warp primitive đều bắt buộc truyền bitmask các luồng tham gia (ví dụ 0xffffffff)."
+    },
+    {
+      "id": "global-coalescing",
+      "term": "Global HBM Coalescing",
+      "en": "Global Memory Coalescing (32B Sectors)",
+      "category": "memory-hierarchy",
+      "chapters": ["01", "04", "06"],
+      "status2026": "valid",
+      "summary": "Cơ chế bộ điều khiển bộ nhớ gom các yêu cầu đọc/ghi liên tiếp của 32 luồng trong một warp thành số lượng tối thiểu các sector 32-byte từ HBM.",
+      "deepDive": "32 luồng đọc 32 số float liên tiếp căn chỉnh 128-byte chỉ tốn 4 sector (100% hiệu suất băng thông). Nếu truy cập nhảy cóc stride-32 hoặc bố cục AoS sai cách, phần cứng phải kéo tới 32 sector riêng biệt, lãng phí tới 87.5%–96.8% băng thông HBM."
+    },
+    {
+      "id": "bank-conflict",
+      "term": "Shared Memory 32-Bank Conflicts",
+      "en": "SRAM Bank Conflicts",
+      "category": "memory-hierarchy",
+      "chapters": ["02", "04", "06"],
+      "status2026": "valid",
+      "summary": "Xung đột phần cứng xảy ra khi nhiều luồng trong cùng warp truy cập đồng thời vào các địa chỉ khác nhau nhưng rơi cùng một ngân hàng (bank) 4-byte trên Shared Memory.",
+      "deepDive": "Shared Memory SRAM chia thành 32 bank rộng 4 byte (bank_id = (byte_addr / 4) % 32). Nếu k luồng chạm cùng một bank ở k địa chỉ khác nhau, phần cứng phải tuần tự hóa thành k giao dịch (tối đa 32-way conflict làm chậm 32 lần). Truy cập cùng một địa chỉ duy nhất được Broadcast miễn phí."
+    },
+    {
+      "id": "xor-swizzling",
+      "term": "XOR Swizzling (Hoán vị Bank không Padding)",
+      "en": "Shared Memory XOR Bank Swizzling",
+      "category": "memory-hierarchy",
+      "chapters": ["02", "04"],
+      "status2026": "evolved",
+      "summary": "Kỹ thuật ánh xạ lại chỉ số cột trong Shared Memory bằng phép toán XOR với chỉ số hàng để triệt tiêu 100% bank conflict mà vẫn giữ căn chỉnh 16-byte.",
+      "deepDive": "So với padding mảng [32][33] làm hỏng độ căn chỉnh 16-byte của lệnh tải vector 128-bit và Tensor Core ldmatrix, phép swizzle col ^ row bảo toàn kích thước lũy thừa của 2 và được cả CUTLASS CuTe lẫn tầng TTGIR của OpenAI Triton tự động sinh ra."
+    },
+    {
+      "id": "tensor-cores-wmma-wgmma",
+      "term": "Tensor Cores (WMMA / WGMMA / TMEM)",
+      "en": "Matrix Multiply-Accumulate Units",
+      "category": "tensor-and-compiler",
+      "chapters": ["02", "04", "06"],
+      "status2026": "evolved",
+      "summary": "Đơn vị tính toán ma trận chuyên dụng trên SM giúp nhân-cộng khối FP16/BF16/TF32/FP8/FP4 nhanh gấp nhiều lần lõi CUDA FP32 thông thường.",
+      "deepDive": "Tiến hóa qua 3 thế hệ giao diện: WMMA (1 warp đồng bộ), WGMMA trên Hopper (warpgroup 4 warp / 128 luồng chạy bất đồng bộ đọc trực tiếp từ Shared Memory), và tcgen05.mma kết hợp Tensor Memory (TMEM) hỗ trợ NVFP4 trên kiến trúc Blackwell 2025–2026."
+    },
+    {
+      "id": "tma-hopper",
+      "term": "TMA (Tensor Memory Accelerator)",
+      "en": "Asynchronous Bulk Tensor DMA Engine",
+      "category": "tensor-and-compiler",
+      "chapters": ["02", "05", "06"],
+      "status2026": "evolved",
+      "summary": "Bộ máy DMA phần cứng trên Hopper/Blackwell nạp bất đồng bộ cả khối tensor đa chiều từ HBM vào Shared Memory chỉ bằng 1 luồng phát lệnh.",
+      "deepDive": "TMA giải phóng hoàn toàn các luồng tính toán khỏi việc tính toán địa chỉ và chặn biên cho từng phần tử, đồng thời hỗ trợ tự động swizzling khi nạp vào SRAM và đồng bộ hóa qua đối tượng mbarrier (cuda::barrier) để thực thi mô hình Warp Specialization."
+    },
+    {
+      "id": "ptx-vs-sass",
+      "term": "Đường ống PTX → SASS",
+      "en": "Parallel Thread Execution vs Native GPU ISA",
+      "category": "tensor-and-compiler",
+      "chapters": ["03", "04", "06"],
+      "status2026": "valid",
+      "summary": "PTX là tập lệnh ảo thanh ghi vô hạn để tương thích xuôi; SASS là mã máy phần cứng thật do ptxas sinh ra với cấp phát thanh ghi và lịch stall cụ thể.",
+      "deepDive": "Các quyết định ảnh hưởng lớn nhất tới tốc độ (register spilling, instruction scheduling, control stall codes) chỉ xảy ra khi ptxas hạ PTX xuống SASS. Các kiến trúc mới với hậu tố 'a' (sm_90a, sm_100a) khóa lệnh đặc thù trực tiếp vào SASS của đúng thế hệ đó."
+    },
+    {
+      "id": "triton-mlir-pipeline",
+      "term": "Đường ống Triton → TTIR → TTGIR → LLVM",
+      "en": "Triton Multi-Level IR Compilation",
+      "category": "tensor-and-compiler",
+      "chapters": ["01", "02", "04"],
+      "status2026": "evolved",
+      "summary": "Chuỗi biên dịch trên nền MLIR chuyển đổi mã khối Python thành các bố cục thanh ghi/SRAM/MMA tối ưu và hạ xuống đa backend NVIDIA/AMD/Intel.",
+      "deepDive": "Điểm cốt lõi nằm ở bước hạ từ TTIR (không phụ thuộc layout) sang TTGIR (gán layout Blocked, Swizzled Shared, MMA và chèn Software Pipelining theo num_stages). Nhờ cấu trúc MLIR, Triton 3.x có thể đổi backend đích từ PTX sang AMDGCN hoặc SPIR-V."
+    },
+    {
+      "id": "cuda-graphs",
+      "term": "CUDA Graphs (Stream Capture)",
+      "en": "Graph-Based Kernel Launch Amortization",
+      "category": "concurrency-ffi-webgpu",
+      "chapters": ["02", "05"],
+      "status2026": "valid",
+      "summary": "Cơ chế ghi lại toàn bộ chuỗi phụ thuộc DAG gồm nhiều kernel và phép copy để khởi chạy một lần duy nhất, triệt tiêu CPU launch overhead.",
+      "deepDive": "Rất quan trọng với các tác vụ decode token LLM có hàng trăm kernel chạy chỉ vài microsecond mỗi kernel. CUDA Graphs nén chi phí đẩy lệnh của CPU từ vài mili-giây xuống còn vài microsecond cho cả đồ thị."
+    },
+    {
+      "id": "memory-scopes",
+      "term": "GPU Memory Scopes (CTA / Device / System)",
+      "en": "Scoped Weak Memory Model Atomics",
+      "category": "concurrency-ffi-webgpu",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Phạm vi đảm bảo tính nhất quán bộ nhớ của các phép toán nguyên tử và hàng rào bộ nhớ trên kiến trúc GPU không có L1 coherence toàn cục.",
+      "deepDive": "cuda::atomic<T, Scope> cho phép thu hẹp đồng bộ vào đúng phạm vi cần thiết: block (trong SM), device (qua L2 cho toàn GPU) hoặc system (qua PCIe/NVLink-C2C tới CPU và GPU khác), tránh lãng phí chi phí xả cache."
+    },
+    {
+      "id": "pinned-memory-dma",
+      "term": "Pinned (Page-Locked) Host Memory",
+      "en": "Page-Locked RAM for Async GPU DMA",
+      "category": "concurrency-ffi-webgpu",
+      "chapters": ["05", "06"],
+      "status2026": "valid",
+      "summary": "Vùng nhớ RAM trên Host bị khóa trang vật lý (cudaMallocHost) để DMA engine của GPU truyền trực tiếp qua PCIe song song với tính toán.",
+      "deepDive": "Nếu dùng malloc() thông thường (pageable memory), cudaMemcpyAsync buộc phải sao chép qua staging buffer trên CPU và thoái hóa thành đồng bộ, phá vỡ cơ chế Copy-Compute Overlap giữa các CUDA Streams."
+    },
+    {
+      "id": "dlpack-zero-copy",
+      "term": "DLPack Zero-Copy Tensor Interop",
+      "en": "DLPack C ABI Tensor Exchange",
+      "category": "concurrency-ffi-webgpu",
+      "chapters": ["05"],
+      "status2026": "evolved",
+      "summary": "Chuẩn struct C ABI cho phép trao đổi con trỏ tensor nằm sẵn trên VRAM giữa PyTorch, Triton, CuPy, JAX và C++/Rust mà không sao chép dữ liệu.",
+      "deepDive": "DLManagedTensor đóng gói địa chỉ con trỏ GPU, thiết bị, shape, strides, dtype và callback hủy bộ nhớ. Kết hợp truyền cùng cudaStream_t hiện hành, nó biến ranh giới FFI đa ngôn ngữ trên GPU thành thao tác tốn gần như 0 chi phí."
+    },
+    {
+      "id": "wgsl-uniformity",
+      "term": "WGSL Static Uniformity Analysis",
+      "en": "Compile-Time Uniform Control Flow Check",
+      "category": "concurrency-ffi-webgpu",
+      "chapters": ["02", "03", "06"],
+      "status2026": "valid",
+      "summary": "Bộ phân tích dòng dữ liệu tĩnh trong trình biên dịch Tint/Naga đảm bảo mọi lệnh workgroupBarrier() và subgroup chỉ được gọi trong luồng điều khiển đồng nhất.",
+      "deepDive": "Khác với CUDA để lập trình viên tự chịu rủi ro deadlock treo GPU nếu đặt __syncthreads() sai chỗ, WGSL từ chối biên dịch ngay lập tức các shader vi phạm tính đồng nhất — đánh đổi một số cảnh báo khắt khe để đạt an toàn tuyệt đối trong môi trường trình duyệt."
+    },
+    {
+      "id": "wgsl-subgroups",
+      "term": "WebGPU Subgroups Extension",
+      "en": "Portable Warp/Wavefront Operations in WGSL",
+      "category": "concurrency-ffi-webgpu",
+      "chapters": ["02", "03", "06"],
+      "status2026": "evolved",
+      "summary": "Phần mở rộng chuẩn WebGPU (enable subgroups;) mang các phép toán trao đổi thanh ghi nội bộ warp/wavefront như subgroupAdd, subgroupShuffle vào WGSL.",
+      "deepDive": "Ánh xạ trực tiếp xuống CUDA Warp Primitives (Vulkan Subgroup), HLSL Wave Intrinsics (D3D12) và Metal SIMD-group functions. Do subgroup_size thay đổi theo phần cứng (8, 16, 32 hoặc 64), mã WGSL di động phải đọc @builtin(subgroup_size) động thay vì hard-code 32."
+    }
+  ]
+}

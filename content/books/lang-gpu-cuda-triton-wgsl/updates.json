@@ -1,0 +1,89 @@
+{
+  "title": "Cập nhật Hệ sinh thái Lập trình GPU (2026)",
+  "subtitle": "Đối chiếu mô hình lập trình GPU truyền thống với thực tế phần cứng Hopper/Blackwell, Triton 3.x đa đích và WebGPU WGSL tính đến năm 2026.",
+  "pillars": [
+    {
+      "id": "p1-tile-programming",
+      "title": "Từ Lập trình từng Luồng (Thread-Level) sang Lập trình Khối (Tile-Level)",
+      "status": "evolved",
+      "statusLabel": "Chuyển dịch mạnh 2026",
+      "originalText": "Truyền thống CUDA C++ yêu cầu kỹ sư tự viết chỉ số cho từng luồng, tự quản lý Shared Memory tiling, tự padding tránh bank conflict và tự điều phối đường ống nạp dữ liệu thủ công.",
+      "reality2026": "OpenAI Triton 3.x (hậu thuẫn bởi TorchInductor), NVIDIA CuTe/CuTe DSL trong Python và CUDA Tile đã chuyển trọng tâm sang lập trình theo khối tensor (Tile-level). Trình biên dịch MLIR/CuTe tự động sinh XOR swizzling, software pipelining và ánh xạ Tensor Core.",
+      "verdict": "Dùng Triton/Tile DSL làm mặc định cho 90% kernel AI mật độ cao; chỉ xuống CUDA/PTX thuần khi cần tối ưu 5–10% cuối cùng hoặc thuật toán phi-tensor bất quy tắc."
+    },
+    {
+      "id": "p2-tensor-cores-tma-tmem",
+      "title": "Tiến hóa Tensor Core: Từ WMMA đồng bộ đến Hopper WGMMA/TMA & Blackwell TMEM",
+      "status": "evolved",
+      "statusLabel": "Đột phá phần cứng",
+      "originalText": "Thế hệ Volta/Ampere sử dụng mô hình đồng bộ mức warp (WMMA / mma.sync) nơi các luồng vừa tự nạp dữ liệu từ HBM vào thanh ghi/SRAM vừa trực tiếp thực thi phép nhân ma trận.",
+      "reality2026": "Hopper (SM 90a) và Blackwell (SM 100a) chuyển hẳn sang mô hình Warp Specialization bất đồng bộ: TMA nạp khối tensor tự động, WGMMA/tcgen05.mma chạy bất đồng bộ với bộ nhớ tích lũy chuyên biệt TMEM và hỗ trợ phần cứng gốc cho FP8/NVFP4.",
+      "verdict": "Kỹ sư hiệu năng cao phải tư duy theo mô hình Producer-Consumer bất đồng bộ dùng mbarrier/TMA thay vì vòng lặp load-syncthreads-compute cổ điển."
+    },
+    {
+      "id": "p3-simt-memory-fundamentals",
+      "title": "Các Định luật Vật lý SIMT: Coalescing, Bank Conflicts & Roofline",
+      "status": "valid",
+      "statusLabel": "Bất biến cốt lõi",
+      "originalText": "Hiệu năng GPU bị chi phối bởi Warp Divergence, gom giao dịch bộ nhớ HBM theo sector 32-byte, xung đột 32-bank trên Shared Memory SRAM và sự cân bằng giữa Register Spill với Occupancy.",
+      "reality2026": "Dù phần cứng bổ sung L2 Cache lớn (50–96 MB) và bộ nạp TMA, khoảng cách giữa tốc độ tính toán Tensor Core và băng thông HBM/PCIe còn nới rộng hơn nữa (Ridge Point > 300 FLOPs/byte). Kernel Fusion và coalescing vẫn quyết định sống còn 80% hiệu năng thực tế.",
+      "verdict": "Mọi kiến thức nội tại ở Chương 4 về SM, HBM Coalescing, Bank Conflict và Roofline giữ nguyên giá trị cốt lõi 100%."
+    },
+    {
+      "id": "p4-portability-vs-lockin",
+      "title": "CUDA Vendor Lock-in vs Hệ sinh thái Đa đích (Triton, ROCm, SYCL)",
+      "status": "evolved",
+      "statusLabel": "Giảm phụ thuộc tầng kernel",
+      "originalText": "CUDA từng là con hào độc quyền gần như tuyệt đối khiến mã nguồn GPU viết cho NVIDIA không thể chạy ổn định hay đạt hiệu năng cao trên GPU AMD hoặc Intel.",
+      "reality2026": "Triton 3.x (qua MLIR) cho phép cùng một kernel AI chạy trên NVIDIA, AMD CDNA3/CDNA4 (MI300X/MI350X) và Intel XPU. Tuy nhiên, ở quy mô cụm máy chủ lớn, lợi thế của NVIDIA vẫn giữ vững nhờ NVLink/NVSwitch, NCCL và tốc độ ra mắt thư viện Day-0 cho phần cứng mới.",
+      "verdict": "Dùng Triton + PyTorch để tránh khóa chặt mã nguồn ở tầng toán tử; nhưng vẫn cần đánh giá tổng thể hệ sinh thái mạng và thư viện tập thể khi chọn hạ tầng cụm GPU."
+    },
+    {
+      "id": "p5-webgpu-wgsl-edge",
+      "title": "WebGPU WGSL bước ra ngoài Trình duyệt với Subgroups & Native Runtimes",
+      "status": "evolved",
+      "statusLabel": "Trưởng thành chuẩn sản xuất",
+      "originalText": "WebGPU ban đầu chỉ được xem là bản thay thế WebGL trên trình duyệt với khả năng tính toán hạn chế, thiếu phép toán warp/subgroup và thiếu f16.",
+      "reality2026": "WebGPU đã phủ sóng toàn bộ trình duyệt lớn và chạy native đa nền tảng qua Google Dawn (C++) và wgpu (Rust). Sự ổn định của phần mở rộng f16 và subgroups biến WGSL thành lựa chọn hàng đầu cho suy luận AI tại biên (WebLLM, ONNX Runtime WebGPU, llama.cpp, Burn), dù vẫn thiếu Tensor Core MMA chuẩn hóa so với CUDA.",
+      "verdict": "Chọn WGSL cho suy luận AI phía client/edge và đồ họa-tính toán đa nền tảng an toàn; không dùng cho huấn luyện hay phục vụ mô hình quy mô trung tâm dữ liệu."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "chapterId": "01",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "status": "valid",
+      "note": "Mô hình phân cấp không gian địa chỉ, hệ kiểu vector/chính xác thấp (FP16/BF16/FP8) và predication không phân nhánh là nền tảng ổn định của cả CUDA, Triton và WGSL."
+    },
+    {
+      "chapterId": "02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "status": "evolved",
+      "note": "CUDA tiến từ WMMA sang WGMMA/TMA/CUDA Graphs; Triton chuẩn hóa Block Pointers & L2 Swizzling; WGSL mở khóa Subgroups cho reduction và quantized matmul."
+    },
+    {
+      "chapterId": "03",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "status": "evolved",
+      "note": "CCCL, CuTe DSL, compute-sanitizer, Nsight Compute Roofline, Triton TRITON_INTERPRET/Proton và chuẩn module cộng đồng WESL/naga-oil định hình quy trình 2026."
+    },
+    {
+      "chapterId": "04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "status": "valid",
+      "note": "Cấu trúc SM, lập lịch Warp 32 luồng, HBM Coalescing, 32-bank XOR Swizzling và đường ống PTX→SASS / MLIR TTGIR vẫn là gốc rễ của mọi bài toán tối ưu."
+    },
+    {
+      "chapterId": "05",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "status": "evolved",
+      "note": "libcudacxx scoped atomics, NVLink-C2C/GPUDirect, DLPack zero-copy tensor interop và staging readback bất đồng bộ của WebGPU là chuẩn công nghiệp hiện tại."
+    },
+    {
+      "chapterId": "06",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "status": "evolved",
+      "note": "Tổng hợp các ngưỡng gãy thanh ghi/PCIe/wave quantization, nợ lịch sử sm_90a/sm_100a và bức tranh phân tầng giữa Blackwell CUDA, Triton 3.x và WebGPU."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "categories": [
+    {
+      "id": "type-dispatch",
+      "name": "Hệ Kiểu & Đa phân phối",
+      "color": "#389826"
+    },
+    {
+      "id": "compiler-jit",
+      "name": "Trình biên dịch & LLVM JIT",
+      "color": "#9558B2"
+    },
+    {
+      "id": "memory-gc",
+      "name": "Bộ nhớ & Thu gom rác (GC)",
+      "color": "#CB3C33"
+    },
+    {
+      "id": "concurrency-ffi",
+      "name": "Đồng thời, GPU & FFI",
+      "color": "#4063D8"
+    },
+    {
+      "id": "toolchain",
+      "name": "Toolchain & Hệ sinh thái 2026",
+      "color": "#D97706"
+    }
+  ],
+  "terms": [
+    {
+      "id": "multiple-dispatch",
+      "term": "Multiple Dispatch",
+      "en": "Multiple Dispatch",
+      "category": "type-dispatch",
+      "chapters": ["01", "02", "06"],
+      "status2026": "valid",
+      "summary": "Cơ chế chọn phương thức thực thi dựa trên bộ kiểu cụ thể của toàn bộ các đối số tại điểm gọi.",
+      "deepDive": "Khác với đơn phân phối (single dispatch) trong OOP chỉ nhìn đối số đầu tiên (this/self), bảng phương thức Julia lập chỉ mục theo toàn bộ Tuple{T1, T2, ...}. Điều này tạo nên khả năng tổ hợp chéo giữa các gói độc lập (như Dual numbers kết hợp bộ giải phương trình vi phân) mà không cần mã kết nối."
+    },
+    {
+      "id": "parametric-invariance",
+      "term": "Parametric Type Invariance",
+      "en": "Parametric Type Invariance",
+      "category": "type-dispatch",
+      "chapters": ["01", "04"],
+      "status2026": "valid",
+      "summary": "Tính bất biến của kiểu tham số: Vector{Int64} không phải kiểu con của Vector{Real}.",
+      "deepDive": "Do Vector{Int64} lưu các giá trị 64-bit phẳng liên tiếp còn Vector{Real} lưu mảng con trỏ boxed jl_value_t*, hai kiểu có bố cục ABI hoàn toàn khác biệt. Để viết hàm tổng quát phải dùng tồn tại UnionAll như Vector{<:Real}; chỉ duy nhất kiểu Tuple là hiệp biến (covariant)."
+    },
+    {
+      "id": "isbits-type",
+      "term": "isbits Type",
+      "en": "Plain-Bits Immutable Type",
+      "category": "memory-gc",
+      "chapters": ["01", "04"],
+      "status2026": "valid",
+      "summary": "Kiểu dữ liệu bất biến có kích thước cố định và không chứa bất kỳ con trỏ tham chiếu heap nào.",
+      "deepDive": "Giá trị isbits không có object header 8 byte, được truyền thẳng qua thanh ghi CPU hoặc stack và lưu phẳng liền kề trong Memory{T}/Array{T,N} tương đương mảng struct C, hoàn toàn không tạo gánh nặng quét cho GC."
+    },
+    {
+      "id": "dot-broadcast-fusion",
+      "term": "Dot-Broadcast Loop Fusion",
+      "en": "Syntactic Dot-Broadcast Loop Fusion",
+      "category": "compiler-jit",
+      "chapters": ["02", "05"],
+      "status2026": "valid",
+      "summary": "Hạ cấp cú pháp dấu chấm (.+, .*, @.) thành cây Broadcasted lười biếng và hợp nhất thành một vòng lặp duy nhất.",
+      "deepDive": "Khác với NumPy cấp phát mảng tạm ở mỗi toán tử, parser Julia nhóm toàn bộ biểu thức chấm lồng nhau vào một đối tượng Broadcasted rồi vật chất hóa (materialize!) trong đúng một vòng lặp SIMD trên CPU hoặc một GPU kernel duy nhất với 0 byte cấp phát trung gian."
+    },
+    {
+      "id": "hygienic-macro",
+      "term": "Hygienic Macro",
+      "en": "Lisp-Style Hygienic Macro",
+      "category": "compiler-jit",
+      "chapters": ["02"],
+      "status2026": "valid",
+      "summary": "Macro biến đổi AST trước bước suy diễn kiểu, tự động cách ly tên biến cục bộ để tránh xung đột phạm vi.",
+      "deepDive": "Nhờ tính đồng hình (Expr, Symbol), macro Julia mặc định đổi tên biến cục bộ theo kiểu gensym và phân giải định danh toàn cục theo module định nghĩa macro. Chỉ những biểu thức bọc tường minh trong esc(...) mới được đánh giá trong ngữ cảnh người gọi."
+    },
+    {
+      "id": "type-instability",
+      "term": "Type Instability (Any Boxing)",
+      "en": "Type Instability & Dynamic Dispatch Cliff",
+      "category": "compiler-jit",
+      "chapters": ["02", "04", "06"],
+      "status2026": "valid",
+      "summary": "Trạng thái trình biên dịch không thể suy diễn kiểu cụ thể duy nhất của biến hoặc giá trị trả về từ kiểu đầu vào.",
+      "deepDive": "Khi biến rơi về Any hoặc trường struct mang kiểu trừu tượng, LLVM không thể sinh lệnh CPU chuyên biệt mà phải cấp phát hộp jl_box_* trên heap và gọi bộ phân phối động jl_apply_generic ở mỗi vòng lặp, gây sụt giảm hiệu năng 50x–100x. Phát hiện nhanh bằng @code_warntype hoặc JET.jl."
+    },
+    {
+      "id": "union-splitting",
+      "term": "Union Splitting",
+      "en": "Small Union Splitting Optimization",
+      "category": "compiler-jit",
+      "chapters": ["02", "03", "04"],
+      "status2026": "valid",
+      "summary": "Tối ưu nội tuyến các nhánh kiểu cho Union nhỏ (mặc định ≤ 4 kiểu cụ thể) tránh boxing trên heap.",
+      "deepDive": "Giúp idiom trả về Union{T, Nothing} hoặc cột dữ liệu Vector{Union{Float64, Missing}} đạt tốc độ gần bằng mã đơn kiểu. Khi số thành phần Union vượt quá MAX_UNION_SPLITTING, trình biên dịch thoái lui về phân phối động boxed."
+    },
+    {
+      "id": "world-age",
+      "term": "World Age & Method Invalidation",
+      "en": "World Age Counter & Backedge Invalidation",
+      "category": "compiler-jit",
+      "chapters": ["04", "06"],
+      "status2026": "valid",
+      "summary": "Bộ đếm phiên bản bảng phương thức toàn cục đảm bảo mã đã biên dịch và inline luôn nhất quán khi định nghĩa phương thức mới.",
+      "deepDive": "Mỗi CodeInstance mang khoảng hiệu lực [min_world, max_world] và nối backedges tới các phương thức phụ thuộc. Định nghĩa phương thức xung đột (đặc biệt do type piracy) làm thu hẹp max_world và buộc biên dịch lại hàng loạt hàm bị ảnh hưởng."
+    },
+    {
+      "id": "generic-memory",
+      "term": "GenericMemory (Memory{T})",
+      "en": "Julia 1.11+ GenericMemory Primitive",
+      "category": "memory-gc",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Kiểu vùng nhớ phẳng nguyên thủy giới thiệu từ Julia 1.11 làm nền tảng viết lại Array{T, N} hoàn toàn bằng Julia.",
+      "deepDive": "Thay thế cấu trúc C cũ jl_array_t, tách biệt quản lý bộ đệm thô khỏi lớp vỏ Array đa chiều. Giúp giảm chi phí runtime C, cải thiện tốc độ cấp phát/thay đổi kích thước mảng nhỏ và mở rộng khả năng inline ở tầng trình biên dịch."
+    },
+    {
+      "id": "column-major",
+      "term": "Column-Major Memory Layout",
+      "en": "Column-Major Contiguous Array Layout",
+      "category": "memory-gc",
+      "chapters": ["01", "04", "06"],
+      "status2026": "valid",
+      "summary": "Quy ước lưu trữ mảng đa chiều liên tiếp theo chiều chỉ số thứ nhất (theo cột), tương thích trực tiếp Fortran/BLAS.",
+      "deepDive": "Trong ma trận M, phần tử M[i, j] liền kề M[i+1, j] trên cache line CPU. Duyệt cột ở vòng ngoài và hàng ở vòng trong tận dụng tối đa prefetcher và SIMD; đảo ngược thứ tự gây cache miss liên tục làm chậm 5x–15x."
+    },
+    {
+      "id": "non-compacting-gc",
+      "term": "Non-Compacting Mark-Sweep GC",
+      "en": "Generational Non-Compacting Mark-Sweep Garbage Collector",
+      "category": "memory-gc",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Bộ thu gom rác 2 thế hệ đánh dấu-quét không di chuyển đối tượng, dùng stop-the-world safepoints.",
+      "deepDive": "Giữ địa chỉ đối tượng cố định giúp FFI C/Fortran gọn nhẹ và kết hợp pool allocator cục bộ theo luồng. Dù Julia 1.9–1.11 bổ sung đánh dấu đa luồng (--gcthreads), thiết kế không nén vẫn dễ gây phân mảnh heap và độ trễ dừng thế giới khi cấp phát đa luồng dày đặc."
+    },
+    {
+      "id": "partr-scheduler",
+      "term": "partr Work-Stealing Scheduler",
+      "en": "Parallel Runtime M:N Task Scheduler",
+      "category": "concurrency-ffi",
+      "chapters": ["05", "06"],
+      "status2026": "valid",
+      "summary": "Bộ lập lịch đa luồng đánh cắp công việc theo chiều sâu điều phối M green Tasks trên N OS threads.",
+      "deepDive": "Cho phép song song hóa lồng nhau (composable nested parallelism) qua Threads.@spawn và phân tách nhóm luồng :default / :interactive (từ Julia 1.9). Vì Task có thể di chuyển giữa các OS thread, lập trình viên không được dùng Threads.threadid() để đánh chỉ số bộ đệm dùng riêng."
+    },
+    {
+      "id": "kernel-abstractions",
+      "term": "CUDA.jl & KernelAbstractions.jl",
+      "en": "Native LLVM GPU Compilation & Portable Kernels",
+      "category": "concurrency-ffi",
+      "chapters": ["05"],
+      "status2026": "evolved",
+      "summary": "Đường ống biên dịch thẳng hàm Julia sang mã GPU (PTX/AMDGCN/Metal/SPIR-V) không qua CUDA C++.",
+      "deepDive": "Tái sử dụng bộ suy diễn kiểu của Julia kết hợp GPUCompiler.jl và các backend GPU của LLVM. KernelAbstractions.jl trừu tượng hóa cấu trúc thread/block để cùng một hàm @kernel chạy tối ưu trên NVIDIA, AMD, Apple Silicon, Intel và CPU đa luồng."
+    },
+    {
+      "id": "ccall-ffi",
+      "term": "Zero-Overhead ccall / @ccall",
+      "en": "Direct LLVM C/Fortran ABI Foreign Function Interface",
+      "category": "concurrency-ffi",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Cơ chế gọi thẳng hàm thư viện chia sẻ C/Fortran phát lệnh LLVM call trực tiếp không lớp keo trung gian.",
+      "deepDive": "Vận hành qua giao thức cconvert/unsafe_convert, kết hợp GC.@preserve bảo vệ bộ đệm khi truyền con trỏ thô và @cfunction để xuất con trỏ hàm C ABI cho các callback gọi ngược vào mã Julia."
+    },
+    {
+      "id": "ttfx-pkgimages",
+      "term": "TTFX & pkgimages",
+      "en": "Time-To-First-X & Native Precompilation Caching",
+      "category": "toolchain",
+      "chapters": ["03", "06"],
+      "status2026": "evolved",
+      "summary": "Độ trễ biên dịch JIT ở lần gọi đầu tiên và cơ chế lưu đệm mã máy native trên đĩa từ Julia 1.9+.",
+      "deepDive": "Trước Julia 1.9, precompilation chỉ lưu IR suy diễn nên vẫn tốn hàng chục giây tối ưu LLVM ở mỗi phiên mới. Với pkgimages kết hợp PrecompileTools.jl (@compile_workload), mã máy native được lưu trực tiếp dạng thư viện chia sẻ giúp rút TTFX xuống 1–3 giây."
+    },
+    {
+      "id": "juliac-trim",
+      "term": "PackageCompiler & juliac --trim",
+      "en": "Sysimage Bundling vs Trimmed AOT Binaries (Julia 1.12+)",
+      "category": "toolchain",
+      "chapters": ["03", "06"],
+      "status2026": "evolved",
+      "summary": "Tiến hóa từ đóng gói sysimage hàng trăm MB sang trình biên dịch AOT cắt tỉa mã nguồn sinh tệp nhị phân gọn nhẹ.",
+      "deepDive": "PackageCompiler.jl nhúng trọn runtime và LLVM tạo gói triển khai 300 MB–1 GB+. Từ Julia 1.12, công cụ thử nghiệm juliac cùng cờ --trim loại bỏ trình biên dịch và các phần runtime không dùng cho mã ổn định kiểu, thu gọn kích thước xuống vài MB đến vài chục MB."
+    },
+    {
+      "id": "public-keyword",
+      "term": "public Keyword (Julia 1.11+)",
+      "en": "Non-Exported Public API Declaration",
+      "category": "toolchain",
+      "chapters": ["03", "06"],
+      "status2026": "evolved",
+      "summary": "Từ khóa khai báo ký hiệu thuộc API công khai chính thức (tuân thủ SemVer) mà không đưa vào namespace khi gọi using.",
+      "deepDive": "Giải quyết giới hạn kéo dài từ Julia 1.0 khi chỉ có export (vừa công khai vừa xả tên). Các công cụ tài liệu, Base.ispublic và phân tích tĩnh nhận diện trực tiếp ký hiệu public ở tầng ngôn ngữ."
+    },
+    {
+      "id": "jet-static-analysis",
+      "term": "JET.jl Static Analyzer",
+      "en": "Abstract-Interpretation Static Type & Dispatch Verifier",
+      "category": "toolchain",
+      "chapters": ["03", "06"],
+      "status2026": "evolved",
+      "summary": "Công cụ phân tích tĩnh tái sử dụng chính trình suy diễn kiểu Julia để phát hiện lỗi MethodError và mất ổn định kiểu trước khi chạy.",
+      "deepDive": "Với @test_call và @test_opt tích hợp trực tiếp vào bộ test CI, JET.jl mang lại kỷ luật kiểm định tĩnh gần tương đương ngôn ngữ biên dịch tĩnh mà vẫn giữ trọn cú pháp động đa phân phối của Julia."
+    }
+  ]
+}

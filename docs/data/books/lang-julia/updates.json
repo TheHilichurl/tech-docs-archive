@@ -1,0 +1,95 @@
+{
+  "title": "Đánh giá Cập nhật Công nghệ 2026 — Ngôn ngữ Julia (1.11–1.12)",
+  "subtitle": "Đối chiếu nền tảng thiết kế Julia 1.0 (2018) với thực tế Compiler, Runtime, GC và Toolchain năm 2026",
+  "pillars": [
+    {
+      "id": "ttfx-precompilation",
+      "title": "TTFX & Native Code Caching (pkgimages)",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "Thời kỳ Julia 1.0–1.6, precompilation chỉ lưu dạng IR đã hạ cấp nên mỗi phiên chạy mới vẫn phải qua bước sinh mã LLVM, gây độ trễ Time-To-First-Plot từ 30–60 giây.",
+      "reality2026": "Từ Julia 1.9+ đến 1.12, bộ đệm pkgimages lưu thẳng mã máy native (.so/.dll/.dylib) kết hợp PrecompileTools.jl và giảm thiểu invalidations, kéo TTFX của các gói khoa học lớn xuống còn 1–3 giây.",
+      "verdict": "Điểm nghẽn trải nghiệm phát triển tương tác lớn nhất lịch sử Julia đã cơ bản được giải quyết, dù vẫn cần kiểm soát method invalidation trên CI."
+    },
+    {
+      "id": "memory-array-rewrite",
+      "title": "Viết lại Array trên nền Memory{T} & Hệ Kiểu",
+      "status": "evolved",
+      "statusLabel": "Cải tổ cốt lõi",
+      "originalText": "Array{T, N} dựa trên cấu trúc C nguyên khối jl_array_t gắn chặt với C runtime, gây hạn chế tối ưu hóa ở tầng Julia và tạo overhead cho mảng kích thước nhỏ.",
+      "reality2026": "Julia 1.11 giới thiệu GenericMemory (Memory{T}) và viết lại hoàn toàn Array bằng mã Julia thuần, đồng thời bổ sung từ khóa `public` chuẩn hóa API và hoàn thiện parser JuliaSyntax.jl viết bằng Julia.",
+      "verdict": "Hạ tầng bộ nhớ cốt lõi trở nên gọn nhẹ, dễ tối ưu hóa sâu hơn trong trình biên dịch và giảm phụ thuộc vào mã C di sản."
+    },
+    {
+      "id": "gc-multithreading",
+      "title": "Non-Compacting GC & Mở rộng Đa luồng",
+      "status": "valid",
+      "statusLabel": "Còn hiệu lực / Đang tiến hóa",
+      "originalText": "GC đánh dấu-quét đơn luồng không nén và mô hình Threads.@threads sớm khiến tải đa luồng phân bổ nhiều gặp nghẽn dừng thế giới (STW) và lỗi data race do Threads.threadid().",
+      "reality2026": "Julia 1.9–1.12 bổ sung đánh dấu GC song song (--gcthreads), threadpools (:default/:interactive) và bộ lập lịch partr ổn định. Tuy nhiên, kiến trúc non-compacting mark-sweep và STW safepoints vẫn là ngưỡng gãy với tải cấp phát lớn cần độ trễ đuôi thấp.",
+      "verdict": "Kỷ luật lập trình zero-allocation trong vòng lặp nóng vẫn là yêu cầu bắt buộc đối với mã Julia sản xuất."
+    },
+    {
+      "id": "aot-deployment",
+      "title": "Triển khai Độc lập: PackageCompiler vs juliac --trim",
+      "status": "evolved",
+      "statusLabel": "Bước ngoặt mới 2026",
+      "originalText": "Muốn phân phối nhị phân độc lập phải dùng PackageCompiler.jl tạo sysimage nặng 300 MB–1 GB+ chứa trọn LLVM và runtime, bất khả thi cho CLI nhỏ hoặc nhúng C ABI.",
+      "reality2026": "Dòng Julia 1.12 mở đường cho trình biên dịch AOT thử nghiệm `juliac` kèm cờ `--trim`, cắt tỉa mã thừa cho chương trình ổn định kiểu để xuất tệp thực thi và thư viện chia sẻ chỉ vài MB đến vài chục MB.",
+      "verdict": "Chưa thay thế hoàn toàn Rust/Go cho mọi ứng dụng hệ thống, nhưng mở ra lộ trình thực tế đầu tiên để nhúng thuật toán Julia vào ứng dụng native gọn nhẹ."
+    },
+    {
+      "id": "gpu-scientific-ecosystem",
+      "title": "Hệ sinh thái GPU Đa nền tảng & Kiểm định Tĩnh",
+      "status": "evolved",
+      "statusLabel": "Trưởng thành vượt bậc",
+      "originalText": "Tính toán GPU ban đầu tập trung chủ yếu vào NVIDIA CUDA, còn kiểm định lỗi kiểu chủ yếu dựa vào chạy thực tế và soi @code_warntype thủ công.",
+      "reality2026": "KernelAbstractions.jl hợp nhất biên dịch mã Julia thuần lên CUDA, ROCm, Metal và oneAPI; Reactant.jl tích hợp biên dịch XLA/MLIR; trong khi JET.jl và Aqua.jl đưa kiểm định tĩnh kiểu và độ sạch bảng phương thức vào quy trình CI tiêu chuẩn.",
+      "verdict": "Julia giữ vững vị thế số một về tính tổ hợp khoa học (SciML, tối ưu hóa, GPU kernel tùy biến), đồng thời thu hẹp khoảng cách độ tin cậy công nghiệp với các ngôn ngữ kiểu tĩnh."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    }
+  ]
+}
