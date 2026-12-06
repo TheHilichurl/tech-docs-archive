@@ -1,0 +1,118 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Hệ điều hành: OSTEP (2023) → Thực tế Hệ thống 2026",
+  "subtitle": "Kiểm định khách quan 6 trụ cột kiến trúc xuyên suốt ba phần Ảo hóa (Virtualization), Đồng thời (Concurrency) và Lưu trữ Bền vững (Persistence) của Operating Systems: Three Easy Pieces dưới lăng kính Linux 6.x, CPU đa lõi hiện đại, Rust, io_uring, NVMe Gen5/ZNS và hệ thống tệp Copy-on-Write năm 2026.",
+  "pillars": [
+    {
+      "id": "cpu-virtualization-lde-containers",
+      "title": "1. Ảo hóa CPU, Thực thi Trực tiếp Có Giới hạn (LDE) & Process API → Containers, vDSO & Vá Kênh kề",
+      "status": "evolved",
+      "statusLabel": "Nguyên lý LDE & Trap bất biến; mở rộng sang Containers, vDSO & phòng thủ thực thi suy đoán",
+      "originalText": "Chương 1 trình bày trừu tượng Tiến trình (PCB), giao diện UNIX kinh điển (fork, exec, wait) và cơ chế Thực thi Trực tiếp Có Giới hạn (LDE) dùng chế độ User/Kernel, bảng bẫy (Trap Table) và ngắt định thời để ảo hóa CPU an toàn.",
+      "reality2026": "LDE vẫn là nền tảng bất biến của mọi hệ điều hành đa dụng năm 2026, nhưng ranh giới User↔Kernel đã thay đổi sâu sắc: chi phí gọi hệ thống tăng lên do các lớp vá kênh kề thực thi suy đoán (KPTI chống Meltdown, eIBRS/IBPB/FineIBT chống Spectre/BHI), thúc đẩy mạnh mẽ việc dùng vDSO né syscall cho đồng hồ và io_uring gom lô syscall không khóa. Ở tầng tạo và cô lập tiến trình, posix_spawn()/clone3() thay dần fork() nặng nề trên ứng dụng đa luồng lớn, còn Linux Namespaces + cgroups v2 + seccomp-bpf nâng cấp trừu tượng tiến trình thành hệ sinh thái Container và MicroVM (Firecracker).",
+      "verdict": "Hiểu sâu LDE, Trap Table và luồng chuyển ngữ cảnh của OSTEP là điều kiện tiên quyết để giải mã cả chi phí syscall thời hậu-Spectre lẫn kiến trúc cách ly của Container/Hypervisor hiện đại."
+    },
+    {
+      "id": "cpu-scheduling-mlfq-to-eevdf-schedext",
+      "title": "2. Lập lịch CPU (MLFQ · Lottery/Stride · MQMS) → Linux EEVDF, sched_ext & Kiến trúc Lai Big.LITTLE",
+      "status": "evolved",
+      "statusLabel": "Các đánh đổi độ trễ/thông lượng giữ nguyên; nâng cấp lên EEVDF, eBPF sched_ext & CPU lai",
+      "originalText": "Chương 2 xây dựng từ FIFO/SJF/STCF/RR lên MLFQ thích nghi hành vi không cần biết trước tương lai, lập lịch chia sẻ tỷ lệ (Lottery, Stride, CFS) và lập lịch đa bộ xử lý (SQMS vs MQMS, Cache Affinity, Work Stealing).",
+      "reality2026": "Linux 6.6+ đã chính thức thay thế hoàn toàn CFS bằng EEVDF (Earliest Eligible Virtual Deadline First), kế thừa vruntime nhưng bổ sung khái niệm độ trễ mục tiêu (latency-nice) để phục vụ tác vụ tương tác/âm thanh/game vượt trội mà không cần bộ tham số heuristic mong manh như MLFQ. Đột phá nhất trong năm 2024–2026 là sched_ext (Linux 6.12+), cho phép nạp nóng các bộ lập lịch viết bằng eBPF/Rust tối ưu riêng cho từng tải máy chủ, game hay AI. Đồng thời, bộ lập lịch hiện đại phải xử lý phần cứng bất đối xứng (Intel P/E-cores, ARM big.LITTLE, AMD 3D V-Cache) cùng topo NUMA hàng trăm lõi.",
+      "verdict": "Tư duy phân tách chính sách khỏi cơ chế và bài toán đánh đổi Turnaround vs Response Time của Chương 2 vẫn sống nguyên, nay mở khóa khả năng tùy biến bộ lập lịch ngay tại tầng ứng dụng với sched_ext."
+    },
+    {
+      "id": "virtual-memory-paging-tlb-mglru",
+      "title": "3. Bộ nhớ Ảo, Phân trang, TLB & Thay trang (Clock/LRU) → 5-Level Paging, Folios, MGLRU & CXL",
+      "status": "evolved",
+      "statusLabel": "Kiến trúc phân trang & TLB trường tồn; mở rộng lên 5 tầng, Huge Pages/Folios & nén RAM",
+      "originalText": "Chương 3 & 4 đi từ Base-and-Bounds, Segmentation, quản lý bộ nhớ trống đến Phân trang (Paging), TLB/ASID, bảng trang đa tầng, lỗi trang (Page Fault) và các chính sách thay trang xấp xỉ Belady OPT (LRU, Clock, chống Thrashing).",
+      "reality2026": "Trên máy chủ trang bị hàng Terabyte RAM năm 2026, trang chuẩn 4 KB tạo áp lực TLB Miss khổng lồ và làm bảng trang phình to: Linux 6.x áp dụng rộng rãi phân trang 5 tầng (LA57/Sv57), Memory Folios và Multi-Size THP (2 MB/1 GB) để nâng TLB Reach lên hàng trăm lần. Thuật toán thay trang 2-list/Clock cổ điển đã được thay bằng MGLRU (Multi-Gen LRU) cải thiện độ chính xác dưới tải hỗn hợp và giảm mạnh OOM/Thrashing; trong khi swap ra ổ đĩa chậm ngày càng nhường chỗ cho nén RAM (zram/zswap) và mở rộng bộ nhớ phân tầng qua bus CXL (Compute Express Link).",
+      "verdict": "Mọi nút thắt hiệu năng ứng dụng dữ liệu lớn và AI năm 2026 (TLB miss, page-table walk, NUMA locality, allocator fragmentation) đều bắt nguồn trực tiếp từ các cơ chế cốt lõi của Chương 3 và 4."
+    },
+    {
+      "id": "locks-atomics-qspinlock-futex2-smr",
+      "title": "4. Đa luồng, Lệnh Nguyên tử & Thiết kế Khóa → MCS/qspinlock, futex2 & Lock-Free (Hazard Pointers/EBR)",
+      "status": "valid",
+      "statusLabel": "Nền tảng bất biến 100%; mở rộng lên hàng trăm lõi bằng qspinlock, futex2 & SMR",
+      "originalText": "Chương 5 giải phẫu Race Condition ở mức thanh ghi x86, POSIX pthreads, xây dựng khóa từ tắt ngắt, Test-And-Set, CAS, LL/SC, Ticket Lock đến park/unpark, Linux futex, Two-Phase Locks và cấu trúc dữ liệu đồng thời (Sloppy Counter, Hand-over-Hand, Michael-Scott Queue).",
+      "reality2026": "Toàn bộ lý thuyết lệnh nguyên tử, đường nhanh user-space không syscall, chống Wakeup/Waiting Race và đánh đổi tranh chấp khóa vẫn giữ nguyên giá trị tuyệt đối. Trên máy chủ 128–512+ lõi NUMA năm 2026, nhân Linux nâng cấp từ TAS/Ticket Lock lên Queued Spinlock (qspinlock dựa trên MCS đúng 4 byte + PV-qspinlock cho đám mây), mở rộng futex sang họ futex2 (futex_waitv chờ đa khóa, kích thước 8/16/32/64-bit và NUMA-aware). Ở tầng cấu trúc dữ liệu hiệu năng cực hạn, lập trình Lock-Free dựa trên CAS và C11 Acquire/Release đã chuẩn hóa thu hồi bộ nhớ an toàn với Hazard Pointers (vào chuẩn C++26) và Epoch-Based Reclamation (crossbeam-epoch / Linux RCU).",
+      "verdict": "Chương 5 là một trong những phần bền vững nhất toàn bộ cuốn sách: mọi lập trình viên hệ thống 2026 đều cần nắm vững từ lệnh nguyên tử, MESI cache-line bouncing đến cơ chế futex."
+    },
+    {
+      "id": "concurrency-primitives-iouring-rust",
+      "title": "5. Biến Điều kiện, Semaphore, Sự kiện & Lỗi Đồng thời → io_uring, Rust Send/Sync & Structured Concurrency",
+      "status": "evolved",
+      "statusLabel": "Quy tắc Mesa while & Coffman bất biến; cuộc cách mạng io_uring, Rust & async/await",
+      "originalText": "Chương 6 phân tích Condition Variables (Mesa vs Hoare, quy tắc luôn dùng while), Semaphore Dijkstra (Bounded Buffer, RWLock, Dining Philosophers), phân loại lỗi đồng thời (Atomicity/Order Violations & 4 điều kiện Coffman Deadlock) và Event Loop (select/poll/POSIX AIO).",
+      "reality2026": "Các quy tắc vàng (while cho CV, thứ tự khóa phá vỡ Circular Wait) vẫn bất biến, nhưng hệ sinh thái 2026 đã giải quyết triệt để nhiều điểm đau mà OSTEP chỉ ra: Linux io_uring thống nhất hoàn toàn Disk I/O và Network I/O vào cặp hàng đợi vòng SQ/CQ không khóa (0 syscall với SQPOLL), chấm dứt sự chia rẽ giữa epoll và POSIX AIO; trình biên dịch async/await (Rust, C++23, Go, Java Virtual Threads) xóa sổ nỗi ám ảnh 'manual stack management' bằng máy trạng thái tự động kết hợp Structured Concurrency; hệ thống kiểu Send/Sync của Rust chặn đứng 100% Data Race ngay tại thời điểm biên dịch; và ThreadSanitizer/KCSAN/Lockdep/Loom tự động săn lỗi đồng thời trước khi lên sản xuất.",
+      "verdict": "Sự hội tụ của Thread-per-Core, io_uring, async/await và an toàn kiểu tĩnh của Rust đã khép lại cuộc tranh luận kéo dài ba thập kỷ giữa 'Threads vs Events' theo hướng kế thừa tinh hoa cả hai trường phái."
+    },
+    {
+      "id": "storage-nvme-zns-cow-integrity",
+      "title": "6. I/O, HDD, RAID, Flash SSD & Hệ thống Tệp (FFS/WAL/LFS) → NVMe Gen5, ZNS, Erasure Coding & CoW (ZFS/Btrfs/bcachefs)",
+      "status": "evolved",
+      "statusLabel": "Nguyên lý cục bộ, WAL & toàn vẹn trường tồn; phần cứng chuyển sang NVMe/ZNS và FS sang CoW/Phân tán",
+      "originalText": "Chương 7 & 8 giải phẫu Polling/Interrupts/DMA, đĩa từ cơ học, RAID-0/1/4/5 (Small-Write Problem), NAND Flash/FTL/GC/Wear Leveling, kiến trúc VSFS/FFS, Crash Consistency (fsck vs Journaling), LFS (Segment/imap) và Data Integrity (LSE, Silent Corruption, Checksum, Misdirected/Lost Writes).",
+      "reality2026": "Chuẩn PCIe Gen5 NVMe (14+ GB/s, 64K hàng đợi SQ/CQ ghép trực tiếp Linux blk-mq) đã thay thế hoàn toàn giao diện đơn hàng đợi AHCI/SATA; NVMe ZNS và FDP dỡ bỏ lớp FTL hộp đen để triệt tiêu nghịch lý 'Log-on-Log' và kéo Write Amplification về sát 1,0. Trong trung tâm dữ liệu, Erasure Coding phân tán (Reed-Solomon, LRC) thay thế RAID-5 cổ điển vốn không thể rebuild an toàn trên ổ 30 TB. Ở tầng hệ thống tệp, các hệ thống Copy-on-Write tích hợp Merkle End-to-End Checksum và Snapshot O(1) — OpenZFS, Btrfs, Apple APFS và bcachefs (chính thức trong Linux 6.7+) — thống trị lưu trữ tin cậy, song hành cùng kho đối tượng bất biến (S3/Ceph) và lưu trữ tách rời NVMe-oF qua RDMA 400–800 Gbps.",
+      "verdict": "Dù thiết bị đã chuyển từ đĩa quay cơ khí sang NVMe Gen5 và cụm lưu trữ mạng RDMA, các nguyên lý bất hủ của OSTEP — tuần tự hóa ghi, bảo toàn cục bộ, cập nhật nguyên tử không mất dữ liệu và kiểm chứng toàn vẹn đầu-cuối — vẫn chi phối 100% thiết kế lưu trữ năm 2026."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Trừu tượng Tiến trình, Process API & Cơ chế LDE",
+      "originalTopic": "Tiến trình, PCB, 3 trạng thái, fork/exec/wait, Limited Direct Execution (User/Kernel modes, Trap Table, Timer Interrupt)",
+      "status2026": "evolved",
+      "modern2026": "clone3/posix_spawn, vDSO né syscall, vá kênh kề thực thi suy đoán (KPTI/eIBRS) & cách ly Container (Namespaces/cgroups v2)"
+    },
+    {
+      "ch": "02",
+      "title": "Lập lịch CPU — MLFQ, Chia sẻ Tỷ lệ & Đa bộ xử lý",
+      "originalTopic": "FIFO, SJF, STCF, Round-Robin, 5 quy tắc MLFQ, Lottery/Stride/CFS, SQMS vs MQMS, Cache Affinity & Work Stealing",
+      "status2026": "evolved",
+      "modern2026": "Linux EEVDF thay CFS, sched_ext nạp nóng bộ lập lịch eBPF/Rust, lập lịch CPU lai Big.LITTLE & nhận thức topo NUMA"
+    },
+    {
+      "ch": "03",
+      "title": "Không gian Địa chỉ Ảo, Phân đoạn & Quản lý Bộ nhớ Trống",
+      "originalTopic": "Address Space, Memory API (malloc/free), Base-and-Bounds, Segmentation, phân mảnh ngoại, Splitting/Coalescing, Buddy & Segregated Lists",
+      "status2026": "evolved",
+      "modern2026": "ASLR bảo mật địa chỉ, bộ cấp phát đa lõi hiện đại (jemalloc, mimalloc, tcmalloc) với thread-local caches & chống lỗi bộ nhớ (MTE/Rust)"
+    },
+    {
+      "ch": "04",
+      "title": "Phân trang (Paging), TLB, Bảng trang Đa tầng & Chính sách Thay trang",
+      "originalTopic": "Paging, PTE, TLB & ASID, bảng trang đa tầng & lai, Demand Paging/Swap, Belady OPT, LRU, Clock & chống Thrashing",
+      "status2026": "evolved",
+      "modern2026": "Bảng trang 5 tầng (LA57/Sv57), Huge Pages & Linux Folios, thuật toán MGLRU (Linux 6.1+), nén RAM zram/zswap & bộ nhớ phân tầng CXL"
+    },
+    {
+      "ch": "05",
+      "title": "Đa luồng, Lệnh Nguyên tử Phần cứng & Thiết kế Khóa",
+      "originalTopic": "Threads/TCB, Race Condition x86, POSIX pthreads, TAS/CAS/LL-SC/Ticket Lock, park/unpark, Linux futex, Two-Phase Locks, Sloppy Counter & MS Queue",
+      "status2026": "valid",
+      "modern2026": "Cốt lõi bất biến; mở rộng bằng MCS/qspinlock (PV-qspinlock), futex2/futex_waitv (NUMA), Lock-Free + Hazard Pointers (C++26) & EBR"
+    },
+    {
+      "ch": "06",
+      "title": "Biến Điều kiện, Semaphore, Sự kiện & Lỗi Đồng thời Kinh điển",
+      "originalTopic": "CV (Mesa vs Hoare, quy tắc while, Bounded Buffer), Semaphore/RWLock/Dining Philosophers/Zemaphore, Atomicity/Order/Coffman Deadlock, Event Loop select/AIO",
+      "status2026": "evolved",
+      "modern2026": "Linux io_uring thống nhất Disk/Network I/O không syscall, Rust Send/Sync chặn data race lúc biên dịch, async/await Structured Concurrency & TSan/Lockdep"
+    },
+    {
+      "ch": "07",
+      "title": "Thiết bị I/O, Đĩa Từ, Kiến trúc RAID & Nội tại Flash/NVMe SSD",
+      "originalTopic": "Polling vs Interrupts, DMA, MMIO/Port I/O, hình học HDD & SSTF/SCAN/SPTF, RAID-0/1/4/5 (Small-Write), NAND Flash SLC/MLC/TLC, FTL/GC/WAF/Wear Leveling",
+      "status2026": "evolved",
+      "modern2026": "PCIe Gen5 NVMe (64K hàng đợi SQ/CQ + blk-mq + IOPOLL), ZNS/FDP dỡ bỏ hộp đen FTL kéo WAF→1, Erasure Coding (Reed-Solomon/LRC) thay RAID-5"
+    },
+    {
+      "ch": "08",
+      "title": "Hệ thống Tệp (VSFS · FFS), Ghi nhật ký (Journaling), LFS & Toàn vẹn Dữ liệu",
+      "originalTopic": "UNIX FS API (fsync/rename/unlink/links), VSFS (Superblock/Bitmaps/Inodes), FFS Cylinder Groups, fsck vs WAL Journaling (Revoke), LFS (Segment/imap), LSE/Checksum/Misdirected/Lost Writes",
+      "status2026": "evolved",
+      "modern2026": "Hệ thống tệp Copy-on-Write (OpenZFS, Btrfs, APFS, Linux 6.7+ bcachefs) tích hợp cây Merkle Checksum & Snapshot O(1), lưu trữ đối tượng S3/Ceph & NVMe-oF"
+    }
+  ]
+}
