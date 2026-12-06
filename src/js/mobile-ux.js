@@ -1,6 +1,6 @@
 import { cleanChapterTitle, showToast, state } from "./state.js";
 import { getNearestHeadingForBlock, hideSelectionMarkBar, listAllMarks, toggleOrSaveMark } from "./marks.js";
-import { closeGlossaryDrawer, openGlossaryDrawer } from "./glossary.js";
+import { closeGlossaryDrawer, lookupSelectionText, openGlossaryDrawer } from "./glossary.js";
 import { openMarksModal } from "./marks.js";
 import { openSearch } from "./search.js";
 import { setDrawerOpen } from "./state.js";
@@ -15,6 +15,9 @@ let lastScrollY = window.scrollY;
 let scrollAnchorY = window.scrollY;
 let isBarsHidden = false;
 let mobileUxInitialized = false;
+let mobilePendingSelection = null;
+let mobileSelChangeTimer = null;
+let mobileSelTouchTimer = null;
 
 export function isMobileViewport() {
   return mobileMQ.matches;
@@ -321,6 +324,153 @@ function startChapterReadObserver(bodyEl, bookId, chId) {
   blocks.forEach((b) => activeReadObserver.observe(b));
 }
 
+function resolveSelectionBlock(sel, range) {
+  const candidates = [sel.anchorNode, sel.focusNode, range.startContainer, range.endContainer];
+  for (const node of candidates) {
+    const el = node?.nodeType === 3 ? node.parentElement : node;
+    const block = el?.closest?.(".chapter-body > [data-block-id]");
+    if (block) return block;
+  }
+
+  const common = range.commonAncestorContainer?.nodeType === 3
+    ? range.commonAncestorContainer.parentElement
+    : range.commonAncestorContainer;
+  const chapterBody = common?.closest?.(".chapter-body") || document.querySelector(".chapter-body");
+  if (!chapterBody || typeof range.intersectsNode !== "function") return null;
+
+  for (const child of chapterBody.children) {
+    if (child.hasAttribute("data-block-id") && range.intersectsNode(child)) {
+      return child;
+    }
+  }
+  return null;
+}
+
+function evaluateMobileSelectionBar() {
+  if (!isMobileViewport()) return;
+
+  const bar = document.getElementById("selection-mark-bar");
+  if (!bar) return;
+
+  const glossaryOpen = document.getElementById("book-glossary-drawer")?.hidden === false;
+  const marksOpen = document.getElementById("marks-modal")?.hidden === false;
+  const searchOpen = document.getElementById("search-modal")?.hidden === false;
+
+  if (document.body.dataset.view !== "chapter" || glossaryOpen || marksOpen || searchOpen) {
+    mobilePendingSelection = null;
+    return;
+  }
+
+  const sel = window.getSelection();
+  const txt = (sel?.toString() || "").trim();
+  if (txt.length === 0 || !sel.rangeCount) {
+    mobilePendingSelection = null;
+    if (!bar.hidden) hideSelectionMarkBar();
+    return;
+  }
+
+  const range = sel.getRangeAt(0);
+  const blockEl = resolveSelectionBlock(sel, range);
+  if (!blockEl) {
+    mobilePendingSelection = null;
+    return;
+  }
+
+  let rect = range.getBoundingClientRect();
+  if (!rect || (rect.width === 0 && rect.height === 0)) {
+    const rects = range.getClientRects?.();
+    if (rects && rects.length > 0) {
+      rect = rects[0];
+    } else {
+      const blockRect = blockEl.getBoundingClientRect();
+      rect = {
+        top: Math.max(80, blockRect.top),
+        left: Math.max(16, blockRect.left),
+        width: 24,
+        height: 20,
+      };
+    }
+  }
+
+  mobilePendingSelection = { blockEl, text: txt.slice(0, 260), rect };
+  bar.style.top = "";
+  bar.style.left = "";
+  bar.hidden = false;
+  document.body.classList.add("mobile-selection-active");
+}
+
+function scheduleMobileSelectionEval(delayMs = 150) {
+  if (!isMobileViewport()) return;
+  clearTimeout(mobileSelTouchTimer);
+  mobileSelTouchTimer = setTimeout(evaluateMobileSelectionBar, delayMs);
+}
+
+function bindMobileSelectionBar() {
+  document.addEventListener("selectionchange", () => {
+    if (!isMobileViewport()) return;
+    clearTimeout(mobileSelChangeTimer);
+    mobileSelChangeTimer = setTimeout(evaluateMobileSelectionBar, 150);
+  });
+
+  document.addEventListener("touchend", (e) => {
+    if (!isMobileViewport()) return;
+    if (e.target?.closest?.("#selection-mark-bar, #term-popover, #book-glossary-drawer")) return;
+    scheduleMobileSelectionEval(150);
+  }, { passive: true });
+
+  document.addEventListener("touchcancel", (e) => {
+    if (!isMobileViewport()) return;
+    if (e.target?.closest?.("#selection-mark-bar, #term-popover, #book-glossary-drawer")) return;
+    scheduleMobileSelectionEval(150);
+  }, { passive: true });
+
+  const bar = document.getElementById("selection-mark-bar");
+  if (bar) {
+    // Fallback if Chrome Android timing / single-char selection skipped marks.js pendingSelectionInfo
+    bar.addEventListener("click", (e) => {
+      if (!isMobileViewport() || bar.hidden || !mobilePendingSelection) return;
+      const { blockEl, text, rect } = mobilePendingSelection;
+
+      if (e.target.closest("#sel-lookup-trigger")) {
+        window.getSelection()?.removeAllRanges();
+        hideSelectionMarkBar();
+        mobilePendingSelection = null;
+        lookupSelectionText(text, rect);
+        return;
+      }
+
+      const colorBtn = e.target.closest("[data-sel-color]");
+      if (colorBtn) {
+        toggleOrSaveMark(blockEl, {
+          color: colorBtn.dataset.selColor,
+          highlightText: text,
+          forceSave: true,
+        });
+        window.getSelection()?.removeAllRanges();
+        hideSelectionMarkBar();
+        mobilePendingSelection = null;
+        return;
+      }
+
+      if (e.target.closest("#sel-note-trigger")) {
+        toggleOrSaveMark(blockEl, {
+          color: "amber",
+          highlightText: text,
+          askNote: true,
+          forceSave: true,
+        });
+        window.getSelection()?.removeAllRanges();
+        hideSelectionMarkBar();
+        mobilePendingSelection = null;
+      }
+    });
+  }
+
+  window.addEventListener("td:hide-selection-bar", () => {
+    mobilePendingSelection = null;
+  });
+}
+
 export function cleanupChapterMobileState() {
   if (activeReadObserver) {
     activeReadObserver.disconnect();
@@ -331,6 +481,9 @@ export function cleanupChapterMobileState() {
 
 export function onRouteWillChange() {
   cleanupChapterMobileState();
+  clearTimeout(mobileSelChangeTimer);
+  clearTimeout(mobileSelTouchTimer);
+  mobilePendingSelection = null;
   document.body.classList.remove("mobile-selection-active");
   syncMobileDockState();
 }
@@ -389,6 +542,7 @@ export function initMobileUx() {
   }
 
   bindBottomSheetGestures();
+  bindMobileSelectionBar();
   updateMobileDockMarksBadge();
   syncMobileDockState();
 
