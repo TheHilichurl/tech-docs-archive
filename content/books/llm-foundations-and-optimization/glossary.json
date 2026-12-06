@@ -1,0 +1,372 @@
+{
+  "categories": [
+    "Kiến trúc Transformer & Attention",
+    "Huấn luyện & Tối ưu hóa Mô hình",
+    "Tinh chỉnh Hiệu quả Tham số (PEFT & LoRA)",
+    "Giải tích Hạng thấp & Phục vụ Suy luận",
+    "Chưng cất Tri thức & Nén Mô hình",
+    "Hệ sinh thái LLM Hiện đại (2026)"
+  ],
+  "terms": [
+    {
+      "id": "scaled-dot-product-attention",
+      "term": "Tự chú ý Tích vô hướng có Tỷ lệ (Scaled Dot-Product Attention)",
+      "en": "Scaled Dot-Product Attention",
+      "category": "Kiến trúc Transformer & Attention",
+      "chapters": ["01", "02"],
+      "status2026": "valid",
+      "summary": "Phép toán lõi của Transformer tính trọng số liên kết giữa truy vấn Q và khóa K qua Softmax(QKᵀ / √d_k) V.",
+      "deepDive": "Hệ số chia √d_k giữ phương sai của tích vô hướng ở mức 1 khi chiều đầu chú ý d_k lớn, ngăn Softmax rơi vào vùng bão hòa nơi gradient gần như bằng 0. Toán học cốt lõi không đổi năm 2026 nhưng được thực thi ở tầng phần cứng bằng FlashAttention-2/3."
+    },
+    {
+      "id": "multi-head-attention",
+      "term": "Cơ chế Chú ý Đa đầu (Multi-Head Attention — MHA)",
+      "en": "Multi-Head Attention",
+      "category": "Kiến trúc Transformer & Attention",
+      "chapters": ["01", "02"],
+      "status2026": "evolved",
+      "summary": "Chiếu Q, K, V đồng thời sang h không gian con độc lập để mô hình nắm bắt cùng lúc nhiều loại quan hệ cú pháp và ngữ nghĩa.",
+      "deepDive": "Transformer 2017 dùng h = 8 hoặc 16 đầu độc lập. Đến năm 2026, để cắt giảm băng thông và bộ nhớ KV-Cache khi suy luận ngữ cảnh dài, các LLM hiện đại chuyển sang Grouped-Query Attention (GQA) hoặc Multi-Head Latent Attention (MLA)."
+    },
+    {
+      "id": "causal-masking",
+      "term": "Mặt nạ Nhân quả (Causal / Look-Ahead Masking)",
+      "en": "Causal Attention Masking",
+      "category": "Kiến trúc Transformer & Attention",
+      "chapters": ["01", "02"],
+      "status2026": "valid",
+      "summary": "Gán giá trị −∞ vào phần tam giác trên của ma trận điểm chú ý trước Softmax để token vị trí t không nhìn thấy token tương lai > t.",
+      "deepDive": "Đây là điều kiện bắt buộc bảo toàn tính tự hồi quy (autoregressive property) trong cả khối Decoder của Transformer 2017 lẫn mọi LLM Decoder-Only hiện đại như GPT, Llama, Qwen, Claude và Gemini."
+    },
+    {
+      "id": "positional-encoding-sinusoidal",
+      "term": "Mã hóa Vị trí Hình sin (Sinusoidal Positional Encoding)",
+      "en": "Sinusoidal Positional Encoding",
+      "category": "Kiến trúc Transformer & Attention",
+      "chapters": ["01"],
+      "status2026": "evolved",
+      "summary": "Cộng các sóng sin/cos có bước sóng hình học tăng dần vào vector nhúng đầu vào để bù đắp việc Self-Attention bất biến với thứ tự token.",
+      "deepDive": "Giúp Transformer 2017 biểu diễn độ lệch vị trí tương đối dưới dạng phép biến đổi tuyến tính, nhưng ngoại suy kém khi vượt độ dài huấn luyện. Năm 2026 đã được thay thế rộng rãi bởi RoPE (Rotary Position Embedding) kèm YaRN/NTK scaling."
+    },
+    {
+      "id": "position-wise-ffn",
+      "term": "Mạng Truyền thẳng theo Vị trí (Position-wise FFN / MLP)",
+      "en": "Position-wise Feed-Forward Network",
+      "category": "Kiến trúc Transformer & Attention",
+      "chapters": ["01", "03"],
+      "status2026": "evolved",
+      "summary": "Khối hai tầng tuyến tính áp dụng độc lập lên từng vị trí token với chiều ẩn mở rộng d_ff = 4 × d_model và hàm kích hoạt ReLU.",
+      "deepDive": "Trong các LLM hiện đại, ReLU FFN hai ma trận đã tiến hóa thành SwiGLU / GeGLU ba ma trận (gate_proj, up_proj, down_proj) với chiều ẩn thường xấp xỉ 8/3 × d_model, hoặc được tách thành hàng chục chuyên gia trong kiến trúc Sparse MoE."
+    },
+    {
+      "id": "layer-norm-residual",
+      "term": "Kết nối Phần dư & Chuẩn hóa Tầng (Residual & LayerNorm)",
+      "en": "Residual Connection & Layer Normalization",
+      "category": "Kiến trúc Transformer & Attention",
+      "chapters": ["01", "02"],
+      "status2026": "evolved",
+      "summary": "Công thức Post-LN LayerNorm(x + Sublayer(x)) giúp dòng gradient truyền xuyên suốt các tầng sâu của Transformer.",
+      "deepDive": "Post-LN năm 2017 dễ mất ổn định khi tăng chiều sâu lên hàng chục/trăm tầng và đòi hỏi warmup kỹ. Chuẩn công nghiệp năm 2026 là Pre-RMSNorm: bỏ bước trừ trung bình của LayerNorm để giảm chi phí bộ nhớ và đặt chuẩn hóa trước sublayer."
+    },
+    {
+      "id": "noam-lr-schedule",
+      "term": "Lịch trình Tốc độ học Warmup & Suy giảm Căn nghịch đảo (Noam Schedule)",
+      "en": "Noam Learning Rate Schedule",
+      "category": "Huấn luyện & Tối ưu hóa Mô hình",
+      "chapters": ["02"],
+      "status2026": "evolved",
+      "summary": "Tăng tuyến tính tốc độ học trong warmup_steps đầu tiên rồi giảm theo tỷ lệ step^(−0.5) nhân d_model^(−0.5).",
+      "deepDive": "Khởi đầu cho tư duy warmup bắt buộc khi huấn luyện Transformer với Adam. Giai đoạn 2024–2026 phổ biến Cosine Decay và lịch trình WSD (Warmup–Stable–Decay) cho phép tiếp tục tiền huấn luyện linh hoạt mà không cần chốt tổng số token trước."
+    },
+    {
+      "id": "label-smoothing",
+      "term": "Làm mượt Nhãn (Label Smoothing)",
+      "en": "Label Smoothing Regularization",
+      "category": "Huấn luyện & Tối ưu hóa Mô hình",
+      "chapters": ["02", "03"],
+      "status2026": "valid",
+      "summary": "Phân bổ một phần nhỏ xác suất mục tiêu ε_ls (ví dụ 0.1) sang các lớp khác thay vì vector one-hot tuyệt đối 1.0.",
+      "deepDive": "Làm tăng nhẹ perplexity trên tập huấn luyện nhưng ngăn mô hình trở nên quá tự tin (overconfident), giúp cải thiện rõ rệt điểm BLEU và độ chính xác suy luận; có liên hệ toán học chặt chẽ với nhãn mềm trong Chưng cất Tri thức."
+    },
+    {
+      "id": "beam-search-length-penalty",
+      "term": "Tìm kiếm Chùm & Phạt Độ dài (Beam Search & Length Penalty)",
+      "en": "Beam Search & Length Penalty",
+      "category": "Huấn luyện & Tối ưu hóa Mô hình",
+      "chapters": ["02", "03"],
+      "status2026": "evolved",
+      "summary": "Thuật toán giải mã giữ lại k ứng viên chuỗi có tổng log-xác suất cao nhất tại mỗi bước, kèm hệ số phạt độ dài α để tránh ưu tiên câu quá ngắn.",
+      "deepDive": "Là chuẩn vàng cho dịch máy và E2E NLG (Chương 2 & 3). Với LLM hội thoại và suy luận năm 2026, Beam Search nhường chỗ cho lấy mẫu có kiểm soát (Temperature, Top-p/Min-p) kết hợp Best-of-N / Tree Search có bộ kiểm chứng phần thưởng."
+    },
+    {
+      "id": "adamw-optimizer-states",
+      "term": "Trạng thái Bộ tối ưu hóa AdamW (Optimizer States)",
+      "en": "AdamW Optimizer States (First & Second Moments)",
+      "category": "Huấn luyện & Tối ưu hóa Mô hình",
+      "chapters": ["02", "03", "04"],
+      "status2026": "valid",
+      "summary": "Các tensor momentum bậc 1 (m_t), bậc 2 (v_t) và master weights FP32 mà AdamW phải duy trì cho từng tham số được huấn luyện.",
+      "deepDive": "Chiếm tới 12 byte/tham số (gấp 6× dung lượng trọng số FP16). Việc LoRA đóng băng W₀ loại bỏ hoàn toàn optimizer states cho 99.9% mô hình, giải thích trực tiếp mức tiết kiệm 3× VRAM huấn luyện trên GPT-3 175B (1.2 TB xuống 350 GB)."
+    },
+    {
+      "id": "autoregressive-lm",
+      "term": "Mô hình Ngôn ngữ Tự hồi quy (Autoregressive Language Model)",
+      "en": "Autoregressive Conditional Language Modeling",
+      "category": "Huấn luyện & Tối ưu hóa Mô hình",
+      "chapters": ["01", "03"],
+      "status2026": "valid",
+      "summary": "Phân rã xác suất chuỗi đích thành tích các xác suất có điều kiện từng token P(y_t | x, y_<t) từ trái sang phải.",
+      "deepDive": "Hàm mục tiêu tối đa hóa tổng log-xác suất (Phương trình 1 trong Chương 3) là nền tảng chung cho cả tiền huấn luyện (Next-Token Prediction) lẫn tinh chỉnh có giám sát (SFT) với Full Fine-Tuning và LoRA."
+    },
+    {
+      "id": "lora-reparametrization",
+      "term": "Tái tham số hóa Hạng thấp LoRA (Low-Rank Adaptation)",
+      "en": "LoRA: Low-Rank Adaptation",
+      "category": "Tinh chỉnh Hiệu quả Tham số (PEFT & LoRA)",
+      "chapters": ["03", "04"],
+      "status2026": "valid",
+      "summary": "Đóng băng trọng số gốc W₀ và học phần cập nhật phân rã hạng thấp ΔW = (α/r) BA với B ∈ R^(d×r), A ∈ R^(r×k), r ≪ min(d, k).",
+      "deepDive": "Khởi tạo A ~ N(0, σ²) và B = 0 để ΔW = 0 ngay bước đầu; khi triển khai có thể gộp trực tiếp W = W₀ + (α/r)BA nhằm đạt độ trễ suy luận phụ trội bằng đúng 0."
+    },
+    {
+      "id": "lora-alpha-scaling",
+      "term": "Hệ số Tỷ lệ α/r & Ổn định Hạng rsLoRA (α/√r)",
+      "en": "LoRA Scaling Factor & Rank-Stabilized LoRA",
+      "category": "Tinh chỉnh Hiệu quả Tham số (PEFT & LoRA)",
+      "chapters": ["03", "04"],
+      "status2026": "evolved",
+      "summary": "Nhân đầu ra nhánh LoRA với α/r để giảm nhu cầu tinh chỉnh lại learning rate khi thay đổi hạng r.",
+      "deepDive": "LoRA gốc dùng α/r khiến gradient bị suy giảm mạnh khi tăng r lên 64–256. Năm 2023–2026, rsLoRA sửa thành α/√r giúp mở rộng hạng lớn ổn định mà không làm sụp đổ phương sai cập nhật."
+    },
+    {
+      "id": "adapter-layers",
+      "term": "Tầng Nút cổ chai Adapter (Sequential Adapter Layers)",
+      "en": "Adapter Tuning (AdapterH / AdapterL / AdapterP)",
+      "category": "Tinh chỉnh Hiệu quả Tham số (PEFT & LoRA)",
+      "chapters": ["03", "04"],
+      "status2026": "obsolete",
+      "summary": "Chèn thêm hai tầng tuyến tính có hàm phi tuyến ở giữa nối tiếp vào từng khối Transformer để tinh chỉnh ít tham số.",
+      "deepDive": "Do chứa hàm phi tuyến ở giữa nên không thể gộp vào trọng số gốc, gây tăng độ trễ suy luận 20–30% ở batch size nhỏ (Bảng 1 & Hình 10) và tăng chi phí AllReduce khi sharding. Phần lớn đã bị LoRA thay thế trong triển khai LLM."
+    },
+    {
+      "id": "prefix-prompt-tuning",
+      "term": "Tinh chỉnh Tiền tố & Gợi nhắc Liên tục (Prefix / Prompt Tuning)",
+      "en": "Prefix-Embedding & Prefix-Layer Tuning",
+      "category": "Tinh chỉnh Hiệu quả Tham số (PEFT & LoRA)",
+      "chapters": ["03", "04"],
+      "status2026": "evolved",
+      "summary": "Học các vector token ảo chèn vào đầu chuỗi đầu vào (PreEmbed) hoặc chèn trực tiếp vào kích hoạt mọi tầng Transformer (PreLayer).",
+      "deepDive": "Chiếm dụng độ dài ngữ cảnh khả dụng, khó tối ưu, hiệu năng sụt giảm khi tăng quá nhiều token ảo (Hình 7) và rất yếu trong chế độ ít dữ liệu (MNLI-100). Tuy nhiên có tính trực giao nên kết hợp LoRA+PE mang lại lợi ích cộng hưởng."
+    },
+    {
+      "id": "bitfit",
+      "term": "Tinh chỉnh Chỉ Độ lệch (BitFit — Bias-only Fine-Tuning)",
+      "en": "BitFit: Bias-Term Fine-Tuning",
+      "category": "Tinh chỉnh Hiệu quả Tham số (PEFT & LoRA)",
+      "chapters": ["03"],
+      "status2026": "obsolete",
+      "summary": "Đóng băng toàn bộ ma trận trọng số và chỉ cập nhật các vector độ lệch (bias) của mạng Transformer.",
+      "deepDive": "Tiết kiệm tham số cực mạnh (0.1M trên RoBERTa-base) nhưng sức biểu diễn hạn chế trên các tác vụ sinh phức tạp; ngoài ra nhiều LLM hiện đại (như Llama) đã loại bỏ hoàn toàn bias ở các tầng chiếu tuyến tính."
+    },
+    {
+      "id": "qlora-nf4",
+      "term": "QLoRA & Kiểu dữ liệu 4-bit NormalFloat (NF4)",
+      "en": "Quantized LoRA (NF4, Double Quantization, Paged Optimizers)",
+      "category": "Tinh chỉnh Hiệu quả Tham số (PEFT & LoRA)",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Lượng tử hóa trọng số đóng băng W₀ xuống 4-bit NF4 kết hợp lượng tử hóa kép và Paged Optimizers, chỉ lan truyền ngược qua nhánh LoRA BF16.",
+      "deepDive": "NF4 tối ưu theo lý thuyết thông tin cho trọng số phân phối chuẩn. QLoRA cắt giảm thêm ~4× VRAM so với LoRA FP16, cho phép tinh chỉnh LLM 65B–70B trên một GPU 48 GB duy nhất mà giữ nguyên chất lượng 16-bit."
+    },
+    {
+      "id": "dora",
+      "term": "DoRA (Weight-Decomposed Low-Rank Adaptation)",
+      "en": "Weight-Decomposed Low-Rank Adaptation",
+      "category": "Tinh chỉnh Hiệu quả Tham số (PEFT & LoRA)",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Tách ma trận trọng số thành vector độ lớn m và ma trận hướng, chỉ áp dụng phân rã hạng thấp LoRA cho thành phần hướng.",
+      "deepDive": "Mô phỏng sát động lực cập nhật độ lớn–hướng của Full Fine-Tuning hơn LoRA thuần túy, vượt trội ở hạng nhỏ r = 4–8 và vẫn có thể hợp nhất hoàn toàn về một ma trận duy nhất để đạt 0 độ trễ suy luận."
+    },
+    {
+      "id": "lora-plus",
+      "term": "LoRA+ (Tốc độ học Bất đối xứng cho A và B)",
+      "en": "LoRA+ Asymmetric Learning Rates",
+      "category": "Tinh chỉnh Hiệu quả Tham số (PEFT & LoRA)",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Đặt tốc độ học cho ma trận B lớn hơn đáng kể so với ma trận A (η_B = λ η_A, λ ≈ 16) dựa trên phân tích giới hạn chiều rộng vô hạn μP.",
+      "deepDive": "Khắc phục hiện tượng học đặc trưng dưới tối ưu khi dùng cùng tốc độ học cho cả hai ma trận phân rã, tăng tốc hội tụ gấp 2× và nâng hiệu năng 1–2% hoàn toàn miễn phí về tài nguyên."
+    },
+    {
+      "id": "galore",
+      "term": "GaLore (Chiếu Gradient Hạng thấp)",
+      "en": "Gradient Low-Rank Projection",
+      "category": "Tinh chỉnh Hiệu quả Tham số (PEFT & LoRA)",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Chiếu ma trận gradient sang không gian con hạng thấp bằng SVD định kỳ để nén trạng thái Adam trong khi vẫn cập nhật toàn bộ trọng số ở hạng đầy đủ.",
+      "deepDive": "Vượt qua giới hạn không gian con cố định của LoRA, cho phép chạy cả tiền huấn luyện (pre-training) lẫn tinh chỉnh toàn phần LLM 7B trên một GPU tiêu dùng 24 GB."
+    },
+    {
+      "id": "intrinsic-rank",
+      "term": "Chiều Nội tại & Hạng Nội tại (Intrinsic Dimension / Rank)",
+      "en": "Intrinsic Dimension & Intrinsic Rank",
+      "category": "Giải tích Hạng thấp & Phục vụ Suy luận",
+      "chapters": ["03", "04"],
+      "status2026": "valid",
+      "summary": "Số bậc tự do thực sự tối thiểu cần thiết trong không gian tham số để thích nghi hiệu quả một mô hình tiền huấn luyện sang tác vụ hạ nguồn.",
+      "deepDive": "Hu et al. (2021) chứng minh ngay cả khi d_model = 12,288 trên GPT-3 175B, hạng nội tại của cập nhật ΔW trên nhiều tác vụ chỉ nhỏ tới r = 1 hoặc 2; nhưng với tác vụ nạp tri thức mới hoàn toàn hoặc ngôn ngữ mới, hạng nội tại đòi hỏi cao hơn nhiều."
+    },
+    {
+      "id": "grassmann-subspace-similarity",
+      "term": "Độ tương đồng Không gian con Grassmann φ(A, B, i, j)",
+      "en": "Grassmann Normalized Subspace Similarity",
+      "category": "Giải tích Hạng thấp & Phục vụ Suy luận",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Thước đo ‖U_A^(i⊤) U_B^j‖_F² / min(i, j) ∈ [0, 1] tính trung bình bình phương cosin các góc chính giữa hai không gian con vector kỳ dị.",
+      "deepDive": "Dùng trong Mục 7.2 để chứng minh các hướng kỳ dị đầu tiên của A_(r=8) và A_(r=64) chồng lấn mạnh (φ > 0.5 ở chiều 1), trong khi các chiều phụ trội ở r lớn chủ yếu là nhiễu huấn luyện."
+    },
+    {
+      "id": "feature-amplification-factor",
+      "term": "Hệ số Khuếch đại Đặc trưng (Feature Amplification Factor)",
+      "en": "Feature Amplification Factor ‖ΔW‖_F / ‖UᵀWVᵀ‖_F",
+      "category": "Giải tích Hạng thấp & Phục vụ Suy luận",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Tỷ số giữa chuẩn Frobenius của ΔW và hình chiếu của trọng số gốc W lên không gian con kỳ dị của ΔW.",
+      "deepDive": "Đạt tới ~21.5× tại r = 4 trên tầng 48 của GPT-3 175B (Bảng 7), hé lộ cơ chế cốt lõi của LoRA: không lặp lại các hướng kỳ dị mạnh nhất của W, mà khuếch đại cực mạnh một vài hướng đặc trưng yếu đặc thù cho tác vụ hạ nguồn."
+    },
+    {
+      "id": "multi-lora-serving",
+      "term": "Phục vụ Đa Adapter Động (S-LoRA, Punica & vLLM Multi-LoRA)",
+      "en": "Dynamic Multi-LoRA Serving (SGMV & Unified Paging)",
+      "category": "Giải tích Hạng thấp & Phục vụ Suy luận",
+      "chapters": ["03", "04"],
+      "status2026": "valid",
+      "summary": "Kiến trúc suy luận chạy chung một mô hình nền W₀ nhưng ghép lô đồng thời nhiều yêu cầu gắn các adapter LoRA (A_i, B_i) khác nhau.",
+      "deepDive": "Giải quyết giới hạn batching được nêu ở Mục 4.2 của LoRA gốc bằng nhân CUDA SGMV (Punica) và quản lý phân trang thống nhất KV-Cache + trọng số adapter (S-LoRA), cho phép một GPU phục vụ hàng nghìn mô hình cá nhân hóa cùng lúc."
+    },
+    {
+      "id": "knowledge-distillation",
+      "term": "Chưng cất Tri thức (Knowledge Distillation — KD)",
+      "en": "Knowledge Distillation (Teacher–Student Framework)",
+      "category": "Chưng cất Tri thức & Nén Mô hình",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Kỹ thuật chuyển giao năng lực tổng quát hóa từ một mô hình (hoặc quần thể) lớn nặng (Teacher) sang một mô hình nhỏ gọn (Student) dễ triển khai.",
+      "deepDive": "Thay vì chỉ học từ nhãn cứng đúng/sai (hard labels), mô hình Student học khớp phân phối xác suất đầu ra giàu thông tin của Teacher. Năm 2026, KD mở rộng mạnh sang chưng cất chuỗi suy luận (CoT/Reasoning Distillation) và mô hình nháp cho Speculative Decoding."
+    },
+    {
+      "id": "softmax-temperature",
+      "term": "Nhiệt độ Softmax (Softmax Temperature T)",
+      "en": "Softmax Temperature Scaling",
+      "category": "Chưng cất Tri thức & Nén Mô hình",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Tham số chia logit q_i = exp(z_i/T) / Σ exp(z_j/T) để làm phẳng phân phối xác suất khi T > 1, phơi bày cấu trúc tương đồng giữa các lớp sai.",
+      "deepDive": "Khi tính tổng hàm mất mát có trọng số giữa mục tiêu mềm (soft targets ở nhiệt độ T) và nhãn cứng (T = 1), thành phần gradient từ soft targets bị co lại theo hệ số 1/T², nên Hinton et al. (2015) yêu cầu nhân bù T² vào thành phần loss mềm."
+    },
+    {
+      "id": "dark-knowledge",
+      "term": "Tri thức Ẩn (Dark Knowledge & Soft Targets)",
+      "en": "Dark Knowledge in Soft Targets",
+      "category": "Chưng cất Tri thức & Nén Mô hình",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Thông tin tương đối cực kỳ giàu giá trị nằm trong các xác suất nhỏ của những lớp không đúng (ví dụ số '2' giống số '3' hơn số '7' gấp nhiều lần).",
+      "deepDive": "Soft targets truyền tải lượng ràng buộc thông tin cao hơn rất nhiều trên mỗi mẫu huấn luyện so với nhãn cứng one-hot, giúp Student học được biên quyết định mượt mà và thậm chí nhận diện đúng lớp mà nó chưa từng thấy trong tập truyền tải (như thí nghiệm thiếu toàn bộ chữ số 3 trên MNIST)."
+    },
+    {
+      "id": "logit-matching",
+      "term": "Khớp Logit (Logit Matching — Giới hạn Nhiệt độ Cao T → ∞)",
+      "en": "Logit Matching (High-Temperature Limit)",
+      "category": "Chưng cất Tri thức & Nén Mô hình",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Hinton et al. (2015) chứng minh khi nhiệt độ T tiến tới vô cực và các logit được chuẩn hóa trung bình 0, chưng cất bằng cross-entropy quy về tối thiểu hóa sai số bình phương 1/2 (z_i − v_i)² giữa logit của Student và Teacher.",
+      "deepDive": "Chứng minh này hợp nhất phương pháp chưng cất bằng nhiệt độ T với kỹ thuật nén mô hình khớp logit trực tiếp của Caruana et al. (2006) như một trường hợp đặc biệt, đồng thời chỉ ra ưu thế của nhiệt độ trung bình trong việc lọc bỏ các logit âm cực nhiễu."
+    },
+    {
+      "id": "specialist-models",
+      "term": "Quần thể Mô hình Chuyên gia (Specialist Models Ensemble)",
+      "en": "Generalist + Specialist Models Ensemble",
+      "category": "Chưng cất Tri thức & Nén Mô hình",
+      "chapters": ["05"],
+      "status2026": "evolved",
+      "summary": "Kết hợp một mô hình tổng quát (generalist) với nhiều mô hình chuyên gia huấn luyện song song trên các cụm lớp dễ nhầm lẫn (confusable clusters) kèm một lớp 'bụi' (dustbin class).",
+      "deepDive": "Giải pháp của Hinton et al. (2015) cho tập dữ liệu cực lớn JFT (100M ảnh, 15.000 lớp), huấn luyện nhanh và song song mà không cần cổng định tuyến học chung phức tạp; là tiền thân tư tưởng quan trọng dẫn tới kiến trúc Sparse Mixture-of-Experts hiện đại."
+    },
+    {
+      "id": "flash-attention",
+      "term": "FlashAttention (Chú ý Nhận thức Phân cấp Bộ nhớ I/O-Aware)",
+      "en": "FlashAttention-2 / FlashAttention-3",
+      "category": "Hệ sinh thái LLM Hiện đại (2026)",
+      "chapters": ["01", "02"],
+      "status2026": "valid",
+      "summary": "Thuật toán tính toán chính xác Scaled Dot-Product Attention bằng chia khối (tiling) trên SRAM nhanh và softmax trực tuyến (online softmax), không bao giờ ghi ma trận N×N xuống HBM.",
+      "deepDive": "Giảm độ phức tạp bộ nhớ từ O(N²) xuống O(N) và tăng tốc 2–4× mà không xấp xỉ kết quả. Phiên bản FlashAttention-3 tận dụng tối đa cơ chế bất đồng bộ TMA và FP8 Tensor Cores trên GPU Hopper/Blackwell."
+    },
+    {
+      "id": "rope-embedding",
+      "term": "Nhúng Vị trí Xoay (RoPE — Rotary Position Embedding)",
+      "en": "Rotary Position Embedding",
+      "category": "Hệ sinh thái LLM Hiện đại (2026)",
+      "chapters": ["01"],
+      "status2026": "valid",
+      "summary": "Áp dụng phép quay góc phụ thuộc vị trí trực tiếp lên cặp tọa độ của vector Q và K để tích vô hướng QᵀK chỉ phụ thuộc vào khoảng cách tương đối m − n.",
+      "deepDive": "Thay thế hoàn toàn mã hóa vị trí hình sin cộng trực tiếp của Transformer 2017 trong gần như mọi LLM mở hiện đại (Llama, Qwen, DeepSeek, Gemma, Mistral), hỗ trợ mở rộng cửa sổ ngữ cảnh từ 4K lên 128K–1M+ token."
+    },
+    {
+      "id": "gqa-mla",
+      "term": "Chú ý Truy vấn Nhóm (GQA) & Chú ý Tiềm ẩn Đa đầu (MLA)",
+      "en": "Grouped-Query Attention & Multi-Head Latent Attention",
+      "category": "Hệ sinh thái LLM Hiện đại (2026)",
+      "chapters": ["01", "02"],
+      "status2026": "valid",
+      "summary": "Các cải tiến kiến trúc MHA nhằm nén mạnh dung lượng KV-Cache trong suy luận ngữ cảnh dài.",
+      "deepDive": "GQA chia sẻ chung một đầu K/V cho mỗi nhóm đầu Q; còn MLA (DeepSeek-V2/V3) áp dụng chính tư duy nén hạng thấp chiếu K và V vào một vector tiềm ẩn chung c_KV, cắt giảm >90% bộ nhớ KV-Cache mà vẫn giữ chất lượng ngang MHA."
+    },
+    {
+      "id": "kv-cache-paged-attention",
+      "term": "Bộ nhớ đệm KV-Cache & PagedAttention",
+      "en": "KV-Cache & PagedAttention",
+      "category": "Hệ sinh thái LLM Hiện đại (2026)",
+      "chapters": ["01", "02"],
+      "status2026": "valid",
+      "summary": "Lưu lại các tensor Key và Value của token đã xử lý để tránh tính lại ở mỗi bước sinh tự hồi quy; PagedAttention chia KV-Cache thành các trang nhớ ảo chống phân mảnh VRAM.",
+      "deepDive": "Biến nút cổ chai suy luận LLM từ compute-bound sang memory-bandwidth-bound. PagedAttention (vLLM) kết hợp lượng tử hóa KV-Cache (FP8/INT4) và Prefix Caching tăng thông lượng phục vụ gấp nhiều lần."
+    },
+    {
+      "id": "reasoning-distillation",
+      "term": "Chưng cất Suy luận (Reasoning / CoT Distillation)",
+      "en": "Reasoning & Chain-of-Thought Distillation",
+      "category": "Hệ sinh thái LLM Hiện đại (2026)",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Chuyển giao năng lực tư duy nhiều bước từ mô hình suy luận khổng lồ (như DeepSeek-R1, o3) sang các mô hình 7B–32B bằng cách huấn luyện trên các vết suy luận (reasoning traces) chất lượng cao.",
+      "deepDive": "Mở rộng triệt để khái niệm chưng cất của Hinton (2015) từ khớp logit ở mức token đơn lẻ sang chưng cất quỹ đạo suy luận dài (sequence-level & on-policy distillation), chứng minh mô hình nhỏ chưng cất vượt xa mô hình tự học bằng RL từ đầu."
+    },
+    {
+      "id": "sparse-moe",
+      "term": "Hỗn hợp Chuyên gia Thưa (Sparse Mixture-of-Experts — MoE)",
+      "en": "Sparse Mixture-of-Experts",
+      "category": "Hệ sinh thái LLM Hiện đại (2026)",
+      "chapters": ["01", "05"],
+      "status2026": "valid",
+      "summary": "Thay thế khối FFN dày đặc bằng hàng chục đến hàng trăm mạng chuyên gia song song, nhưng mỗi token chỉ kích hoạt Top-k chuyên gia qua mạng định tuyến (Router).",
+      "deepDive": "Tách rời tổng dung lượng tri thức (hàng trăm tỷ tham số) khỏi chi phí tính toán trên mỗi token (chỉ kích hoạt vài chục tỷ tham số), trở thành kiến trúc chủ đạo cho các mô hình biên giới năm 2025–2026 (DeepSeek-V3/R1, Qwen3-MoE, Llama 4)."
+    },
+    {
+      "id": "dpo-grpo-lora",
+      "term": "Căn chỉnh Hậu huấn luyện Kết hợp LoRA (DPO & GRPO)",
+      "en": "DPO / GRPO Post-Training with LoRA",
+      "category": "Hệ sinh thái LLM Hiện đại (2026)",
+      "chapters": ["03", "04"],
+      "status2026": "valid",
+      "summary": "Dùng LoRA làm lớp tham số cập nhật cho tối ưu hóa ưu tiên trực tiếp (DPO) hoặc học tăng cường nhóm không cần mạng phê bình (GRPO).",
+      "deepDive": "Giúp loại bỏ việc phải lưu thêm bản sao Reference Model trong VRAM (chỉ cần tắt tạm adapter LoRA để lấy xác suất tham chiếu) và cho phép đồng bộ trọng số siêu tốc trong vòng lặp RL phân tán."
+    }
+  ]
+}

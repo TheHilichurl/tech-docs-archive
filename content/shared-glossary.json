@@ -1,0 +1,374 @@
+{
+  "title": "Từ điển Thuật ngữ Kỹ thuật Chung Toàn Thư viện",
+  "subtitle": "Hệ thống hóa các khái niệm cốt lõi giao thoa giữa Kiến trúc CPU, Dịch ngược, Khai thác Lỗ hổng, Học sâu LLM và Hệ thống Cloud-Native — tự động liên kết ngược (backlinks) tới từng tài liệu và chương đề cập.",
+  "categories": [
+    "Kiến trúc CPU, Hợp ngữ & ABI",
+    "Khai thác Lỗ hổng & Bảo mật Hệ thống",
+    "Dịch ngược & Nội tại Hệ điều hành",
+    "Kiến trúc Transformer & Học sâu",
+    "Tối ưu hóa & Thu nhỏ Mô hình AI",
+    "Vận hành Hệ thống & Cloud-Native"
+  ],
+  "terms": [
+    {
+      "id": "x86-64-abi",
+      "term": "Chuẩn Giao diện Nhị phân Ứng dụng x86-64 (x86-64 ABI)",
+      "en": "x86-64 Calling Convention & ABI",
+      "category": "Kiến trúc CPU, Hợp ngữ & ABI",
+      "tags": ["#assembly", "#low-level", "#reverse-engineering"],
+      "aliases": ["x86-64 ABI", "System V AMD64", "Windows x64 ABI", "Shadow Space", "Red Zone", "calling convention"],
+      "summary": "Bộ quy ước cấp nhị phân quy định cách truyền tham số qua thanh ghi/stack, thanh ghi nào phải bảo toàn (callee-saved), căn chỉnh ngăn xếp 16 byte và cơ chế unwind ngoại lệ.",
+      "deepDive": "Windows x64 ABI dùng RCX, RDX, R8, R9 (và XMM0–XMM3) cùng 32 byte Shadow Space bắt buộc và bảo toàn XMM6–XMM15. Ngược lại, System V AMD64 ABI (Linux/macOS) dùng RDI, RSI, RDX, RCX, R8, R9 (và XMM0–XMM7), có Red Zone 128 byte bên dưới RSP cho hàm lá và không bảo toàn bất kỳ thanh ghi XMM/YMM/ZMM nào."
+    },
+    {
+      "id": "stack-frame",
+      "term": "Khung ngăn xếp (Stack Frame)",
+      "en": "Stack Frame / Activation Record",
+      "category": "Kiến trúc CPU, Hợp ngữ & ABI",
+      "tags": ["#assembly", "#exploitation", "#reverse-engineering"],
+      "aliases": ["Stack Frame", "khung ngăn xếp", "EBP", "RBP", "ESP", "RSP", "Return Address"],
+      "summary": "Vùng nhớ tạm cấp phát trên Call Stack cho mỗi lần gọi hàm, lưu địa chỉ trả về (Return Address), con trỏ khung cũ (Saved Frame Pointer) và các biến cục bộ.",
+      "deepDive": "Trên kiến trúc x86/x64, Stack tăng trưởng về phía địa chỉ thấp. Khi hàm bị tràn bộ đệm cục bộ, dữ liệu dư tràn theo chiều tăng địa chỉ và ghi đè trực tiếp Saved EBP/RBP cùng Return Address, mở ra lỗ hổng Stack Buffer Overflow cổ điển."
+    },
+    {
+      "id": "rip-relative-addressing",
+      "term": "Đánh địa chỉ tương đối theo RIP (RIP-Relative Addressing)",
+      "en": "RIP-Relative Addressing",
+      "category": "Kiến trúc CPU, Hợp ngữ & ABI",
+      "tags": ["#assembly", "#low-level", "#reverse-engineering"],
+      "aliases": ["RIP-relative", "RIP-Relative", "Position-Independent Code", "PIC", "PIE"],
+      "summary": "Chế độ đánh địa chỉ đặc trưng của x86-64 cho phép truy cập dữ liệu tĩnh bằng khoảng lệch 32-bit có dấu tính từ con trỏ lệnh RIP hiện tại.",
+      "deepDive": "Giúp tạo mã độc lập vị trí (PIC/PIE) gọn nhẹ không cần thủ thuật CALL/POP tìm địa chỉ gốc như x86 32-bit, đồng thời là nền tảng giúp ASLR tải tệp thực thi ở địa chỉ ngẫu nhiên mà không làm giảm hiệu năng truy xuất biến toàn cục."
+    },
+    {
+      "id": "out-of-order-execution",
+      "term": "Thực thi loạn thứ tự (Out-of-Order Execution — OoO)",
+      "en": "Out-of-Order Execution & Register Renaming",
+      "category": "Kiến trúc CPU, Hợp ngữ & ABI",
+      "tags": ["#assembly", "#low-level", "#systems"],
+      "aliases": ["Out-of-Order", "OoO", "Register Renaming", "Reorder Buffer", "ROB", "execution ports"],
+      "summary": "Cơ chế vi kiến trúc CPU giải mã lệnh thành vi thao tác (µops), đổi tên thanh ghi vật lý để triệt tiêu phụ thuộc giả (WAR/WAW) và thực thi song song các lệnh độc lập trước khi hoàn tất theo đúng thứ tự chương trình.",
+      "deepDive": "Nhờ OoO và Register Renaming, việc phá vỡ chuỗi phụ thuộc dữ liệu (dependency chains) quan trọng hơn nhiều so với việc giảm số lệnh thuần túy; đồng thời đây cũng là nguồn gốc vật lý của các tấn công kênh kề thực thi suy đoán (Spectre)."
+    },
+    {
+      "id": "branch-prediction",
+      "term": "Dự đoán rẽ nhánh (Branch Prediction)",
+      "en": "Branch Predictor (BTB / TAGE / RSB)",
+      "category": "Kiến trúc CPU, Hợp ngữ & ABI",
+      "tags": ["#assembly", "#low-level", "#cybersecurity"],
+      "aliases": ["Branch Prediction", "dự đoán rẽ nhánh", "BTB", "TAGE", "CMOV", "branchless", "Spectre"],
+      "summary": "Phần cứng dự đoán hướng nhảy và đích nhảy của các lệnh điều kiện trước khi điều kiện được tính xong để giữ pipeline CPU luôn đầy.",
+      "deepDive": "Một lần đoán sai (branch misprediction) tốn 14–20 chu kỳ xung nhịp để xả pipeline. Với dữ liệu ngẫu nhiên khó đoán, lập trình viên thường chuyển sang mã không nhánh (branchless) bằng CMOVcc hoặc phép toán bitmask."
+    },
+    {
+      "id": "simd-avx",
+      "term": "Tập lệnh Vector SIMD (SSE / AVX2 / AVX-512 / AVX10)",
+      "en": "Single Instruction, Multiple Data (SIMD)",
+      "category": "Kiến trúc CPU, Hợp ngữ & ABI",
+      "tags": ["#assembly", "#low-level", "#ai-llm"],
+      "aliases": ["SIMD", "AVX2", "AVX-512", "AVX10", "FMA3", "XMM", "YMM", "ZMM", "VZEROUPPER"],
+      "summary": "Kỹ thuật xử lý song song dữ liệu cấp thanh ghi, áp dụng cùng một phép toán lên 4, 8, 16 hoặc 64 phần tử cùng lúc trên các thanh ghi 128/256/512-bit.",
+      "deepDive": "SIMD là xương sống của tăng tốc đồ họa, nén dữ liệu và suy luận AI trên CPU. Khi lập trình x86-64 cần chú ý căn chỉnh bộ nhớ, thanh ghi mặt nạ k0–k7 (AVX-512) và lệnh VZEROUPPER để tránh hình phạt chuyển trạng thái SSE-AVX."
+    },
+    {
+      "id": "cache-hierarchy",
+      "term": "Phân cấp Bộ nhớ đệm & Dòng Cache (CPU Cache Line)",
+      "en": "CPU Cache Hierarchy & False Sharing",
+      "category": "Kiến trúc CPU, Hợp ngữ & ABI",
+      "tags": ["#assembly", "#low-level", "#systems"],
+      "aliases": ["Cache Line", "L1d", "L1i", "uop cache", "µop cache", "False Sharing", "SoA", "AoS", "prefetch"],
+      "summary": "Hệ thống bộ nhớ tốc độ cao (L1, L2, L3) truyền dữ liệu theo từng khối 64 byte (Cache Line) nhằm che giấu độ trễ hàng trăm chu kỳ của RAM chính.",
+      "deepDive": "Tổ chức dữ liệu thân thiện với Cache (Structure of Arrays — SoA), tránh False Sharing giữa các luồng CPU cùng ghi vào một dòng 64 byte, và tránh xung đột tập hợp (4K Aliasing) thường mang lại mức tăng tốc gấp nhiều lần tối ưu từng lệnh đơn lẻ."
+    },
+    {
+      "id": "little-endian",
+      "term": "Thứ tự Byte Little-Endian",
+      "en": "Little-Endian Byte Order",
+      "category": "Kiến trúc CPU, Hợp ngữ & ABI",
+      "tags": ["#assembly", "#reverse-engineering", "#exploitation"],
+      "aliases": ["Little-Endian", "little-endian"],
+      "summary": "Quy ước lưu byte có trọng số thấp nhất (LSB) ở địa chỉ bộ nhớ thấp nhất, được áp dụng chuẩn trên kiến trúc x86, x86-64 và phần lớn ARM64.",
+      "deepDive": "Khi đọc kết xuất bộ nhớ (memory dump) hoặc chế tạo payload ghi đè địa chỉ trả về trong Buffer Overflow, giá trị 0x08048430 phải được tuần tự hóa thành chuỗi byte \\x30\\x84\\x04\\x08."
+    },
+    {
+      "id": "ieee-754",
+      "term": "Số thực Dấu phẩy động IEEE 754 (FP32 / BF16 / FP8)",
+      "en": "IEEE 754 Floating-Point Formats",
+      "category": "Kiến trúc CPU, Hợp ngữ & ABI",
+      "tags": ["#assembly", "#machine-learning", "#ai-llm"],
+      "aliases": ["IEEE 754", "BF16", "FP16", "FP8", "mantissa", "exponent"],
+      "summary": "Chuẩn biểu diễn số thực bằng bit dấu, phần mũ (exponent) và phần định trị (mantissa), mở rộng từ float/double truyền thống sang BF16 và FP8 cho huấn luyện AI.",
+      "deepDive": "BF16 giữ nguyên 8 bit mũ như FP32 để tránh tràn số khi huấn luyện mạng Transformer sâu, trong khi giảm phần định trị xuống 7 bit nhằm tăng gấp đôi băng thông bộ nhớ và tốc độ Tensor Core."
+    },
+    {
+      "id": "stack-buffer-overflow",
+      "term": "Tràn bộ đệm Ngăn xếp (Stack Buffer Overflow)",
+      "en": "Stack-Based Buffer Overflow",
+      "category": "Khai thác Lỗ hổng & Bảo mật Hệ thống",
+      "tags": ["#cybersecurity", "#exploitation", "#low-level"],
+      "aliases": ["Buffer Overflow", "tràn bộ đệm", "strcpy", "Smashing The Stack"],
+      "summary": "Lỗ hổng an toàn bộ nhớ xảy ra khi chương trình ghi dữ liệu vượt quá dung lượng bộ đệm cục bộ trên Stack, làm hỏng dữ liệu lân cận và ghi đè địa chỉ trả về của hàm.",
+      "deepDive": "Được Aleph One hệ thống hóa kinh điển trong Phrack #49 (1996). Khi hàm kết thúc bằng lệnh RET, CPU bật địa chỉ bị kẻ tấn công kiểm soát vào EIP/RIP, chiếm quyền điều khiển luồng thực thi tiến trình."
+    },
+    {
+      "id": "shellcode",
+      "term": "Mã vỏ thực thi độc lập (Shellcode)",
+      "en": "Position-Independent Shellcode",
+      "category": "Khai thác Lỗ hổng & Bảo mật Hệ thống",
+      "tags": ["#cybersecurity", "#exploitation", "#assembly"],
+      "aliases": ["Shellcode", "shellcode", "execve", "int 0x80", "NULL byte"],
+      "summary": "Chuỗi byte mã máy độc lập vị trí được tiêm vào bộ nhớ tiến trình mục tiêu để thực hiện lời gọi hệ thống (như mở shell /bin/sh) mà không chứa ký tự cấm như byte 0x00.",
+      "deepDive": "Vì các hàm chuỗi C như strcpy dừng sao chép khi gặp byte 0x00, shellcode phải tự tạo số 0 bằng phép xor thanh ghi với chính nó và dùng kỹ thuật JMP/CALL (x86) hoặc địa chỉ tương đối RIP (x64) để lấy con trỏ chuỗi."
+    },
+    {
+      "id": "nop-sled",
+      "term": "Đường trượt NOP (NOP Sled / NOP Slide)",
+      "en": "NOP Sled",
+      "category": "Khai thác Lỗ hổng & Bảo mật Hệ thống",
+      "tags": ["#cybersecurity", "#exploitation", "#assembly"],
+      "aliases": ["NOP sled", "NOP Sled", "0x90", "đường trượt NOP"],
+      "summary": "Dãy lệnh không làm gì (0x90 trên x86/x64) đặt ngay trước shellcode để mở rộng vùng đáp an toàn khi địa chỉ Stack thực tế chỉ có thể ước lượng tương đối.",
+      "deepDive": "Nếu địa chỉ trả về giả mạo nhảy trúng bất kỳ byte nào trong vùng NOP Sled, CPU sẽ trượt tuần tự qua toàn bộ chuỗi 0x90 cho tới khi chạm lệnh đầu tiên của shellcode."
+    },
+    {
+      "id": "aslr-pie",
+      "term": "Ngẫu nhiên hóa Bố cục Không gian Địa chỉ (ASLR & PIE)",
+      "en": "Address Space Layout Randomization & PIE",
+      "category": "Khai thác Lỗ hổng & Bảo mật Hệ thống",
+      "tags": ["#cybersecurity", "#exploitation", "#os-internals"],
+      "aliases": ["ASLR", "PIE", "Position Independent Executable", "High-Entropy ASLR"],
+      "summary": "Cơ chế bảo vệ của hệ điều hành ngẫu nhiên hóa địa chỉ cơ sở của Stack, Heap, thư viện động và (với PIE) cả phân đoạn mã thực thi mỗi lần chạy tiến trình.",
+      "deepDive": "ASLR vô hiệu hóa các địa chỉ nhảy cố định (hardcoded address) trong khai thác cổ điển, buộc kẻ tấn công hiện đại phải kết hợp thêm lỗ hổng rò rỉ thông tin (Information Leak) để tính lại địa chỉ thực tế trong RAM."
+    },
+    {
+      "id": "nx-dep",
+      "term": "Chống thực thi dữ liệu trên Stack/Heap (NX / DEP / W^X)",
+      "en": "No-Execute Bit / Data Execution Prevention",
+      "category": "Khai thác Lỗ hổng & Bảo mật Hệ thống",
+      "tags": ["#cybersecurity", "#exploitation", "#os-internals"],
+      "aliases": ["NX", "DEP", "W^X", "No-Execute", "PAGE_EXECUTE_READWRITE", "RWX"],
+      "summary": "Cơ chế phần cứng đánh dấu bit NX/XD trong bảng trang nhớ nhằm ngăn CPU thực thi mã máy nằm trong các vùng dữ liệu như Stack và Heap.",
+      "deepDive": "Thực thi nguyên tắc W^X (Write XOR Execute): một trang nhớ có thể ghi hoặc có thể thực thi, không đồng thời cả hai. NX chấm dứt kỷ nguyên tiêm shellcode trực tiếp lên Stack, đẩy kỹ thuật khai thác sang ret2libc và ROP."
+    },
+    {
+      "id": "stack-canary",
+      "term": "Giá trị Canh gác Ngăn xếp (Stack Canary / GS Cookie)",
+      "en": "Stack Canary / StackGuard",
+      "category": "Khai thác Lỗ hổng & Bảo mật Hệ thống",
+      "tags": ["#cybersecurity", "#exploitation", "#assembly"],
+      "aliases": ["Stack Canary", "StackGuard", "GS Cookie", "__stack_chk_fail", "canary"],
+      "summary": "Giá trị ngẫu nhiên được trình biên dịch chèn giữa biến cục bộ và Saved EBP/Return Address, rồi kiểm tra lại ngay trước lệnh RET.",
+      "deepDive": "Nếu một lỗi tràn bộ đệm tuyến tính ghi đè tới Return Address, nó tất yếu làm biến đổi Stack Canary; hàm lập tức gọi __stack_chk_fail() và chấm dứt tiến trình trước khi kẻ tấn công chiếm được luồng điều khiển."
+    },
+    {
+      "id": "rop",
+      "term": "Lập trình Hướng Trả về (ROP — Return-Oriented Programming)",
+      "en": "Return-Oriented Programming",
+      "category": "Khai thác Lỗ hổng & Bảo mật Hệ thống",
+      "tags": ["#cybersecurity", "#exploitation", "#assembly"],
+      "aliases": ["ROP", "Return-Oriented Programming", "ret2libc", "gadget"],
+      "summary": "Kỹ thuật vượt qua NX/DEP bằng cách ghép nối các đoạn mã hợp lệ sẵn có kết thúc bằng lệnh RET (gọi là gadgets) thông qua danh sách địa chỉ giả trên Stack.",
+      "deepDive": "Thay vì tiêm mã mới, kẻ tấn công tái sử dụng chính mã thực thi đã được hệ điều hành cấp quyền chạy trong binary hoặc libc để gọi mprotect/VirtualProtect hoặc thực thi chuỗi hệ thống tùy ý."
+    },
+    {
+      "id": "cfi-cet-pac",
+      "term": "Toàn vẹn Luồng Điều khiển Phần cứng (CFI · Intel CET · ARM PAC)",
+      "en": "Control-Flow Integrity, Intel CET & ARM64 PAC",
+      "category": "Khai thác Lỗ hổng & Bảo mật Hệ thống",
+      "tags": ["#cybersecurity", "#exploitation", "#low-level"],
+      "aliases": ["Intel CET", "Shadow Stack", "ARM PAC", "Pointer Authentication", "CFI", "CFG", "XFG", "IBT", "MTE"],
+      "summary": "Thế hệ phòng thủ phần cứng chống ROP/JOP bằng cách lưu bản sao địa chỉ trả về trong vùng Shadow Stack được bảo vệ hoặc ký mật mã lên các bit cao của con trỏ.",
+      "deepDive": "Intel CET (SHSTK + IBT) đối chiếu địa chỉ RET với Shadow Stack không thể ghi bằng lệnh MOV thường; ARM64 PAC xác thực chữ ký con trỏ trước khi nhảy; Windows CFG/XFG kiểm tra tính hợp lệ của lời gọi gián tiếp."
+    },
+    {
+      "id": "virtual-memory-paging",
+      "term": "Bộ nhớ Ảo & Bảng trang (Virtual Memory & Page Tables)",
+      "en": "Virtual Memory & Paging",
+      "category": "Dịch ngược & Nội tại Hệ điều hành",
+      "tags": ["#os-internals", "#low-level", "#reverse-engineering"],
+      "aliases": ["Virtual Memory", "bộ nhớ ảo", "VirtualAlloc", "VirtualProtect", "Page Table", "TLB", "MMU"],
+      "summary": "Cơ chế MMU ánh xạ không gian địa chỉ riêng biệt của từng tiến trình sang khung trang RAM vật lý kèm cờ quyền đọc/ghi/thực thi (R/W/X).",
+      "deepDive": "Mọi tiến trình đều thấy một không gian địa chỉ tuyến tính độc lập, đảm bảo cô lập tiến trình. Các kỹ thuật đọc/ghi bộ nhớ từ ngoài tiến trình, cấp phát vùng nhớ tiêm mã hay đổi quyền trang nhớ đều phải đi qua API quản lý bộ nhớ ảo của nhân OS."
+    },
+    {
+      "id": "pe-elf-format",
+      "term": "Định dạng Tệp Thực thi PE (Windows) & ELF (Linux)",
+      "en": "Portable Executable (PE) & ELF Binary Formats",
+      "category": "Dịch ngược & Nội tại Hệ điều hành",
+      "tags": ["#reverse-engineering", "#os-internals", "#exploitation"],
+      "aliases": ["PE Header", "ELF", ".text", ".data", ".bss", "IAT", "GOT", "PLT", "RELRO"],
+      "summary": "Cấu trúc tệp nhị phân chuẩn chứa tiêu đề, các phân đoạn mã/dữ liệu (.text, .rdata, .data, .bss) và bảng liên kết hàm động (IAT trên Windows, GOT/PLT trên Linux).",
+      "deepDive": "Nắm rõ bố cục PE và ELF là điều kiện tiên quyết để phân tích tĩnh, thực hiện IAT/GOT hooking, kiểm tra cờ bảo mật (NX, PIE, RELRO, ASLR) và hiểu quy trình nạp động của hệ điều hành."
+    },
+    {
+      "id": "hooking-trampoline",
+      "term": "Chặn và Chuyển hướng Hàm (IAT Hook · Inline Hook · Trampoline)",
+      "en": "Function Hooking & Trampoline Detour",
+      "category": "Dịch ngược & Nội tại Hệ điều hành",
+      "tags": ["#reverse-engineering", "#low-level", "#cybersecurity"],
+      "aliases": ["Inline Hook", "IAT Hook", "Trampoline", "Detours", "MinHook", "Hooking"],
+      "summary": "Kỹ thuật chuyển hướng luồng gọi hàm sang mã tùy biến bằng cách sửa con trỏ bảng nhập (IAT/GOT) hoặc ghi đè lệnh nhảy JMP ở đầu hàm đích kèm đoạn Trampoline thực thi lại các byte bị ghi đè.",
+      "deepDive": "Được dùng rộng rãi trong gỡ lỗi, thu thập telemetry, tương thích ứng dụng lẫn phân tích hành vi. Trong môi trường bảo mật 2026 (HVCI, kiểm tra toàn vẹn mã nguồn), việc sửa trang mã thực thi bị giám sát chặt ở mức nhân và hypervisor."
+    },
+    {
+      "id": "kernel-ring0-driver",
+      "term": "Chế độ Nhân & Trình điều khiển Ring 0 (Kernel Mode / Driver)",
+      "en": "Ring 0 Kernel Mode & HVCI",
+      "category": "Dịch ngược & Nội tại Hệ điều hành",
+      "tags": ["#os-internals", "#cybersecurity", "#low-level"],
+      "aliases": ["Ring 0", "Kernel", "HVCI", "VBS", "ObRegisterCallbacks", "Anti-Cheat", "syscall"],
+      "summary": "Mức đặc quyền cao nhất của CPU nơi nhân hệ điều hành và driver hoạt động với toàn quyền truy cập bộ nhớ vật lý, bảng trang và phần cứng.",
+      "deepDive": "Các cơ chế bảo vệ hiện đại như Windows VBS/HVCI sử dụng ảo hóa phần cứng (Virtual Trust Level 1 — Ring -1) để bảo vệ cả nhân Ring 0 khỏi việc nạp mã chưa ký hoặc sửa đổi bảng hàm hệ thống."
+    },
+    {
+      "id": "scaled-dot-product-attention",
+      "term": "Cơ chế Chú ý Tích vô hướng có Tỷ lệ (Scaled Dot-Product Attention)",
+      "en": "Scaled Dot-Product Attention",
+      "category": "Kiến trúc Transformer & Học sâu",
+      "tags": ["#ai-llm", "#machine-learning"],
+      "aliases": ["Scaled Dot-Product Attention", "Self-Attention", "Attention(Q, K, V)", "softmax"],
+      "summary": "Phép toán cốt lõi của Transformer tính trọng số tương đồng giữa truy vấn Q và khóa K, chia cho căn bậc hai chiều dk trước khi qua Softmax và nhân với giá trị V.",
+      "deepDive": "Hệ số chia sqrt(dk) giữ phương sai của tích vô hướng ở mức 1 khi dk lớn, ngăn Softmax rơi vào vùng bão hòa có đạo hàm gần bằng 0. Nhược điểm là độ phức tạp bộ nhớ và tính toán O(n^2) theo độ dài ngữ cảnh n."
+    },
+    {
+      "id": "mha-gqa-mla",
+      "term": "Chú ý Đa đầu & Tối ưu KV-Cache (MHA → MQA → GQA → MLA)",
+      "en": "Multi-Head, Grouped-Query & Multi-Head Latent Attention",
+      "category": "Kiến trúc Transformer & Học sâu",
+      "tags": ["#ai-llm", "#machine-learning"],
+      "aliases": ["Multi-Head Attention", "GQA", "MQA", "MLA", "KV-Cache", "KV Cache"],
+      "summary": "Tiến hóa của cơ chế chú ý song song nhiều không gian con nhằm giảm dung lượng bộ nhớ KV-Cache vốn là nút thắt băng thông khi suy luận LLM chuỗi dài.",
+      "deepDive": "MHA gốc (2017) cấp riêng cặp K/V cho từng đầu Q. GQA (Llama 3, Qwen, Mistral) chia sẻ chung một nhóm K/V cho nhiều đầu Q, còn MLA (DeepSeek-V2/V3) nén K/V vào vector ẩn bậc thấp (low-rank latent) để giảm KV-Cache hơn 90%."
+    },
+    {
+      "id": "positional-encoding-rope",
+      "term": "Mã hóa Vị trí Hình sin & Xoay (Sinusoidal PE → RoPE)",
+      "en": "Positional Encoding & Rotary Position Embedding (RoPE)",
+      "category": "Kiến trúc Transformer & Học sâu",
+      "tags": ["#ai-llm", "#machine-learning"],
+      "aliases": ["Positional Encoding", "RoPE", "Rotary Position Embedding", "YaRN"],
+      "summary": "Cơ chế tiêm thông tin thứ tự token vào kiến trúc Self-Attention vốn bất biến theo hoán vị.",
+      "deepDive": "Transformer 2017 cộng sóng sin/cos vào embedding đầu vào. Đến 2026, chuẩn mực thực tế là RoPE: xoay trực tiếp từng cặp chiều của vector Q và K theo góc tỷ lệ với vị trí, giúp tích vô hướng Q·K chỉ phụ thuộc khoảng cách tương đối (m - n) và dễ mở rộng ngữ cảnh qua YaRN."
+    },
+    {
+      "id": "flash-attention",
+      "term": "FlashAttention (Tiling nhận biết phân cấp bộ nhớ GPU)",
+      "en": "IO-Aware Exact Attention (FlashAttention-1/2/3)",
+      "category": "Kiến trúc Transformer & Học sâu",
+      "tags": ["#ai-llm", "#machine-learning", "#low-level"],
+      "aliases": ["FlashAttention", "Online Softmax", "SRAM", "HBM", "IO-Aware"],
+      "summary": "Thuật toán tính toán chính xác Scaled Dot-Product Attention mà không bao giờ ghi ma trận N×N xuống bộ nhớ HBM chậm, nhờ chia khối (tiling) trong SRAM tốc độ cao và kỹ thuật Online Softmax.",
+      "deepDive": "Minh họa hoàn hảo cho giao thoa giữa tối ưu phần cứng tầng thấp và AI: giảm bộ nhớ từ O(N^2) xuống O(N) và tăng tốc huấn luyện/suy luận 2–4× mà không cần xấp xỉ làm mất độ chính xác."
+    },
+    {
+      "id": "rmsnorm-swiglu",
+      "term": "Pre-RMSNorm & Hàm kích hoạt có Cổng SwiGLU",
+      "en": "Pre-LayerNorm / RMSNorm & SwiGLU FFN",
+      "category": "Kiến trúc Transformer & Học sâu",
+      "tags": ["#ai-llm", "#machine-learning"],
+      "aliases": ["RMSNorm", "SwiGLU", "Pre-LN", "Post-LN", "Feed-Forward"],
+      "summary": "Hai cải tiến kiến trúc chuẩn hóa giúp Transformer hàng chục đến hàng trăm tỷ tham số huấn luyện ổn định không cần warmup quá khắt khe và biểu diễn phi tuyến tốt hơn ReLU.",
+      "deepDive": "Pre-LN giữ dòng thặng dư (residual stream) sạch để gradient truyền thẳng về lớp đầu; RMSNorm bỏ bước trừ trung bình để giảm chi phí đồng bộ bộ nhớ; SwiGLU kết hợp hàm SiLU với cơ chế cổng nhân phần tử."
+    },
+    {
+      "id": "mixture-of-experts",
+      "term": "Hỗn hợp Chuyên gia Thưa (Sparse Mixture of Experts — MoE)",
+      "en": "Sparse Mixture of Experts (MoE)",
+      "category": "Kiến trúc Transformer & Học sâu",
+      "tags": ["#ai-llm", "#machine-learning", "#systems"],
+      "aliases": ["Mixture of Experts", "Mixtures of Experts", "MoE", "gating network", "router"],
+      "summary": "Kiến trúc tách khối FFN thành nhiều mạng con chuyên biệt (experts) và dùng mạng định tuyến (router) chỉ kích hoạt một tập con nhỏ (ví dụ Top-2 hoặc Top-8) cho mỗi token.",
+      "deepDive": "Cho phép mở rộng tổng dung lượng tri thức lên hàng trăm tỷ tham số trong khi chi phí tính toán FLOPs mỗi token chỉ tương đương một mô hình dày đặc cỡ nhỏ — hiện thực hóa ý tưởng mô hình chuyên gia từ bài báo Hinton (2015) ở quy mô toàn cầu."
+    },
+    {
+      "id": "lora-peft",
+      "term": "Thích ứng Hạng thấp (LoRA — Low-Rank Adaptation)",
+      "en": "Low-Rank Adaptation (LoRA)",
+      "category": "Tối ưu hóa & Thu nhỏ Mô hình AI",
+      "tags": ["#ai-llm", "#machine-learning"],
+      "aliases": ["LoRA", "Low-Rank Adaptation", "intrinsic rank", "DoRA", "rsLoRA", "PEFT"],
+      "summary": "Phương pháp tinh chỉnh hiệu quả tham số giữ nguyên trọng số gốc W0 và chỉ huấn luyện cặp ma trận hạng thấp B·A (r << d), sau đó cộng gộp W = W0 + (α/r)BA để không tăng độ trễ suy luận.",
+      "deepDive": "Dựa trên giả thuyết độ cập nhật trọng số khi tinh chỉnh có hạng nội tại (intrinsic rank) rất thấp. LoRA giảm VRAM tối ưu hóa lên tới 3× và cho phép phục vụ đồng thời hàng trăm bộ adapter chuyên biệt trên cùng một mô hình nền."
+    },
+    {
+      "id": "qlora-quantization",
+      "term": "Lượng tử hóa & QLoRA (NF4 / INT4 / FP8)",
+      "en": "QLoRA, NormalFloat4 & Weight Quantization",
+      "category": "Tối ưu hóa & Thu nhỏ Mô hình AI",
+      "tags": ["#ai-llm", "#machine-learning"],
+      "aliases": ["QLoRA", "NF4", "NormalFloat", "quantization", "lượng tử hóa", "Double Quantization"],
+      "summary": "Kỹ thuật nén trọng số mô hình gốc xuống 4-bit (như chuẩn thông tin tối ưu NF4 cho phân phối chuẩn) kết hợp lượng tử hóa kép và bộ tối ưu hóa phân trang để tinh chỉnh mô hình 65B–70B trên một GPU đơn.",
+      "deepDive": "Giữ nguyên độ chính xác tinh chỉnh ngang với 16-bit toàn phần bằng cách giải lượng tử trọng số về BF16 ngay trong lúc tính toán trên thanh ghi GPU, trong khi chỉ lưu trạng thái optimizer cho các ma trận LoRA nhỏ."
+    },
+    {
+      "id": "knowledge-distillation",
+      "term": "Chưng cất Tri thức & Tri thức Ẩn (Knowledge Distillation)",
+      "en": "Knowledge Distillation & Dark Knowledge",
+      "category": "Tối ưu hóa & Thu nhỏ Mô hình AI",
+      "tags": ["#ai-llm", "#machine-learning"],
+      "aliases": ["Knowledge Distillation", "chưng cất tri thức", "Dark Knowledge", "soft targets", "Temperature"],
+      "summary": "Huấn luyện mô hình học sinh nhỏ gọn mô phỏng phân phối xác suất mềm (soft targets với nhiệt độ T > 1) hoặc chuỗi suy luận của mô hình thầy lớn hơn.",
+      "deepDive": "Xác suất của các lớp sai mang thông tin hình học phong phú về độ tương đồng giữa các khái niệm (Dark Knowledge). Năm 2026, chưng cất mở rộng mạnh sang on-policy logit distillation và chưng cất chuỗi tư duy (Chain-of-Thought / Reasoning Distillation)."
+    },
+    {
+      "id": "build-release-run",
+      "term": "Tách bạch Chu trình Build – Release – Run & Ảnh Bất biến",
+      "en": "Build, Release, Run & Immutable Artifacts",
+      "category": "Vận hành Hệ thống & Cloud-Native",
+      "tags": ["#operations", "#systems"],
+      "aliases": ["Build, Release, Run", "OCI", "immutable", "Docker", "GitOps", "ArgoCD"],
+      "summary": "Nguyên tắc tách rời tuyệt đối khâu biên dịch mã nguồn thành gói thực thi bất biến (Build), kết hợp gói đó với cấu hình môi trường thành bản phát hành định danh (Release), và khởi chạy trên hạ tầng (Run).",
+      "deepDive": "Trong hệ sinh thái 2026, Build tương ứng với xây dựng OCI Container Image ký số (Cosign/SLSA), Release là manifest GitOps gắn digest bất biến, và Run là Kubernetes Pod không cho phép sửa mã trực tiếp trên production."
+    },
+    {
+      "id": "stateless-processes",
+      "term": "Tiến trình Không trạng thái Chia sẻ-Không (Stateless Share-Nothing)",
+      "en": "Stateless Share-Nothing Processes",
+      "category": "Vận hành Hệ thống & Cloud-Native",
+      "tags": ["#operations", "#systems"],
+      "aliases": ["Stateless", "Share-Nothing", "Sticky Session", "Horizontal Scaling", "Pod", "HPA"],
+      "summary": "Mọi dữ liệu cần lưu trữ bền vững phải nằm ở dịch vụ hậu phương có trạng thái (database, Redis, object storage), tuyệt đối không dựa vào RAM hay đĩa cục bộ của tiến trình ứng dụng.",
+      "deepDive": "Đây là điều kiện cần để mở rộng ngang tự động (Kubernetes HPA/KEDA), triển khai không gián đoạn (rolling update) và chạy mô hình Serverless scale-to-zero."
+    },
+    {
+      "id": "backing-services",
+      "term": "Dịch vụ Hậu phương như Tài nguyên Gắn kết (Backing Services)",
+      "en": "Attached Backing Services",
+      "category": "Vận hành Hệ thống & Cloud-Native",
+      "tags": ["#operations", "#systems"],
+      "aliases": ["Backing Services", "backing service", "tài nguyên gắn kết", "Service Mesh", "connection string"],
+      "summary": "Xem cơ sở dữ liệu, hàng đợi thông điệp, bộ nhớ đệm và API bên ngoài là các tài nguyên mạng có thể tháo lắp qua URL/thông tin xác thực mà không cần sửa mã nguồn.",
+      "deepDive": "Tạo khả năng thay thế linh hoạt giữa PostgreSQL cục bộ khi phát triển và dịch vụ được quản lý (RDS/Cloud SQL) khi vận hành thực tế, cũng như chuyển vùng dự phòng sự cố nhanh chóng."
+    },
+    {
+      "id": "config-secret-management",
+      "term": "Cấu hình Tách rời & Quản lý Bí mật (Config & Secrets 2026)",
+      "en": "Externalized Configuration & Secret Management",
+      "category": "Vận hành Hệ thống & Cloud-Native",
+      "tags": ["#operations", "#cybersecurity", "#systems"],
+      "aliases": ["biến môi trường", "environment variables", "Vault", "OIDC", "External Secrets", "Workload Identity"],
+      "summary": "Nguyên tắc tách hoàn toàn thông số biến đổi theo môi trường ra khỏi mã nguồn, nhưng nâng cấp từ biến môi trường thuần sang kho quản lý bí mật chuyên dụng.",
+      "deepDive": "Biến môi trường thuần dễ rò rỉ qua /proc/self/environ, log lỗi hoặc ảnh chụp container. Thực hành chuẩn 2026 dùng Workload Identity (OIDC/SPIFFE) không cần khóa tĩnh, kết hợp HashiCorp Vault hoặc External Secrets Operator gắn bí mật tạm vào tmpfs."
+    },
+    {
+      "id": "disposability-graceful-shutdown",
+      "term": "Khả năng Sẵn sàng Thay thế & Tắt êm ái (Disposability & SIGTERM)",
+      "en": "Disposability & Graceful Shutdown",
+      "category": "Vận hành Hệ thống & Cloud-Native",
+      "tags": ["#operations", "#systems"],
+      "aliases": ["Disposability", "SIGTERM", "Graceful Shutdown", "preStop", "idempotent"],
+      "summary": "Tiến trình phải khởi động trong vài giây và xử lý tín hiệu SIGTERM êm ái (ngừng nhận kết nối mới, hoàn tất tác vụ đang dở, đóng kết nối DB) trước khi bị kết liễu bằng SIGKILL.",
+      "deepDive": "Đặc biệt sống còn trên Kubernetes (Spot/Preemptible nodes, Pod eviction) và Serverless: kết hợp readinessProbe, preStop hook và hàng đợi công việc có tính lũy đẳng (idempotent) để không mất yêu cầu người dùng."
+    },
+    {
+      "id": "structured-observability-otel",
+      "term": "Dòng Sự kiện Nhật ký & Khả năng Quan sát (Logs → OpenTelemetry)",
+      "en": "Event Stream Logs & OpenTelemetry Observability",
+      "category": "Vận hành Hệ thống & Cloud-Native",
+      "tags": ["#operations", "#systems"],
+      "aliases": ["OpenTelemetry", "OTel", "stdout", "event stream", "distributed tracing", "Observability"],
+      "summary": "Ứng dụng không tự quản lý tệp log mà xuất dòng sự kiện có cấu trúc (JSON) ra stdout hoặc gửi tín hiệu qua chuẩn mở OpenTelemetry gồm Logs, Metrics và Distributed Traces.",
+      "deepDive": "Trong hệ thống vi dịch vụ phân tán năm 2026, nhật ký văn bản đơn lẻ không đủ truy vết độ trễ liên dịch vụ; gắn TraceID/SpanID chuẩn W3C Trace Context là yêu cầu bắt buộc cho mọi dịch vụ sản xuất."
+    }
+  ]
+}

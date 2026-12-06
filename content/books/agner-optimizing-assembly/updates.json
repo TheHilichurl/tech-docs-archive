@@ -1,0 +1,104 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Vi kiến trúc: Agner Fog → Thực tế 2026",
+  "subtitle": "Kiểm định khách quan 6 trụ cột kỹ thuật trong chuyên luận 'Optimizing Subroutines in Assembly Language' của Agner Fog trước bước tiến của Intel APX, CET, Zen 5, AVX10, 3D V-Cache, TMA và hệ sinh thái C++26 / Rust năm 2026.",
+  "pillars": [
+    {
+      "id": "x86-64-to-apx",
+      "title": "1. Tập thanh ghi & Mã hóa Lệnh x86-64 → Intel APX (32 GPRs & NDD)",
+      "status": "evolved",
+      "statusLabel": "Cốt lõi giữ nguyên; Intel APX mở rộng lên 32 GPRs",
+      "book2016": "Chương 1–3 & 10 trình bày hệ thanh ghi x86-64 kinh điển gồm 16 thanh ghi đa dụng (RAX–R15), tiền tố REX 1 byte, dạng lệnh số nguyên 2 toán hạng (phá hủy 1 thanh ghi nguồn), byte ModR/M–SIB và địa chỉ RIP-relative.",
+      "reality2026": "Toàn bộ nền tảng x86-64 vẫn là chuẩn thống trị trên PC và máy chủ, nhưng Intel đã công bố và đẩy mạnh triển khai phần mở rộng lịch sử Intel APX (Advanced Performance Extensions): nhân đôi số thanh ghi đa dụng từ 16 lên 32 (bổ sung R16–R31 qua tiền tố REX2 2 byte), đưa dạng 3 toán hạng không phá hủy nguồn (NDD — New Data Destination) xuống các lệnh số nguyên, bổ sung PUSH2/POP2 và lệnh ghi cờ có điều kiện (CCMP/CTEST).",
+      "verdict": "Nắm vững mã hóa ModR/M, SIB, REX và địa chỉ RIP-relative là nền tảng bắt buộc không thể thay thế. Các nguyên tắc tối ưu thanh ghi của Agner Fog sẽ càng phát huy hiệu quả khi compiler và CPU thế hệ APX loại bỏ phần lớn tình trạng tràn thanh ghi (register spilling)."
+    },
+    {
+      "id": "abi-and-cet",
+      "title": "2. Chuẩn ABI (Windows x64 / SysV AMD64) & Bảo mật Luồng Điều khiển (Intel CET)",
+      "status": "evolved",
+      "statusLabel": "ABI ổn định; bổ sung bắt buộc Intel CET & Shadow Stack",
+      "book2016": "Chương 4 & 8 hệ thống hóa toàn diện quy ước gọi hàm Windows x64 (RCX/RDX/R8/R9, Shadow Space 32 byte, XMM6–15 callee-saved) và System V AMD64 (RDI/RSI/RDX/RCX/R8/R9, Red Zone 128 byte), kèm bảng căn chỉnh stack 16-byte và macro đa nền tảng.",
+      "reality2026": "Cả Windows x64 ABI lẫn System V AMD64 ABI vẫn giữ nguyên tính tương thích nhị phân tuyệt đối trong năm 2026. Tuy nhiên, phần cứng hiện đại (Intel Gen 11+ / AMD Zen 3+) kết hợp hệ điều hành đã phổ cập Intel CET (Shadow Stack kiểm tra lệnh RET và Indirect Branch Tracking yêu cầu chỉ thị ENDBR64 tại mọi đích gọi/nhảy gián tiếp) cùng Windows CFG/XFG và Linux FineIBT.",
+      "verdict": "Hợp đồng ABI trong sách vẫn chính xác 100%, nhưng mọi hàm hợp ngữ viết tay cho thư viện sản xuất năm 2026 cần tuân thủ nghiêm ngặt cặp CALL/RET chuẩn (không sửa địa chỉ trả về trên stack) và chèn ENDBR64 ở đầu các điểm vào hàm có thể bị gọi gián tiếp."
+    },
+    {
+      "id": "ooo-pipeline-spectre",
+      "title": "3. Đường ống Thực thi Loạn thứ tự (OoO), Dự đoán Rẽ nhánh & Spectre / BHI",
+      "status": "evolved",
+      "statusLabel": "Đường ống rộng 6–8 wide; thêm chi phí vá thực thi suy đoán",
+      "book2016": "Chương 9 tập trung vào kiến trúc OoO 4-wide (Skylake/Haswell/Zen 1–3), ROB ~192–256 mục, đổi tên thanh ghi, phá chuỗi phụ thuộc dữ liệu, dự đoán nhánh động và lập trình không nhánh bằng CMOVcc/SETcc/bitmask.",
+      "reality2026": "Các vi kiến trúc 2024–2026 như Intel Golden Cove / Lion Cove và AMD Zen 4 / Zen 5 đã mở rộng lên 6–8 wide Decode/Dispatch, ROB vượt mốc 448–576 mục, µop Cache 5K–6.7K µops và bộ dự đoán TAGE-SC-L dự đoán tới 2 nhánh taken/chu kỳ. Ở chiều ngược lại, các cơ chế chống lỗ hổng kênh kề thực thi suy đoán (Spectre v2, BHI, Retbleed) như IBPB, eIBRS, BHB clearing và FineIBT tạo thêm chi phí đáng kể cho lời gọi gián tiếp và chuyển ngữ cảnh syscall.",
+      "verdict": "Nguyên lý Latency vs Reciprocal Throughput và phá vỡ chuỗi phụ thuộc ngày càng cấp thiết vì cửa sổ OoO càng rộng thì chuỗi phụ thuộc nối tiếp càng bỏ phí nhiều cổng thực thi. Số biến cộng dồn tối ưu nay thường tăng từ 4 lên 6–8."
+    },
+    {
+      "id": "cache-3dvcache-tma",
+      "title": "4. Phân cấp Bộ nhớ đệm, AMD 3D V-Cache & Phương pháp Phân tích TMA",
+      "status": "valid",
+      "statusLabel": "Còn nguyên giá trị cốt lõi; nâng tầm bằng 3D V-Cache & TMA",
+      "book2016": "Chương 11–12 giải phẫu dòng cache 64 byte, set-associative contention, 4K Aliasing, Store-to-Load Forwarding, False Sharing, SoA vs AoS, Non-Temporal Stores và đếm tay µops theo từng Execution Port trong vòng lặp DAXPY.",
+      "reality2026": "Kích thước Cache Line 64 byte và các bẫy vật lý (4K Aliasing, False Sharing, Store Forwarding Stall) vẫn không đổi trong năm 2026. Phần cứng có bước nhảy vọt với L2 1–3 MB/lõi, AMD 3D V-Cache đẩy L3 lên 96–128 MB+ mỗi CCD (nâng ngưỡng dùng Non-Temporal Store lên hàng chục MB) và DDR5 đa kênh. Trong thực hành, kỹ sư kết hợp lý thuyết Agner Fog với khung chuẩn Top-Down Microarchitecture Analysis (TMA: perf stat --topdown, Intel VTune, AMD uProf) và bộ mô phỏng tĩnh llvm-mca / uiCA.",
+      "verdict": "Đây là phần có tuổi thọ kỹ thuật cao nhất toàn bộ cuốn sách: mọi quy tắc về tính cục bộ dữ liệu, SoA, căn chỉnh và giảm loop overhead đều áp dụng trực tiếp và hiệu quả ngay trên phần cứng 2026."
+    },
+    {
+      "id": "simd-zen5-avx10",
+      "title": "5. Lập trình Vector SIMD: AVX2 / AVX-512 → AMD Zen 5, Intel AVX10 & ARM64 SVE2",
+      "status": "evolved",
+      "statusLabel": "Xóa định kiến hạ xung AVX-512; hợp nhất theo chuẩn AVX10",
+      "book2016": "Chương 13 & 15 phân tích sâu SSE → AVX2 → FMA3 → AVX-512 (ZMM0–31, k0–k7), hình phạt trộn SSE–AVX (VZEROUPPER), bảng tra VPSHUFB/VPERMI2B, CPU dispatching qua CPUID+XGETBV, trong bối cảnh AVX-512 phân mảnh nhiều cờ con và từng gây hạ xung trên Intel đời cũ.",
+      "reality2026": "Định kiến 'AVX-512 làm giảm xung nặng' đã chấm dứt nhờ AMD Zen 4 và đặc biệt AMD Zen 5 với đường dẫn dữ liệu 512-bit nguyên khối không hạ xung. Về phía Intel, chuẩn hợp nhất AVX10 (AVX10.1 / AVX10.2) thay thế ma trận cờ AVX-512 rời rạc bằng phiên bản số nguyên thống nhất hỗ trợ đồng bộ trên cả P-core và E-core tương lai. Song song đó, hệ sinh thái ARM64 bùng nổ với NEON, SVE2 (vector độc lập độ dài có predication) và SME/SME2 cho ma trận AI.",
+      "verdict": "Tư duy lập trình không nhánh bằng mặt nạ k0–k7, hoán vị trong thanh ghi (VPSHUFB/VPERMI2B), tránh trộn SSE/VEX và kiểm tra CPUID+XGETBV vẫn là kỹ năng cốt lõi bậc nhất cho kỹ sư hiệu năng cao năm 2026."
+    },
+    {
+      "id": "inline-asm-to-intrinsics-simd",
+      "title": "6. Từ Hợp ngữ Viết tay & Inline ASM → Intrinsics, C++26 std::simd & Rust",
+      "status": "evolved",
+      "statusLabel": "Inline ASM suy giảm; Intrinsics, Highway & std::simd lên ngôi",
+      "book2016": "Chương 5–7 & 16–18 so sánh Intrinsics C++, Inline Assembly (MASM trên MSVC 32-bit, cú pháp AT&T khó dùng trên GCC/Clang), viết module NASM/YASM rời và dùng RDTSC/PMC để đo đạc.",
+      "reality2026": "MSVC x64 hoàn toàn không hỗ trợ Inline Assembly; trình biên dịch LLVM/Clang và GCC 14/15 đạt khả năng lập lịch lệnh và tự động vector hóa cực mạnh (nhất là khi kết hợp PGO/BOLT). Trong thực chiến 2026, 95% mã SIMD hiệu năng cao được viết bằng Compiler Intrinsics, thư viện đa kiến trúc như Google Highway / xsimd, chuẩn C++26 std::simd hoặc Rust std::arch + std::simd — chỉ giữ lại hợp ngữ NASM/GAS viết tay cho các kernel lõi tối thượng (mật mã học hằng thời gian, codec FFmpeg/dav1d, BLAS/GGML).",
+      "verdict": "Khuyến nghị chiến lược của Agner Fog ('chỉ viết Assembly khi Intrinsics và trình biên dịch không thể đạt mục tiêu, nhưng phải đọc được Assembly để kiểm chứng trình biên dịch') càng đúng hơn bao giờ hết trong năm 2026."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Kiến trúc x86-64, Thanh ghi & Mã hóa lệnh",
+      "topic2016": "16 GPRs (RAX–R15), ModR/M, SIB, REX, RIP-relative, kỷ luật dùng ASM",
+      "status2026": "evolved",
+      "modern2026": "Nền tảng giữ nguyên; mở rộng lên Intel APX (32 GPRs, REX2, 3-toán hạng NDD)"
+    },
+    {
+      "ch": "02",
+      "title": "Chuẩn ABI & Quy ước Gọi hàm x86-64",
+      "topic2016": "Windows x64 vs System V AMD64, Shadow Space, Red Zone, thư viện đa nền tảng",
+      "status2026": "evolved",
+      "modern2026": "ABI nhị phân giữ nguyên; bổ sung Intel CET (Shadow Stack, ENDBR64) & FineIBT"
+    },
+    {
+      "ch": "03",
+      "title": "Compiler Intrinsics, Inline ASM & Thư viện",
+      "topic2016": "Intrinsics <immintrin.h>, VCL, GCC/MASM Inline ASM, NASM/YASM/MASM",
+      "status2026": "evolved",
+      "modern2026": "Inline ASM ít dùng; ưu tiên Intrinsics, Google Highway, C++26 std::simd, Rust std::arch & PGO/BOLT"
+    },
+    {
+      "ch": "04",
+      "title": "Đường ống OoO, Dự đoán Rẽ nhánh & Kích thước Mã",
+      "topic2016": "OoO, Register Renaming, Latency/Throughput, CMOV/Bitmask, Multi-byte NOP",
+      "status2026": "evolved",
+      "modern2026": "6–8 wide decode (Lion Cove/Zen 5), ROB >500; chú ý chi phí Spectre v2/BHI/IBPB/FineIBT"
+    },
+    {
+      "ch": "05",
+      "title": "Phân cấp Cache, Căn chỉnh & Tối ưu Vòng lặp",
+      "topic2016": "64B Cache Line, 4K Aliasing, False Sharing, SoA, Non-Temporal Store, DAXPY",
+      "status2026": "valid",
+      "modern2026": "Cốt lõi bất biến; mở rộng với AMD 3D V-Cache, DDR5 & chuẩn phân tích TMA (perf/VTune/llvm-mca/uiCA)"
+    },
+    {
+      "ch": "06",
+      "title": "Vector SIMD, CPU Dispatching, Bẫy Lệnh & Đo lường",
+      "topic2016": "SSE→AVX2→AVX-512, VZEROUPPER, VPSHUFB, CPUID+XGETBV, tránh DIV/XCHG, RDTSC/PMC",
+      "status2026": "evolved",
+      "modern2026": "Zen 5 chạy 512-bit nguyên khối không hạ xung; chuẩn hợp nhất Intel AVX10; đối chiếu ARM64 SVE2/SME"
+    }
+  ]
+}

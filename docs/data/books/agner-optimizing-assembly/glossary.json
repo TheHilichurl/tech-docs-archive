@@ -1,0 +1,371 @@
+{
+  "categories": [
+    "Kiến trúc & Mã hóa x86-64",
+    "Chuẩn ABI & Biên dịch",
+    "Vi kiến trúc & Đường ống OoO",
+    "Bộ nhớ đệm & Vòng lặp",
+    "Vector SIMD & Đo lường Hiệu năng"
+  ],
+  "terms": [
+    {
+      "id": "rex-vex-evex",
+      "term": "Tiền tố Mã hóa Lệnh (REX, VEX, EVEX & REX2)",
+      "en": "REX / VEX / EVEX / REX2 Instruction Prefixes",
+      "category": "Kiến trúc & Mã hóa x86-64",
+      "chapters": ["01", "04", "06"],
+      "status2026": "evolved",
+      "summary": "Các byte tiền tố mở rộng của x86-64 cho phép truy cập thanh ghi 64-bit, thanh ghi mở rộng R8–R15/ZMM16–31, dạng 3 toán hạng không phá hủy và mặt nạ AVX-512.",
+      "deepDive": "REX (1 byte) mở khóa 64-bit và R8–R15; VEX (2–3 byte) thay thế các tiền tố legacy để bật AVX/AVX2 3 toán hạng; EVEX (4 byte) mở rộng AVX-512 với 32 thanh ghi ZMM, mặt nạ k0–k7 và độ lệch nén disp8*N. Đến chuẩn Intel APX, tiền tố REX2 (2 byte) tiếp tục mở rộng lên 32 thanh ghi đa dụng (R16–R31)."
+    },
+    {
+      "id": "modrm-sib",
+      "term": "Byte ModR/M và SIB (Scale-Index-Base)",
+      "en": "ModR/M and SIB Addressing Bytes",
+      "category": "Kiến trúc & Mã hóa x86-64",
+      "chapters": ["01", "04"],
+      "status2026": "valid",
+      "summary": "Cặp byte cốt lõi trong mã máy x86-64 xác định thanh ghi đích, chế độ địa chỉ gián tiếp [base + index*scale + disp] và kích thước độ lệch đi kèm.",
+      "deepDive": "Do quy ước mã hóa phần cứng, việc dùng RSP hoặc R12 làm base luôn buộc phải chèn thêm 1 byte SIB; còn dùng RBP/R13 làm base không độ lệch buộc phải chèn thêm 1 byte disp8 = 0. Hiểu ModR/M & SIB giúp thu gọn kích thước vòng lặp nóng trong L1i và µop Cache."
+    },
+    {
+      "id": "rip-relative-pic",
+      "term": "Đánh địa chỉ Tương đối theo RIP (RIP-Relative Addressing)",
+      "en": "RIP-Relative Addressing & PIC",
+      "category": "Kiến trúc & Mã hóa x86-64",
+      "chapters": ["01", "02", "04"],
+      "status2026": "valid",
+      "summary": "Chế độ địa chỉ chuẩn của x86-64 truy cập dữ liệu toàn cục và bảng nhảy bằng độ lệch 32-bit có dấu tính từ con trỏ lệnh RIP kế tiếp.",
+      "deepDive": "Giúp mã 64-bit tự nhiên đạt tính độc lập vị trí (PIC) cho ASLR và thư viện chia sẻ (.so/.dll) mà không cần nhúng địa chỉ tuyệt đối 64-bit dài 8 byte vào từng câu lệnh."
+    },
+    {
+      "id": "lcp-penalty",
+      "term": "Phạt Tiền tố Đổi Độ dài (LCP — Length-Changing Prefix)",
+      "en": "Length-Changing Prefix Penalty",
+      "category": "Kiến trúc & Mã hóa x86-64",
+      "chapters": ["01", "04"],
+      "status2026": "valid",
+      "summary": "Hiện tượng bộ giải mã trước (predecoder) bị đình trệ nhiều chu kỳ khi gặp tiền tố 0x66 (16-bit) đi kèm toán hạng hằng số trực tiếp trong chế độ 32/64-bit.",
+      "deepDive": "Ví dụ MOV AX, 2 hay TEST AX, 0x800 đổi kích thước hằng số từ 4 byte xuống 2 byte, làm mạch xác định ranh giới lệnh tốc độ cao bị lỗi nhịp trên nhiều thế hệ Intel. Luôn dùng bản 32-bit (MOV EAX, 2) thay thế."
+    },
+    {
+      "id": "multi-byte-nop",
+      "term": "Lệnh NOP Đa byte (Multi-byte NOP 0F 1F)",
+      "en": "Multi-byte NOP Instruction (0F 1F)",
+      "category": "Kiến trúc & Mã hóa x86-64",
+      "chapters": ["04", "05"],
+      "status2026": "valid",
+      "summary": "Họ lệnh đệm căn chỉnh vòng lặp độ dài 2–15 byte sử dụng opcode 0F 1F thay vì chuỗi lặp 0x90 hoặc pseudo-NOP.",
+      "deepDive": "Một lệnh Multi-byte NOP dài 8–9 byte chỉ chiếm đúng 1 khe giải mã (0–1 µop không tốn cổng thực thi), tránh lãng phí băng thông Decode/Retire như chuỗi 90 90 90... và không tạo phụ thuộc thanh ghi giả như MOV RAX, RAX."
+    },
+    {
+      "id": "intel-apx",
+      "term": "Phần mở rộng Hiệu năng Intel APX (Advanced Performance Extensions)",
+      "en": "Intel APX (32 GPRs & NDD)",
+      "category": "Kiến trúc & Mã hóa x86-64",
+      "chapters": ["01"],
+      "status2026": "evolved",
+      "summary": "Bước nâng cấp kiến trúc x86-64 lớn nhất sau 20 năm: tăng gấp đôi thanh ghi đa dụng lên 32 (R0–R31), bổ sung dạng 3 toán hạng NDD và lệnh PUSH2/POP2.",
+      "deepDive": "Nhờ gấp đôi số thanh ghi GPR (thêm R16–R31 qua tiền tố REX2) và cho phép lệnh số nguyên 3 toán hạng không phá hủy nguồn (New Data Destination — NDD), APX giảm mạnh áp lực tràn thanh ghi xuống Stack và số lệnh MOV thừa."
+    },
+    {
+      "id": "win64-vs-sysv-abi",
+      "term": "Chuẩn ABI Windows x64 vs System V AMD64",
+      "en": "Microsoft x64 ABI vs System V AMD64 ABI",
+      "category": "Chuẩn ABI & Biên dịch",
+      "chapters": ["02", "06"],
+      "status2026": "valid",
+      "summary": "Hai quy ước gọi hàm 64-bit thống trị: Windows truyền 4 tham số đầu qua RCX/RDX/R8/R9 (XMM0–3) với 32-byte Shadow Space; Linux/macOS truyền 6 số nguyên (RDI/RSI/RDX/RCX/R8/R9) + 8 số thực (XMM0–7) với 128-byte Red Zone.",
+      "deepDive": "Khác biệt chí mạng khi viết hợp ngữ đa nền tảng còn nằm ở danh sách thanh ghi callee-saved: Windows x64 bắt buộc bảo toàn RSI, RDI và đặc biệt XMM6–XMM15 (128 bit thấp), trong khi System V coi mọi thanh ghi XMM/YMM/ZMM là volatile."
+    },
+    {
+      "id": "shadow-space-red-zone",
+      "term": "Vùng đệm Shadow Space (Windows) & Red Zone (System V)",
+      "en": "32-Byte Shadow Space & 128-Byte Red Zone",
+      "category": "Chuẩn ABI & Biên dịch",
+      "chapters": ["02"],
+      "status2026": "valid",
+      "summary": "Shadow Space là 32 byte caller bắt buộc cấp sẵn trên stack trước CALL trên Windows x64; Red Zone là 128 byte an toàn dưới RSP dành cho hàm lá trên Linux/macOS x64.",
+      "deepDive": "Trên System V AMD64, hàm lá (leaf function không gọi hàm con nào) có thể dùng trực tiếp [rsp - 128 .. rsp - 1] làm biến cục bộ mà không cần trừ RSP (nhưng tuyệt đối không dùng Red Zone trong mã nhân kernel xử lý ngắt). Trên Windows x64 không có Red Zone nhưng mọi hàm đều phải bảo toàn căn chỉnh RSP chia hết cho 16 trước khi CALL."
+    },
+    {
+      "id": "compiler-intrinsics",
+      "term": "Hàm Nội tại Trình biên dịch (Compiler Intrinsics)",
+      "en": "Compiler Intrinsics (<immintrin.h>)",
+      "category": "Chuẩn ABI & Biên dịch",
+      "chapters": ["03"],
+      "status2026": "valid",
+      "summary": "Các hàm C/C++ ánh xạ 1-đối-1 xuống lệnh phần cứng SIMD/CPU (như _mm256_fmadd_ps), cho phép đạt tốc độ hợp ngữ trong khi vẫn để trình biên dịch lo ABI và phân bổ thanh ghi.",
+      "deepDive": "Đây là phương pháp tối ưu được Agner Fog khuyến nghị hàng đầu trước khi viết Assembly rời, vì hỗ trợ nội tuyến hóa (inlining), tương thích đa hệ điều hành và kết hợp tự nhiên với thư viện bọc như Vector Class Library (VCL) hay Google Highway."
+    },
+    {
+      "id": "intel-cet-ibt",
+      "term": "Bảo mật Luồng Điều khiển Intel CET (Shadow Stack & ENDBR64)",
+      "en": "Intel Control-flow Enforcement Technology (CET)",
+      "category": "Chuẩn ABI & Biên dịch",
+      "chapters": ["02", "04"],
+      "status2026": "evolved",
+      "summary": "Cơ chế phần cứng chống ROP/JOP gồm ngăn xếp bóng đối chiếu địa chỉ RET (Shadow Stack) và chỉ thị đánh dấu đích nhảy gián tiếp hợp lệ ENDBR64 (IBT).",
+      "deepDive": "Trên hệ thống Linux/Windows bật CET năm 2026, hàm viết bằng hợp ngữ có thể bị gọi qua con trỏ hàm hoặc bảng nhảy bắt buộc phải đặt lệnh ENDBR64 ở đầu hàm (và dùng cặp CALL/RET chuẩn mực), nếu không CPU sẽ phát sinh ngoại lệ #CP."
+    },
+    {
+      "id": "ooo-execution",
+      "term": "Thực thi Loạn thứ tự (Out-of-Order Execution — OoO)",
+      "en": "Out-of-Order Superscalar Execution",
+      "category": "Vi kiến trúc & Đường ống OoO",
+      "chapters": ["04", "05"],
+      "status2026": "valid",
+      "summary": "Khả năng của CPU siêu vô hướng giải mã trước hàng trăm lệnh, sắp lịch thực thi song song các lệnh độc lập đã đủ dữ liệu đầu vào bất chấp thứ tự gốc, rồi cam kết lại đúng thứ tự.",
+      "deepDive": "Trái tim của OoO là bộ đổi tên thanh ghi (RAT/PRF), bộ lập lịch (Scheduler/Reservation Station) và bộ đệm sắp xếp lại (ROB — lên tới 448–576 mục trên AMD Zen 5 và Intel Lion Cove), giúp che giấu độ trễ bộ nhớ và độ trễ phép toán nhiều chu kỳ."
+    },
+    {
+      "id": "register-renaming",
+      "term": "Đổi tên Thanh ghi & Zero-Latency Idioms",
+      "en": "Register Renaming, Zeroing Idioms & Move Elimination",
+      "category": "Vi kiến trúc & Đường ống OoO",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Ánh xạ thanh ghi kiến trúc (RAX..R15) sang hàng trăm thanh ghi vật lý (PRF) để xóa phụ thuộc giả WAR/WAW; đồng thời xử lý XOR reg, reg và MOV reg, reg ngay ở tầng Rename với độ trễ 0 chu kỳ.",
+      "deepDive": "Tại bảng RAT, lệnh XOR eax, eax hay VPXOR xmm0, xmm0, xmm0 không đi xuống ALU mà chỉ trỏ trực tiếp sang thanh ghi hằng 0 phần cứng, cắt đứt tức thì mọi chuỗi phụ thuộc cũ. Tuy nhiên ghi thanh ghi bộ phận (AX, AL, AH) không thể đổi tên sạch sẽ và gây phụ thuộc giả."
+    },
+    {
+      "id": "uop-macro-fusion",
+      "term": "Vi thao tác (µops), Micro-op Fusion & Macro-op Fusion",
+      "en": "Micro-operations, Micro-op Fusion & Macro-op Fusion",
+      "category": "Vi kiến trúc & Đường ống OoO",
+      "chapters": ["04", "05"],
+      "status2026": "valid",
+      "summary": "CPU bẻ lệnh CISC x86 thành các vi thao tác µops đơn giản, đồng thời gộp thao tác load+ALU (Micro-op Fusion) và cặp CMP/SUB + Jcc (Macro-op Fusion) để tiết kiệm băng thông Decode/ROB.",
+      "deepDive": "Nhờ Macro-op Fusion, cặp lệnh cuối vòng lặp như SUB rcx, 1; JNZ LoopTop chỉ chiếm duy nhất 1 khe giải mã và 1 mục trong ROB, đưa chi phí điều khiển vòng lặp xuống mức tối thiểu tuyệt đối."
+    },
+    {
+      "id": "latency-vs-throughput",
+      "term": "Độ trễ (Latency) vs Thông lượng Nghịch đảo (Reciprocal Throughput)",
+      "en": "Instruction Latency vs Reciprocal Throughput",
+      "category": "Vi kiến trúc & Đường ống OoO",
+      "chapters": ["04", "05"],
+      "status2026": "valid",
+      "summary": "Độ trễ là số chu kỳ để kết quả một lệnh sẵn sàng cho lệnh phụ thuộc kế tiếp; thông lượng nghịch đảo là số chu kỳ trung bình giữa hai lệnh độc lập cùng loại.",
+      "deepDive": "Tỷ số N = ceil(Latency / Reciprocal Throughput) chính là số chuỗi tính toán song song (hoặc số thanh ghi cộng dồn độc lập) cần thiết để bão hòa hoàn toàn đường ống (pipeline) của một đơn vị thực thi."
+    },
+    {
+      "id": "dependency-chain",
+      "term": "Phá vỡ Chuỗi Phụ thuộc Dữ liệu (Breaking Dependency Chains)",
+      "en": "Breaking Loop-Carried Dependency Chains",
+      "category": "Vi kiến trúc & Đường ống OoO",
+      "chapters": ["04", "05"],
+      "status2026": "valid",
+      "summary": "Kỹ thuật tách một phép tích lũy tuần tự (sum += a[i]) thành nhiều thanh ghi cộng dồn độc lập (acc0..acc3) để giải phóng song song hóa mức lệnh (ILP).",
+      "deepDive": "Nếu FMA có độ trễ 4 chu kỳ và thông lượng nghịch đảo 0.5 chu kỳ, một thanh ghi cộng dồn duy nhất chỉ khai thác 12.5% công suất CPU; tách ra 8 thanh ghi cộng dồn vector độc lập giúp đẩy tốc độ tăng gần gấp 8 lần."
+    },
+    {
+      "id": "branch-prediction-tage",
+      "term": "Dự đoán Rẽ nhánh (BTB, TAGE & Branch Misprediction)",
+      "en": "Branch Prediction, BTB & TAGE Predictor",
+      "category": "Vi kiến trúc & Đường ống OoO",
+      "chapters": ["04"],
+      "status2026": "evolved",
+      "summary": "Cơ chế dự đoán hướng đi và đích đến của lệnh nhảy bằng BTB và thuật toán lịch sử động TAGE để không làm gián đoạn đường ống 12–22 tầng; đoán sai gây phạt 14–20+ chu kỳ xả pipeline.",
+      "deepDive": "Nhánh ngẫu nhiên 50/50 không có quy luật là kẻ thù số một của CPU siêu vô hướng. Trên CPU 2024–2026 (Zen 5, Lion Cove), bộ dự đoán TAGE-SC-L đạt độ chính xác rất cao, nhưng lỗ hổng Spectre v2 / BHI buộc hệ thống phải chịu thêm chi phí bảo mật như IBPB và FineIBT."
+    },
+    {
+      "id": "rsb-tail-call",
+      "term": "Bộ đệm Ngăn xếp Trả về (RSB) & Tối ưu Gọi đuôi (Tail Call)",
+      "en": "Return Stack Buffer (RSB) & Tail Call Optimization",
+      "category": "Vi kiến trúc & Đường ống OoO",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Ngăn xếp phần cứng LIFO chuyên dự đoán địa chỉ đích của lệnh RET dựa trên lịch sử các lệnh CALL tương ứng.",
+      "deepDive": "Phá vỡ quy tắc ghép cặp CALL/RET (ví dụ dùng PUSH addr; RET để nhảy gián tiếp) sẽ làm lệch toàn bộ RSB và gây chuỗi branch misprediction liên hoàn. Tối ưu Tail Call thay CALL Func2; RET bằng JMP Func2 (sau khi khôi phục RSP) vẫn giữ nguyên cặp khớp hoàn hảo trong RSB."
+    },
+    {
+      "id": "branchless-cmov-bitmask",
+      "term": "Lập trình Không nhánh (Branchless: CMOVcc, SETcc & Bitmask)",
+      "en": "Branchless Programming (CMOV, SETcc, Bitwise Masks)",
+      "category": "Vi kiến trúc & Đường ống OoO",
+      "chapters": ["04", "06"],
+      "status2026": "valid",
+      "summary": "Thay thế nhánh điều kiện khó đoán bằng lệnh di chuyển có điều kiện CMOVcc, gán cờ SETcc hoặc mặt nạ bit (CDQ/SAR + AND/OR/XOR).",
+      "deepDive": "Cần cân nhắc sự đánh đổi tinh tế: CMOV xóa bỏ hoàn toàn nguy cơ misprediction nhưng lại kéo dài chuỗi phụ thuộc dữ liệu (vì phải chờ tất cả đầu vào), trong khi nhánh Jcc đoán đúng (>75%) lại có khả năng phá vỡ chuỗi phụ thuộc nhờ thực thi suy đoán."
+    },
+    {
+      "id": "spectre-bhi-mitigations",
+      "term": "Phòng thủ Thực thi Suy đoán (Spectre v2, BHI, Retpoline & FineIBT)",
+      "en": "Transient Execution Mitigations (Spectre v2 / BHI / FineIBT)",
+      "category": "Vi kiến trúc & Đường ống OoO",
+      "chapters": ["04"],
+      "status2026": "evolved",
+      "summary": "Các cơ chế phần cứng và phần mềm ngăn chặn khai thác kênh kề từ bộ dự đoán nhánh (IBPB, eIBRS, Retpoline, BHB clearing, FineIBT) và chi phí hiệu năng đi kèm.",
+      "deepDive": "Retpoline vô hiệu hóa dự đoán nhánh gián tiếp nên gây chậm lời gọi hàm ảo/bảng nhảy; CPU hiện đại chuyển sang eIBRS kết hợp FineIBT (ENDBR64 + kiểm tra hash chữ ký), nhưng các bản vá BHI tại biên syscall vẫn gây hao hụt hiệu năng đáng kể cho khối lượng công việc nhiều lời gọi hệ thống."
+    },
+    {
+      "id": "set-associative-cache",
+      "term": "Bộ nhớ đệm Liên kết Tập hợp & Dòng Cache 64 Byte",
+      "en": "Set-Associative Cache & 64-Byte Cache Line",
+      "category": "Bộ nhớ đệm & Vòng lặp",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Đơn vị nạp chuẩn 64 byte của L1/L2/L3 Cache và cách ánh xạ địa chỉ qua các bit Set Index vào W đường (ways), dễ gây xung đột tập hợp (Cache Contention) khi bước nhảy là lũy thừa lớn của 2.",
+      "deepDive": "Trong L1d 32 KB 8-way (64 sets), bit 0–5 chọn byte trong dòng 64 byte và bit 6–11 chọn set. Các địa chỉ cách nhau bội số 4096 byte đều tranh giành cùng 8 khe trong 1 set duy nhất."
+    },
+    {
+      "id": "uop-cache-lsd",
+      "term": "Bộ đệm Vi thao tác (µop Cache / DSB) & Loop Stream Detector",
+      "en": "µop Cache (DSB / OpCache) & Loopback Buffer",
+      "category": "Bộ nhớ đệm & Vòng lặp",
+      "chapters": ["04", "05"],
+      "status2026": "valid",
+      "summary": "Bộ nhớ đệm đặt sau bộ giải mã lưu sẵn các µops đã dịch của đoạn mã nóng, giúp bỏ qua nút thắt giải mã lệnh x86 độ dài biến đổi.",
+      "deepDive": "Là lý do quan trọng nhất khiến Agner Fog khuyên không nên trải vòng lặp (loop unrolling) quá đà: làm tràn µop Cache (1.5K–6.7K µops tùy đời CPU) sẽ đẩy luồng thực thi quay về bộ giải mã cổ điển chậm hơn."
+    },
+    {
+      "id": "4k-aliasing",
+      "term": "Hiện tượng Xung đột 4K (4K Aliasing)",
+      "en": "4K Aliasing / False Memory Dependence",
+      "category": "Bộ nhớ đệm & Vòng lặp",
+      "chapters": ["05", "06"],
+      "status2026": "valid",
+      "summary": "Phạt 5–12 chu kỳ (thậm chí chậm 3–4 lần khi copy mảng) xảy ra khi một lệnh Load và một lệnh Store trước đó trùng 12 bit thấp của địa chỉ ảo (cách nhau bội số 4096 byte).",
+      "deepDive": "Do bộ kiểm tra xung đột địa chỉ ban đầu chỉ so 12 bit offset trong trang 4 KB trước khi có địa chỉ vật lý đầy đủ, CPU nhầm tưởng Load phụ thuộc Store và buộc phải replay lệnh Load."
+    },
+    {
+      "id": "store-to-load-forwarding",
+      "term": "Chuyển tiếp Ghi-sang-Đọc (Store-to-Load Forwarding)",
+      "en": "Store-to-Load Forwarding",
+      "category": "Bộ nhớ đệm & Vòng lặp",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Đường tắt phần cứng giao trực tiếp dữ liệu từ Store Buffer cho lệnh Load ngay sau đó tại cùng địa chỉ (~4–5 chu kỳ), nhưng sẽ bị đình trệ 10–20 chu kỳ nếu kích thước/offset giao cắt không khớp.",
+      "deepDive": "Chuyển tiếp thành công khi vùng byte của Load nằm gọn bên trong Store trước đó (tốt nhất là trùng hoàn toàn địa chỉ và độ rộng). Viết hai số 32-bit rồi đọc chung thành 64-bit sẽ kích hoạt Store Forwarding Stall."
+    },
+    {
+      "id": "false-sharing-mesif-moesi",
+      "term": "Chia sẻ Giả (False Sharing) & Giao thức MESIF / MOESI",
+      "en": "False Sharing & MESIF/MOESI Cache Coherence",
+      "category": "Bộ nhớ đệm & Vòng lặp",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Suy giảm tốc độ đa luồng nghiêm trọng khi hai lõi cùng ghi vào hai biến độc lập nhưng nằm chung một dòng cache 64 byte, kích hoạt vô hiệu hóa RFO liên tục theo giao thức MESIF (Intel) / MOESI (AMD).",
+      "deepDive": "Khắc phục bằng cách căn chỉnh và đệm dữ liệu ghi riêng của từng luồng tối thiểu 64 byte (alignas(64) trong C++17+)."
+    },
+    {
+      "id": "soa-vs-aos",
+      "term": "Bố cục Bộ nhớ SoA (Structure of Arrays) vs AoS (Array of Structures)",
+      "en": "Structure of Arrays (SoA) vs Array of Structures (AoS)",
+      "category": "Bộ nhớ đệm & Vòng lặp",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Tổ chức từng trường dữ liệu thành các mảng liên tục riêng (SoA) thay vì mảng các bản ghi xen kẽ (AoS) để tối ưu nạp vector SIMD và tránh lãng phí băng thông dòng cache.",
+      "deepDive": "SoA cho phép nạp 8–16 phần tử cùng thuộc tính bằng duy nhất một lệnh VMOVAPS mà không cần gather/shuffle; trong hệ thống lớn thường kết hợp thành bố cục lai AoSoA để cân bằng số luồng Hardware Prefetcher."
+    },
+    {
+      "id": "non-temporal-stores",
+      "term": "Ghi Không lưu đệm (Non-Temporal Stores — MOVNTDQ/VMOVNTDQ)",
+      "en": "Non-Temporal / Streaming Stores",
+      "category": "Bộ nhớ đệm & Vòng lặp",
+      "chapters": ["05", "06"],
+      "status2026": "valid",
+      "summary": "Các lệnh ghi thẳng qua Write-Combining Buffer xuống RAM, bỏ qua hoàn toàn cơ chế Read-For-Ownership (RFO) và không làm ô nhiễm L1/L2/L3 Cache.",
+      "deepDive": "Chỉ nên dùng khi ghi khối dữ liệu lớn hơn một nửa dung lượng L3 Cache (Last-Level Cache) và không đọc lại ngay; cần kết thúc bằng lệnh SFENCE để đảm bảo thứ tự hiển thị bộ nhớ."
+    },
+    {
+      "id": "negative-loop-index",
+      "term": "Chỉ số Vòng lặp Âm & Đếm ngược về 0",
+      "en": "Negative Array Indexing & Count-Down Loop",
+      "category": "Bộ nhớ đệm & Vòng lặp",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Cho con trỏ trỏ tới cuối mảng và tăng biến chỉ số âm từ -N*size tiến về 0 để vừa duyệt mảng xuôi thân thiện Prefetcher, vừa tận dụng cờ ZF/SF loại bỏ lệnh CMP.",
+      "deepDive": "Kỹ thuật kinh điển của Agner Fog rút gọn phần điều khiển vòng lặp xuống còn đúng cặp ADD rcx, stride; JS/JNZ LoopTop (gộp Macro-Fusion thành 1 µop duy nhất)."
+    },
+    {
+      "id": "tma-3d-vcache",
+      "term": "Phân tích Top-Down (TMA) & AMD 3D V-Cache",
+      "en": "Top-Down Microarchitecture Analysis (TMA) & 3D V-Cache",
+      "category": "Bộ nhớ đệm & Vòng lặp",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "TMA là chuẩn phân rã nút thắt 2026 thành 4 nhóm (Retiring, Bad Speculation, Frontend Bound, Backend Bound); 3D V-Cache là công nghệ xếp chồng L3 lên 96–128MB+ mỗi CCD.",
+      "deepDive": "Kết hợp đo TMA trên phần cứng thật (perf stat --topdown, Intel VTune, AMD uProf) với trình mô phỏng tĩnh từng chu kỳ (llvm-mca, uiCA) thay thế việc ước lượng thủ công bảng port."
+    },
+    {
+      "id": "sse-avx-transition-vzeroupper",
+      "term": "Hình phạt Trộn SSE–AVX & Lệnh VZEROUPPER",
+      "en": "SSE-AVX Transition Penalty & VZEROUPPER",
+      "category": "Vector SIMD & Đo lường Hiệu năng",
+      "chapters": ["06"],
+      "status2026": "valid",
+      "summary": "Xóa sạch các bit cao (128..511) của ZMM0–15 bằng VZEROUPPER tại ranh giới hàm để tránh phạt ~70 chu kỳ (Intel cũ) hoặc phụ thuộc giả toàn cục (Skylake+, Zen 5) khi chuyển sang mã SSE không-VEX.",
+      "deepDive": "Trên Windows x64 tuyệt đối không dùng VZEROALL vì sẽ xóa mất các thanh ghi callee-saved XMM6–XMM15; riêng các thanh ghi AVX-512 ZMM16–ZMM31 không làm bẩn trạng thái SSE/AVX."
+    },
+    {
+      "id": "avx512-opmask",
+      "term": "Thanh ghi Mặt nạ AVX-512 (Opmask k0–k7: Merging & Zeroing {z})",
+      "en": "AVX-512 Mask Registers (k0–k7)",
+      "category": "Vector SIMD & Đo lường Hiệu năng",
+      "chapters": ["05", "06"],
+      "status2026": "evolved",
+      "summary": "8 thanh ghi mặt nạ bit chuyên dụng cho phép bật/tắt từng làn vector ngay trong lệnh tải, tính toán và ghi bộ nhớ với chi phí 0 chu kỳ.",
+      "deepDive": "Giúp loại bỏ hoàn toàn vòng lặp đuôi scalar khi số phần tử không chia hết cho độ rộng vector mà không gây lỗi phân trang ở làn tắt. Luôn ưu tiên cờ xóa 0 {k1}{z} khi không cần giữ giá trị cũ để ngăn phụ thuộc giả."
+    },
+    {
+      "id": "vpshufb-vpermi2b",
+      "term": "Bảng tra Song song bằng Hoán vị Vector (VPSHUFB & VPERMI2B)",
+      "en": "In-Register Vector Table Lookup (VPSHUFB / VPERMI2B)",
+      "category": "Vector SIMD & Đo lường Hiệu năng",
+      "chapters": ["06"],
+      "status2026": "valid",
+      "summary": "Kỹ thuật dùng VPSHUFB (tra 16 byte song song trong mỗi làn 128-bit chỉ 1 chu kỳ) hoặc VPERMI2B (tra 128 byte từ hai ZMM) thay cho truy xuất bảng RAM hay Gather chậm chạp.",
+      "deepDive": "Là nền tảng tăng tốc của hàng loạt thuật toán hiện đại như phân tích JSON (simdjson), giải mã Base64, tính popcnt vector và phân loại ký tự UTF-8 ở tốc độ hàng chục GB/giây."
+    },
+    {
+      "id": "swar-mycroft",
+      "term": "Kỹ thuật SWAR (SIMD Within A Register)",
+      "en": "SWAR — SIMD Within A Register",
+      "category": "Vector SIMD & Đo lường Hiệu năng",
+      "chapters": ["06"],
+      "status2026": "valid",
+      "summary": "Đóng gói và thao tác song song nhiều byte/word ngay bên trong thanh ghi đa dụng 32/64-bit, tiêu biểu là công thức Mycroft ((w - 0x01010101) & ~w & 0x80808080) tìm byte 0.",
+      "deepDive": "Cho phép tăng tốc hàm chuỗi như strlen, strchr, memchr vượt xa lệnh chuỗi cổ điển REPNE SCASB mà không cần khởi động mạch vector hay lo chuyển trạng thái VEX."
+    },
+    {
+      "id": "cpuid-xgetbv-dispatch",
+      "term": "CPU Dispatching Động với CPUID & XGETBV (XCR0)",
+      "en": "Runtime CPU Dispatching (CPUID + XGETBV)",
+      "category": "Vector SIMD & Đo lường Hiệu năng",
+      "chapters": ["06"],
+      "status2026": "valid",
+      "summary": "Kỹ thuật chọn phiên bản hàm tối ưu (SSE2 / AVX2 / AVX-512) lúc chạy bằng cách kiểm tra cả hỗ trợ phần cứng (CPUID) lẫn hỗ trợ lưu thanh ghi của Hệ điều hành (XGETBV đọc XCR0).",
+      "deepDive": "Nếu chỉ kiểm tra CPUID mà quên kiểm tra XCR0 (bits 1–2 cho YMM, bits 5–7 cho ZMM/opmask), chương trình sẽ văng lỗi Invalid Opcode trên các môi trường OS/Hypervisor chưa bật XSAVE cho độ rộng vector đó."
+    },
+    {
+      "id": "magic-number-division",
+      "term": "Chia Hằng số bằng Nhân Nghịch đảo (Granlund–Montgomery / Mathisen)",
+      "en": "Division by Invariant Integers Using Multiplication",
+      "category": "Vector SIMD & Đo lường Hiệu năng",
+      "chapters": ["06"],
+      "status2026": "valid",
+      "summary": "Thay thế lệnh chia DIV/IDIV siêu chậm (12–80 chu kỳ) bằng phép nhân lấy nửa cao với hằng số ma thuật nghịch đảo và dịch bit phải (3–4 chu kỳ).",
+      "deepDive": "Không chỉ tăng tốc gấp 5–15 lần trên số nguyên scalar mà còn là cách duy nhất để thực hiện phép chia số nguyên song song bên trong thanh ghi vector SIMD (vốn không có lệnh VDIV số nguyên)."
+    },
+    {
+      "id": "rdtsc-rdtscp-pmc",
+      "term": "Đo Chu kỳ Chính xác (RDTSC / RDTSCP, Serializing & PMC)",
+      "en": "RDTSC/RDTSCP Serialization & Performance Monitoring Counters",
+      "category": "Vector SIMD & Đo lường Hiệu năng",
+      "chapters": ["06"],
+      "status2026": "valid",
+      "summary": "Kẹp cặp CPUID+RDTSC và RDTSCP+CPUID (hoặc LFENCE) để chặn thực thi loạn thứ tự khi đo vi chuẩn, kết hợp PMC đếm xung nhịp lõi thực vượt qua nhiễu Turbo Boost.",
+      "deepDive": "RDTSC hiện đại chạy theo Invariant TSC (tần số danh định cố định) nên đo thời gian thực chính xác nhưng không phản ánh biến động Turbo Boost; để đếm số chu kỳ lõi thực và cache miss cần dùng PMC qua perf/VTune."
+    },
+    {
+      "id": "avx10-zen5-sve2",
+      "term": "Intel AVX10, AMD Zen 5 512-bit & ARM64 SVE2 / SME",
+      "en": "Intel AVX10, AMD Zen 5 Native 512-bit & ARM64 SVE2/SME",
+      "category": "Vector SIMD & Đo lường Hiệu năng",
+      "chapters": ["06"],
+      "status2026": "evolved",
+      "summary": "Bức tranh SIMD 2026: AMD Zen 5 chạy 512-bit nguyên khối không hạ xung; Intel AVX10 hợp nhất tập lệnh giữa P-core/E-core; ARM64 phát triển vector độc lập độ dài SVE2 và ma trận SME.",
+      "deepDive": "Chấm dứt giai đoạn phân mảnh AVX-512 và nỗi lo hạ xung kiểu Skylake-X, đồng thời mở ra kỷ nguyên lập trình vector di động đa kiến trúc (x86 AVX10 + ARM64 SVE2) qua các lớp trừu tượng hiện đại như Google Highway và C++26 std::simd."
+    }
+  ]
+}

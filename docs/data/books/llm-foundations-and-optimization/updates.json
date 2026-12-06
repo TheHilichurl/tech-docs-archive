@@ -1,0 +1,97 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Công nghệ LLM: 2015–2021 → 2026",
+  "subtitle": "Đánh giá khách quan toàn bộ kiến trúc, thuật toán và phát hiện từ ba bài báo nền tảng — Attention Is All You Need (2017), LoRA (2021) và Knowledge Distillation (2015) — dưới góc độ kỹ thuật hệ thống AI/LLM năm 2026.",
+  "pillars": [
+    {
+      "id": "transformer-architecture",
+      "title": "1. Kiến trúc Transformer: Từ Encoder-Decoder (2017) đến Decoder-Only Hiện đại",
+      "status": "evolved",
+      "statusLabel": "Tự chú ý giữ nguyên; toàn bộ các khối phụ đã tiến hóa",
+      "originalText": "Vaswani et al. (2017) thiết kế kiến trúc Encoder-Decoder 6+6 tầng với Post-LayerNorm, Mã hóa Vị trí Hình sin (Sinusoidal PE), Multi-Head Attention (MHA) tiêu chuẩn và khối FFN 2 tầng dùng ReLU.",
+      "reality2026": "Năm 2026, hơn 95% mô hình ngôn ngữ lớn thương mại và mã nguồn mở dùng kiến trúc Decoder-Only thuần nhất (hoặc kết hợp bộ mã hóa đa phương thức) với 4 nâng cấp tiêu chuẩn: Pre-RMSNorm (ổn định ở độ sâu hàng trăm tầng và giảm băng thông bộ nhớ), RoPE (Rotary Position Embedding mở rộng ngữ cảnh lên 128K–1M+ token), SwiGLU FFN 3 ma trận thay cho ReLU, và GQA/MLA thay cho MHA truyền thống.",
+      "verdict": "Nguyên lý cốt lõi 'Attention Is All You Need' — loại bỏ hoàn toàn hồi quy tuần tự để song song hóa toàn phần bằng Scaled Dot-Product Attention — vẫn là trái tim bất biến của toàn bộ ngành AI năm 2026."
+    },
+    {
+      "id": "flash-attention-kv-cache",
+      "title": "2. Thực thi Attention & Quản lý Bộ nhớ: FlashAttention & KV-Cache",
+      "status": "evolved",
+      "statusLabel": "Bậc toán học O(n²) giữ nguyên; tầng hệ thống cách mạng hóa",
+      "originalText": "Bài báo năm 2017 phân tích độ phức tạp lý thuyết O(n²·d) của Self-Attention so với RNN, thực thi trực tiếp bằng phép nhân ma trận chuẩn lưu toàn bộ ma trận chú ý n×n lên bộ nhớ GPU và chỉ xét chuỗi ngắn vài trăm token.",
+      "reality2026": "Sự phát triển của chuỗi ngữ cảnh siêu dài (128K–2M token) khiến nút cổ chai chuyển từ FLOPs sang băng thông HBM và dung lượng KV-Cache. Chuẩn thực thi năm 2026 là FlashAttention-2/3 (chia khối trên SRAM, tính chính xác không vật chất hóa ma trận n×n, tận dụng TMA & FP8 trên GPU Hopper/Blackwell), PagedAttention (chống phân mảnh KV-Cache), lượng tử hóa KV-Cache xuống FP8/INT4, Prefix Caching và Ring/Context Parallelism đa GPU.",
+      "verdict": "Không thể triển khai hay huấn luyện Transformer ngữ cảnh dài năm 2026 bằng cài đặt Attention ngây thơ năm 2017; kỹ sư LLM phải làm chủ tối ưu hóa nhận thức phân cấp bộ nhớ (IO-aware)."
+    },
+    {
+      "id": "scaling-laws-inference",
+      "title": "3. Quy mô Huấn luyện, Định luật Mở rộng & Suy luận (Scaling Laws & Inference)",
+      "status": "evolved",
+      "statusLabel": "Mở rộng thêm trục Test-Time Compute & suy luận phần cứng FP8/FP4",
+      "originalText": "Transformer Big năm 2017 có 213M tham số, huấn luyện 3.5 ngày trên 8 GPU NVIDIA P100 bằng Adam + Noam schedule, và giải mã dịch máy bằng Beam Search (beam size 4).",
+      "reality2026": "Tiền huấn luyện tiến hóa qua định luật Chinchilla (tối ưu tỷ lệ token/tham số) và quá huấn luyện tối ưu cho suy luận (inference-optimal overtraining trên hàng chục nghìn tỷ token bằng cụm hàng vạn GPU H100/B200 với FP8). Đặc biệt giai đoạn 2024–2026 mở ra trục mở rộng thứ hai — Test-Time Compute Scaling (mô hình suy luận tự sinh chuỗi suy nghĩ dài trước khi kết luận) — đi kèm động cơ suy luận tốc độ cao (vLLM, SGLang, TensorRT-LLM) dùng Continuous Batching, Speculative Decoding và lượng tử hóa FP8/FP4.",
+      "verdict": "Tối ưu hóa LLM năm 2026 là bài toán đồng thiết kế ba trục: tiền huấn luyện tối ưu dữ liệu, hậu huấn luyện RL tăng cường suy luận, và tối ưu chi phí mỗi triệu token ở pha suy luận."
+    },
+    {
+      "id": "lora-to-qlora-dora",
+      "title": "4. Tinh chỉnh Hiệu quả Tham số: Từ LoRA (2021) đến QLoRA, DoRA & Multi-LoRA",
+      "status": "valid",
+      "statusLabel": "Tư tưởng hạng thấp trường tồn; hệ sinh thái mở rộng mạnh mẽ",
+      "originalText": "Hu et al. (2021) áp dụng LoRA ở độ chính xác FP16 chủ yếu lên hai ma trận W_q và W_v, dùng tỷ lệ α/r, chung tốc độ học cho A và B, và lưu ý hạn chế khó batch nhiều adapter khác nhau nếu gộp trọng số.",
+      "reality2026": "Phát hiện về hạng nội tại thấp và khuếch đại đặc trưng yếu (~21.5×) vẫn hoàn toàn đúng. Thực hành chuẩn năm 2026 áp dụng LoRA lên toàn bộ tầng tuyến tính (cả Attention lẫn SwiGLU FFN); kết hợp lượng tử hóa 4-bit NF4 với QLoRA; phân rã độ lớn–hướng với DoRA; ổn định hạng cao bằng rsLoRA (α/√r) và tốc độ học bất đối xứng LoRA+; bổ trợ bằng GaLore cho full-parameter learning. Đặc biệt, bài toán phục vụ đa adapter đồng thời đã được giải quyết trọn vẹn bởi Punica (SGMV), S-LoRA (Unified Paging) và vLLM Multi-LoRA, đồng thời tích hợp mượt với DPO và GRPO.",
+      "verdict": "LoRA là một trong những kỹ thuật có sức sống bền bỉ và tác động công nghiệp sâu rộng nhất của kỷ nguyên LLM — là công cụ mặc định cho tinh chỉnh phong cách, định dạng và căn chỉnh ưu tiên."
+    },
+    {
+      "id": "distillation-to-reasoning",
+      "title": "5. Chưng cất Tri thức: Từ Softmax Nhiệt độ T (2015) đến Reasoning Distillation",
+      "status": "evolved",
+      "statusLabel": "Mở rộng từ khớp logit mức token sang chưng cất quỹ đạo suy luận",
+      "originalText": "Hinton et al. (2015) truyền tri thức ẩn (dark knowledge) bằng cách khớp phân phối Softmax làm mềm ở nhiệt độ T (hoặc khớp logit khi T → ∞) trên bài toán phân loại ảnh MNIST, nhận dạng giọng nói và JFT.",
+      "reality2026": "Năm 2026, Chưng cất Tri thức là vũ khí chiến lược tạo ra các mô hình nhỏ siêu mạnh (SLM 1B–32B chạy trên thiết bị biên và máy chủ giá rẻ). Ngoài Logit/On-Policy Distillation (dùng KL đảo chiều / GKD để tránh lệch phân phối sinh tự hồi quy), đột phá lớn nhất là Reasoning / Chain-of-Thought Distillation (tiêu biểu là dòng DeepSeek-R1-Distill và các mô hình suy luận gọn nhẹ): truyền thẳng năng lực suy luận toán học và lập trình nhiều bước từ mô hình tiên phong khổng lồ sang mô hình nhỏ với chi phí cực thấp, cùng ứng dụng chưng cất mô hình nháp (Draft Model) cho Speculative Decoding.",
+      "verdict": "Triết lý cốt lõi của Hinton (2015) — tách biệt mô hình tối ưu cho quá trình trích xuất tri thức khỏi mô hình tối ưu cho triển khai — ngày càng trở nên đúng đắn hơn bao giờ hết ở quy mô trăm tỷ tham số."
+    },
+    {
+      "id": "specialists-to-sparse-moe",
+      "title": "6. Từ Quần thể Chuyên gia (2015) đến Hỗn hợp Chuyên gia Thưa (Sparse MoE)",
+      "status": "evolved",
+      "statusLabel": "Khắc phục điểm yếu định tuyến bằng kiến trúc Sparse MoE đầu-cuối",
+      "originalText": "Hinton et al. (2015) đề xuất huấn luyện song song một mô hình tổng quát (generalist) kết hợp 61 mô hình chuyên gia (specialists) tập trung vào từng cụm lớp dễ nhầm lẫn của tập JFT, tránh sự phức tạp của Mixture-of-Experts cổ điển.",
+      "reality2026": "Những rào cản về huấn luyện chung và cân bằng tải của MoE cổ điển đã được giải quyết trong thập kỷ qua. Kiến trúc Sparse Mixture-of-Experts (DeepSeek-V3/R1, Qwen3-MoE, Llama 4, Mixtral) trở thành chuẩn mực thiết kế cho mô hình biên giới năm 2026: hàng chục đến hàng trăm chuyên gia FFN mịn (fine-grained experts) kết hợp chuyên gia dùng chung (shared experts), bộ định tuyến Top-k trên từng token với cơ chế cân bằng tải không cần hàm mất mát phụ (auxiliary-loss-free balancing) và giao tiếp Expert Parallelism tối ưu hóa trên cụm GPU.",
+      "verdict": "Bài toán 'tăng dung lượng tri thức mà không tăng tuyến tính FLOPs suy luận' mà Hinton đặt ra năm 2015 nay đã tìm thấy lời giải kiến trúc hoàn chỉnh trong Sparse MoE."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Kiến trúc Transformer & Self-Attention",
+      "originalTopic": "Encoder-Decoder 6+6 tầng, Scaled Dot-Product, MHA, Sinusoidal PE, Post-LN, ReLU FFN",
+      "status2026": "evolved",
+      "modern2026": "Decoder-Only, Pre-RMSNorm, RoPE, SwiGLU, GQA/MLA & FlashAttention-2/3"
+    },
+    {
+      "ch": "02",
+      "title": "Huấn luyện, Thực nghiệm & Trực quan hóa",
+      "originalTopic": "8× P100, Adam + Noam Schedule, Label Smoothing, WMT14, Beam Search, bản đồ Attention",
+      "status2026": "evolved",
+      "modern2026": "Cụm H100/B200 FP8, WSD/Cosine Schedule, Chinchilla & Test-Time Compute Scaling, PagedAttention"
+    },
+    {
+      "ch": "03",
+      "title": "LoRA: Phương pháp & Thực nghiệm",
+      "originalTopic": "W₀ + (α/r)BA trên W_q, W_v (FP16), gộp trọng số 0 độ trễ, tiết kiệm 3× VRAM trên GPT-3 175B",
+      "status2026": "evolved",
+      "modern2026": "LoRA mọi tầng tuyến tính (cả FFN), hiểu rõ giới hạn học tri thức mới, kết hợp DPO/GRPO"
+    },
+    {
+      "ch": "04",
+      "title": "Phân tích Không gian con & Hậu-LoRA",
+      "originalTopic": "SVD & độ tương đồng Grassmann, hạng r=1–4, khuếch đại đặc trưng yếu ~21.5×, độ trễ Adapter",
+      "status2026": "valid",
+      "modern2026": "Nền tảng hạng thấp giữ nguyên; mở rộng sang QLoRA (NF4), DoRA, rsLoRA, LoRA+, GaLore, S-LoRA/Punica"
+    },
+    {
+      "ch": "05",
+      "title": "Chưng cất Tri thức (Knowledge Distillation)",
+      "originalTopic": "Softmax nhiệt độ T, Dark Knowledge, Logit Matching, MNIST/Speech & Specialist Ensembles trên JFT",
+      "status2026": "evolved",
+      "modern2026": "On-policy & Reasoning/CoT Distillation (DeepSeek-R1-Distill), Speculative Drafts & Sparse MoE"
+    }
+  ]
+}

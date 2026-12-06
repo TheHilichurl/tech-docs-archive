@@ -1,0 +1,97 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Công nghệ Cloud-Native: 2012 → 2026",
+  "subtitle": "Đánh giá khách quan 12 Nhân tố trong nguyên tác của Adam Wiggins (Heroku, 2012) dưới lăng kính Container/Kubernetes, Zero-Trust Security, OpenTelemetry và Serverless/Edge năm 2026.",
+  "pillars": [
+    {
+      "id": "codebase-supply-chain",
+      "title": "1. Cơ sở Mã nguồn & Chuỗi cung ứng Phụ thuộc (Nhân tố I & II)",
+      "status": "evolved",
+      "statusLabel": "Monorepo, OCI Images & An ninh Chuỗi cung ứng",
+      "originalText": "Yêu cầu nghiêm ngặt 1 ứng dụng tương ứng đúng 1 kho Git riêng biệt (polyrepo); quản lý phụ thuộc qua manifest và cô lập ở tầng user-space (Bundler/bundle exec, pip/virtualenv), đồng thời khuyến nghị vendor cả công cụ hệ thống như curl hay ImageMagick.",
+      "reality2026": "Mô hình Monorepo với Bazel, Nx, Turborepo trở nên phổ biến mà vẫn giữ ranh giới deploy độc lập theo build target. Cô lập phụ thuộc hoàn thiện tuyệt đối ở tầng OS nhờ OCI Multi-stage & Distroless Container Images kết hợp Lockfile mật mã (uv.lock, Cargo.lock, pnpm). Bắt buộc bổ sung bảo mật chuỗi cung ứng: xuất SBOM (CycloneDX/SPDX), chứng thực SLSA provenance và ký ảnh không khóa tĩnh bằng Sigstore/Cosign.",
+      "verdict": "Nguyên tắc khai báo tường minh và cô lập tuyệt đối vẫn hoàn toàn chính xác; cách hiện thực hóa đã nâng cấp từ user-space lên tầng container bất biến có kiểm chứng mật mã."
+    },
+    {
+      "id": "secrets-config-backing",
+      "title": "2. Quản trị Cấu hình, Bí mật & Dịch vụ Hậu phương (Nhân tố III & IV)",
+      "status": "evolved",
+      "statusLabel": "Loại bỏ bí mật tĩnh khỏi biến môi trường thuần",
+      "originalText": "Đề xuất lưu toàn bộ cấu hình lẫn thông tin xác thực nhạy cảm (DB password, API keys) trực tiếp vào biến môi trường (env vars) và gắn kết thủ công Backing Services qua chuỗi URL cấu hình.",
+      "reality2026": "Lưu bí mật vào biến môi trường thuần có nguy cơ lộ qua /proc/self/environ, kế thừa sang child processes, crash dump và khó xoay vòng nóng. Chuẩn 2026 dùng Kubernetes ConfigMap cho cấu hình thường, còn bí mật chuyển sang OIDC Workload Identity / SPIFFE (zero static secrets), HashiCorp Vault Dynamic Secrets và External Secrets Operator (ESO) gắn file trên RAM tmpfs. Backing Services được cấp phát và vận hành khai báo qua Kubernetes Operators (CloudNativePG, Strimzi, Crossplane).",
+      "verdict": "Nguyên lý tách rời cấu hình khỏi mã nguồn và gắn lỏng Backing Services còn nguyên giá trị, nhưng tuyệt đối không lưu bí mật sản xuất nhạy cảm dưới dạng biến môi trường tĩnh kiểu 2011."
+    },
+    {
+      "id": "immutable-gitops",
+      "title": "3. Chu trình Build–Release–Run & GitOps (Nhân tố V)",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa tuyệt đối bằng OCI Digest & GitOps",
+      "originalText": "Minh họa giai đoạn phát hành bất biến bằng công cụ triển khai Capistrano tạo thư mục releases theo dấu thời gian và chuyển đổi symlink để rollback.",
+      "reality2026": "Chu trình Build–Release–Run được hiện thực hóa ở mức độ toán học bằng OCI Image Digest bất biến (sha256:...) kết hợp GitOps (ArgoCD / FluxCD). Kho Git cấu hình đóng vai trò sổ cái Release chỉ-thêm-mới, bộ điều phối liên tục phát hiện và tự sửa Configuration Drift, cho phép rollback tức thì bằng một lệnh git revert.",
+      "verdict": "Nhân tố V là một trong những dự báo kiến trúc chính xác nhất của Adam Wiggins; GitOps và Container đã biến kỷ luật thủ công năm 2012 thành cơ chế tự động mặc định."
+    },
+    {
+      "id": "stateless-concurrency-durable",
+      "title": "4. Tiến trình, Cổng Dịch vụ, Đồng thời & Trạng thái Bền vững (Nhân tố VI, VII & VIII)",
+      "status": "valid",
+      "statusLabel": "Nền tảng trường tồn của Kubernetes & Serverless",
+      "originalText": "Chạy ứng dụng dưới dạng các tiến trình stateless, share-nothing, cấm sticky sessions; tự nhúng HTTP server gắn cổng (Thin/Tornado/Jetty); mở rộng ngang theo process formation (web/worker) và không bao giờ tự daemonize.",
+      "reality2026": "Trở thành kiến trúc mặc định của Kubernetes Stateless Pods, Gateway API/Envoy/Cilium eBPF, tự động co giãn sự kiện (HPA & KEDA scale-to-zero) và Serverless/Edge (AWS Lambda, Cloudflare Workers). Điểm mở rộng mới của năm 2026 là sự trở lại có kiểm soát của trạng thái phân tán cho luồng dài ngày qua Durable Execution (Temporal) và Distributed Actors (Cloudflare Durable Objects).",
+      "verdict": "Bộ ba nhân tố bền vững nhất toàn tài liệu; mọi kỹ sư backend và nền tảng đều phải nắm vững như kiến thức gốc."
+    },
+    {
+      "id": "disposability-parity-admin",
+      "title": "5. Sẵn sàng Thay thế, Tương đồng Dev/Prod & Tiến trình Quản trị (Nhân tố IX, X & XII)",
+      "status": "evolved",
+      "statusLabel": "Chống lỗi 502 khi tắt Pod, DevContainers & Audit Trail",
+      "originalText": "Khởi động nhanh, bắt SIGTERM để tắt duyên dáng và trả job NACK; dựng môi trường cục bộ bằng Homebrew/Chef/Vagrant; khuyến khích SSH mở REPL (rails console) trực tiếp trên production để bảo trì.",
+      "reality2026": "Kubernetes bổ sung yêu cầu preStop hook và terminationGracePeriodSeconds để xử lý độ trễ lan truyền EndpointSlice tránh rớt request 502/503, mở đường chạy tiết kiệm trên Spot Instances. Dev/Prod Parity nâng cấp bằng DevContainers, Testcontainers, Tilt/Skaffold và Ephemeral Preview Environments. Đặc biệt, SSH/REPL tự do trên production bị thay thế bởi Kubernetes Job/CronJob, Atlas/Flyway Migration Operators và truy cập Break-glass JIT có ghi hình (Teleport) để đạt chuẩn SOC 2/ISO 27001.",
+      "verdict": "Nguyên lý cốt lõi vẫn vững chắc, nhưng thói quen SSH vào production chạy REPL ở Nhân tố XII cần được thay thế bằng tác vụ bất biến có kiểm toán."
+    },
+    {
+      "id": "logs-to-otel-zerotrust",
+      "title": "6. Từ Logs thuần sang OpenTelemetry & Mở rộng Beyond 12-Factor (Nhân tố XI & XIII–XVII)",
+      "status": "evolved",
+      "statusLabel": "Hợp nhất Observability, Zero-Trust, API-First & FinOps",
+      "originalText": "Ứng dụng chỉ đẩy dòng văn bản thuần không đệm ra stdout; bộ định tuyến log (Logplex/Fluentd) gom về Splunk hoặc Hadoop. Chưa đề cập sâu tới API contract, tracing phân tán, mTLS nội bộ hay tối ưu chi phí đơn vị.",
+      "reality2026": "Nhật ký tiến hóa thành Structured JSON Logs gắn W3C trace_id bên trong hệ sinh thái OpenTelemetry (Logs + Metrics + Distributed Tracing + eBPF Continuous Profiling). Kiến trúc Cloud-Native 2026 bổ sung các nhân tố mới bắt buộc: API-First & Contract Testing (OpenAPI/Protobuf/Pact), Zero-Trust mTLS & Policy-as-Code AuthZ (OPA/Cedar), Stateful Operators/Distributed SQL và kỷ luật FinOps/Edge Computing.",
+      "verdict": "Nguyên tắc ứng dụng không tự quản lý file log vẫn đúng tuyệt đối, nhưng hệ thống phân tán 2026 đòi hỏi toàn bộ bộ khung OpenTelemetry và 5 trụ cột mở rộng vượt ngoài 12 nhân tố gốc."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Giới thiệu, Codebase (I) & Dependencies (II)",
+      "originalTopic": "1-repo-1-app (Git), Gemfile/pip + bundle exec/virtualenv, vendor công cụ hệ thống",
+      "status2026": "evolved",
+      "modern2026": "Monorepo (Bazel/Nx/Turborepo), OCI Distroless Images, Lockfiles (uv/Cargo/pnpm), SBOM/SLSA/Cosign"
+    },
+    {
+      "ch": "02",
+      "title": "Config (III), Backing Services (IV) & Build–Release–Run (V)",
+      "originalTopic": "Lưu cả bí mật vào env vars thuần, URL thủ công, Capistrano symlink releases",
+      "status2026": "evolved",
+      "modern2026": "OIDC Workload Identity/SPIFFE, Vault + ESO (tmpfs), Kubernetes Operators, GitOps (ArgoCD/Flux) + OCI Digest"
+    },
+    {
+      "ch": "03",
+      "title": "Processes (VI), Port Binding (VII) & Concurrency (VIII)",
+      "originalTopic": "Stateless share-nothing, cấm sticky sessions, nhúng HTTP server, process formation",
+      "status2026": "valid",
+      "modern2026": "Stateless Pods, Gateway API/Envoy/Cilium eBPF, HPA/KEDA, Serverless/Edge & Durable Execution (Temporal)"
+    },
+    {
+      "ch": "04",
+      "title": "Disposability (IX), Dev/Prod Parity (X), Logs (XI) & Admin (XII)",
+      "originalTopic": "SIGTERM/NACK, Homebrew/Vagrant, stdout text thuần, SSH chạy REPL trên prod",
+      "status2026": "evolved",
+      "modern2026": "K8s preStop hook, DevContainers/Testcontainers/Preview Envs, OpenTelemetry JSON+Tracing, K8s Job & Audit Trail"
+    },
+    {
+      "ch": "05",
+      "title": "Vượt ra ngoài 12 Nhân tố (Cloud-Native 2026)",
+      "originalTopic": "Khung 12 nhân tố PaaS tập trung vào ứng dụng web stateless đơn lẻ",
+      "status2026": "valid",
+      "modern2026": "Mở rộng 15+ yếu tố: API-First/Contract Testing, OTel/SLO, Zero-Trust mTLS, Stateful Operators/Distributed SQL, FinOps & Edge"
+    }
+  ]
+}

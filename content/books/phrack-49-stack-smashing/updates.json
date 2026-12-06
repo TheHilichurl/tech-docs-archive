@@ -1,0 +1,66 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Bảo mật Bộ nhớ: 1996 → 2026",
+  "subtitle": "Đánh giá khách quan từng cơ chế trong bài báo kinh điển 'Smashing The Stack For Fun And Profit' (Aleph One, Phrack #49, 1996) trước 7 lớp phòng thủ hệ điều hành và phần cứng CPU năm 2026.",
+  "pillars": [
+    {
+      "id": "stack-layout-abi",
+      "title": "1. Bố cục Bộ nhớ Tiến trình & Khung Ngăn xếp (x86 → x86-64)",
+      "status": "evolved",
+      "statusLabel": "Nguyên lý giữ nguyên, ABI nâng cấp lên 64-bit",
+      "originalText": "Bố cục tiến trình Linux x86 năm 1996 dùng địa chỉ 32-bit cố định, khung ngăn xếp luôn lưu EBP, truyền mọi tham số hàm lên Stack và không có bảo vệ phân tách quyền thực thi.",
+      "reality2026": "Hệ thống năm 2026 chạy trên x86-64/ARM64 với không gian địa chỉ 48–57 bit, truyền tham số qua thanh ghi (System V AMD64 / Windows x64 ABI), tối ưu bỏ Frame Pointer (-fomit-frame-pointer) kèm bảng unwind .eh_frame/.pdata và yêu cầu căn chỉnh Stack 16-byte.",
+      "verdict": "Sơ đồ .text / .data / .bss / Heap / Stack và khái niệm ghi đè vượt biên mảng cục bộ vẫn là bài học nhập môn nền tảng số một về an toàn bộ nhớ."
+    },
+    {
+      "id": "executable-stack",
+      "title": "2. Thực thi Mã trên Ngăn xếp vs Phần cứng NX / DEP (W^X)",
+      "status": "obsolete",
+      "statusLabel": "Bị chặn hoàn toàn ở mức phần cứng MMU",
+      "originalText": "Aleph One đặt trực tiếp đoạn mã độc lập vị trí vào mảng buffer[] trên Stack (hoặc biến môi trường) rồi trỏ RET ngược về để CPU thực thi trực tiếp.",
+      "reality2026": "Bit phần cứng NX/XD trong bảng trang x86-64 và ARM64 thực thi nghiêm ngặt nguyên tắc W^X: mọi vùng Stack và Heap đều mang quyền RW- (cấm thực thi). Nỗ lực nhảy vào Stack lập tức gây lỗi Page Fault và dừng tiến trình.",
+      "verdict": "Kỹ thuật tiêm và chạy shellcode trực tiếp trên Stack chỉ còn tồn tại trong bài lab tắt cờ bảo vệ (-z execstack) phục vụ giảng dạy."
+    },
+    {
+      "id": "deterministic-sp-nop",
+      "title": "3. Đoán Địa chỉ Ngăn xếp (`get_sp`) & Đường trượt NOP vs ASLR / PIE",
+      "status": "obsolete",
+      "statusLabel": "Vô hiệu hóa bởi ASLR 64-bit & PIE",
+      "originalText": "Vì đáy Stack năm 1996 cố định quanh 0xbfffffff, một hàm get_sp() đơn giản kết hợp NOP Sled (0x90) vài trăm byte đủ để đoán trúng địa chỉ bộ đệm chỉ sau vài lần thử.",
+      "reality2026": "ASLR + PIE ngẫu nhiên hóa vị trí Stack, Heap, thư viện và mã nguồn với hàng chục bit entropy trên mỗi lần thực thi. Đường trượt NOP không còn ý nghĩa nếu thiếu một lỗ hổng rò rỉ thông tin (Information Leak) đi kèm.",
+      "verdict": "Khái niệm entropy không gian địa chỉ và bài toán tách pha rò rỉ địa chỉ (info-leak) là hệ quả trực tiếp từ cuộc đối đầu với kỹ thuật trong Chương 3."
+    },
+    {
+      "id": "canary-cfi-cet",
+      "title": "4. Ghi đè Địa chỉ Trả về (`RET`) vs Stack Canary, Intel CET & ARM64 PAC",
+      "status": "obsolete",
+      "statusLabel": "Khóa chặt ở cả Trình biên dịch lẫn Silicon CPU",
+      "originalText": "Lệnh RET mù quáng lấy 4 byte từ đỉnh ngăn xếp nạp thẳng vào EIP mà không có bất kỳ cơ chế kiểm tra toàn vẹn nào.",
+      "reality2026": "Trình biên dịch chèn Stack Canary (terminator 0x00) mặc định; phần cứng CPU hiện đại triển khai Intel CET Shadow Stack (bản sao địa chỉ trả về riêng biệt chống ghi đè bằng MOV) và ARM64 PAC (ký mật mã con trỏ trả về), vô hiệu hóa cả Stack Smashing lẫn ROP.",
+      "verdict": "Bài toán gốc của Phrack #49 sau 30 năm cuối cùng đã được giải quyết dứt điểm ngay ở tầng phần cứng vi xử lý."
+    },
+    {
+      "id": "source-auditing",
+      "title": "5. Kiểm toán Hàm C Không an toàn (`gets`/`strcpy`) → Sanitizer, Fuzzing & Rust",
+      "status": "valid",
+      "statusLabel": "Cảnh báo vẫn đúng; công cụ & ngôn ngữ tiến hóa vượt bậc",
+      "originalText": "Aleph One chỉ mặt đặt tên các hàm không kiểm tra biên (gets, strcpy, strcat, sprintf, scanf) và khuyên lập trình viên dùng grep kiểm tra mã nguồn mở.",
+      "reality2026": "gets() đã bị xóa khỏi C11; glibc/GCC bật _FORTIFY_SOURCE=3; các dự án lớn sử dụng AddressSanitizer (ASan) + OSS-Fuzz liên tục; toàn ngành chuyển dịch mã phân tích đầu vào sang Rust, Go hoặc C++ hardened containers.",
+      "verdict": "Lời khuyên kiểm soát ranh giới bộ nhớ và kiểm toán mã nguồn vẫn hoàn toàn đúng sau 30 năm, chỉ khác ở mức độ tự động hóa và đảm bảo ở thời điểm biên dịch."
+    },
+    {
+      "id": "multiarch-risks",
+      "title": "6. Tính Phổ quát Đa Kiến trúc (i386 / SPARC → x86-64 / ARM64 / RISC-V)",
+      "status": "evolved",
+      "statusLabel": "Lỗ hổng bộ nhớ tồn tại xuyên suốt mọi ISA nếu dùng C/C++ thô",
+      "originalText": "Phụ lục A và B chứng minh tràn bộ đệm xảy ra trên cả CISC (i386) lẫn RISC (SPARC Solaris/SunOS) với các yêu cầu căn chỉnh lệnh và syscall riêng.",
+      "reality2026": "Các hệ thống nhúng IoT, firmware ARM/RISC-V không có MMU hoặc tắt bảo vệ vẫn đối mặt nguy cơ tương tự năm 1996; trên máy chủ và di động, ARM64 dẫn đầu về bảo vệ phần cứng (PAC + BTI + MTE).",
+      "verdict": "Hiểu sự khác biệt giữa CISC và RISC (độ dài lệnh, căn chỉnh, Register Window/Link Register) vẫn tối quan trọng đối với kỹ sư bảo mật hệ thống và firmware."
+    }
+  ],
+  "chapterMatrix": [
+    { "ch": "01", "title": "Bộ nhớ Tiến trình & Khung Ngăn xếp", "originalTopic": ".text/.data/.bss/Stack x86 32-bit, EBP/ESP, example1–3.c", "status2026": "evolved", "modern2026": "Nền tảng bất biến; nâng cấp lên x86-64 ABI, 16B alignment, .eh_frame & ASLR" },
+    { "ch": "02", "title": "Ghi đè RET, Syscall & Mã Độc lập Vị trí", "originalTopic": "int 0x80 execve, JMP/CALL/POP, loại bỏ byte 0x00, chạy mã trên Stack", "status2026": "obsolete", "modern2026": "NX/DEP (W^X) cấm chạy mã trên Stack; x64 dùng syscall & RIP-relative" },
+    { "ch": "03", "title": "Định vị Ngăn xếp, NOP Sled & Kiểm toán C", "originalTopic": "get_sp(), NOP Sled 0x90, biến môi trường, rà soát gets/strcpy/sprintf", "status2026": "obsolete", "modern2026": "ASLR + PIE vô hiệu get_sp/NOP Sled; kiểm toán nâng cấp lên ASan, Fuzzing & Rust" },
+    { "ch": "04", "title": "Đa Kiến trúc & 7 Lớp Phòng thủ 2026", "originalTopic": "Đối chiếu i386 vs SPARC (Phụ lục A–B) và tiến hóa bảo vệ 30 năm", "status2026": "valid", "modern2026": "Stack Canary, NX, ASLR/PIE, Full RELRO, CFI/CFG/XFG, Intel CET & ARM64 PAC/MTE" }
+  ]
+}

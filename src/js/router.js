@@ -1,0 +1,80 @@
+import { els, escapeHtml, setDrawerOpen } from "./state.js";
+import { hideSelectionMarkBar } from "./marks.js";
+import { renderCatalog } from "./views/catalog.js";
+import { renderBookGlossary, renderBookOverview, renderBookUpdates, renderSharedGlossary } from "./views/book.js";
+import { renderChapter } from "./views/reader.js";
+
+const LEGACY_DEFAULT_BOOK = "game-hacking-2016";
+
+function resolveRedirect(rawHash) {
+  const clean = (rawHash || "#/library").replace(/^#/, "");
+  const [pathPart, queryPart] = clean.split("?");
+  const qs = queryPart ? `?${queryPart}` : "";
+  const parts = pathPart.split("/").filter(Boolean);
+
+  // Legacy single-book routes -> #/book/game-hacking-2016/...
+  if (parts[0] === "overview") {
+    return `#/book/${LEGACY_DEFAULT_BOOK}/overview${qs}`;
+  }
+  if (parts[0] === "chapter" && parts[1]) {
+    return `#/book/${LEGACY_DEFAULT_BOOK}/chapter/${parts[1]}${qs}`;
+  }
+  if (parts[0] === "analysis" || parts[0] === "analysis-2026" || parts[0] === "updates") {
+    return `#/book/${LEGACY_DEFAULT_BOOK}/updates${qs}`;
+  }
+  if (parts[0] === "glossary") {
+    return `#/book/${LEGACY_DEFAULT_BOOK}/glossary${qs}`;
+  }
+
+  // Legacy v2 multi-doc routes (#/doc/<slug>/...) -> #/book/<slug>/...
+  if (parts[0] === "doc" && parts[1]) {
+    const slug = parts[1];
+    const sub = parts[2] || "overview";
+    const mappedSub = sub === "analysis" ? "updates" : sub;
+    const rest = parts.slice(3).join("/");
+    return `#/book/${slug}/${mappedSub}${rest ? "/" + rest : ""}${qs}`;
+  }
+
+  return null;
+}
+
+export async function handleRoute() {
+  setDrawerOpen(false);
+  hideSelectionMarkBar();
+
+  const redirected = resolveRedirect(location.hash);
+  if (redirected) {
+    history.replaceState(null, "", redirected);
+  }
+
+  const raw = location.hash || "#/library";
+  const [pathPart, queryPart] = raw.replace(/^#/, "").split("?");
+  const params = new URLSearchParams(queryPart || "");
+  const parts = pathPart.split("/").filter(Boolean);
+
+  try {
+    if (parts[0] === "book" && parts[1]) {
+      const bookId = parts[1];
+      const sub = parts[2] || "overview";
+      if (sub === "chapter" && parts[3]) {
+        await renderChapter(bookId, parts[3], params.get("id"), params.get("block"));
+      } else if (sub === "updates" || sub === "analysis") {
+        await renderBookUpdates(bookId);
+      } else if (sub === "glossary") {
+        await renderBookGlossary(bookId);
+      } else {
+        await renderBookOverview(bookId);
+      }
+      return;
+    }
+
+    if (parts[0] === "terms" || parts[0] === "shared-glossary") {
+      await renderSharedGlossary(params.get("q") || "");
+      return;
+    }
+
+    await renderCatalog();
+  } catch (err) {
+    els.main.innerHTML = `<div class="view-container"><h2>Đã xảy ra lỗi tải dữ liệu</h2><p>${escapeHtml(err.message)}</p><p><a href="#/library">← Quay về Tủ sách</a></p></div>`;
+  }
+}
