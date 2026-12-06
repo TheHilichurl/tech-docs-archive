@@ -65,6 +65,7 @@ export function applyTheme(themeId, announce = false) {
   document.documentElement.setAttribute("data-color-mode", meta.mode);
   localStorage.setItem(STORAGE_KEYS.theme, id);
   renderThemePopover();
+  window.dispatchEvent(new CustomEvent("td:theme-changed", { detail: { theme: id, mode: meta.mode } }));
   if (announce) {
     showToast(`Giao diện: ${meta.name} (${meta.mode === "light" ? "Sáng" : "Tối"})`);
   }

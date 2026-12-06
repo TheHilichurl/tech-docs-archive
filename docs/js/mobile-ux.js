@@ -85,10 +85,11 @@ export function syncMobileDockState() {
 function anyOverlayOpen() {
   const sidebarOpen = document.getElementById("sidebar-left")?.classList.contains("open");
   const glossaryOpen = document.getElementById("book-glossary-drawer")?.hidden === false;
+  const labOpen = document.getElementById("lab-viewer-modal")?.hidden === false;
   const marksOpen = document.getElementById("marks-modal")?.hidden === false;
   const searchOpen = document.getElementById("search-modal")?.hidden === false;
   const themeOpen = document.getElementById("theme-popover")?.hidden === false;
-  return Boolean(sidebarOpen || glossaryOpen || marksOpen || searchOpen || themeOpen);
+  return Boolean(sidebarOpen || glossaryOpen || labOpen || marksOpen || searchOpen || themeOpen);
 }
 
 function handleScrollAutoHide() {
@@ -353,10 +354,11 @@ function evaluateMobileSelectionBar() {
   if (!bar) return;
 
   const glossaryOpen = document.getElementById("book-glossary-drawer")?.hidden === false;
+  const labOpen = document.getElementById("lab-viewer-modal")?.hidden === false;
   const marksOpen = document.getElementById("marks-modal")?.hidden === false;
   const searchOpen = document.getElementById("search-modal")?.hidden === false;
 
-  if (document.body.dataset.view !== "chapter" || glossaryOpen || marksOpen || searchOpen) {
+  if (document.body.dataset.view !== "chapter" || glossaryOpen || labOpen || marksOpen || searchOpen) {
     mobilePendingSelection = null;
     return;
   }

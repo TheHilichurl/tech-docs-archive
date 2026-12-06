@@ -33,11 +33,13 @@ def main():
         "css/layout.css",
         "css/components.css",
         "css/reader.css",
+        "css/labs-ui.css",
         "css/mobile-ux.css",
         "js/main.js",
         "js/router.js",
         "js/marks.js",
         "js/glossary.js",
+        "js/labs-engine.js",
         "js/mobile-ux.js",
         "js/search.js",
         "js/themes.js",
@@ -49,11 +51,23 @@ def main():
         "data/sources.json",
         "data/shared-glossary.json",
         "data/global-search.json",
+        "labs/manifest.json",
     ]
     for rel in required:
         p = os.path.join(DOCS_DIR, rel.replace("/", os.sep))
         if not os.path.exists(p) or (rel != ".nojekyll" and os.path.getsize(p) == 0):
             errors.append(f"Missing or empty build artifact: {p}")
+
+    # Validate Interactive Labs manifest.json
+    labs_manifest_path = os.path.join(DOCS_DIR, "labs", "manifest.json")
+    if os.path.exists(labs_manifest_path):
+        try:
+            with open(labs_manifest_path, "r", encoding="utf-8") as f:
+                lm = json.load(f)
+            if not isinstance(lm, dict):
+                errors.append("docs/labs/manifest.json must be a JSON object")
+        except Exception as exc:
+            errors.append(f"Invalid JSON in docs/labs/manifest.json: {exc}")
 
     # Check relative paths in index.html
     idx_path = os.path.join(DOCS_DIR, "index.html")

@@ -10,6 +10,7 @@ import {
 import { closeThemePopover, cycleTheme, initThemes } from "./themes.js";
 import { getViewportBlock, hideSelectionMarkBar, initMarksUi, migrateLegacyStorage, toggleOrSaveMark } from "./marks.js";
 import { closeGlossaryDrawer, hideTermPopover, initGlossaryUi, isGlossaryDrawerOpen, openGlossaryDrawer } from "./glossary.js";
+import { closeLabViewer, initLabsEngine } from "./labs-engine.js";
 import { initMobileUx } from "./mobile-ux.js";
 import { initSearchUi, openSearch } from "./search.js";
 import { persistCurrentScrollPosition } from "./views/reader.js";
@@ -36,6 +37,7 @@ async function init() {
 
   initMarksUi();
   initGlossaryUi();
+  initLabsEngine();
   initMobileUx();
   initSearchUi();
   applyReaderPrefs();
@@ -81,6 +83,7 @@ async function init() {
       els.searchModal.hidden = true;
       els.lightboxModal.hidden = true;
       els.marksModal.hidden = true;
+      closeLabViewer();
       closeGlossaryDrawer();
       hideTermPopover();
       closeThemePopover();

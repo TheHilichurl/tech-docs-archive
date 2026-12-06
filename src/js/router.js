@@ -1,6 +1,7 @@
 import { els, escapeHtml, setDrawerOpen, state } from "./state.js";
 import { hideSelectionMarkBar } from "./marks.js";
 import { closeGlossaryDrawer, hideTermPopover } from "./glossary.js";
+import { closeLabViewer } from "./labs-engine.js";
 import { onRouteWillChange, syncMobileDockState } from "./mobile-ux.js";
 import { renderCatalog } from "./views/catalog.js";
 import { renderBookGlossary, renderBookOverview, renderBookUpdates } from "./views/book.js";
@@ -63,6 +64,7 @@ export async function handleRoute() {
   hideSelectionMarkBar();
   hideTermPopover();
   closeGlossaryDrawer();
+  closeLabViewer();
 
   const redirected = resolveRedirect(location.hash);
   if (redirected) {

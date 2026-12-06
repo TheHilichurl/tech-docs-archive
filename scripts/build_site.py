@@ -721,7 +721,7 @@ def build_shared_glossary(chapter_corpus, global_search):
 
 
 def copy_frontend_sources():
-    for stale in ["styles.css", "app.js", "css", "js"]:
+    for stale in ["styles.css", "app.js", "css", "js", "labs"]:
         p = os.path.join(DOCS_DIR, stale)
         if os.path.isdir(p):
             shutil.rmtree(p)
@@ -731,6 +731,9 @@ def copy_frontend_sources():
     shutil.copy2(os.path.join(SRC_DIR, "index.html"), os.path.join(DOCS_DIR, "index.html"))
     shutil.copytree(os.path.join(SRC_DIR, "css"), os.path.join(DOCS_DIR, "css"))
     shutil.copytree(os.path.join(SRC_DIR, "js"), os.path.join(DOCS_DIR, "js"))
+    src_labs = os.path.join(SRC_DIR, "labs")
+    if os.path.isdir(src_labs):
+        shutil.copytree(src_labs, os.path.join(DOCS_DIR, "labs"))
 
 
 def main():

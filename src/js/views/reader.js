@@ -26,6 +26,7 @@ import {
   openGlossaryDrawer,
   toggleInlineTermsHighlighting,
 } from "../glossary.js";
+import { renderChapterLabs } from "../labs-engine.js";
 import { onChapterRendered } from "../mobile-ux.js";
 import { renderSidebar } from "./book.js";
 
@@ -406,11 +407,17 @@ export async function renderChapter(bookId, chId, targetHashId = null, targetBlo
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
+  const renderedBodyEl = document.querySelector(".chapter-body");
   onChapterRendered({
     bookId,
     chapterId: chId,
-    bodyEl: document.querySelector(".chapter-body"),
+    bodyEl: renderedBodyEl,
     targetHashId,
     targetBlockId,
+  });
+  renderChapterLabs({
+    bookId,
+    chapterId: chId,
+    bodyEl: renderedBodyEl,
   });
 }
