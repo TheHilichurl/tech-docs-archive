@@ -25,10 +25,43 @@ CHAPTER_DEFS = [
 ]
 
 STATUS_LABELS = {
-    "valid": "Còn nguyên giá trị nền tảng",
-    "evolved": "Đã tiến hóa công cụ & kiến trúc",
-    "obsolete": "Đã lỗi thời trước Anti-Cheat 2026",
+    "valid": "Còn nguyên giá trị",
+    "evolved": "Tiến hóa lên x64 / Mới",
+    "obsolete": "Lỗi thời trước AC 2026",
 }
+
+DIAGRAM_FIGS = {
+    "fig-4-1.png", "fig-4-5.png", "fig-4-6.png", "fig-4-7.png", "fig-4-8.png",
+    "fig-5-5.png", "fig-5-6.png", "fig-8-1.png", "fig-9-1.png", "fig-9-2.png",
+    "fig-10-1.png", "fig-10-2.png", "fig-10-3.png",
+    "fig-11-1.png", "fig-11-2.png", "fig-11-3.png", "fig-11-4.png", "fig-11-5.png",
+}
+
+CALLOUT_META = {
+    "note": (
+        "GHI CHÚ TÁC GIẢ",
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
+    ),
+    "concept": (
+        "GIẢI NGHĨA KỸ THUẬT",
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>'
+    ),
+    "modern2026": (
+        "ĐỐI CHIẾU HIỆN ĐẠI · 2026",
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>'
+    ),
+    "tip": (
+        "THỰC HÀNH & MẸO KỸ THUẬT",
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'
+    ),
+    "warning": (
+        "CẢNH BÁO KỸ THUẬT",
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+    ),
+}
+
+COPY_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
+ZOOM_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>'
 
 def slugify(text):
     text = text.replace("đ", "d").replace("Đ", "D")
@@ -37,8 +70,10 @@ def slugify(text):
     slug = re.sub(r"[^a-zA-Z0-9]+", "-", ascii_str).strip("-").lower()
     return slug or "section"
 
+def escape_html_attr(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
 def protect_math(text, math_store):
-    # Skip HTML code blocks already rendered (<div class="code-wrapper">...</div>) and inline `...` spans
     segments = re.split(r'(<div class="code-wrapper">.*?</div>\n?|`[^`\n]+`)', text, flags=re.DOTALL)
     out = []
 
@@ -52,9 +87,7 @@ def protect_math(text, math_store):
         if seg.startswith('<div class="code-wrapper">') or (seg.startswith("`") and seg.endswith("`")):
             out.append(seg)
             continue
-        # Block math $$...$$
         seg = re.sub(r"\$\$(.+?)\$\$", lambda m: store_match(f"$${m.group(1)}$$"), seg, flags=re.DOTALL)
-        # Inline math $...$ on single line without leading/trailing space
         seg = re.sub(r"(?<!\$)\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\$)", lambda m: store_match(f"${m.group(1)}$"), seg)
         out.append(seg)
     return "".join(out)
@@ -77,29 +110,42 @@ def render_md_fragment(md_text):
 def preprocess_code_blocks(md_text):
     pattern = re.compile(r"^```([a-zA-Z0-9_+-]*)[ \t]*\r?\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
     formatter = HtmlFormatter(nowrap=False, cssclass="codehilite")
+    pretty_map = {
+        "cpp": "C++",
+        "c++": "C++",
+        "c": "C",
+        "nasm": "x86 Assembly",
+        "asm": "x86 Assembly",
+        "x86": "x86 Assembly",
+        "lua": "Lua",
+        "python": "Python",
+        "bash": "Shell",
+        "text": "Output / Memory",
+        "": "Plain Text",
+    }
 
     def repl(match):
-        lang = (match.group(1) or "text").strip().lower()
+        lang = (match.group(1) or "").strip().lower()
         code = match.group(2)
         lang_map = {"asm": "nasm", "x86": "nasm", "c++": "cpp", "c": "c"}
-        lex_name = lang_map.get(lang, lang)
+        lex_name = lang_map.get(lang, lang or "text")
         try:
             lexer = get_lexer_by_name(lex_name, stripall=False)
         except Exception:
             lexer = TextLexer()
         highlighted = highlight(code, lexer, formatter)
-        label = escape_html_attr(lang.upper() or "TEXT")
+        pretty_lang = escape_html_attr(pretty_map.get(lang, lang.upper() or "TEXT"))
         return (
             f'\n<div class="code-wrapper">\n'
-            f'  <div class="code-bar"><span>{label}</span><button type="button" class="copy-code-btn">Sao chép</button></div>\n'
+            f'  <div class="code-bar">\n'
+            f'    <div class="code-bar-left"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-lang">{pretty_lang}</span></div>\n'
+            f'    <button type="button" class="copy-code-btn">{COPY_SVG}<span>Sao chép</span></button>\n'
+            f'  </div>\n'
             f'  <div class="code-scroll">{highlighted}</div>\n'
             f'</div>\n'
         )
 
     return pattern.sub(repl, md_text)
-
-def escape_html_attr(s):
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 def process_custom_blocks(md_text):
     lines = md_text.splitlines()
@@ -119,7 +165,6 @@ def process_custom_blocks(md_text):
             while i < len(lines) and lines[i].strip() != ":::":
                 body_lines.append(lines[i])
                 i += 1
-            # Consume closing :::
             if i < len(lines) and lines[i].strip() == ":::":
                 i += 1
 
@@ -127,10 +172,13 @@ def process_custom_blocks(md_text):
             body_md = preprocess_code_blocks(body_md)
             body_html = render_md_fragment(body_md)
 
+            kicker, icon_svg = CALLOUT_META[kind]
             badge_html = ""
             title_text = header_raw
+
             if kind == "concept":
                 concept_count += 1
+                title_text = re.sub(r"^Giải nghĩa\s*(Khái niệm)?\s*Kỹ thuật\s*:\s*", "", title_text, flags=re.IGNORECASE).strip()
                 if not title_text:
                     title_text = "Giải nghĩa Khái niệm Kỹ thuật"
             elif kind == "modern2026":
@@ -141,22 +189,31 @@ def process_custom_blocks(md_text):
                     status = sm.group(1)
                     title_text = header_raw[:sm.start()].strip()
                 badge_label = STATUS_LABELS.get(status, STATUS_LABELS["evolved"])
-                badge_html = f'<span class="status-badge status-{status}">{badge_label}</span>'
+                badge_html = f'<span class="status-badge status-{status}"><span class="status-dot"></span>{badge_label}</span>'
             elif kind == "note":
-                if not title_text:
-                    title_text = "Ghi chú từ tác giả"
+                if not title_text or title_text.lower() == "ghi chú từ tác giả":
+                    title_text = "Lưu ý chuyên môn"
             elif kind == "tip":
                 if not title_text:
-                    title_text = "Bài thực hành / Mẹo kỹ thuật"
+                    title_text = "Thực hành gợi ý"
             elif kind == "warning":
                 if not title_text:
-                    title_text = "Cảnh báo kỹ thuật"
+                    title_text = "Lưu ý quan trọng"
 
             block_html = (
-                f'\n<div class="callout callout-{kind}">\n'
-                f'  <div class="callout-header"><span>{escape_html_attr(title_text)}</span>{badge_html}</div>\n'
+                f'\n<aside class="callout callout-{kind}">\n'
+                f'  <div class="callout-header">\n'
+                f'    <div class="callout-title-wrap">\n'
+                f'      <span class="callout-icon">{icon_svg}</span>\n'
+                f'      <div class="callout-title-meta">\n'
+                f'        <span class="callout-kicker">{kicker}</span>\n'
+                f'        <strong class="callout-title">{escape_html_attr(title_text)}</strong>\n'
+                f'      </div>\n'
+                f'    </div>\n'
+                f'    {badge_html}\n'
+                f'  </div>\n'
                 f'  <div class="callout-body">{body_html}</div>\n'
-                f'</div>\n'
+                f'</aside>\n'
             )
             out_lines.append(block_html)
             continue
@@ -167,7 +224,6 @@ def process_custom_blocks(md_text):
     return "\n".join(out_lines), concept_count, modern_count
 
 def postprocess_html(html_text):
-    # 1. Assign unique IDs to h2 and h3 and collect TOC
     toc = []
     used_ids = {}
 
@@ -180,27 +236,40 @@ def postprocess_html(html_text):
         used_ids[base_id] = cnt + 1
         hid = base_id if cnt == 0 else f"{base_id}-{cnt}"
         toc.append({"level": level, "id": hid, "text": plain})
-        return f'<h{level} id="{hid}">{inner}</h{level}>'
+        return f'<h{level} id="{hid}">{inner}<a class="heading-anchor" href="javascript:void(0)" data-scroll-to="{hid}" aria-label="Liên kết mục">#</a></h{level}>'
 
     html_text = re.sub(r"<h([23])>(.*?)</h\1>", heading_repl, html_text, flags=re.DOTALL)
 
-    # 2. Wrap standalone <img> tags in <figure class="book-figure">
     def img_repl(match):
         attrs = match.group(1)
         alt_m = re.search(r'alt="([^"]*)"', attrs)
         alt_txt = alt_m.group(1) if alt_m else ""
         src_m = re.search(r'src="([^"]*)"', attrs)
         src_txt = src_m.group(1) if src_m else ""
+        fname = os.path.basename(src_txt)
+        fig_cls = "is-diagram" if fname in DIAGRAM_FIGS else "is-screenshot"
+        cap_badge = ""
+        cap_body = alt_txt
+        cm = re.match(r"^(Hình\s+\d+-\d+)\s*:\s*(.*)$", alt_txt)
+        if cm:
+            cap_badge = f'<span class="fig-badge">{cm.group(1)}</span> '
+            cap_body = cm.group(2)
         return (
-            f'<figure class="book-figure">'
-            f'<div class="figure-img-frame" title="Nhấn để phóng to"><img src="{src_txt}" alt="{alt_txt}" loading="lazy" /></div>'
-            f'<figcaption>{alt_txt}</figcaption>'
+            f'<figure class="book-figure {fig_cls}">'
+            f'  <div class="figure-img-frame" title="Nhấn để phóng to">'
+            f'    <img src="{src_txt}" alt="{alt_txt}" loading="lazy" />'
+            f'  </div>'
+            f'  <figcaption>'
+            f'    <div class="fig-caption-text">{cap_badge}{cap_body}</div>'
+            f'    <div class="fig-actions">'
+            f'      <button type="button" class="fig-btn" data-toggle-fig-bg>Nền gốc</button>'
+            f'      <button type="button" class="fig-btn" data-zoom-fig>{ZOOM_SVG}<span>Phóng to</span></button>'
+            f'    </div>'
+            f'  </figcaption>'
             f'</figure>'
         )
 
     html_text = re.sub(r"<p>\s*<img\s+([^>]+?)/?>\s*</p>", img_repl, html_text)
-
-    # 3. Wrap <table> in <div class="table-scroll">
     html_text = re.sub(r"(<table\b.*?</table>)", r'<div class="table-scroll">\1</div>', html_text, flags=re.DOTALL)
 
     return html_text, toc
@@ -231,7 +300,8 @@ def extract_search_chunks(ch_id, ch_label, ch_title, html_text):
             flush()
             buf = []
             current_hid = hm.group(1)
-            current_heading = re.sub(r"<[^>]+>", "", hm.group(2)).strip()
+            heading_clean = re.sub(r'<a class="heading-anchor".*?</a>', "", hm.group(2), flags=re.DOTALL)
+            current_heading = re.sub(r"<[^>]+>", "", heading_clean).strip()
         else:
             buf.append(part)
     flush()
@@ -243,15 +313,12 @@ def main():
     ch_out_dir = os.path.join(data_dir, "chapters")
     os.makedirs(ch_out_dir, exist_ok=True)
 
-    # Copy static frontend files
     for fname in ["index.html", "styles.css", "app.js"]:
         shutil.copy2(os.path.join("src", fname), os.path.join(docs_dir, fname))
 
-    # Create .nojekyll for GitHub Pages
     with open(os.path.join(docs_dir, ".nojekyll"), "w", encoding="utf-8") as f:
         f.write("")
 
-    # Copy global JSON datasets
     for gname in ["glossary.json", "landscape2026.json"]:
         shutil.copy2(os.path.join("content", gname), os.path.join(data_dir, gname))
 
@@ -269,7 +336,6 @@ def main():
         with open(md_path, "r", encoding="utf-8") as f:
             raw_md = f.read()
 
-        # Strip optional leading single H1 if author included one (header renders H1)
         raw_md = re.sub(r"^\s*#\s+[^\n]+\n+", "", raw_md)
 
         processed_md, concept_cnt, modern_cnt = process_custom_blocks(raw_md)

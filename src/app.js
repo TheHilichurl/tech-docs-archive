@@ -5,8 +5,10 @@
     landscape: null,
     searchIndex: null,
     chapterCache: new Map(),
-    fontSize: Number(localStorage.getItem("gh_font_size") || 17),
+    fontSize: Number(localStorage.getItem("gh_font_size") || 16.5),
     filterMode: localStorage.getItem("gh_filter_mode") || "all",
+    focusMode: localStorage.getItem("gh_focus_mode") === "1",
+    lastChapter: localStorage.getItem("gh_last_chapter") || "00",
     readChapters: new Set(JSON.parse(localStorage.getItem("gh_read_chapters") || "[]")),
     tocObserver: null,
   };
@@ -21,6 +23,7 @@
     drawerClose: document.getElementById("drawer-close"),
     drawerBackdrop: document.getElementById("drawer-backdrop"),
     searchOpenBtn: document.getElementById("search-open-btn"),
+    focusToggleBtn: document.getElementById("focus-toggle-btn"),
     searchModal: document.getElementById("search-modal"),
     searchInput: document.getElementById("search-input"),
     searchResults: document.getElementById("search-results"),
@@ -33,9 +36,27 @@
   };
 
   const STATUS_META = {
-    valid: { label: "Còn nguyên giá trị nền tảng", cls: "status-valid" },
-    evolved: { label: "Đã tiến hóa công cụ & kiến trúc", cls: "status-evolved" },
-    obsolete: { label: "Đã lỗi thời trước Anti-Cheat 2026", cls: "status-obsolete" },
+    valid: { label: "Còn nguyên giá trị", cls: "status-valid" },
+    evolved: { label: "Tiến hóa lên x64 / Mới", cls: "status-evolved" },
+    obsolete: { label: "Lỗi thời trước AC 2026", cls: "status-obsolete" },
+  };
+
+  const PART_DESCRIPTIONS = {
+    "Mở đầu": "Bối cảnh kinh tế, lịch sử và lộ trình tiếp cận tài liệu.",
+    "Phần 1: Bộ công cụ Chuyên dụng": "Quét bộ nhớ, gỡ lỗi assembly và trinh sát tiến trình Windows.",
+    "Phần 2: Giải phẫu Trò chơi": "Biểu diễn dữ liệu trong RAM, hợp ngữ x86, STL và Win32 Memory API.",
+    "Phần 3: Điều khiển Tiến trình": "Tiêm mã lệnh, Code Cave, DLL Injection và các kỹ thuật Hooking.",
+    "Phần 4: Chế tạo Bot Tự hành": "ESP, phản xạ tự động, FSM/A* và đối đầu Anti-Cheat hiện đại.",
+  };
+
+  const ICONS = {
+    book: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    cpu: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>',
+    home: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    list: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
+    check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
   };
 
   function escapeHtml(str) {
@@ -44,6 +65,14 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function cleanChapterTitle(title) {
+    return title.replace(/^Chương\s+\d+\s*:\s*/i, "").trim();
+  }
+
+  function estimateMinutes(words) {
+    return Math.max(5, Math.ceil(words / 220));
   }
 
   async function fetchJson(path) {
@@ -62,27 +91,39 @@
     document.documentElement.style.setProperty("--reader-font-size", `${state.fontSize}px`);
     localStorage.setItem("gh_font_size", String(state.fontSize));
     localStorage.setItem("gh_filter_mode", state.filterMode);
+    localStorage.setItem("gh_focus_mode", state.focusMode ? "1" : "0");
+    document.body.classList.toggle("focus-mode", state.focusMode && document.body.dataset.view === "chapter");
+    els.focusToggleBtn.classList.toggle("active", state.focusMode);
+    els.focusToggleBtn.setAttribute("aria-pressed", String(state.focusMode));
     const body = document.querySelector(".chapter-body");
     if (body) body.setAttribute("data-filter", state.filterMode);
   }
 
   function markChapterRead(chId) {
     state.readChapters.add(chId);
+    state.lastChapter = chId;
     localStorage.setItem("gh_read_chapters", JSON.stringify([...state.readChapters]));
+    localStorage.setItem("gh_last_chapter", chId);
     renderSidebar();
   }
 
   function updateActiveNav(routeName, chId = null) {
+    document.body.dataset.view = routeName;
     document.querySelectorAll(".nav-pill").forEach((a) => {
       a.classList.toggle("active", a.dataset.route === routeName);
     });
     document.querySelectorAll(".chapter-nav-item").forEach((a) => {
       a.classList.toggle("active", chId !== null && a.dataset.chapter === chId);
     });
+    applyReaderPrefs();
   }
 
   function renderSidebar() {
     if (!state.manifest) return;
+    const total = state.manifest.chapters.length;
+    const readCount = state.readChapters.size;
+    const pct = Math.round((readCount / total) * 100);
+
     const groups = new Map();
     for (const ch of state.manifest.chapters) {
       if (!groups.has(ch.part)) groups.set(ch.part, []);
@@ -91,86 +132,172 @@
 
     let html = `
       <div class="mobile-nav-links">
-        <a href="#/overview" class="chapter-nav-item">🏠 Tổng quan dự án</a>
-        <a href="#/analysis-2026" class="chapter-nav-item">🛡️ Đối chiếu 2016 → 2026</a>
-        <a href="#/glossary" class="chapter-nav-item">📘 Từ điển Kỹ thuật</a>
+        <a href="#/overview" class="chapter-nav-item">${ICONS.home}<span>Tổng quan</span></a>
+        <a href="#/analysis-2026" class="chapter-nav-item">${ICONS.shield}<span>Đối chiếu 2016 → 2026</span></a>
+        <a href="#/glossary" class="chapter-nav-item">${ICONS.book}<span>Từ điển Kỹ thuật</span></a>
+      </div>
+      <div class="sidebar-progress-box">
+        <div class="sidebar-progress-head">
+          <span>Tiến độ đọc</span>
+          <strong>${readCount}/${total} (${pct}%)</strong>
+        </div>
+        <div class="sidebar-progress-track">
+          <div class="sidebar-progress-fill" style="width:${pct}%"></div>
+        </div>
       </div>
     `;
 
     for (const [partName, chapters] of groups.entries()) {
-      html += `<div class="sidebar-part-label">${escapeHtml(partName)}</div>`;
+      const shortPart = partName.replace(/^Phần\s+(\d+)\s*:\s*/i, "P$1 · ");
+      html += `<details class="sidebar-group" open><summary>${escapeHtml(shortPart)}</summary><div class="sidebar-group-list">`;
       for (const ch of chapters) {
-        const readMark = state.readChapters.has(ch.id) ? `<span class="ch-read-dot" title="Đã đọc">✓</span>` : "";
+        const readMark = state.readChapters.has(ch.id) ? `<span class="ch-read-dot" title="Đã đọc"></span>` : "";
         html += `
           <a href="#/chapter/${ch.id}" class="chapter-nav-item" data-chapter="${ch.id}">
-            <span class="ch-num">${escapeHtml(ch.shortLabel)}</span>
-            <span>${escapeHtml(ch.title)}</span>
+            <span class="ch-num">${escapeHtml(ch.id)}</span>
+            <span class="ch-title-short">${escapeHtml(cleanChapterTitle(ch.title))}</span>
             ${readMark}
           </a>
         `;
       }
+      html += `</div></details>`;
     }
     els.sidebarNav.innerHTML = html;
   }
 
   async function renderOverview() {
     updateActiveNav("overview");
-    els.tocPanel.innerHTML = `<p class="toc-title">Điều hướng nhanh</p>
-      <div class="toc-stats">
-        <div class="toc-stat-row"><span>Tác giả gốc</span><strong>Nick Cano (2016)</strong></div>
-        <div class="toc-stat-row"><span>Cập nhật đối chiếu</span><strong>Tháng 12/2026</strong></div>
-        <div class="toc-stat-row"><span>Số chương</span><strong>12 chương + Mở đầu</strong></div>
-        <div class="toc-stat-row"><span>Hình minh họa</span><strong>44 hình gốc PDF</strong></div>
-      </div>`;
+    els.tocPanel.innerHTML = "";
 
     const m = state.manifest;
     const totalWords = m.totalWords.toLocaleString("vi-VN");
-    const cardsHtml = m.chapters.map((ch) => {
-      const st = STATUS_META[ch.status2026] || STATUS_META.evolved;
-      return `
-        <a href="#/chapter/${ch.id}" class="chapter-card">
-          <div>
-            <div class="chapter-card-meta">
-              <span>${escapeHtml(ch.part)} · ${escapeHtml(ch.shortLabel)}</span>
-              <span>${ch.wordCount.toLocaleString("vi-VN")} từ</span>
+    const lastChMeta = m.chapters.find((c) => c.id === state.lastChapter) || m.chapters[0];
+    const continueLabel = state.lastChapter === "00" ? "Bắt đầu đọc từ Mở đầu" : `Tiếp tục đọc: ${lastChMeta.shortLabel}`;
+
+    const groups = new Map();
+    for (const ch of m.chapters) {
+      if (!groups.has(ch.part)) groups.set(ch.part, []);
+      groups.get(ch.part).push(ch);
+    }
+
+    let roadmapSections = "";
+    for (const [partName, chapters] of groups.entries()) {
+      const cardsHtml = chapters.map((ch) => {
+        const st = STATUS_META[ch.status2026] || STATUS_META.evolved;
+        const mins = estimateMinutes(ch.wordCount);
+        return `
+          <a href="#/chapter/${ch.id}" class="chapter-card">
+            <div>
+              <div class="chapter-card-top">
+                <span class="chapter-card-code">${escapeHtml(ch.shortLabel)}</span>
+                <span class="chapter-card-time">~${mins} phút đọc</span>
+              </div>
+              <h3>${escapeHtml(cleanChapterTitle(ch.title))}</h3>
+              <p class="chapter-card-en">${escapeHtml(ch.titleEn)}</p>
             </div>
-            <h3 style="margin-top:8px;">${escapeHtml(ch.title)}</h3>
-            <p style="margin-top:6px;">${escapeHtml(ch.titleEn)}</p>
+            <div class="chapter-card-foot">
+              <span class="status-badge ${st.cls}"><span class="status-dot"></span>${st.label}</span>
+              <span class="chapter-card-counts">${ch.conceptCount} khái niệm · ${ch.modernCount} phân tích</span>
+            </div>
+          </a>
+        `;
+      }).join("");
+
+      roadmapSections += `
+        <section class="part-section">
+          <div class="part-section-header">
+            <h2>${escapeHtml(partName)}</h2>
+            <span>${escapeHtml(PART_DESCRIPTIONS[partName] || "")}</span>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;">
-            <span class="status-badge ${st.cls}">${st.label}</span>
-            <span style="font-size:12px;color:var(--text-muted);">${ch.conceptCount} khái niệm · ${ch.modernCount} phân tích</span>
-          </div>
-        </a>
+          <div class="roadmap-grid ${chapters.length === 1 ? "single-item" : ""}">${cardsHtml}</div>
+        </section>
       `;
-    }).join("");
+    }
 
     els.main.innerHTML = `
       <div class="view-container">
-        <section class="hero-card">
-          <span class="hero-kicker">Bản dịch Tiếng Việt Đầy đủ · Chú giải Kỹ thuật & Đối chiếu 2026</span>
-          <h1>Game Hacking: Phát triển Bot Tự hành cho Trò chơi Trực tuyến</h1>
-          <p class="hero-lead">
-            Chuyển ngữ trọn vẹn cuốn sách kinh điển của <strong>Nick Cano</strong> (No Starch Press, 2016) — từ quét bộ nhớ, hợp ngữ x86, tiêm mã, hook Direct3D đến máy trạng thái hữu hạn, A* và kỹ thuật ẩn mình. Mỗi chương được bổ sung giải nghĩa sâu cơ chế hệ điều hành/CPU và phân tích khách quan trước bối cảnh bảo mật game năm 2026.
-          </p>
-          <div class="hero-actions">
-            <a href="#/chapter/00" class="btn-primary">Bắt đầu đọc từ Mở đầu →</a>
-            <a href="#/analysis-2026" class="btn-secondary">Xem Báo cáo 2016 → 2026</a>
-            <a href="#/glossary" class="btn-secondary">Tra cứu Từ điển Kỹ thuật</a>
+        <section class="hero-grid">
+          <div class="hero-content">
+            <div class="hero-badge"><span class="hero-badge-dot"></span>PHIÊN BẢN CHÚ GIẢI KỸ THUẬT · 2016 → 2026</div>
+            <h1>Game Hacking: Phát triển Bot Tự hành</h1>
+            <p class="hero-lead">
+              Bản dịch đầy đủ tiếng Việt nguyên tác của <strong>Nick Cano</strong> (No Starch Press, 2016). Không chỉ chuyển ngữ trọn vẹn 12 chương, ấn bản này giải phẫu tường tận cơ chế hệ điều hành, ABI x86/x64 và đối chiếu khách quan mọi kỹ thuật với bối cảnh Anti-Cheat năm 2026.
+            </p>
+            <div class="hero-actions">
+              <a href="#/chapter/${escapeHtml(lastChMeta.id)}" class="btn-primary">${escapeHtml(continueLabel)} →</a>
+              <a href="#/analysis-2026" class="btn-secondary">${ICONS.shield} Báo cáo 2016 → 2026</a>
+              <a href="#/glossary" class="btn-secondary">${ICONS.book} Từ điển (${m.totalConcepts}+)</a>
+            </div>
+          </div>
+
+          <div class="hero-stack-card">
+            <div class="stack-card-head">
+              <span>Kiến trúc 4 Tầng Tài liệu</span>
+              <span>307 Trang PDF</span>
+            </div>
+            <a href="#/chapter/01" class="stack-layer">
+              <div>
+                <div class="stack-layer-title">Phần 1 · Bộ công cụ Chuyên dụng</div>
+                <div class="stack-layer-sub">Cheat Engine, OllyDbg → x64dbg, ProcMon</div>
+              </div>
+              <span class="stack-layer-tag">Ch.01–03</span>
+            </a>
+            <a href="#/chapter/04" class="stack-layer">
+              <div>
+                <div class="stack-layer-title">Phần 2 · Giải phẫu Trò chơi</div>
+                <div class="stack-layer-sub">Memory Layout, x86/x64 ABI, STL, ASLR</div>
+              </div>
+              <span class="stack-layer-tag">Ch.04–06</span>
+            </a>
+            <a href="#/chapter/07" class="stack-layer">
+              <div>
+                <div class="stack-layer-title">Phần 3 · Điều khiển Tiến trình</div>
+                <div class="stack-layer-sub">Code Caves, DLL Injection, IAT/VF/Jump Hook</div>
+              </div>
+              <span class="stack-layer-tag">Ch.07–08</span>
+            </a>
+            <a href="#/chapter/11" class="stack-layer">
+              <div>
+                <div class="stack-layer-title">Phần 4 · Bot Tự hành & Ẩn mình</div>
+                <div class="stack-layer-sub">ESP, FSM, A*, Ring-0 AC, IOMMU & VACNet 3.0</div>
+              </div>
+              <span class="stack-layer-tag">Ch.09–12</span>
+            </a>
           </div>
         </section>
 
         <section class="stats-grid">
-          <div class="stat-card"><div class="stat-value">4 Phần / 12 Chương</div><div class="stat-label">Dịch đầy đủ 307 trang tài liệu gốc</div></div>
-          <div class="stat-card"><div class="stat-value">${totalWords}</div><div class="stat-label">Từ nội dung tiếng Việt & phân tích</div></div>
-          <div class="stat-card"><div class="stat-value">${m.totalConcepts}</div><div class="stat-label">Khối giải nghĩa kỹ thuật chuyên sâu</div></div>
-          <div class="stat-card"><div class="stat-value">${m.totalModern}</div><div class="stat-label">Đánh giá khách quan 2016 → 2026</div></div>
+          <div class="stat-card">
+            <div class="stat-top"><span>Khối lượng dịch thuật</span><span class="stat-icon">${ICONS.book}</span></div>
+            <div class="stat-value">${totalWords}</div>
+            <div class="stat-label">Từ tiếng Việt · 4 Phần / 12 Chương</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-top"><span>Làm rõ khái niệm</span><span class="stat-icon">${ICONS.cpu}</span></div>
+            <div class="stat-value">${m.totalConcepts}</div>
+            <div class="stat-label">Khối giải phẫu cơ chế tầng thấp</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-top"><span>Kiểm định 2016 → 2026</span><span class="stat-icon">${ICONS.shield}</span></div>
+            <div class="stat-value">${m.totalModern}</div>
+            <div class="stat-label">Đánh giá khách quan công nghệ mới</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-top"><span>Sơ đồ & Ảnh gốc</span><span class="stat-icon">${ICONS.list}</span></div>
+            <div class="stat-value">44 Hình</div>
+            <div class="stat-label">Tối ưu nền tối + Lightbox phóng to</div>
+          </div>
         </section>
 
-        <h2 class="section-heading">Lộ trình toàn bộ tài liệu</h2>
-        <div class="roadmap-grid">${cardsHtml}</div>
+        ${roadmapSections}
+
+        <footer class="site-footer">
+          <span>Nguyên tác: <em>Game Hacking</em> (Nick Cano, 2016) · Biên soạn & Chú giải Kỹ thuật Tiếng Việt (2026)</span>
+          <span>Phím tắt: <code>Ctrl+K</code> Tìm kiếm toàn sách · <code>F</code> Chế độ tập trung</span>
+        </footer>
       </div>
     `;
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   async function renderChapter(chId, targetHashId = null) {
@@ -193,18 +320,20 @@
     const prevCh = idx > 0 ? state.manifest.chapters[idx - 1] : null;
     const nextCh = idx < state.manifest.chapters.length - 1 ? state.manifest.chapters[idx + 1] : null;
     const st = STATUS_META[chMeta.status2026] || STATUS_META.evolved;
+    const mins = estimateMinutes(data.wordCount);
 
     const tocHtml = data.toc.map((t) =>
       `<a href="javascript:void(0)" class="toc-link level-${t.level}" data-scroll-to="${escapeHtml(t.id)}">${escapeHtml(t.text)}</a>`
     ).join("");
 
     els.tocPanel.innerHTML = `
-      <p class="toc-title">Trong chương này</p>
+      <p class="toc-title">${ICONS.list}<span>Trên trang này</span></p>
       <nav class="toc-list">${tocHtml || '<span class="toc-link">Không có tiểu mục</span>'}</nav>
       <div class="toc-stats">
+        <div class="toc-stat-row"><span>Thời lượng đọc</span><strong>~${mins} phút</strong></div>
         <div class="toc-stat-row"><span>Khái niệm kỹ thuật</span><strong>${data.conceptCount}</strong></div>
-        <div class="toc-stat-row"><span>Đánh giá 2026</span><strong>${data.modernCount}</strong></div>
-        <div class="toc-stat-row"><span>Số từ tiếng Việt</span><strong>${data.wordCount.toLocaleString("vi-VN")}</strong></div>
+        <div class="toc-stat-row"><span>Đối chiếu 2026</span><strong>${data.modernCount}</strong></div>
+        <div class="toc-stat-row"><span>Số từ</span><strong>${data.wordCount.toLocaleString("vi-VN")}</strong></div>
       </div>
     `;
 
@@ -213,18 +342,18 @@
         <header class="chapter-header">
           <div class="chapter-eyebrow">
             <span>${escapeHtml(chMeta.part)}</span>
-            <span>•</span>
+            <span>/</span>
             <span>${escapeHtml(chMeta.shortLabel)}</span>
-            <span class="status-badge ${st.cls}">${st.label}</span>
+            <span class="status-badge ${st.cls}"><span class="status-dot"></span>${st.label}</span>
           </div>
           <h1>${escapeHtml(chMeta.title)}</h1>
-          <p class="chapter-subtitle-en">Nguyên tác: ${escapeHtml(chMeta.titleEn)} · ~${data.wordCount.toLocaleString("vi-VN")} từ</p>
+          <p class="chapter-subtitle-en">Nguyên tác: ${escapeHtml(chMeta.titleEn)} · ~${data.wordCount.toLocaleString("vi-VN")} từ · ~${mins} phút đọc</p>
 
           <div class="reader-toolbar">
             <div class="toolbar-group" role="group" aria-label="Chế độ xem nội dung">
               <button class="btn-sm filter-btn" data-filter-val="all">Đầy đủ</button>
               <button class="btn-sm filter-btn" data-filter-val="translation">Chỉ bản dịch</button>
-              <button class="btn-sm filter-btn" data-filter-val="insights">Khái niệm & Phân tích 2026</button>
+              <button class="btn-sm filter-btn" data-filter-val="insights">Khái niệm & 2026</button>
             </div>
             <div class="toolbar-group" role="group" aria-label="Cỡ chữ đọc sách">
               <button class="btn-sm" id="font-dec" title="Giảm cỡ chữ">A-</button>
@@ -244,13 +373,12 @@
         </div>
 
         <nav class="chapter-pager" aria-label="Chuyển chương">
-          ${prevCh ? `<a href="#/chapter/${prevCh.id}" class="pager-card prev"><small>← Chương trước</small><strong>${escapeHtml(prevCh.shortLabel)}: ${escapeHtml(prevCh.title)}</strong></a>` : `<div></div>`}
-          ${nextCh ? `<a href="#/chapter/${nextCh.id}" class="pager-card next"><small>Chương tiếp theo →</small><strong>${escapeHtml(nextCh.shortLabel)}: ${escapeHtml(nextCh.title)}</strong></a>` : `<div></div>`}
+          ${prevCh ? `<a href="#/chapter/${prevCh.id}" class="pager-card prev"><small>← Chương trước</small><strong>${escapeHtml(prevCh.shortLabel)}: ${escapeHtml(cleanChapterTitle(prevCh.title))}</strong></a>` : `<div></div>`}
+          ${nextCh ? `<a href="#/chapter/${nextCh.id}" class="pager-card next"><small>Chương tiếp theo →</small><strong>${escapeHtml(nextCh.shortLabel)}: ${escapeHtml(cleanChapterTitle(nextCh.title))}</strong></a>` : `<div></div>`}
         </nav>
       </article>
     `;
 
-    // Update active toolbar buttons
     document.querySelectorAll(".filter-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.filterVal === state.filterMode);
       b.addEventListener("click", () => {
@@ -265,11 +393,11 @@
       applyReaderPrefs();
     });
     document.getElementById("font-reset")?.addEventListener("click", () => {
-      state.fontSize = 17;
+      state.fontSize = 16.5;
       applyReaderPrefs();
     });
     document.getElementById("font-inc")?.addEventListener("click", () => {
-      state.fontSize = Math.min(22, state.fontSize + 1);
+      state.fontSize = Math.min(21, state.fontSize + 1);
       applyReaderPrefs();
     });
 
@@ -279,51 +407,79 @@
 
     if (targetHashId) {
       const targetEl = document.getElementById(targetHashId);
-      if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (targetEl) {
+        const y = targetEl.getBoundingClientRect().top + window.scrollY - 76;
+        window.scrollTo({ top: Math.max(0, y), behavior: "instant" });
+      }
     } else {
       window.scrollTo({ top: 0, behavior: "instant" });
     }
   }
 
+  function openFigureLightbox(figEl) {
+    const img = figEl?.querySelector("img");
+    const cap = figEl?.querySelector(".fig-caption-text")?.textContent || "";
+    if (!img) return;
+    els.lightboxImg.src = img.src;
+    els.lightboxImg.alt = img.alt;
+    els.lightboxCaption.textContent = cap;
+    const isDiagram = figEl.classList.contains("is-diagram");
+    const isRaw = figEl.classList.contains("raw-bg");
+    els.lightboxWrap.className = "lightbox-img-wrap";
+    if (isRaw) {
+      els.lightboxWrap.classList.add("light-bg");
+      els.lightboxBgToggle.textContent = "Nền tối";
+    } else {
+      if (isDiagram) els.lightboxWrap.classList.add("diagram-dark");
+      els.lightboxBgToggle.textContent = "Đổi nền gốc";
+    }
+    els.lightboxModal.hidden = false;
+  }
+
   function bindChapterInteractions() {
-    // TOC smooth scroll without mutating hash route
     document.querySelectorAll("[data-scroll-to]").forEach((link) => {
       link.addEventListener("click", (e) => {
         e.preventDefault();
         const el = document.getElementById(link.dataset.scrollTo);
-        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (el) {
+          const y = el.getBoundingClientRect().top + window.scrollY - 76;
+          window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+        }
       });
     });
 
-    // Copy buttons
     document.querySelectorAll(".copy-code-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const code = btn.closest(".code-wrapper")?.querySelector("pre")?.innerText || "";
         try {
           await navigator.clipboard.writeText(code);
-          const old = btn.textContent;
-          btn.textContent = "Đã chép ✓";
-          setTimeout(() => { btn.textContent = old; }, 1500);
+          btn.classList.add("copied");
+          btn.innerHTML = `${ICONS.check}<span>Đã chép</span>`;
+          setTimeout(() => {
+            btn.classList.remove("copied");
+            btn.innerHTML = `${ICONS.copy}<span>Sao chép</span>`;
+          }, 1500);
         } catch {
           btn.textContent = "Lỗi chép";
         }
       });
     });
 
-    // Lightbox images
-    document.querySelectorAll(".figure-img-frame").forEach((frame) => {
-      frame.addEventListener("click", () => {
-        const img = frame.querySelector("img");
-        const cap = frame.closest("figure")?.querySelector("figcaption")?.textContent || "";
-        if (!img) return;
-        els.lightboxImg.src = img.src;
-        els.lightboxImg.alt = img.alt;
-        els.lightboxCaption.textContent = cap;
-        els.lightboxModal.hidden = false;
+    document.querySelectorAll(".figure-img-frame, [data-zoom-fig]").forEach((el) => {
+      el.addEventListener("click", () => {
+        openFigureLightbox(el.closest("figure"));
       });
     });
 
-    // Scrollspy for right TOC
+    document.querySelectorAll("[data-toggle-fig-bg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const fig = btn.closest("figure");
+        if (!fig) return;
+        const isRaw = fig.classList.toggle("raw-bg");
+        btn.textContent = isRaw ? "Nền tối" : "Nền gốc";
+      });
+    });
+
     if (state.tocObserver) state.tocObserver.disconnect();
     const headings = document.querySelectorAll(".chapter-body h2[id], .chapter-body h3[id]");
     if (headings.length) {
@@ -339,7 +495,6 @@
       headings.forEach((h) => state.tocObserver.observe(h));
     }
 
-    // Render KaTeX math formulas if present
     const bodyEl = document.querySelector(".chapter-body");
     if (bodyEl && window.renderMathInElement) {
       window.renderMathInElement(bodyEl, {
@@ -357,22 +512,17 @@
     if (!state.landscape) state.landscape = await fetchJson("./data/landscape2026.json");
     const d = state.landscape;
 
-    els.tocPanel.innerHTML = `<p class="toc-title">7 Trụ cột đối chiếu</p>
-      <nav class="toc-list">${d.pillars.map((p) =>
-        `<a href="javascript:void(0)" class="toc-link" data-scroll-to="pillar-${p.id}">${escapeHtml(p.title)}</a>`
-      ).join("")}</nav>`;
-
     const pillarsHtml = d.pillars.map((p) => {
       const st = STATUS_META[p.status] || STATUS_META.evolved;
       return `
         <article class="pillar-card" id="pillar-${p.id}" data-status="${p.status}">
           <div class="pillar-head">
             <h2>${escapeHtml(p.title)}</h2>
-            <span class="status-badge ${st.cls}">${escapeHtml(p.statusLabel)}</span>
+            <span class="status-badge ${st.cls}"><span class="status-dot"></span>${escapeHtml(p.statusLabel)}</span>
           </div>
           <div class="pillar-compare">
             <div class="compare-col">
-              <h4>Nhận định & Kỹ thuật trong sách (2016)</h4>
+              <h4>Kỹ thuật trong sách (2016)</h4>
               <p style="margin:0;">${escapeHtml(p.book2016)}</p>
             </div>
             <div class="compare-col">
@@ -394,7 +544,7 @@
           <td><a href="#/chapter/${row.ch}"><strong>${escapeHtml(row.ch === "00" ? "Mở đầu" : "Ch." + row.ch)}</strong></a></td>
           <td>${escapeHtml(row.title)}</td>
           <td>${escapeHtml(row.topic2016)}</td>
-          <td><span class="status-badge ${st.cls}">${st.label}</span></td>
+          <td><span class="status-badge ${st.cls}"><span class="status-dot"></span>${st.label}</span></td>
           <td>${escapeHtml(row.modern2026)}</td>
         </tr>
       `;
@@ -403,7 +553,7 @@
     els.main.innerHTML = `
       <div class="view-container">
         <header class="chapter-header">
-          <div class="chapter-eyebrow">Phân tích Khách quan · Cập nhật Tháng 12/2026</div>
+          <div class="chapter-eyebrow">KIỂM ĐỊNH KỸ THUẬT · CẬP NHẬT THÁNG 12/2026</div>
           <h1>${escapeHtml(d.title)}</h1>
           <p class="chapter-subtitle-en">${escapeHtml(d.subtitle)}</p>
         </header>
@@ -411,13 +561,13 @@
         <div class="filter-bar">
           <button class="btn-sm active" data-status-filter="all">Tất cả (7 trụ cột)</button>
           <button class="btn-sm" data-status-filter="valid">Còn nguyên giá trị</button>
-          <button class="btn-sm" data-status-filter="evolved">Tiến hóa kiến trúc</button>
+          <button class="btn-sm" data-status-filter="evolved">Tiến hóa lên x64 / Mới</button>
           <button class="btn-sm" data-status-filter="obsolete">Lỗi thời trước AC 2026</button>
         </div>
 
         <div id="pillars-list">${pillarsHtml}</div>
 
-        <h2 class="section-heading">Ma trận Đối chiếu Toàn bộ 12 Chương</h2>
+        <h2 style="font-family:var(--font-display);margin:34px 0 14px;color:var(--text-heading);">Ma trận Đối chiếu Toàn bộ 12 Chương</h2>
         <div class="table-scroll chapter-body">
           <table>
             <thead>
@@ -435,12 +585,6 @@
       </div>
     `;
 
-    document.querySelectorAll("[data-scroll-to]").forEach((a) => {
-      a.addEventListener("click", () => {
-        document.getElementById(a.dataset.scrollTo)?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    });
-
     document.querySelectorAll("[data-status-filter]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const val = btn.dataset.statusFilter;
@@ -450,6 +594,7 @@
         });
       });
     });
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   async function renderGlossary() {
@@ -457,22 +602,16 @@
     if (!state.glossary) state.glossary = await fetchJson("./data/glossary.json");
     const g = state.glossary;
 
-    els.tocPanel.innerHTML = `<p class="toc-title">Thống kê thuật ngữ</p>
-      <div class="toc-stats">
-        <div class="toc-stat-row"><span>Tổng thuật ngữ</span><strong>${g.terms.length}</strong></div>
-        <div class="toc-stat-row"><span>Nhóm chủ đề</span><strong>${g.categories.length}</strong></div>
-      </div>`;
-
-    const catButtons = [`<button class="btn-sm active" data-cat="all">Tất cả</button>`]
+    const catButtons = [`<button class="btn-sm active" data-cat="all">Tất cả (${g.terms.length})</button>`]
       .concat(g.categories.map((c) => `<button class="btn-sm" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`))
       .join("");
 
     els.main.innerHTML = `
       <div class="view-container">
         <header class="chapter-header">
-          <div class="chapter-eyebrow">Từ điển Kỹ thuật Song ngữ Anh – Việt</div>
-          <h1>Giải nghĩa Khái niệm Cốt lõi</h1>
-          <p class="chapter-subtitle-en">Hệ thống hóa các thuật ngữ phần cứng, hệ điều hành Windows, biên dịch C++, đồ họa và bảo mật xuyên suốt 12 chương.</p>
+          <div class="chapter-eyebrow">TỪ ĐIỂN SONG NGỮ ANH – VIỆT · ${g.terms.length} KHÁI NIỆM</div>
+          <h1>Giải nghĩa Khái niệm Kỹ thuật Cốt lõi</h1>
+          <p class="chapter-subtitle-en">Hệ thống hóa các thuật ngữ phần cứng, nhân Windows, biên dịch C++, đồ họa và bảo mật xuyên suốt 12 chương.</p>
         </header>
 
         <input id="glossary-filter-input" class="glossary-search" type="search" placeholder="Lọc thuật ngữ theo tên tiếng Việt, tiếng Anh hoặc nội dung..." />
@@ -499,7 +638,7 @@
           <article class="glossary-card">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
               <span class="glossary-en">${escapeHtml(t.en)}</span>
-              <span class="status-badge ${st.cls}" style="font-size:10.5px;">${escapeHtml(t.category)}</span>
+              <span class="status-badge ${st.cls}" style="font-size:10.5px;"><span class="status-dot"></span>${escapeHtml(t.category)}</span>
             </div>
             <h3>${escapeHtml(t.term)}</h3>
             <p><strong>Tóm tắt:</strong> ${escapeHtml(t.summary)}</p>
@@ -525,6 +664,7 @@
     });
 
     paintTerms();
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   async function openSearch() {
@@ -538,7 +678,7 @@
   function runSearch(q) {
     const query = q.trim().toLowerCase();
     if (query.length < 2) {
-      els.searchResults.innerHTML = `<p class="search-hint">Nhập ít nhất 2 ký tự để tìm trên toàn bộ 12 chương, khối giải nghĩa kỹ thuật và cập nhật 2026.</p>`;
+      els.searchResults.innerHTML = `<p class="search-hint">Nhập ít nhất 2 ký tự để tìm trên toàn bộ 12 chương, khối giải nghĩa kỹ thuật và báo cáo 2026.</p>`;
       return;
     }
     if (!state.searchIndex) return;
@@ -546,8 +686,7 @@
     const hits = [];
     for (const item of state.searchIndex) {
       const hay = `${item.title} ${item.heading} ${item.text}`.toLowerCase();
-      const pos = hay.indexOf(query);
-      if (pos !== -1) {
+      if (hay.includes(query)) {
         const textPos = item.text.toLowerCase().indexOf(query);
         let snippet = item.text.slice(0, 170);
         if (textPos !== -1) {
@@ -615,6 +754,11 @@
     els.drawerClose.addEventListener("click", () => setDrawerOpen(false));
     els.drawerBackdrop.addEventListener("click", () => setDrawerOpen(false));
 
+    els.focusToggleBtn.addEventListener("click", () => {
+      state.focusMode = !state.focusMode;
+      applyReaderPrefs();
+    });
+
     els.searchOpenBtn.addEventListener("click", openSearch);
     els.searchInput.addEventListener("input", (e) => runSearch(e.target.value));
     document.querySelectorAll("[data-close-search]").forEach((el) => {
@@ -624,13 +768,20 @@
       el.addEventListener("click", () => { els.lightboxModal.hidden = true; });
     });
     els.lightboxBgToggle.addEventListener("click", () => {
-      els.lightboxWrap.classList.toggle("dimmed");
+      const isLight = els.lightboxWrap.classList.toggle("light-bg");
+      els.lightboxBgToggle.textContent = isLight ? "Nền tối" : "Đổi nền gốc";
     });
 
     window.addEventListener("keydown", (e) => {
+      const tag = (e.target?.tagName || "").toLowerCase();
+      const typing = tag === "input" || tag === "textarea";
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         openSearch();
+      } else if (!typing && e.key.toLowerCase() === "f" && document.body.dataset.view === "chapter") {
+        e.preventDefault();
+        state.focusMode = !state.focusMode;
+        applyReaderPrefs();
       } else if (e.key === "Escape") {
         els.searchModal.hidden = true;
         els.lightboxModal.hidden = true;
