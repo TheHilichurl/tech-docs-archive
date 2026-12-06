@@ -19,7 +19,18 @@ const PRIMARY_TAGS = [
   "#operations",
   "#low-level",
   "#systems",
+  "#web-sec",
+  "#math",
+  "#language-docs",
+  "#native",
+  "#vm-jit",
+  "#scripting",
+  "#concurrency",
+  "#functional",
+  "#gpu-hardware",
 ];
+
+let showAllTags = false;
 
 function paintCatalogCards() {
   const c = state.catalog;
@@ -106,15 +117,16 @@ export async function renderCatalog() {
     lastResume = JSON.parse(localStorage.getItem(STORAGE_KEYS.lastResume) || "null");
   } catch {}
 
-  const allTags = [...new Set([...PRIMARY_TAGS, ...Object.keys(c.tagCounts || {})])];
+  const dynamicTags = Object.keys(c.tagCounts || {}).filter((t) => !PRIMARY_TAGS.includes(t)).sort();
+  const visibleTags = showAllTags ? [...PRIMARY_TAGS, ...dynamicTags] : PRIMARY_TAGS;
   const f = state.catalogFilter;
 
-  const typeTabsHtml = ["all", "book", "paper", "article"].map((tp) => {
+  const typeTabsHtml = ["all", "book", "paper", "article", "language"].map((tp) => {
     const cnt = tp === "all" ? c.books.length : c.books.filter((b) => b.type === tp).length;
     return `<button type="button" class="type-tab ${f.type === tp ? "active" : ""}" data-type-filter="${tp}">${TYPE_LABELS[tp]} (${cnt})</button>`;
   }).join("");
 
-  const tagChipsHtml = allTags.map((tag) => {
+  const tagChipsHtml = visibleTags.map((tag) => {
     const cnt = c.tagCounts?.[tag] || 0;
     const isActive = f.tags.has(tag);
     return `<button type="button" class="tag-chip ${isActive ? "active" : ""}" data-tag-filter="${escapeHtml(tag)}">${escapeHtml(tag)} <span class="tag-cnt">${cnt}</span></button>`;
@@ -124,7 +136,7 @@ export async function renderCatalog() {
   const queueCardsHtml = queuedSources.map((s) => `
     <div class="queue-item">
       <div class="queue-item-top">
-        <span>${escapeHtml(s.id)} · ${escapeHtml((s.lang || "en").toUpperCase())}</span>
+        <span>${escapeHtml(s.id)} · ${escapeHtml(TYPE_LABELS[s.type] || s.type || "Book")}</span>
         <span class="queue-status-pill">${s.status === "in_progress" ? "Đang biên soạn" : "Hàng đợi (queued)"}</span>
       </div>
       <strong>${escapeHtml(s.title)}</strong>
@@ -139,9 +151,9 @@ export async function renderCatalog() {
     <div class="view-container">
       <section class="library-hero">
         <div class="library-kicker">${ICONS.library}<span>TECHDOCS ARCHIVE · THƯ VIỆN TRI THỨC KỸ THUẬT CÁ NHÂN</span></div>
-        <h1>Kho Dịch thuật, Giải phẫu Tầng thấp &amp; Đối chiếu 2026</h1>
+        <h1>Kho Dịch thuật, Ngôn ngữ Lập trình &amp; Đối chiếu 2026</h1>
         <p>
-          Nền tảng lưu trữ tập trung các cuốn sách, bài báo khoa học và tài liệu kỹ thuật kinh điển bằng tiếng Việt chuẩn xác, tách biệt phần nguyên tác với phân tích cơ chế nền tảng và cập nhật thực tế công nghệ năm 2026.
+          Nền tảng lưu trữ tập trung các cuốn sách chuyên khảo, bài báo khoa học kinh điển và bộ chuyên đề ngôn ngữ lập trình thực chiến bằng tiếng Việt chuẩn xác — tách biệt nguyên tác với giải phẫu cơ chế tầng thấp, phản biện kiến trúc và cập nhật năm 2026.
         </p>
         <div class="hero-actions">
           ${lastResume && lastResume.bookId ? `<a href="#/book/${escapeHtml(lastResume.bookId)}/chapter/${escapeHtml(lastResume.chapterId)}?block=${escapeHtml(lastResume.blockId ?? 0)}" class="btn-primary">Đọc tiếp: ${escapeHtml(lastResume.chapterLabel)} (${lastResume.pct}%) →</a>` : ""}
@@ -158,12 +170,12 @@ export async function renderCatalog() {
         <div class="stat-card">
           <div class="stat-top"><span>Tổng từ biên soạn</span><span class="stat-icon">${ICONS.book}</span></div>
           <div class="stat-value">${c.totalWords.toLocaleString("vi-VN")}</div>
-          <div class="stat-label">Dịch &amp; chú giải trọn vẹn chiều sâu</div>
+          <div class="stat-label">Dịch &amp; giải phẫu trọn vẹn chiều sâu</div>
         </div>
         <div class="stat-card">
           <div class="stat-top"><span>Giải phẫu cơ chế</span><span class="stat-icon">${ICONS.cpu}</span></div>
           <div class="stat-value">${c.totalConcepts}</div>
-          <div class="stat-label">Khối kiến thức tầng thấp &amp; toán học</div>
+          <div class="stat-label">Khối kiến thức tầng thấp &amp; runtime</div>
         </div>
         <div class="stat-card">
           <div class="stat-top"><span>Đánh giá 2026</span><span class="stat-icon">${ICONS.shield}</span></div>
@@ -175,11 +187,12 @@ export async function renderCatalog() {
       <section class="catalog-controls" aria-label="Bộ lọc tủ sách">
         <div class="controls-row">
           <div class="type-tabs">${typeTabsHtml}</div>
-          <input id="catalog-quick-search" class="catalog-quick-search" type="search" value="${escapeHtml(f.query)}" placeholder="Lọc nhanh theo tên sách, tác giả, tag..." />
+          <input id="catalog-quick-search" class="catalog-quick-search" type="search" value="${escapeHtml(f.query)}" placeholder="Lọc nhanh theo tên sách, ngôn ngữ, tác giả, tag..." />
         </div>
         <div class="tag-cloud" id="catalog-tag-cloud">
           ${tagChipsHtml}
-          ${f.tags.size > 0 ? `<button type="button" class="btn-sm" id="clear-tags-btn">Xóa lọc tag</button>` : ""}
+          ${dynamicTags.length ? `<button type="button" class="btn-sm" id="toggle-all-tags-btn">${showAllTags ? "Thu gọn Tag" : `+${dynamicTags.length} Tag ngôn ngữ`}</button>` : ""}
+          ${f.tags.size > 0 ? `<button type="button" class="btn-sm active" id="clear-tags-btn">Xóa lọc tag</button>` : ""}
         </div>
         <div style="font-size:12px;color:var(--text-muted);font-family:var(--font-mono);" id="catalog-match-count"></div>
       </section>
@@ -190,7 +203,7 @@ export async function renderCatalog() {
         <section class="queue-section">
           <div class="queue-section-head">
             <h2>Lộ trình Hàng đợi Mở rộng (sources.json)</h2>
-            <span>${queuedSources.length} tài liệu đã đăng ký sẵn cho các đợt biên soạn tiếp theo qua <code>scripts/ingest_sources.py</code></span>
+            <span>${queuedSources.length} mục còn lại đang đợi hoàn tất</span>
           </div>
           <div class="queue-grid">${queueCardsHtml}</div>
         </section>
@@ -218,6 +231,11 @@ export async function renderCatalog() {
       else state.catalogFilter.tags.add(t);
       renderCatalog();
     });
+  });
+
+  document.getElementById("toggle-all-tags-btn")?.addEventListener("click", () => {
+    showAllTags = !showAllTags;
+    renderCatalog();
   });
 
   document.getElementById("clear-tags-btn")?.addEventListener("click", () => {

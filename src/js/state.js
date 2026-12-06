@@ -21,6 +21,7 @@ export const TYPE_LABELS = {
   book: "Book",
   paper: "Paper",
   article: "Classic Article",
+  language: "Language Docs",
 };
 
 export const ICONS = {

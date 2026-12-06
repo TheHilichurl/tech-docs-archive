@@ -14,7 +14,7 @@ from PIL import Image
 SOURCES_FILE = "sources.json"
 RAW_ROOT = "raw_extract"
 BOOKS_ROOT = os.path.join("content", "books")
-HEADERS = {"User-Agent": "TechDocsArchive-Ingestor/1.0 (+https://github.com/TheHilichurl/tech-docs-archive)"}
+HEADERS = {"User-Agent": "TechDocsArchive-Ingestor/2.0 (+https://github.com/TheHilichurl/tech-docs-archive)"}
 
 ARXIV_FIGURE_CROPS = {
     "1706.03762": [
@@ -48,7 +48,7 @@ def save_webp_from_pixmap(pix, out_path, max_width=1400, quality=82):
     return im.width, im.height, os.path.getsize(out_path)
 
 
-def download_bytes(url, timeout=60):
+def download_bytes(url, timeout=90):
     resp = requests.get(url, headers=HEADERS, timeout=timeout, allow_redirects=True)
     resp.raise_for_status()
     return resp
@@ -65,140 +65,15 @@ def extract_pdf_text_to_file(pdf_path, txt_path):
     return len(doc)
 
 
-def ingest_phrack(entry):
-    raw_dir = os.path.join(RAW_ROOT, entry["id"])
-    os.makedirs(raw_dir, exist_ok=True)
-    url = entry["url"]
-    resp = download_bytes(url, timeout=30)
-    html_text = resp.text
-
-    # Follow <meta http-equiv="refresh"> or <link rel="canonical"> redirects (Phrack Astro redirect)
-    if len(html_text) < 2500:
-        m = re.search(r'url=([^"\'>\s]+)', html_text, flags=re.IGNORECASE)
-        if not m:
-            m = re.search(r'rel="canonical"\s+href="([^"]+)"', html_text, flags=re.IGNORECASE)
-        if m:
-            next_url = urljoin(resp.url, m.group(1))
-            print(f"  Following redirect -> {next_url}")
-            resp = download_bytes(next_url, timeout=30)
-            html_text = resp.text
-
-    with open(os.path.join(raw_dir, "source.html"), "w", encoding="utf-8") as f:
-        f.write(html_text)
-
-    tree = lxml.html.fromstring(html_text)
-    pres = tree.xpath('//article//pre') or tree.xpath('//pre')
-    if pres:
-        article_text = max((el.text_content() for el in pres), key=len)
-    else:
-        article_text = tree.text_content()
-
-    out_txt = os.path.join(raw_dir, "article.txt")
-    with open(out_txt, "w", encoding="utf-8") as f:
-        f.write(article_text)
-    print(f"  [phrack] Saved {len(article_text):,} chars -> {out_txt}")
-
-
-def ingest_llm_papers(entry):
-    raw_dir = os.path.join(RAW_ROOT, entry["id"])
-    fig_dir = os.path.join(BOOKS_ROOT, entry["id"], "figures")
-    os.makedirs(raw_dir, exist_ok=True)
-    os.makedirs(fig_dir, exist_ok=True)
-
-    url_map = {
-        "1706.03762": "attention_text.txt",
-        "2106.09685": "lora_text.txt",
-        "1503.02531": "distillation_text.txt",
-    }
-
-    for url in entry.get("urls", [entry["url"]]):
-        arxiv_id = url.rstrip("/").split("/")[-1].replace(".pdf", "")
-        pdf_path = os.path.join(raw_dir, f"{arxiv_id}.pdf")
-        if not os.path.exists(pdf_path):
-            print(f"  Downloading {url}...")
-            resp = download_bytes(url, timeout=60)
-            with open(pdf_path, "wb") as f:
-                f.write(resp.content)
-
-        txt_name = url_map.get(arxiv_id, f"{arxiv_id}_text.txt")
-        txt_path = os.path.join(raw_dir, txt_name)
-        pages = extract_pdf_text_to_file(pdf_path, txt_path)
-        print(f"  [arxiv:{arxiv_id}] Extracted {pages} pages -> {txt_path}")
-
-        if arxiv_id in ARXIV_FIGURE_CROPS:
-            doc = pymupdf.open(pdf_path)
-            for fname, pno, (x0, y0, x1, y1) in ARXIV_FIGURE_CROPS[arxiv_id]:
-                page = doc[pno - 1]
-                pix = page.get_pixmap(clip=pymupdf.Rect(x0, y0, x1, y1), dpi=240)
-                w, h, sz = save_webp_from_pixmap(pix, os.path.join(fig_dir, fname))
-                print(f"    Saved figure {fname} ({w}x{h}, {sz/1024:.1f} KB)")
-
-
-def ingest_github_repo(entry):
-    raw_dir = os.path.join(RAW_ROOT, entry["id"])
-    os.makedirs(raw_dir, exist_ok=True)
-    m = re.match(r"https?://github\.com/([^/]+)/([^/]+)", entry["url"].rstrip("/"))
-    if not m:
-        raise ValueError(f"Unsupported GitHub URL: {entry['url']}")
-    owner, repo = m.group(1), m.group(2)
-
-    zip_bytes = None
-    for branch in ("main", "master"):
-        zip_url = f"https://codeload.github.com/{owner}/{repo}/zip/refs/heads/{branch}"
-        try:
-            resp = download_bytes(zip_url, timeout=90)
-            zip_bytes = resp.content
-            print(f"  Downloaded GitHub zip ({branch}, {len(zip_bytes)/1024:.1f} KB)")
-            break
-        except Exception:
-            continue
-    if zip_bytes is None:
-        raise RuntimeError(f"Failed to download GitHub archive for {owner}/{repo}")
-
-    extracted_cnt = 0
-    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-        for member in zf.infolist():
-            if member.is_dir():
-                continue
-            parts = member.filename.split("/", 1)
-            rel = parts[1] if len(parts) > 1 else parts[0]
-            if entry["id"] == "twelve-factor-app":
-                if not rel.startswith("content/en/") or not rel.endswith(".md"):
-                    continue
-                target = os.path.join(raw_dir, os.path.basename(rel))
-            else:
-                target = os.path.join(raw_dir, rel.replace("/", os.sep))
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            with zf.open(member) as src_f, open(target, "wb") as dst_f:
-                dst_f.write(src_f.read())
-            extracted_cnt += 1
-    print(f"  [{entry['id']}] Extracted {extracted_cnt} files -> {raw_dir}")
-
-
-def ingest_agner_fog(entry):
-    raw_dir = os.path.join(RAW_ROOT, entry["id"])
-    os.makedirs(raw_dir, exist_ok=True)
-    pdf_path = os.path.join(raw_dir, "optimizing_assembly.pdf")
-
-    if not os.path.exists(pdf_path):
-        url = entry["url"]
-        try:
-            resp = download_bytes(url, timeout=60)
-        except Exception:
-            # Fallback: scrape https://www.agner.org/optimize/ for assembly PDF
-            idx = download_bytes("https://www.agner.org/optimize/", timeout=30).text
-            m = re.search(r'href="([^"]*optimizing_assembly[^"]*\.pdf)"', idx, flags=re.IGNORECASE)
-            if not m:
-                raise
-            resp = download_bytes(urljoin("https://www.agner.org/optimize/", m.group(1)), timeout=60)
-        with open(pdf_path, "wb") as f:
-            f.write(resp.content)
-
+def split_pdf_by_toc(pdf_path, raw_dir, level=1):
     doc = pymupdf.open(pdf_path)
-    toc_l1 = [(title, pno) for lvl, title, pno in doc.get_toc() if lvl == 1]
+    toc_l = [(title, pno) for lvl, title, pno in doc.get_toc() if lvl == level]
+    if not toc_l:
+        extract_pdf_text_to_file(pdf_path, os.path.join(raw_dir, "full_text.txt"))
+        return []
     summary = []
-    for idx, (title, start_p) in enumerate(toc_l1, 1):
-        end_p = toc_l1[idx][1] if idx < len(toc_l1) else len(doc)
+    for idx, (title, start_p) in enumerate(toc_l, 1):
+        end_p = toc_l[idx][1] if idx < len(toc_l) else len(doc)
         buf = [f"# {title} (PDF pages {start_p}-{end_p})\n"]
         for p in range(start_p, min(end_p + 1, len(doc) + 1)):
             buf.append(f"\n--- PAGE {p} ---\n")
@@ -208,102 +83,291 @@ def ingest_agner_fog(entry):
         with open(ch_file, "w", encoding="utf-8") as f:
             f.write(text)
         summary.append({"index": idx, "title": title, "startPage": start_p, "endPage": end_p, "chars": len(text), "file": f"ch{idx:02d}.txt"})
-
     with open(os.path.join(raw_dir, "toc_summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
-    print(f"  [agner] Split {len(doc)} pages into {len(summary)} chapter text slices -> {raw_dir}")
+    return summary
 
 
-def ingest_generic_pdf_or_web(entry):
+def download_github_zip(owner, repo, branches=("main", "master")):
+    for br in branches:
+        url = f"https://codeload.github.com/{owner}/{repo}/zip/refs/heads/{br}"
+        try:
+            r = download_bytes(url, timeout=120)
+            print(f"  Downloaded {owner}/{repo} ({br}, {len(r.content)/1024/1024:.2f} MB)")
+            return r.content, br
+        except Exception:
+            continue
+    raise RuntimeError(f"Could not download GitHub zip for {owner}/{repo}")
+
+
+def ingest_xv6(entry):
     raw_dir = os.path.join(RAW_ROOT, entry["id"])
     os.makedirs(raw_dir, exist_ok=True)
-    url = entry["url"]
-    if "github.com/" in url:
-        ingest_github_repo(entry)
-        return
-    resp = download_bytes(url, timeout=90)
-    if url.lower().endswith(".pdf") or resp.headers.get("Content-Type", "").startswith("application/pdf"):
-        pdf_path = os.path.join(raw_dir, f"{entry['id']}.pdf")
+    pdf_path = os.path.join(raw_dir, "book-riscv-rev4.pdf")
+    if not os.path.exists(pdf_path):
+        r = download_bytes("https://pdos.csail.mit.edu/6.828/2024/xv6/book-riscv-rev4.pdf", timeout=90)
         with open(pdf_path, "wb") as f:
-            f.write(resp.content)
-        pages = extract_pdf_text_to_file(pdf_path, os.path.join(raw_dir, "full_text.txt"))
-        print(f"  [{entry['id']}] Downloaded PDF ({pages} pages) -> {raw_dir}")
-    else:
-        html_path = os.path.join(raw_dir, "index.html")
-        with open(html_path, "w", encoding="utf-8") as f:
-            f.write(resp.text)
-        print(f"  [{entry['id']}] Saved HTML ({len(resp.text):,} chars) -> {html_path}")
+            f.write(r.content)
+    summary = split_pdf_by_toc(pdf_path, raw_dir, level=1)
+    if not summary:
+        extract_pdf_text_to_file(pdf_path, os.path.join(raw_dir, "full_text.txt"))
+    # Also extract LaTeX sources from mit-pdos/xv6-riscv-book (branch xv6-riscv)
+    tex_dir = os.path.join(raw_dir, "tex")
+    if not os.path.exists(tex_dir):
+        zbytes, _ = download_github_zip("mit-pdos", "xv6-riscv-book", branches=("xv6-riscv", "main", "master"))
+        with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+            for m in zf.infolist():
+                if m.is_dir():
+                    continue
+                rel = m.filename.split("/", 1)[1] if "/" in m.filename else m.filename
+                if rel.endswith(".tex"):
+                    dst = os.path.join(tex_dir, rel.replace("/", os.sep))
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    with zf.open(m) as sf, open(dst, "wb") as df:
+                        df.write(sf.read())
+    print(f"  [xv6-os] Extracted PDF ({len(summary)} TOC slices) + LaTeX sources -> {raw_dir}")
 
 
-def scaffold_book_dir(entry):
-    bdir = os.path.join(BOOKS_ROOT, entry["id"])
-    os.makedirs(os.path.join(bdir, "chapters"), exist_ok=True)
-    os.makedirs(os.path.join(bdir, "figures"), exist_ok=True)
-    meta_path = os.path.join(bdir, "meta.json")
-    if not os.path.exists(meta_path):
-        meta = {
-            "id": entry["id"],
-            "title": entry["title"],
-            "titleEn": entry.get("titleEn", entry["title"]),
-            "author": entry.get("author", ""),
-            "publisher": "",
-            "publishedYear": 2024,
-            "analysisYear": 2026,
-            "type": entry.get("type", "book"),
-            "lang": entry.get("lang", "en"),
-            "tags": entry.get("tags", []),
-            "category": "Kỹ thuật",
-            "pages": 0,
-            "sourceUrl": entry["url"],
-            "summary": "",
-            "partDescriptions": {},
-            "diagramFigs": [],
-            "chapters": [],
-        }
-        with open(meta_path, "w", encoding="utf-8") as f:
-            json.dump(meta, f, ensure_ascii=False, indent=2)
-    print(f"  Scaffolded {bdir}")
+def ingest_re4b(entry):
+    """Uses open CC-BY-SA-4.0 edition at github.com/Cactus-proj/RE-for-Beginners (never accesses /paywall/)."""
+    raw_dir = os.path.join(RAW_ROOT, entry["id"])
+    os.makedirs(raw_dir, exist_ok=True)
+    zbytes, _ = download_github_zip("Cactus-proj", "RE-for-Beginners", branches=("main", "master"))
+    extracted = 0
+    en_files = []
+    with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+        for m in zf.infolist():
+            if m.is_dir():
+                continue
+            rel = m.filename.split("/", 1)[1] if "/" in m.filename else m.filename
+            low = rel.lower()
+            if not (low.endswith("_en.tex") or low.endswith("/main_en.tex") or rel in ("main.tex", "RE4B-EN.tex") or low.endswith((".c", ".cpp", ".asm", ".s"))):
+                continue
+            dst = os.path.join(raw_dir, rel.replace("/", os.sep))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with zf.open(m) as sf, open(dst, "wb") as df:
+                df.write(sf.read())
+            extracted += 1
+            if low.endswith("_en.tex"):
+                en_files.append(rel)
+    with open(os.path.join(raw_dir, "en_index.json"), "w", encoding="utf-8") as f:
+        json.dump(sorted(en_files), f, indent=2)
+    print(f"  [re4b] Extracted {extracted} CC-BY-SA-4.0 English TeX & code files -> {raw_dir}")
+
+
+def ingest_ctf_wiki(entry):
+    raw_dir = os.path.join(RAW_ROOT, entry["id"])
+    os.makedirs(raw_dir, exist_ok=True)
+    zbytes, _ = download_github_zip("ctf-wiki", "ctf-wiki", branches=("master", "main"))
+    extracted = 0
+    manifest = []
+    with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+        for m in zf.infolist():
+            if m.is_dir():
+                continue
+            rel = m.filename.split("/", 1)[1] if "/" in m.filename else m.filename
+            if not rel.endswith(".md"):
+                continue
+            if not (rel.startswith("docs/zh/docs/reverse/") or rel.startswith("docs/zh/docs/pwn/")):
+                continue
+            sub = rel[len("docs/zh/docs/"):]
+            dst = os.path.join(raw_dir, sub.replace("/", os.sep))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with zf.open(m) as sf, open(dst, "wb") as df:
+                df.write(sf.read())
+            manifest.append(sub)
+            extracted += 1
+    with open(os.path.join(raw_dir, "files_index.json"), "w", encoding="utf-8") as f:
+        json.dump(sorted(manifest), f, ensure_ascii=False, indent=2)
+    print(f"  [ctf-wiki-re-pwn] Extracted {extracted} Reverse/Pwn markdown files -> {raw_dir}")
+
+
+def ingest_ostep(entry):
+    raw_dir = os.path.join(RAW_ROOT, entry["id"])
+    os.makedirs(raw_dir, exist_ok=True)
+    base = "https://pages.cs.wisc.edu/~remzi/OSTEP/"
+    core_pdfs = [
+        "intro.pdf", "cpu-intro.pdf", "cpu-api.pdf", "cpu-mechanisms.pdf",
+        "cpu-sched.pdf", "cpu-sched-mlfq.pdf", "cpu-sched-lottery.pdf", "cpu-sched-multi.pdf",
+        "vm-intro.pdf", "vm-api.pdf", "vm-mechanism.pdf", "vm-segmentation.pdf", "vm-freespace.pdf",
+        "vm-paging.pdf", "vm-tlbs.pdf", "vm-smalltables.pdf", "vm-beyondphys.pdf", "vm-beyondphys-policy.pdf",
+        "threads-intro.pdf", "threads-api.pdf", "threads-locks.pdf", "threads-locks-usage.pdf",
+        "threads-cv.pdf", "threads-sema.pdf", "threads-bugs.pdf", "threads-events.pdf",
+        "file-devices.pdf", "file-disks.pdf", "file-raid.pdf", "file-intro.pdf",
+        "file-implementation.pdf", "file-ffs.pdf", "file-journaling.pdf", "file-lfs.pdf", "file-ssd.pdf", "file-integrity.pdf",
+    ]
+    pillars = {
+        "pillar1_cpu.txt": [p for p in core_pdfs if p.startswith(("intro", "cpu-"))],
+        "pillar2_vm.txt": [p for p in core_pdfs if p.startswith("vm-")],
+        "pillar3_concurrency.txt": [p for p in core_pdfs if p.startswith("threads-")],
+        "pillar4_persistence.txt": [p for p in core_pdfs if p.startswith("file-")],
+    }
+    pdf_dir = os.path.join(raw_dir, "pdfs")
+    os.makedirs(pdf_dir, exist_ok=True)
+    for out_name, pdf_list in pillars.items():
+        chunks = []
+        for fn in pdf_list:
+            lp = os.path.join(pdf_dir, fn)
+            if not os.path.exists(lp):
+                try:
+                    r = download_bytes(urljoin(base, fn), timeout=30)
+                    with open(lp, "wb") as f:
+                        f.write(r.content)
+                except Exception as e:
+                    print(f"    Skip {fn}: {e}")
+                    continue
+            doc = pymupdf.open(lp)
+            chunks.append(f"\n========== {fn} ({len(doc)} pages) ==========\n")
+            for pno, page in enumerate(doc, 1):
+                chunks.append(f"\n--- {fn} p.{pno} ---\n" + page.get_text("text"))
+        out_p = os.path.join(raw_dir, out_name)
+        with open(out_p, "w", encoding="utf-8") as f:
+            f.write("".join(chunks))
+        print(f"  [ostep] Bundled {out_name} ({len(pdf_list)} chapters)")
+
+
+def ingest_owasp_wstg(entry):
+    raw_dir = os.path.join(RAW_ROOT, entry["id"])
+    os.makedirs(raw_dir, exist_ok=True)
+    zbytes, _ = download_github_zip("OWASP", "wstg", branches=("master", "main"))
+    extracted = 0
+    manifest = []
+    with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+        for m in zf.infolist():
+            if m.is_dir():
+                continue
+            rel = m.filename.split("/", 1)[1] if "/" in m.filename else m.filename
+            if not rel.endswith(".md"):
+                continue
+            if not rel.startswith("document/4-Web_Application_Security_Testing/"):
+                continue
+            sub = rel[len("document/4-Web_Application_Security_Testing/"):]
+            dst = os.path.join(raw_dir, sub.replace("/", os.sep))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with zf.open(m) as sf, open(dst, "wb") as df:
+                df.write(sf.read())
+            manifest.append(sub)
+            extracted += 1
+    with open(os.path.join(raw_dir, "files_index.json"), "w", encoding="utf-8") as f:
+        json.dump(sorted(manifest), f, indent=2)
+    print(f"  [owasp-wstg] Extracted {extracted} WSTG testing markdown guides -> {raw_dir}")
+
+
+def ingest_mml_book(entry):
+    raw_dir = os.path.join(RAW_ROOT, entry["id"])
+    os.makedirs(raw_dir, exist_ok=True)
+    pdf_path = os.path.join(raw_dir, "mml-book.pdf")
+    if not os.path.exists(pdf_path):
+        r = download_bytes("https://mml-book.github.io/book/mml-book.pdf", timeout=120)
+        with open(pdf_path, "wb") as f:
+            f.write(r.content)
+    summary = split_pdf_by_toc(pdf_path, raw_dir, level=1)
+    if len(summary) < 6:
+        summary = split_pdf_by_toc(pdf_path, raw_dir, level=2)
+    print(f"  [mml-book] Extracted {len(summary)} chapter slices -> {raw_dir}")
+
+
+def ingest_d2l(entry):
+    raw_dir = os.path.join(RAW_ROOT, entry["id"])
+    os.makedirs(raw_dir, exist_ok=True)
+    zbytes, _ = download_github_zip("d2l-ai", "d2l-en", branches=("master", "main"))
+    extracted = 0
+    manifest = []
+    with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+        for m in zf.infolist():
+            if m.is_dir():
+                continue
+            rel = m.filename.split("/", 1)[1] if "/" in m.filename else m.filename
+            if not rel.endswith(".md") or not rel.startswith("chapter_"):
+                continue
+            dst = os.path.join(raw_dir, rel.replace("/", os.sep))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with zf.open(m) as sf, open(dst, "wb") as df:
+                df.write(sf.read())
+            manifest.append(rel)
+            extracted += 1
+    with open(os.path.join(raw_dir, "files_index.json"), "w", encoding="utf-8") as f:
+        json.dump(sorted(manifest), f, indent=2)
+    print(f"  [d2l] Extracted {extracted} chapter markdown files -> {raw_dir}")
+
+
+def ingest_google_sre(entry):
+    raw_dir = os.path.join(RAW_ROOT, entry["id"])
+    os.makedirs(raw_dir, exist_ok=True)
+    parts = {
+        "part1_intro_and_principles.txt": [
+            "introduction", "production-environment", "embracing-risk",
+            "service-level-objectives", "eliminating-toil", "monitoring-distributed-systems",
+            "automation-at-google", "release-engineering", "simplicity",
+        ],
+        "part2_incidents_and_ops.txt": [
+            "practical-alerting", "being-on-call", "effective-troubleshooting",
+            "emergency-response", "managing-incidents", "postmortem-culture",
+            "tracking-outages", "testing-reliability", "software-engineering-in-sre",
+        ],
+        "part3_distributed_systems.txt": [
+            "load-balancing-frontend", "load-balancing-datacenter", "handling-overload",
+            "addressing-cascading-failures", "managing-critical-state",
+            "distributed-periodic-scheduling", "data-processing-pipelines",
+            "data-integrity", "reliable-product-launches",
+        ],
+        "part4_management_and_conclusions.txt": [
+            "accelerating-sre-on-call", "dealing-with-interrupts", "operational-overload",
+            "communication-and-collaboration", "evolving-sre-engagement-model",
+            "lessons-learned", "conclusion", "availability-table", "example-postmortem",
+        ],
+    }
+    for out_name, slugs in parts.items():
+        buf = []
+        for slug in slugs:
+            url = f"https://sre.google/sre-book/{slug}/"
+            try:
+                html = download_bytes(url, timeout=30).text
+                tree = lxml.html.fromstring(html)
+                main_nodes = tree.xpath("//main | //article | //div[@id='maia-main']")
+                node = main_nodes[0] if main_nodes else tree
+                txt = "\n".join(l.strip() for l in node.text_content().splitlines() if l.strip())
+                buf.append(f"\n========== SRE CHAPTER: {slug} ==========\n{txt}\n")
+            except Exception as e:
+                print(f"    Skip sre/{slug}: {e}")
+        out_p = os.path.join(raw_dir, out_name)
+        with open(out_p, "w", encoding="utf-8") as f:
+            f.write("".join(buf))
+        print(f"  [google-sre] Bundled {out_name} ({len(slugs)} chapters)")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Ingest sources from sources.json into raw_extract/ and WebP figures")
-    parser.add_argument("--batch", type=int, help="Ingest all sources matching batch number (e.g. 1)")
+    parser = argparse.ArgumentParser(description="Ingest sources from sources.json into raw_extract/")
     parser.add_argument("--id", type=str, help="Ingest a single source by id")
-    parser.add_argument("--all-queued", action="store_true", help="Ingest all sources with status=queued")
-    parser.add_argument("--scaffold", action="store_true", help="Also scaffold content/books/<id>/ skeleton")
+    parser.add_argument("--batch", type=int, help="Ingest all sources matching batch number")
     args = parser.parse_args()
 
     with open(SOURCES_FILE, "r", encoding="utf-8") as f:
         reg = json.load(f)
 
-    targets = []
-    for s in reg["sources"]:
-        if args.id and s["id"] == args.id:
-            targets.append(s)
-        elif args.batch is not None and s.get("batch") == args.batch:
-            targets.append(s)
-        elif args.all_queued and s.get("status") == "queued":
-            targets.append(s)
+    handlers = {
+        "xv6-os": ingest_xv6,
+        "re4b": ingest_re4b,
+        "ctf-wiki-re-pwn": ingest_ctf_wiki,
+        "ostep": ingest_ostep,
+        "owasp-wstg": ingest_owasp_wstg,
+        "mml-book": ingest_mml_book,
+        "d2l": ingest_d2l,
+        "google-sre": ingest_google_sre,
+    }
 
-    if not targets:
-        print("No matching sources selected. Use --batch 1, --id <slug>, or --all-queued.")
-        return
-
+    targets = [
+        s for s in reg["sources"]
+        if (args.id and s["id"] == args.id) or (args.batch is not None and s.get("batch") == args.batch)
+    ]
     for entry in targets:
         sid = entry["id"]
+        fn = handlers.get(sid)
+        if not fn:
+            print(f"  [{sid}] No download handler needed (uses learnxinyminutes or already ingested)")
+            continue
         print(f"\n=== Ingesting [{sid}] ===")
-        if sid == "phrack-49-stack-smashing":
-            ingest_phrack(entry)
-        elif sid == "llm-foundations-and-optimization":
-            ingest_llm_papers(entry)
-        elif sid == "twelve-factor-app":
-            ingest_github_repo(entry)
-        elif sid == "agner-optimizing-assembly":
-            ingest_agner_fog(entry)
-        else:
-            ingest_generic_pdf_or_web(entry)
-        if args.scaffold:
-            scaffold_book_dir(entry)
+        fn(entry)
 
     print("\nINGESTION COMPLETE.")
 

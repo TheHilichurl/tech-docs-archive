@@ -7,6 +7,7 @@ from PIL import Image
 
 DOCS_DIR = "docs"
 CONTENT_DIR = "content"
+SOURCES_FILE = "sources.json"
 
 
 def check_es_module(js_path):
@@ -81,30 +82,61 @@ def main():
     if linked_terms == 0:
         errors.append("shared-glossary.json has zero auto-generated backlinks")
 
-    # Verify catalog & every book + chapter + WebP image
+    # Verify catalog & sync with sources.json
     with open(os.path.join(DOCS_DIR, "data", "catalog.json"), "r", encoding="utf-8") as f:
         catalog = json.load(f)
     books = catalog.get("books", [])
     if not books:
         errors.append("Catalog contains zero compiled books")
 
+    compiled_ids = {b["id"] for b in books}
+    if os.path.exists(SOURCES_FILE):
+        with open(SOURCES_FILE, "r", encoding="utf-8") as f:
+            src_reg = json.load(f)
+        for s in src_reg.get("sources", []):
+            if s.get("status") == "done" and s["id"] not in compiled_ids:
+                errors.append(f"sources.json marks [{s['id']}] as done, but it is missing from catalog.json")
+
     for book_entry in books:
         bid = book_entry["id"]
+        btype = book_entry.get("type", "book")
         bdata = os.path.join(DOCS_DIR, "data", "books", bid)
         with open(os.path.join(bdata, "manifest.json"), "r", encoding="utf-8") as f:
             manifest = json.load(f)
 
-        if manifest.get("hasGlossary") and not os.path.exists(os.path.join(bdata, "glossary.json")):
+        # Glossary & Updates gates
+        gp = os.path.join(bdata, "glossary.json")
+        up = os.path.join(bdata, "updates.json")
+        if not manifest.get("hasGlossary") or not os.path.exists(gp):
             errors.append(f"[{bid}] Missing glossary.json")
-        if manifest.get("hasUpdates") and not os.path.exists(os.path.join(bdata, "updates.json")):
+        else:
+            with open(gp, "r", encoding="utf-8") as f:
+                gdata = json.load(f)
+            min_terms = 12 if btype == "language" else 15
+            if len(gdata.get("terms", [])) < min_terms:
+                errors.append(f"[{bid}] glossary.json has only {len(gdata.get('terms', []))} terms (min {min_terms})")
+
+        if not manifest.get("hasUpdates") or not os.path.exists(up):
             errors.append(f"[{bid}] Missing updates.json")
+        else:
+            with open(up, "r", encoding="utf-8") as f:
+                udata = json.load(f)
+            if len(udata.get("pillars", [])) < 4:
+                errors.append(f"[{bid}] updates.json has fewer than 4 pillars")
 
         chapters = manifest.get("chapters", [])
         if not chapters:
             errors.append(f"[{bid}] Zero chapters in manifest")
 
+        # Strict Language Docs structural gate (exact 6 chapters)
+        if btype == "language" and len(chapters) != 6:
+            errors.append(f"[{bid}] Language doc must have exactly 6 chapters, found {len(chapters)}")
+
         total_words = 0
+        total_concepts = 0
+        total_modern = 0
         referenced_imgs = 0
+
         for ch in chapters:
             cid = ch["id"]
             ch_path = os.path.join(bdata, "chapters", f"ch{cid}.json")
@@ -115,7 +147,12 @@ def main():
                 data = json.load(f)
 
             html = data.get("html", "")
-            total_words += data.get("wordCount", 0)
+            wc = data.get("wordCount", 0)
+            cc = data.get("conceptCount", 0)
+            mc = data.get("modernCount", 0)
+            total_words += wc
+            total_concepts += cc
+            total_modern += mc
 
             if ":::" in html or "```" in html:
                 errors.append(f"[{bid}] Unrendered markdown marker (::: or ```) in ch{cid}.json")
@@ -144,9 +181,39 @@ def main():
                             if im.width > 1400:
                                 errors.append(f"[{bid}] WebP exceeds 1400px width ({im.width}px): {disk_path}")
 
-        print(f"Verified [{bid}] | {len(chapters)} chapters | {total_words:,} words | {referenced_imgs} WebP refs")
+            # Language-specific per-chapter anti-truncation & 5-axis critique gates
+            if btype == "language":
+                if wc < 1100:
+                    errors.append(f"[{bid}] ch{cid} too short ({wc} words < 1100 minimum)")
+                code_blocks = html.count('class="code-wrapper"')
+                if cid in ("01", "02", "03", "04", "05") and code_blocks < 2:
+                    errors.append(f"[{bid}] ch{cid} has only {code_blocks} code block(s) (min 2)")
+                if cid == "06":
+                    h2_headings = [t for t in data.get("toc", []) if t.get("level") == 2]
+                    if len(h2_headings) < 5:
+                        errors.append(f"[{bid}] ch06 must contain all 5 mandatory critical-review H2 sections (found {len(h2_headings)})")
+                    if mc < 1:
+                        errors.append(f"[{bid}] ch06 missing :::modern2026 evaluation block")
 
-    # Verify zero .png / .pdf files inside content/ or docs/
+        # Document-level anti-truncation gates
+        if btype == "language":
+            if total_words < 8500:
+                errors.append(f"[{bid}] Language doc too shallow ({total_words} words < 8500 minimum)")
+            if total_concepts < 3:
+                errors.append(f"[{bid}] Language doc has only {total_concepts} :::concept blocks (min 3)")
+            if total_modern < 2:
+                errors.append(f"[{bid}] Language doc has only {total_modern} :::modern2026 blocks (min 2)")
+        else:
+            if total_words < 12000:
+                errors.append(f"[{bid}] Book/Article too short ({total_words} words < 12000 minimum)")
+            if total_concepts < 4:
+                errors.append(f"[{bid}] Book/Article has only {total_concepts} :::concept blocks (min 4)")
+            if total_modern < 4:
+                errors.append(f"[{bid}] Book/Article has only {total_modern} :::modern2026 blocks (min 4)")
+
+        print(f"Verified [{bid:32s}] ({btype:8s}) | {len(chapters):2d} ch | {total_words:7,d} words | {total_concepts:2d}c/{total_modern:2d}m | {referenced_imgs:2d} webp")
+
+    # Verify zero forbidden raw/heavy files inside content/ or docs/
     for check_root in (CONTENT_DIR, DOCS_DIR):
         for root, _, files in os.walk(check_root):
             for fn in files:
@@ -154,11 +221,11 @@ def main():
                 if low.endswith((".png", ".pdf", ".jpg", ".jpeg")):
                     errors.append(f"Forbidden raw/heavy file inside {check_root}: {os.path.join(root, fn)}")
 
-    # Verify git won't commit raw_extract/ or .pdf
+    # Verify git won't commit raw_extract/ or .pdf or .png
     st = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True)
     for line in st.stdout.splitlines():
         path_part = line[3:].strip().strip('"')
-        if path_part.startswith("raw_extract/") or path_part.lower().endswith(".pdf"):
+        if path_part.startswith("raw_extract/") or path_part.lower().endswith((".pdf", ".png")):
             errors.append(f"Git status includes ignored/heavy artifact: {line}")
 
     if errors:
@@ -166,7 +233,7 @@ def main():
             print("ERROR:", e)
         raise SystemExit(1)
 
-    print("ALL MULTI-DOC HUB CHECKS PASSED SUCCESSFULLY.")
+    print("ALL MULTI-DOC HUB QUALITY GATES PASSED SUCCESSFULLY.")
 
 
 if __name__ == "__main__":

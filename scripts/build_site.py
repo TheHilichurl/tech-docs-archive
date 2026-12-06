@@ -105,18 +105,43 @@ def preprocess_code_blocks(md_text):
     formatter = HtmlFormatter(nowrap=False, cssclass="codehilite")
     pretty_map = {
         "cpp": "C++", "c++": "C++", "c": "C",
-        "nasm": "x86-64 Assembly", "asm": "Assembly", "x86": "x86 Assembly", "gas": "GAS Assembly",
-        "lua": "Lua", "python": "Python", "py": "Python",
-        "bash": "Shell", "sh": "Shell", "shell": "Shell",
-        "yaml": "YAML", "yml": "YAML", "json": "JSON", "dockerfile": "Dockerfile",
-        "rust": "Rust", "go": "Go", "sql": "SQL", "http": "HTTP",
+        "nasm": "x86-64 Assembly", "asm": "Assembly", "x86": "x86 Assembly", "gas": "GAS Assembly", "riscv": "RISC-V Assembly",
+        "rust": "Rust", "rs": "Rust", "zig": "Zig", "go": "Go",
+        "lua": "Lua / Luau", "luau": "Luau", "python": "Python", "py": "Python",
+        "javascript": "JavaScript", "js": "JavaScript", "typescript": "TypeScript", "ts": "TypeScript",
+        "java": "Java", "kotlin": "Kotlin", "kt": "Kotlin", "scala": "Scala",
+        "csharp": "C#", "cs": "C#", "fsharp": "F#", "fs": "F#",
+        "swift": "Swift", "dart": "Dart", "sql": "SQL",
+        "wat": "WebAssembly (WAT)", "wasm": "WebAssembly", "wit": "Wasm WIT",
+        "erlang": "Erlang", "erl": "Erlang", "elixir": "Elixir", "ex": "Elixir", "gleam": "Gleam",
+        "haskell": "Haskell", "hs": "Haskell", "ocaml": "OCaml", "ml": "OCaml",
+        "lisp": "Common Lisp", "common-lisp": "Common Lisp", "scheme": "Scheme", "clojure": "Clojure", "clj": "Clojure",
+        "cuda": "CUDA C++", "cu": "CUDA C++", "triton": "Triton Python", "wgsl": "WebGPU WGSL",
+        "mojo": "Mojo", "verilog": "Verilog", "v": "Verilog", "systemverilog": "SystemVerilog", "sv": "SystemVerilog",
+        "prolog": "Prolog", "datalog": "Datalog", "julia": "Julia", "jl": "Julia",
+        "r": "R", "ruby": "Ruby", "rb": "Ruby", "php": "PHP",
+        "bash": "Bash / POSIX Shell", "sh": "POSIX Shell", "shell": "Shell", "powershell": "PowerShell", "pwsh": "PowerShell", "ps1": "PowerShell",
+        "fortran": "Fortran", "f90": "Fortran", "ada": "Ada / SPARK",
+        "yaml": "YAML", "yml": "YAML", "json": "JSON", "toml": "TOML", "dockerfile": "Dockerfile", "cmake": "CMake", "makefile": "Makefile", "http": "HTTP",
         "text": "Output / Diagram", "": "Plain Text",
     }
 
     def repl(match):
         lang = (match.group(1) or "").strip().lower()
         code = textwrap.dedent(match.group(2))
-        lang_map = {"asm": "nasm", "x86": "nasm", "gas": "gas", "c++": "cpp", "c": "c", "py": "python", "sh": "bash", "shell": "bash", "yml": "yaml"}
+        lang_map = {
+            "asm": "nasm", "x86": "nasm", "riscv": "gas", "gas": "gas",
+            "c++": "cpp", "c": "c", "rs": "rust", "luau": "lua",
+            "py": "python", "triton": "python", "mojo": "python",
+            "js": "javascript", "ts": "typescript", "kt": "kotlin",
+            "cs": "csharp", "fs": "fsharp", "wat": "wast", "wasm": "wast", "wit": "rust",
+            "erl": "erlang", "ex": "elixir", "gleam": "rust",
+            "hs": "haskell", "ml": "ocaml", "clj": "clojure",
+            "cu": "cuda", "wgsl": "rust", "v": "verilog", "sv": "systemverilog",
+            "datalog": "prolog", "jl": "julia", "rb": "ruby",
+            "sh": "bash", "shell": "bash", "pwsh": "powershell", "ps1": "powershell",
+            "f90": "fortran", "yml": "yaml",
+        }
         lex_name = lang_map.get(lang, lang or "text")
         try:
             lexer = get_lexer_by_name(lex_name, stripall=False)
@@ -128,7 +153,7 @@ def preprocess_code_blocks(md_text):
             f'\n<div class="code-wrapper">\n'
             f'  <div class="code-bar">\n'
             f'    <div class="code-bar-left"><span class="code-dots"><i></i><i></i><i></i></span><span class="code-lang">{pretty_lang}</span></div>\n'
-            f'    <button type="button" class="copy-code-btn">{COPY_SVG}<span>Sao chép</span></button>\n'
+            f'    <div class="code-bar-actions"><button type="button" class="copy-code-btn">{COPY_SVG}<span>Sao chép</span></button></div>\n'
             f'  </div>\n'
             f'  <div class="code-scroll">{highlighted}</div>\n'
             f'</div>\n'

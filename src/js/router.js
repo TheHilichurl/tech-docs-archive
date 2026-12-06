@@ -5,12 +5,23 @@ import { renderBookGlossary, renderBookOverview, renderBookUpdates, renderShared
 import { renderChapter } from "./views/reader.js";
 
 const LEGACY_DEFAULT_BOOK = "game-hacking-2016";
+const SLUG_ALIASES = {
+  "agner-fog-asm": "agner-optimizing-assembly",
+  "llm-foundations": "llm-foundations-and-optimization",
+  "phrack-49-stack": "phrack-49-stack-smashing",
+};
 
 function resolveRedirect(rawHash) {
   const clean = (rawHash || "#/library").replace(/^#/, "");
   const [pathPart, queryPart] = clean.split("?");
   const qs = queryPart ? `?${queryPart}` : "";
   const parts = pathPart.split("/").filter(Boolean);
+
+  // Shorthand alias slugs -> canonical book IDs
+  if (parts[0] === "book" && parts[1] && SLUG_ALIASES[parts[1]]) {
+    const rest = parts.slice(2).join("/");
+    return `#/book/${SLUG_ALIASES[parts[1]]}${rest ? "/" + rest : "/overview"}${qs}`;
+  }
 
   // Legacy single-book routes -> #/book/game-hacking-2016/...
   if (parts[0] === "overview") {

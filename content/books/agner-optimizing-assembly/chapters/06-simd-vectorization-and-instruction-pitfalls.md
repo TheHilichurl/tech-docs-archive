@@ -276,6 +276,19 @@ Theo quy chuẩn của Intel và Agner Fog, ta phải kẹp chặt bằng các *
 
 ---
 
+:::concept Toán học Phép chia Nhân Nghịch đảo (Reciprocal Multiplication) & Máy trạng thái Upper-YMM trong Phần cứng
+Hai cơ chế vi kiến trúc quan trọng nhất quyết định hiệu năng Chương 13 & Chương 16 ở tầng cổng logic CPU là:
+
+1. **Chứng minh công thức thay thế phép chia không dấu `x / d` bằng phép nhân 64-bit:**
+   * Bộ chia phần cứng `DIV`/`IDIV` không thể pipeline hoàn toàn vì mỗi bit thương phụ thuộc tuần tự vào số dư của bước trước (tốn 12–40+ chu kỳ). Ngược lại, bộ nhân `MUL` được pipeline đầy đủ với độ trễ chỉ 3–4 chu kỳ và thông lượng 1 lệnh/chu kỳ.
+   * Với hằng số nguyên dương $d$ cố định (không phải lũy thừa của 2), trình biên dịch chọn số mũ dịch $k = \lfloor \log_2 d \rfloor$ và hệ số nhân nghịch đảo điểm tĩnh 32-bit:
+     $$M = \left\lceil \frac{2^{32 + k}}{d} \right\rceil$$
+   * Khi đó, với mọi $x \in [0, 2^{32}-1]$, sai số làm tròn của $M \cdot x$ thỏa mãn $0 \le M \cdot x - \frac{2^{32+k} x}{d} < 2^{32}$, đủ nhỏ để phép dịch phải $(M \cdot x) \gg (32 + k)$ trả về **chính xác tuyệt đối** $\lfloor x / d \rfloor$ mà không bao giờ lệch dù chỉ 1 đơn vị.
+2. **Tại sao quên `VZEROUPPER` làm chậm các lệnh `SSE` nối tiếp?**
+   * Mọi lệnh mã hóa `VEX` (AVX/AVX2) khi ghi vào `XMM0` đều tự động xóa `YMM0[255:128]` về `0` (trạng thái sạch). Ngược lại, các lệnh `SSE` legacy cũ không biết đến sự tồn tại của nửa trên `YMM[255:128]` nên phần cứng bắt buộc phải **giữ nguyên (preserve)** 128 bit cao cũ.
+   * Trên Intel Haswell/Skylake/Golden Cove, nếu nửa trên `YMM` đang mang trạng thái "bẩn" (*dirty upper state*) từ hàm AVX trước đó, mỗi lệnh `SSE` ghi vào `XMM` buộc bộ đổi tên thanh ghi phải chèn phụ thuộc ghép (*merge micro-op* / *false dependency*) nối với giá trị cũ của `YMM`, thắt cổ chai toàn bộ vòng lặp SSE phía sau cho đến khi gặp lệnh `VZEROUPPER`.
+:::
+
 :::modern2026 Thực tế SIMD năm 2026: AMD Zen 5 512-bit Nguyên khối, Chuẩn Hợp nhất Intel AVX10 và Đối chiếu ARM64 SVE2 / SME | status=evolved
 Giai đoạn 2023–2026 chứng kiến bước ngoặt lịch sử xóa bỏ những định kiến lớn nhất của thập kỷ trước về lập trình vector hiệu năng cao:
 

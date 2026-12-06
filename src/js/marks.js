@@ -218,7 +218,9 @@ export function applyBlockMarkDecorations() {
         const tag = document.createElement("div");
         tag.className = "bm-inline-tag";
         tag.innerHTML = tagHtml;
-        el.insertBefore(tag, el.firstChild);
+        const codeScroll = el.classList.contains("code-wrapper") ? el.querySelector(".code-scroll") : null;
+        if (codeScroll) el.insertBefore(tag, codeScroll);
+        else el.insertBefore(tag, el.firstChild);
       } else {
         existingTag.innerHTML = tagHtml;
       }

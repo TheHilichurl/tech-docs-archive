@@ -128,7 +128,28 @@ function bindChapterInteractions() {
         e.stopPropagation();
         toggleOrSaveMark(child, { askNote: false });
       });
-      child.insertBefore(btn, child.firstChild);
+      if (child.classList.contains("code-wrapper")) {
+        btn.classList.add("in-code-bar");
+        let actions = child.querySelector(".code-bar-actions");
+        if (!actions) {
+          const bar = child.querySelector(".code-bar");
+          const copyBtn = bar?.querySelector(".copy-code-btn");
+          if (bar) {
+            actions = document.createElement("div");
+            actions.className = "code-bar-actions";
+            if (copyBtn) {
+              bar.replaceChild(actions, copyBtn);
+              actions.appendChild(copyBtn);
+            } else {
+              bar.appendChild(actions);
+            }
+          }
+        }
+        if (actions) actions.insertBefore(btn, actions.firstChild);
+        else child.insertBefore(btn, child.firstChild);
+      } else {
+        child.insertBefore(btn, child.firstChild);
+      }
     }
     applyBlockMarkDecorations();
   }
