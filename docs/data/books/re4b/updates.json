@@ -1,0 +1,118 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Dịch ngược Nhị phân: RE4B (2013–2020) → Thực tế 2026",
+  "subtitle": "Đánh giá khách quan 6 trụ cột kỹ thuật cốt lõi trong tác phẩm Reverse Engineering for Beginners (Dennis Yurichev) trước bước chuyển dịch sang ARM64/RISC-V, nhị phân Rust/Go/Swift, AVX10/SVE2, siêu dữ liệu bảo mật CET/PAC/CFG và hệ sinh thái IDA 9 / Ghidra 11 / LLM-assisted RE năm 2026.",
+  "pillars": [
+    {
+      "id": "multiarch-shift-arm64-riscv",
+      "title": "1. Bản đồ Đa Kiến trúc: Từ x86 32-bit & MIPS → Thống trị x86-64, ARM64 & RISC-V",
+      "status": "evolved",
+      "statusLabel": "Tư duy đa kiến trúc giữ nguyên; ARM64 & RISC-V thay thế x86-32/MIPS",
+      "originalText": "RE4B đặt nền tảng so sánh song song 3 kiến trúc x86/x64, ARM32/ARM64 và MIPS (với khe trễ nhánh branch delay slot) sử dụng MSVC 2012/2013, GCC 4.x và Keil ARM.",
+      "reality2026": "x86 32-bit và MIPS gần như rút lui về thiết bị kế thừa; năm 2026 chứng kiến sự thống trị song song của x86-64 (với tiến trình mở rộng Intel APX) và ARM64/AArch64 (Apple Silicon, Android, Windows ARM64, máy chủ Graviton/Cobalt), đồng thời RISC-V (RV64GC) trở thành kiến trúc chuẩn mới trong vi điều khiển, IoT và firmware bộ điều khiển SSD/GPU.",
+      "verdict": "Phương pháp đọc đối chiếu nhiều kiến trúc của Dennis Yurichev mang giá trị vượt thời gian. Người học 2026 nên tập trung sâu vào x86-64 + ARM64 và nắm vững RV64 cơ bản, chỉ cần hiểu MIPS ở mức đọc firmware router cũ."
+    },
+    {
+      "id": "cpp-to-rust-go-swift-abi",
+      "title": "2. Dịch ngược Ngôn ngữ Hệ thống: Từ C/C++ (VTable/RTTI) → Kỷ nguyên Rust, Go & Swift",
+      "status": "evolved",
+      "statusLabel": "C++ ABI vẫn là chuẩn mực; mở rộng bắt buộc sang Rust, Go & Swift",
+      "originalText": "Phần C++ trong RE4B tập trung vào MSVC/Itanium ABI (vftable, non-virtual thunk, RTTI, SEH/DWARF unwinding) và các container STL (trong đó libstdc++ vẫn dùng std::string COW cũ trước C++11 ABI).",
+      "reality2026": "Các chuẩn C++ ABI (SSO 32B của MSVC/libstdc++, SSO 24B của libc++, MSVC FH4) đã ổn định, nhưng phần lớn hạ tầng cloud, công cụ an ninh và cả mã độc đa nền tảng năm 2026 được viết bằng Rust (fat pointers `{data, vtable}`, chuỗi không kết thúc NUL, mangling v0, tối ưu niche), Go (Register ABI riêng, goroutine stack growth, bảng `.gopclntab`) và Swift (ARC, Protocol Witness Tables, `swiftcc`).",
+      "verdict": "Thành thạo C++ ABI và STL vẫn là xương sống của dịch ngược ứng dụng native, nhưng kỹ sư năm 2026 bắt buộc bổ sung nhận diện mẫu Rust/Go/Swift và tận dụng các bộ phân tích tự động tích hợp sẵn trong IDA 9 / Ghidra 11."
+    },
+    {
+      "id": "fpu-simd-avx10-sve2-ai",
+      "title": "3. Số thực & SIMD: Từ x87/SSE2 → Auto-Vectorization Mặc định, AVX10, SVE2 & AI Floats",
+      "status": "evolved",
+      "statusLabel": "x87 chỉ còn trong di sản 32-bit; SIMD có mặt nạ & kiểu số AI lên ngôi",
+      "originalText": "RE4B dành nhiều chương giải thích chi tiết ngăn xếp x87 FPU (`FLD`/`FCOM`/`FNSTSW AX`), bước chuyển sang SSE2 (`MOVSD`/`UCOMISD`/`XORPS`) và ví dụ auto-vectorization sơ khai trên Intel C++ / GCC 4.x.",
+      "reality2026": "x87 FPU gần như biến mất hoàn toàn trên mã 64-bit hiện đại. GCC 14/15, Clang 19+ và MSVC bật mặc định auto-vectorization mạnh (AVX2/FMA3/NEON) sinh ra cụm 5 khối với runtime aliasing check và horizontal reduction. Đặc biệt, AVX-512 / Intel AVX10 (mặt nạ `k0–k7`) và ARM64 SVE2 (`WHILELT`, mặt nạ `p0–p15`) đang dần xóa bỏ vòng lặp đuôi vô hướng, đồng thời nhị phân AI sử dụng dày đặc `FP16`, `BF16` và `FP8`.",
+      "verdict": "Hiểu sâu chuẩn IEEE-754, mặt nạ dấu `0x80000000`, `UCOMISD` với cờ `PF` (NaN) và khung 5 khối auto-vectorization giúp rút ngắn 70% thời gian đọc các hàm tính toán hiệu năng cao năm 2026."
+    },
+    {
+      "id": "pe-elf-hardening-macho",
+      "title": "4. Định dạng Tệp Nhị phân & Bảo vệ Phần cứng: PE/ELF Kinh điển → CFG/CET/PAC/Chained Fixups",
+      "status": "evolved",
+      "statusLabel": "Nền tảng PE/ELF giữ nguyên; phủ dày lớp siêu dữ liệu bảo mật phần cứng",
+      "originalText": "RE4B giải phẫu trọn vẹn PE32/PE32+ (INT/IAT, `.reloc`, TLS Callbacks, SEH `.pdata`), ELF PIC/GOT/PLT (Lazy Binding), `LD_PRELOAD` và cơ chế syscall `INT 0x80` / `SYSENTER`.",
+      "reality2026": "Cấu trúc nền tảng PE32+ và ELF64 vẫn tương thích nhị phân tuyệt đối, nhưng tệp thực thi sản xuất năm 2026 mặc định trang bị hàng rào phần cứng–trình biên dịch: Windows CFG/XFG (`__guard_dispatch_icall_fptr`), Intel CET (lệnh `ENDBR64` đầu mọi hàm, `.plt.sec`, Shadow Stack), ARM64 PAC/BTI (`PACIASP`/`AUTIASP`/`RETAA`), Linux PIE + Full RELRO + `DT_RELR`, và Apple Mach-O `LC_DYLD_CHAINED_FIXUPS`.",
+      "verdict": "Mọi quy tắc đọc IAT/GOT/PLT, RVA↔FileOffset, `FS`/`GS` và TLS Callbacks vẫn chính xác 100%, nhưng kỹ sư cần nhận diện ngay siêu dữ liệu CFG/CET/PAC để không nhầm lẫn chúng với logic ứng dụng hoặc làm rối mã."
+    },
+    {
+      "id": "obfuscation-smt-concolic",
+      "title": "5. Làm rối Mã & Giải Ràng buộc: Từ Vá tay & Brute-Force → Z3, angr, Triton & Devirtualization",
+      "status": "evolved",
+      "statusLabel": "Z3 & Thực thi Tượng trưng/Concolic trở thành kỹ năng tiêu chuẩn",
+      "originalText": "RE4B giới thiệu tổng quan làm rối cơ bản (stack strings, junk code, opaque predicates, packer UPX) và chỉ mới điểm qua vai trò mở đầu của bộ giải SMT ở phần Công cụ.",
+      "reality2026": "Các kỹ thuật làm rối hiện đại phổ biến rộng rãi gồm OLLVM Control-Flow Flattening (CFF), Mixed Boolean-Arithmetic (MBA) nhiều lớp và VM Virtualization (VMProtect/Themida). Đáp lại, cộng đồng dịch ngược 2026 chuẩn hóa quy trình hóa giải bằng Z3 BitVector (chứng minh tương đương & rút gọn MBA), angr / Triton (thực thi tượng trưng & concolic khử CFF), Frida/Pin (truy vết DBI) và nâng mức bytecode VM về LLVM IR.",
+      "verdict": "Kết hợp giữa phân tích tĩnh, truy vết động (DBI) và giải ràng buộc SMT (`Z3`/`angr`) là bộ ba kỹ năng bắt buộc cho mọi bài toán phân tích bảo mật và hóa giải làm rối năm 2026."
+    },
+    {
+      "id": "tools-and-llm-assisted-re",
+      "title": "6. Hệ sinh thái Công cụ: Từ OllyDbg/IDA 6/Hiew → IDA 9, Ghidra 11, Binary Ninja & LLM-MCP",
+      "status": "evolved",
+      "statusLabel": "Bước nhảy vọt với Decompiler SSA nhiều tầng, TTD và Trợ lý LLM qua MCP",
+      "originalText": "Phần Công cụ trong RE4B xoay quanh OllyDbg 32-bit, IDA Pro 6, Hiew, GDB thuần và những phiên bản sơ khai đầu tiên của Ghidra và Binary Ninja.",
+      "reality2026": "OllyDbg đã lỗi thời hoàn toàn trước x64dbg, WinDbg Preview với Time Travel Debugging (TTD — tua ngược lệnh) và GDB+pwndbg. Ở tầng phân tích tĩnh, IDA Pro 9 (hợp nhất 64-bit, Hex-Rays Microcode, Lumina), Ghidra 11+ (SLEIGH, BSim) và Binary Ninja (LLIL→MLIL→HLIL SSA) giữ thế chân vạc — nay được nhân sức mạnh nhờ các tác nhân LLM kết nối trực tiếp qua MCP để đặt tên biến/hàm, suy luận kiểu struct và sinh script Z3/Frida tự động.",
+      "verdict": "Công cụ và AI giúp tăng tốc khâu đọc hiểu ngữ nghĩa lên gấp nhiều lần, nhưng nền tảng vững chắc về hợp ngữ, ABI và kiểm chứng toán học/động từ RE4B vẫn là yếu tố quyết định để phát hiện ảo giác của LLM và giải quyết các ca khó nhất."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Nguyên lý Dịch ngược & So sánh Đa Kiến trúc",
+      "originalTopic": "CISC vs RISC, hàm rỗng, trả về hằng số, Hello World trên x86/x64, ARM/ARM64, MIPS",
+      "status2026": "evolved",
+      "modern2026": "x86-64 & ARM64 thống trị; RISC-V (RV64GC) thay dần MIPS trong firmware/IoT; decompiler đa kiến trúc trưởng thành"
+    },
+    {
+      "ch": "02",
+      "title": "Ngăn xếp, Quy ước Gọi hàm & Con trỏ",
+      "originalTopic": "Stack frame, cdecl/stdcall/fastcall/thiscall, Win64/SysV/AAPCS64, alloca(), sret, Tail-Call",
+      "status2026": "valid",
+      "modern2026": "Hợp đồng ABI 64-bit giữ nguyên 100%; bổ sung Shadow Stack (CET), ARM64 PAC và bảo toàn frame pointer cho profiler eBPF"
+    },
+    {
+      "ch": "03",
+      "title": "Luồng Điều khiển, Vòng lặp, Chia Hằng số & Switch",
+      "originalTopic": "Cờ EFLAGS/NZCV, có dấu vs không dấu, CMOV/CSEL, Loop Inversion, Jump Table, số ma thuật chia hằng",
+      "status2026": "valid",
+      "modern2026": "Nguyên lý bất biến tuyệt đối; bảng nhảy switch bổ sung ENDBR64/BTI và phòng thủ Spectre v1/v2"
+    },
+    {
+      "ch": "04",
+      "title": "Chuỗi, Mảng Đa chiều, Bitfields, Struct & Union",
+      "originalTopic": "ASCIIZ/UTF-16LE, strlen() REPNE SCASB, mảng 2D/3D row-major, struct alignment/padding, union, bitfields",
+      "status2026": "evolved",
+      "modern2026": "UTF-8 lan tỏa rộng; strlen/memcpy chuyển sang SIMD (AVX2/NEON); bố cục tái sắp xếp tự động của struct/enum trong Rust"
+    },
+    {
+      "ch": "05",
+      "title": "Dịch ngược C++ — Lớp, Đa kế thừa, VFTable, RTTI & STL",
+      "originalTopic": "this pointer, mangling MSVC/Itanium, vftable, non-virtual thunk, RTTI, SEH/DWARF unwinding, STL cơ bản",
+      "status2026": "evolved",
+      "modern2026": "SSO chuẩn hóa (MSVC/libstdc++ 32B, libc++ 24B), MSVC FH4; mở rộng sang dịch ngược nhị phân Rust, Go, Swift & phục hồi kiểu tự động"
+    },
+    {
+      "ch": "06",
+      "title": "Số thực Dấu phẩy động IEEE-754 & Mẫu SIMD",
+      "originalTopic": "IEEE-754 float/double, x87 FPU stack → SSE2/AVX (MOVSS/ADDSD/UCOMISD), XORPS 0x80000000, auto-vectorization",
+      "status2026": "evolved",
+      "modern2026": "Auto-vectorization 5 khối mặc định trên GCC/Clang/MSVC; AVX-512/AVX10 & ARM64 SVE2 có mặt nạ; phổ cập FP16/BF16/FP8 cho AI"
+    },
+    {
+      "ch": "07",
+      "title": "Cấu trúc PE/ELF, Liên kết Động (IAT/GOT/PLT) & TLS",
+      "originalTopic": "Windows PE32+ (INT/IAT, .reloc, .pdata, TLS Callbacks), Linux ELF64 (Phdr/Shdr, .plt/.got.plt, PIC/PIE, LD_PRELOAD), Syscalls",
+      "status2026": "evolved",
+      "modern2026": "Windows CFG/XFG, Intel CET (.plt.sec, ENDBR64), ARM64 PAC/BTI, Full RELRO + DT_RELR, và Apple Mach-O Chained Fixups"
+    },
+    {
+      "ch": "08",
+      "title": "Công cụ RE, Làm rối Mã, Anti-Debug & Giải SMT",
+      "originalTopic": "Tìm strings/hằng số mật mã/API xrefs/entropy, opaque predicates, CFF, VM virtualization, UPX, Anti-Debug, Z3/angr",
+      "status2026": "evolved",
+      "modern2026": "IDA Pro 9 / Ghidra 11 / Binary Ninja HLIL SSA, WinDbg TTD, Frida DBI, quy trình Z3/Triton/LLVM khử làm rối & tác nhân LLM-MCP"
+    }
+  ]
+}

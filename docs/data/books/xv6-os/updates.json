@@ -1,0 +1,118 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Nội tại Hệ điều hành: MIT xv6 RISC-V (2024) → Thực tế 2026",
+  "subtitle": "Kiểm định khách quan 6 trụ cột kiến trúc nhân trong MIT xv6 RISC-V Rev 4 dưới góc nhìn thực tế của Linux 6.x, chuẩn RISC-V RVA23/AIA/IOMMU, bộ lập lịch EEVDF/sched_ext, RCU/qspinlock, io_uring và hệ thống tệp Copy-on-Write năm 2026.",
+  "pillars": [
+    {
+      "id": "unix-interface-to-iouring-containers",
+      "title": "1. Giao diện Tiến trình & I/O Unix (fork/exec/read) → clone3, io_uring & Container",
+      "status": "evolved",
+      "statusLabel": "Giao diện Unix trường tồn; mở rộng sang I/O vòng bất đồng bộ & Namespaces",
+      "originalText": "Chương 1 & 4 trình bày bộ giao diện Unix tối giản kinh điển (fork, exec, wait, pipe, read/write, file descriptors) với mỗi thao tác là một lời gọi hệ thống ecall đồng bộ đi qua trang trampoline và bảng ngắt nhân.",
+      "reality2026": "Giao diện POSIX/Unix vẫn là xương sống bất biến của điện toán đám mây năm 2026, nhưng các nút cổ chai hiệu năng đã được tháo gỡ mạnh mẽ: posix_spawn và clone3 giảm chi phí tạo tiến trình lớn; vDSO loại bỏ syscall cho gettimeofday/clock_gettime; đặc biệt io_uring thay thế I/O chặn từng syscall bằng cặp hàng đợi vòng SQ/CQ chia sẻ không khóa giữa user và kernel (đạt hàng triệu IOPS với 0 syscall ở chế độ SQPOLL). Đồng thời, cơ chế cách ly tiến trình đơn giản đã mở rộng thành Linux Namespaces, cgroups v2 và seccomp-bpf làm nền tảng cho mọi Container.",
+      "verdict": "Thiết kế giao diện hẹp kết hợp đa năng của Unix (1974) vẫn là kiệt tác kiến trúc; nhưng lập trình hệ thống hiệu năng cao năm 2026 phải làm chủ thêm mô hình bất đồng bộ theo lô (io_uring) và các ranh giới cách ly đa tầng của Container."
+    },
+    {
+      "id": "riscv-vm-traps-security",
+      "title": "2. Phân trang Sv39, Bẫy Phần cứng & An toàn Thực thi Suy đoán (RVA23, Folios, KPTI)",
+      "status": "evolved",
+      "statusLabel": "Nguyên lý phân trang & bẫy giữ nguyên; nâng cấp lên Sv48/Sv57, Folios & vá kênh kề",
+      "originalText": "Chương 2, 3 & 4 xây dựng chế độ đặc quyền M/S/U, bảng trang 3 tầng Sv39 (trang cố định 4 KB, 512 GB không gian ảo), ánh xạ đồng nhất RAM nhân, cấp phát sớm toàn bộ bộ nhớ khi fork/exec và bẫy qua trang trampoline dùng chung.",
+      "reality2026": "Hệ sinh thái RISC-V bước vào giai đoạn thương mại hóa máy chủ với hồ sơ RVA23 (bắt buộc Vector 1.0, mở rộng Hypervisor H, Sv48/Sv57, Sstc). Ở tầng quản lý bộ nhớ ảo, Linux 6.x áp dụng rộng rãi Copy-on-Write fork, Demand Paging, Memory Folios và Multi-Size THP (giảm mạnh áp lực TLB Miss trên RAM hàng TB). Đặc biệt, từ sau kỷ nguyên Meltdown/Spectre/Retbleed/BHI, ranh giới User/Kernel không còn chỉ chặn truy cập trực tiếp qua PTE_U mà còn phải gánh các cơ chế cách ly bảng trang (KPTI) và rào cản dự đoán nhánh (IBPB/eIBRS/FineIBT).",
+      "verdict": "Hiểu sâu Sv39, PTE flags, TLB/sfence.vma và cơ chế trampoline của xv6 là con đường ngắn nhất để thấu hiểu cả KPTI lẫn cấu trúc quản lý bộ nhớ ảo hiện đại trên x86-64, ARM64 và RISC-V."
+    },
+    {
+      "id": "interrupts-drivers-dma-iommu",
+      "title": "3. Ngắt Phần cứng (PLIC) & UART PIO → MSI-X, RISC-V AIA, Linux NAPI & IOMMU",
+      "status": "evolved",
+      "statusLabel": "Mô hình Top/Bottom-Half giữ nguyên; tầng I/O chuyển sang MSI-X, Multi-Queue & IOMMU",
+      "originalText": "Chương 5 trình bày MMIO trên UART 16550A (Programmed I/O từng byte), bộ điều khiển ngắt ngoài tập trung PLIC (claim/complete), hàng đợi vòng đơn producer–consumer, và ngắt định thời RISC-V Sstc (stimecmp).",
+      "reality2026": "Thiết bị tốc độ cao (NIC 400–800 Gbps, NVMe PCIe Gen 5) đã loại bỏ hoàn toàn PIO và ngắt tập trung: thay bằng MSI-X (và chuẩn RISC-V AIA: IMSIC + APLIC) định tuyến tới 2.048 vector ngắt trực tiếp tới từng lõi CPU, đi kèm kiến trúc đa hàng đợi khóa-trần per-CPU (blk-mq / VirtIO 1.3 / NVMe SQ-CQ). Để chống bão ngắt, Linux NAPI kết hợp linh hoạt giữa ngắt và polling theo lô (cùng XDP/DPDK cho tải cực hạn). Quan trọng nhất, IOMMU (Intel VT-d, AMD-Vi, RISC-V IOMMU v1.0) trở thành lớp bảo mật bắt buộc cách ly toàn bộ truy cập DMA của thiết bị ngoại vi.",
+      "verdict": "Sự tách rời Top-Half/Bottom-Half và nguyên lý I/O Concurrency bằng bộ đệm vòng của Chương 5 vẫn chính xác tuyệt đối; nhưng thiết kế driver sản xuất năm 2026 bắt buộc phải nghĩ theo hướng đa hàng đợi per-CPU, polling lai và an toàn DMA qua IOMMU."
+    },
+    {
+      "id": "locking-rvwmo-qspinlock-rcu",
+      "title": "4. Khóa Đồng bộ (amoswap Spinlocks & RVWMO) → qspinlock, RCU & LKMM",
+      "status": "valid",
+      "statusLabel": "Cốt lõi bất biến 100%; tối ưu mở rộng bằng qspinlock, RCU & Acquire/Release",
+      "originalText": "Chương 6 & 9 xây dựng Spinlock bằng lệnh nguyên tử amoswap, tắt ngắt lồng nhau push_off/pop_off, thứ tự khóa toàn cục chống deadlock, từ chối khóa tái nhập, rào cản đầy đủ fence rw,rw trong RVWMO, Sleep-locks và các mẫu khóa/tựa-khóa tinh vi.",
+      "reality2026": "Mọi quy tắc cốt lõi về bảo vệ bất biến, thứ tự khóa chống deadlock, cấm yield khi giữ spinlock và rào cản thứ tự bộ nhớ đều còn nguyên giá trị tuyệt đối trong năm 2026. Để mở rộng từ vài lõi lên 256–512+ lõi mà không dính cache-line bouncing, Linux 6.x nâng cấp Spinlock TAS đơn giản lên Queued Spinlock (qspinlock dựa trên MCS), áp dụng rộng rãi RCU (Read-Copy-Update) giúp luồng đọc chạy với chi phí gần bằng 0, thay rào cản toàn phần bằng ngữ nghĩa tinh gọn Acquire/Release của chuẩn C11/LKMM, và dùng Lockdep/KCSAN tự động bắt lỗi race/deadlock.",
+      "verdict": "Chương 6 và Chương 9 là phần có giá trị kỹ thuật bền bỉ nhất toàn bộ cuốn sách: mọi kỹ sư hệ thống đa lõi năm 2026 đều phải nằm lòng tư duy bất biến, thứ tự khóa và mô hình bộ nhớ yếu này."
+    },
+    {
+      "id": "scheduling-eevdf-schedext-futex",
+      "title": "5. Chuyển Ngữ cảnh & Lập lịch (Round-Robin & sleep/wakeup) → EEVDF, sched_ext & Futex2",
+      "status": "evolved",
+      "statusLabel": "Cơ chế swtch.S & chống Lost Wakeup bất biến; thuật toán lập lịch bứt phá với EEVDF/eBPF",
+      "originalText": "Chương 7 cài đặt chuyển ngữ cảnh 2 chặng qua swtch.S (14 thanh ghi callee-saved), cặp coroutine sched() ↔ scheduler() dùng thuật toán Round-Robin quét tuyến tính O(N) trên bảng proc[] toàn cục, và đồng bộ bằng sleep(chan, lk)/wakeup(chan).",
+      "reality2026": "Nguyên lý lưu/khôi phục callee-saved registers và giao thức khóa chồng lấn chống Lost Wakeup vẫn sống nguyên trong mọi nhân hệ điều hành. Tuy nhiên ở tầng chính sách và khả năng mở rộng, Linux 6.6+ đã chính thức thay CFS bằng EEVDF (Earliest Eligible Virtual Deadline First) tối ưu hóa độ trễ bằng toán học; Linux 6.12+ đưa vào sched_ext cho phép nạp nóng bộ lập lịch viết bằng eBPF/Rust; mọi bộ lập lịch hiện đại (Linux SMP, Go, Tokio) dùng per-CPU runqueues + Work-Stealing nhận thức NUMA/Big.LITTLE; còn đồng bộ user-space chuyển sang Futex/Futex2 né syscall trên đường nhanh.",
+      "verdict": "Nắm chắc swtch.S, lock handoff và chứng minh chống Lost Wakeup trong xv6 là chìa khóa vàng để đọc hiểu bất kỳ bộ lập lịch nhân hay runtime bất đồng bộ (Go/Tokio) nào trong năm 2026."
+    },
+    {
+      "id": "filesystem-wal-to-cow-rust-kernel",
+      "title": "6. Hệ thống Tệp 7 Tầng (WAL & Inode tĩnh) → Extents, CoW (ZFS/Btrfs/bcachefs) & Nhân Rust",
+      "status": "evolved",
+      "statusLabel": "Phân tầng & Crash Recovery bất biến; chuyển sang CoW Checksums, VFS RCU-walk & Rust",
+      "originalText": "Chương 8 & 10 thiết kế hệ thống tệp 7 tầng trên 1 ổ đĩa cố định (268 KB/tệp với 12 direct + 1 indirect block), Buffer Cache LRU tuyến tính tách rời VM, thư mục quét tuyến tính và Write-Ahead Logging đồng bộ chặn mọi syscall khi commit.",
+      "reality2026": "Tư tưởng phân tầng sạch sẽ và phục hồi nguyên tử trước mất điện vẫn là chuẩn mực, nhưng hiện thực đã tiến hóa vượt bậc: ext4/XFS dùng Extents, B+ tree/HTree, metadata-only journaling bất đồng bộ và Unified Page Cache tích hợp chặt với VM; hệ thống tệp Copy-on-Write (OpenZFS, Btrfs, bcachefs trên Linux 6.7+) mang lại tính nhất quán không cần log replay, End-to-End Checksums chống bit-rot và snapshots O(1). Ở tầng nhân tổng thể, Linux VFS dùng RCU-walk không khóa cho đường dẫn, còn Rust-for-Linux đưa hệ thống Ownership/Borrow Checker vào kiểm chứng an toàn bộ nhớ và đồng thời ngay lúc biên dịch.",
+      "verdict": "Kiến trúc 7 tầng và cơ chế 4 pha commit WAL của xv6 là bài học nhập môn hoàn hảo nhất về tính bền vững dữ liệu trước khi bước vào thế giới hệ thống tệp CoW và cơ sở dữ liệu phân tán năm 2026."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Giao diện Hệ điều hành, Tiến trình, I/O & Pipes",
+      "originalTopic": "Unix syscalls (fork, exec, wait, pipe, open/read/write, dup), Shell user-space, I/O redirection",
+      "status2026": "evolved",
+      "modern2026": "POSIX giữ nguyên; mở rộng sang posix_spawn, clone3, io_uring & Linux Containers (Namespaces/cgroups v2)"
+    },
+    {
+      "ch": "02",
+      "title": "Chế độ Đặc quyền RISC-V & Tổ chức Nhân",
+      "originalTopic": "Monolithic vs Microkernel, RISC-V M/S/U modes, ecall/sret, struct proc, boot _entry → start → main",
+      "status2026": "evolved",
+      "modern2026": "RISC-V RVA23 & Hypervisor (H-ext), Rust-for-Linux an toàn bộ nhớ, mở rộng động an toàn bằng eBPF"
+    },
+    {
+      "ch": "03",
+      "title": "Bảng trang Sv39 & Quản lý Bộ nhớ Ảo",
+      "originalTopic": "Phân trang 3 tầng Sv39 (4 KB, 512 GB), PTE flags, satp, sfence.vma, kalloc, Guard Page, trampoline",
+      "status2026": "evolved",
+      "modern2026": "Sv48/Sv57, Linux Folios & Multi-Size THP, Copy-on-Write fork, Demand Paging & KPTI chống Meltdown"
+    },
+    {
+      "ch": "04",
+      "title": "Bẫy Phần cứng (Traps), Ngoại lệ & Syscalls",
+      "originalTopic": "stvec/sepc/scause/sscratch/sstatus, uservec/userret (trampoline.S), usertrap/kerneltrap, syscall dispatch",
+      "status2026": "evolved",
+      "modern2026": "vDSO né syscall, chi phí vá Spectre/Retbleed/BHI tại biên nhân & giao diện không syscall io_uring"
+    },
+    {
+      "ch": "05",
+      "title": "Ngắt Phần cứng (PLIC), UART & Trình điều khiển",
+      "originalTopic": "MMIO UART 16550A (PIO), PLIC claim/complete, Top-Half/Bottom-Half, ring buffers, Timer Sstc (stimecmp)",
+      "status2026": "evolved",
+      "modern2026": "MSI-X & RISC-V AIA (IMSIC), Linux NAPI/XDP/DPDK, VirtIO/NVMe đa hàng đợi blk-mq & cách ly DMA bằng IOMMU"
+    },
+    {
+      "ch": "06",
+      "title": "Khóa Đồng bộ (Spinlocks), Deadlock & RVWMO",
+      "originalTopic": "Race/Invariants, amoswap spinlock, push_off/pop_off, thứ tự khóa, non-reentrant, fence rw,rw, Sleep-locks",
+      "status2026": "valid",
+      "modern2026": "Nền tảng bất biến; mở rộng bằng Ticket/MCS/qspinlock, RCU Linux 6.x, C11/LKMM Acquire–Release & Lockdep"
+    },
+    {
+      "ch": "07",
+      "title": "Chuyển Ngữ cảnh, Bộ lập lịch & Sleep/Wakeup",
+      "originalTopic": "swtch.S (14 callee-saved), sched()↔scheduler() & p->lock handoff, mycpu/tp, chống Lost Wakeup, wait/exit/kill",
+      "status2026": "evolved",
+      "modern2026": "Linux EEVDF thay CFS, sched_ext (eBPF schedulers), per-CPU Work-Stealing & khóa lai Futex/Futex2"
+    },
+    {
+      "ch": "08",
+      "title": "Hệ thống Tệp 7 Tầng, WAL & Tổng kết Đồng thời",
+      "originalTopic": "7 tầng FS (VirtIO→LRU bio→WAL log→bitmap→inode 268KB→dir/namex→FD), các mẫu đồng thời Ch.9 & Ch.10 Summary",
+      "status2026": "evolved",
+      "modern2026": "ext4/XFS extents & metadata journaling vs CoW (ZFS/Btrfs/bcachefs), NVMe + io_uring, VFS RCU-walk & Rust/seL4"
+    }
+  ]
+}
