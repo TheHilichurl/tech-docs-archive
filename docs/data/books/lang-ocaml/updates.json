@@ -1,0 +1,95 @@
+{
+  "title": "Đánh giá Hiện trạng & Tiến hóa Kỹ thuật OCaml 5 (2026)",
+  "subtitle": "Đối chiếu kiến trúc lịch sử OCaml 4 với thực tế sản xuất của OCaml 5.2–5.4, hệ sinh thái Eio, Dune Package Management và làn sóng OxCaml năm 2026.",
+  "pillars": [
+    {
+      "id": "multicore-runtime",
+      "title": "Runtime Đa lõi & Bộ thu gom rác Không Khóa Toàn cục",
+      "status": "evolved",
+      "statusLabel": "Tái kiến trúc hoàn chỉnh",
+      "originalText": "OCaml 4 bị ràng buộc bởi Global Runtime Lock (chỉ một luồng thực thi mã OCaml tại một thời điểm) cùng bộ GC đơn luồng stop-the-world có pha compaction định kỳ.",
+      "reality2026": "OCaml 5.2–5.4 chạy song song đa lõi thực sự qua Stdlib.Domain với Minor Heap cục bộ từng lõi, Major Heap non-moving Concurrent Mark-and-Sweep (SatB), mô hình bộ nhớ LDRF an toàn tuyệt đối không UB, đồng thời đã phục hồi đầy đủ Gc.compact (5.2) và statmemprof (5.3).",
+      "verdict": "Nút thắt đơn luồng lịch sử đã được xóa bỏ hoàn toàn; tuy nhiên các workload cấp phát cực nặng trên >32 lõi vẫn cần tinh chỉnh kích thước Minor Heap để hạn chế tần suất đồng bộ Minor GC STW."
+    },
+    {
+      "id": "algebraic-effects-eio",
+      "title": "Algebraic Effect Handlers & Direct-Style I/O (Eio)",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa cú pháp 5.3+",
+      "originalText": "Lập trình bất đồng bộ truyền thống phải dùng monad Lwt hoặc Async gây hiệu ứng function coloring (>>= / let*), khó đọc stack trace và phân mảnh hệ sinh thái thư viện.",
+      "reality2026": "OCaml 5.3 đưa cú pháp effect handler native (match ... with effect E, k -> ...) vào lõi ngôn ngữ dựa trên ngăn xếp fiber động cấp phát trên heap. Eio kết hợp Structured Concurrency (Switch), io_uring/epoll/kqueue và Object-Capability Security làm chuẩn mực mới cho ứng dụng mạng.",
+      "verdict": "Direct-style concurrency là bước nhảy vọt lớn nhất về năng suất lập trình hệ thống của OCaml, dù giai đoạn chuyển dịch từ các thư viện Lwt/Async di sản vẫn đang tiếp diễn trong năm 2026."
+    },
+    {
+      "id": "type-system-memory-layout",
+      "title": "Biểu diễn 64-bit Đồng nhất, ADTs & Thiếu Typeclasses",
+      "status": "valid",
+      "statusLabel": "Bất biến cốt lõi (OxCaml mở rộng)",
+      "originalText": "Uniform 64-bit tagged representation (63-bit immediate int + 1-word GC header) và hệ thống Module/Functors thay cho typeclasses mang lại biên dịch AOT siêu nhanh nhưng đánh đổi cache locality và tính đa hình ad-hoc.",
+      "reality2026": "Mainline OCaml 5 vẫn giữ nguyên giá trị đồng nhất 64-bit và Modular Implicits chưa hợp nhất; bù lại [@unboxed], [@tail_mod_cons], floatarray, Flambda2 và đặc biệt nhánh OxCaml (local stack allocation, unboxed types float#/int64#, modes) đang mở đường xử lý triệt để điểm nghẽn boxing.",
+      "verdict": "Triết lý thiết kế gốc vẫn nguyên giá trị cho trình biên dịch và hạ tầng nghiệp vụ phức tạp; cần cân nhắc giới hạn pointer chasing khi làm hệ thống dữ liệu dày đặc hoặc HPC."
+    },
+    {
+      "id": "toolchain-dune-opam",
+      "title": "Hệ sinh thái Build, Package Manager & Windows Support",
+      "status": "evolved",
+      "statusLabel": "Trưởng thành vượt bậc",
+      "originalText": "Toolchain từng phân mảnh (ocamlbuild/OASIS), hỗ trợ Windows yếu ớt phụ thuộc Cygwin thủ công, và người dùng bắt buộc cấu hình opam switch thủ công tách biệt với trình build.",
+      "reality2026": "Dune 3.16+ thống nhất hoàn toàn quy trình build/test/docs (Alcotest, ppx_expect, odoc, ocamlformat, ocaml-lsp-server). opam 2.2+ hỗ trợ native Windows chính thức và Dune Package Management tiến gần trải nghiệm quản lý phụ thuộc hợp nhất kiểu Cargo.",
+      "verdict": "Trải nghiệm lập trình viên đã cải thiện rõ rệt nhất trong 10 năm qua, song đặc thù biên dịch từ nguồn do không có Binary ABI ổn định giữa các minor versions của compiler vẫn đòi hỏi chiến lược cache CI tốt."
+    },
+    {
+      "id": "c-ffi-safety",
+      "title": "Kỷ luật C FFI trong Kỷ nguyên Đa lõi",
+      "status": "evolved",
+      "statusLabel": "Yêu cầu nghiêm ngặt hơn",
+      "originalText": "Mã C stub cần đăng ký CAMLparam/CAMLlocal/CAMLreturn và Store_field, nhưng thời OCaml 4 đơn luồng nhiều thư viện C vẫn dùng trạng thái toàn cục thiếu khóa mà ít gặp lỗi lộ thiên.",
+      "reality2026": "Trên OCaml 5 đa lõi, bỏ sót Store_field phá vỡ SatB write barrier, quên caml_enter_blocking_section() làm treo Minor GC của toàn bộ các Domain khác, và C global state không đồng bộ hóa gây race condition thực sự. Thư viện ocaml-ctypes ngày càng được ưu tiên để sinh C stub an toàn tự động.",
+      "verdict": "Hiệu năng biên giới C vẫn xuất sắc (đặc biệt với [@@noalloc]), nhưng kiểm toán thread-safety cho các C bindings di sản là bước bắt buộc khi nâng cấp hệ thống lên OCaml 5 Multicore."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    }
+  ]
+}

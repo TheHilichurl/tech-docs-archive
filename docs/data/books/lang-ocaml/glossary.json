@@ -1,0 +1,192 @@
+{
+  "categories": [
+    {
+      "id": "type-system",
+      "label": "Hệ Kiểu & Ngữ nghĩa"
+    },
+    {
+      "id": "memory-runtime",
+      "label": "Bộ nhớ, Compiler & GC"
+    },
+    {
+      "id": "concurrency-ffi",
+      "label": "Đa lõi, Effects & FFI"
+    },
+    {
+      "id": "toolchain",
+      "label": "Module & Toolchain 2026"
+    }
+  ],
+  "terms": [
+    {
+      "id": "hindley-milner",
+      "term": "Suy luận kiểu Hindley-Milner",
+      "en": "Hindley-Milner Type Inference",
+      "category": "type-system",
+      "chapters": ["01", "02"],
+      "status2026": "valid",
+      "summary": "Thuật toán suy luận kiểu tĩnh toàn cục tìm ra kiểu tổng quát nhất (principal type) của biểu thức mà không cần chú thích kiểu thủ công.",
+      "deepDive": "OCaml sử dụng biến thể tối ưu dựa trên mức tổng quát hóa (level-based Algorithm W) kết hợp với kiểm tra hợp nhất (unification). Khi kết hợp với GADT, polymorphic variants hoặc object types, trình biên dịch chỉ yêu cầu chú thích kiểu cục bộ tại các ranh giới tinh chỉnh kiểu như locally abstract types."
+    },
+    {
+      "id": "value-restriction",
+      "term": "Ràng buộc Giá trị & Biến kiểu yếu",
+      "en": "Relaxed Value Restriction & Weak Type Variables ('_weak)",
+      "category": "type-system",
+      "chapters": ["01", "06"],
+      "status2026": "valid",
+      "summary": "Quy tắc ngăn tổng quát hóa đa hình trên biểu thức không phải giá trị cú pháp (như ref []) để bảo toàn tính an toàn kiểu khi có trạng thái mutable.",
+      "deepDive": "Nếu một biểu thức gọi hàm tạo ra biến kiểu chưa xác định ở vị trí bất biến hoặc contravariant, OCaml hạ cấp nó thành weak type variable ('_weak1) — chỉ thống nhất được với một kiểu cụ thể duy nhất khi dùng lần đầu. Giải pháp chuẩn cho hàm áp dụng một phần là eta-expansion (fun x -> f x)."
+    },
+    {
+      "id": "gadt",
+      "term": "Kiểu dữ liệu Đại số Tổng quát",
+      "en": "Generalized Algebraic Data Types (GADTs)",
+      "category": "type-system",
+      "chapters": ["02"],
+      "status2026": "valid",
+      "summary": "Phần mở rộng của Variant cho phép từng constructor chuyên biệt hóa tham số kiểu đầu ra, cung cấp bằng chứng đồng nhất kiểu lúc biên dịch.",
+      "deepDive": "Trong pattern matching trên GADT (kết hợp locally abstract type 'type a.'), trình biên dịch tự động thu hẹp phạm vi kiểu trong từng nhánh và loại trừ tĩnh các nhánh bất khả thi mà không cần nhánh wildcard giả. GADT là nền tảng của Stdlib.Effect.t và Format.format6 trong OCaml."
+    },
+    {
+      "id": "polymorphic-variant",
+      "term": "Biến thể Đa hình Cấu trúc",
+      "en": "Polymorphic Variants (`Tag)",
+      "category": "type-system",
+      "chapters": ["02", "03"],
+      "status2026": "valid",
+      "summary": "Constructor định danh bằng dấu backtick theo kiểu cấu trúc mở ([> ...] / [< ...]), không cần khai báo kiểu trước và ghép nối tự do giữa các module.",
+      "deepDive": "Khác với variant danh nghĩa dùng chỉ số tuần tự 0, 1, 2 làm tag, polymorphic variant lưu mã băm 31-bit của tên constructor (cần tránh xung đột hash trong cùng một kiểu đóng). Hỗ trợ phân phối nhánh kế thừa bằng cú pháp #type_name, đặc biệt mạnh khi kết hợp lỗi phân tầng trong Result."
+    },
+    {
+      "id": "first-class-functor",
+      "term": "Functor & Module Bậc nhất",
+      "en": "Functors & First-Class Modules",
+      "category": "toolchain",
+      "chapters": ["02", "03"],
+      "status2026": "valid",
+      "summary": "Ngôn ngữ module bậc cao cho phép tham số hóa module theo module khác (Functor) và đóng gói module thành giá trị runtime (First-class Module).",
+      "deepDive": "OCaml hỗ trợ cả applicative functor (bảo toàn đồng nhất kiểu trừu tượng trên cùng đối số đường dẫn) lẫn generative functor (tạo kiểu trừu tượng tươi mới mỗi lần áp dụng). First-class module (module M : S) mang lại cơ chế dynamic dispatch sạch mà không cần kế thừa hướng đối tượng."
+    },
+    {
+      "id": "tagged-value",
+      "term": "Biểu diễn Giá trị Gắn thẻ 64-bit",
+      "en": "Uniform 64-bit Tagged Value Representation",
+      "category": "memory-runtime",
+      "chapters": ["04", "06"],
+      "status2026": "valid",
+      "summary": "Mọi giá trị OCaml đều chiếm đúng 1 word 64-bit: bit LSB=1 cho số nguyên 63-bit immediate, LSB=0 cho con trỏ khối heap căn chỉnh 8-byte.",
+      "deepDive": "Thiết kế này loại bỏ hoàn toàn nhu cầu monomorphization khi biên dịch hàm đa hình và cho phép GC phân biệt con trỏ với giá trị tức thời trong 1 lệnh bitwise. Đánh đổi là int chỉ rộng 63-bit, float/int64 bị boxed khi vượt ranh giới đa hình và không thể nhúng struct phẳng trong mảng tổng quát."
+    },
+    {
+      "id": "gc-header",
+      "term": "Đầu khối Bộ thu gom rác 1-Word",
+      "en": "1-Word Heap Block GC Header",
+      "category": "memory-runtime",
+      "chapters": ["04"],
+      "status2026": "evolved",
+      "summary": "Từ máy 64-bit nằm ngay trước field 0 của mỗi khối heap, chứa wosize (54 bit), màu GC (2 bit) và tag loại khối (8 bit).",
+      "deepDive": "Tag từ 0..245 biểu thị khối có cấu trúc mà GC phải quét con trỏ; tag >= No_scan_tag (251) như String_tag (252), Double_tag (253), Double_array_tag (254) và Custom_tag (255) báo cho GC bỏ qua hoàn toàn phần payload vì không chứa con trỏ OCaml."
+    },
+    {
+      "id": "double-array-tag",
+      "term": "Mảng Số thực Phẳng Unboxed",
+      "en": "Flat Float Array (Double_array_tag = 254)",
+      "category": "memory-runtime",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Cơ chế lưu các phần tử IEEE-754 64-bit liền kề không boxing cho all-float records và float array, đi kèm chi phí kiểm tra tag động trên mảng đa hình.",
+      "deepDive": "Để khắc phục chi phí kiểm tra nhánh Tag_val(arr) == 254 trên mọi thao tác 'a array đa hình, OCaml hiện đại cung cấp kiểu riêng Float.Array.t (floatarray) và cho phép xây dựng trình biên dịch với cờ --disable-flat-float-array."
+    },
+    {
+      "id": "flambda2",
+      "term": "Tầng Tối ưu Hóa AOT Flambda / Flambda2",
+      "en": "Flambda / Flambda2 Middle-End Optimizer",
+      "category": "memory-runtime",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Bộ tối ưu tầng giữa thay thế Clambda trong ocamlopt, thực hiện inlining xuyên module, chuyên biệt hóa closure và unboxing mạnh mẽ.",
+      "deepDive": "Trong khi Clambda mặc định ưu tiên tốc độ biên dịch siêu nhanh, Flambda2 (phát triển bởi OCamlPro và Jane Street) sử dụng biểu diễn CPS giàu thông tin kiểu tĩnh giúp xóa bỏ closure trung gian và hộp float/int64 trong các vòng lặp nóng, đánh đổi thời gian biên dịch dài hơn."
+    },
+    {
+      "id": "multicore-gc",
+      "term": "Bộ thu gom rác Đa lõi OCaml 5",
+      "en": "OCaml 5 Multicore Generational & Concurrent GC",
+      "category": "memory-runtime",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Kiến trúc GC lai gồm Minor Heap bump-pointer cục bộ từng Domain và Major Heap dùng chung non-moving theo thuật toán Concurrent Mark-and-Sweep (SatB).",
+      "deepDive": "Cấp phát trên Minor Heap chỉ tốn 2 lệnh máy qua thanh ghi chuyên dụng; Major Heap sử dụng size-class segregated pools nên không cần read-barrier. Từ OCaml 5.2, Gc.compact() được khôi phục cho phép thu gọn phân mảnh chủ động, và OCaml 5.3 khôi phục lại statmemprof."
+    },
+    {
+      "id": "domain-ldrf",
+      "term": "Domain Đa lõi & Mô hình Bộ nhớ LDRF",
+      "en": "Multicore Domains & Local Data-Race Freedom Memory Model",
+      "category": "concurrency-ffi",
+      "chapters": ["05"],
+      "status2026": "evolved",
+      "summary": "Đơn vị thực thi song song 1:1 với OS thread không khóa toàn cục, đi kèm cam kết an toàn bộ nhớ tuyệt đối ngay cả khi phát sinh data race.",
+      "deepDive": "Mỗi Domain sở hữu Minor Heap riêng và giao tiếp chia sẻ bộ nhớ qua Major Heap cùng các nguyên thủy Stdlib.Atomic tuần tự nhất quán. Không như C/C++, data race trong OCaml 5 không bao giờ dẫn đến Undefined Behavior hay hỏng con trỏ GC."
+    },
+    {
+      "id": "algebraic-effects",
+      "term": "Bộ xử lý Hiệu ứng Đại số Bậc nhất",
+      "en": "Native Algebraic Effect Handlers",
+      "category": "concurrency-ffi",
+      "chapters": ["05", "06"],
+      "status2026": "evolved",
+      "summary": "Cơ chế runtime cho phép tạm dừng tính toán tại điểm Effect.perform và đóng gói phần thực thi còn lại thành one-shot delimited continuation.",
+      "deepDive": "Thực thi trên các ngăn xếp fiber động cấp phát trên heap với chi phí chuyển ngữ cảnh O(1) không sao chép stack. Từ OCaml 5.3, cú pháp khớp hiệu ứng trực tiếp 'match ... with effect E, k -> ...' trở thành cú pháp chuẩn của ngôn ngữ."
+    },
+    {
+      "id": "eio-structured-concurrency",
+      "term": "Eio & Đồng thời có Cấu trúc theo Năng lực",
+      "en": "Eio Capabilities-Based Structured Concurrency",
+      "category": "concurrency-ffi",
+      "chapters": ["05", "06"],
+      "status2026": "evolved",
+      "summary": "Thư viện I/O direct-style chuẩn của OCaml 5 dựa trên Effect Handlers, io_uring/epoll/kqueue, vòng đời Switch và bảo mật theo object-capability.",
+      "deepDive": "Eio loại bỏ hoàn toàn vấn đề function coloring và callback hell của Lwt/Async: mọi tác vụ đồng thời chạy dưới dạng fiber nhẹ trong Eio.Switch.run, tự động hủy lan truyền khi lỗi và chỉ được phép thao tác I/O thông qua các năng lực (env#net, env#fs) được truyền tường minh."
+    },
+    {
+      "id": "caml-gc-roots",
+      "term": "Macro Đăng ký GC Root C FFI",
+      "en": "CAMLparam / CAMLlocal / CAMLreturn & Blocking Sections",
+      "category": "concurrency-ffi",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Bộ macro bắt buộc trong C stub để đăng ký con trỏ OCaml với GC moving minor heap, kết hợp Store_field write barrier và caml_enter_blocking_section.",
+      "deepDive": "Quên đăng ký CAMLparam/CAMLlocal hoặc bỏ qua Store_field dẫn tới dangling pointer hoặc hỏng SatB barrier trong OCaml 5. Với các lệnh C chặn hoặc chạy lâu, phải sao chép dữ liệu ra bộ nhớ C và gọi caml_enter_blocking_section() để không làm treo Minor GC của các Domain khác."
+    },
+    {
+      "id": "tail-mod-cons",
+      "term": "Đệ quy Đuôi Modulo Constructor",
+      "en": "Tail-Modulo-Cons ([@tail_mod_cons])",
+      "category": "type-system",
+      "chapters": ["01", "06"],
+      "status2026": "evolved",
+      "summary": "Tối ưu hóa biên dịch chuyển hàm đệ quy xây dựng cấu trúc dữ liệu (như x :: map f xs) thành vòng lặp O(1) stack bằng cách điền con trỏ đuôi tại chỗ.",
+      "deepDive": "Có mặt từ OCaml 4.14 và ứng dụng rộng rãi trên Stdlib.List của OCaml 5, [@tail_mod_cons] xóa bỏ nhu cầu viết accumulator đảo ngược (List.rev) tốn thêm một lượt cấp phát, đồng thời ngăn lỗi Stack_overflow trên danh sách hàng triệu phần tử."
+    },
+    {
+      "id": "dune-opam-2026",
+      "term": "Dune Package Management & opam 2.2",
+      "en": "Dune Package Management & opam 2.2 Native Windows",
+      "category": "toolchain",
+      "chapters": ["03", "06"],
+      "status2026": "evolved",
+      "summary": "Bộ công cụ xây dựng và quản lý gói chuẩn 2026 kết hợp sức mạnh build song song của Dune 3.16+ với hỗ trợ native Windows và lockfile tái lập môi trường.",
+      "deepDive": "Dune bọc module tự động qua module alias (-no-alias-deps) để tránh đụng độ namespace và tối ưu rebuild tăng dần. Dune Package Management đang hợp nhất luồng quản lý phụ thuộc theo phong cách Cargo trong khi opam 2.2+ hoàn thiện hệ sinh thái đa nền tảng trên Windows."
+    },
+    {
+      "id": "oxcaml-modes",
+      "term": "OxCaml: Local Modes & Unboxed Types",
+      "en": "OxCaml Extensions (Local Allocations, Unboxed Types & Modes)",
+      "category": "memory-runtime",
+      "chapters": ["06"],
+      "status2026": "evolved",
+      "summary": "Nhánh mở rộng hiệu năng cao từ Jane Street bổ sung cấp phát trên stack (local_), kiểu dữ liệu không đóng hộp (float#) và kiểm chứng data-race freedom tĩnh.",
+      "deepDive": "OxCaml giải quyết trực tiếp hai nút thắt lớn nhất của mainline OCaml 5 là áp lực cấp phát Minor Heap và chi phí boxing của uniform value layout, đồng thời từng bước thượng nguồn hóa các cơ chế an toàn và tối ưu vào dòng chính OCaml."
+    }
+  ]
+}

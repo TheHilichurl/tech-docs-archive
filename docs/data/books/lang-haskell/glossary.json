@@ -1,0 +1,206 @@
+{
+  "categories": [
+    {
+      "id": "type-system",
+      "label": "Hệ Kiểu & Biên dịch Core"
+    },
+    {
+      "id": "runtime-stg",
+      "label": "STG Machine & Quản lý Bộ nhớ"
+    },
+    {
+      "id": "laziness-perf",
+      "label": "Đánh giá Lười & Tối ưu Hiệu năng"
+    },
+    {
+      "id": "concurrency-ffi",
+      "label": "Đồng thời, Ngoại lệ & C FFI"
+    },
+    {
+      "id": "toolchain",
+      "label": "Hệ sinh thái & Công cụ 2026"
+    }
+  ],
+  "terms": [
+    {
+      "id": "system-fc-core",
+      "term": "GHC Core (System FC)",
+      "en": "GHC Core Intermediate Representation (System FC)",
+      "category": "type-system",
+      "chapters": ["01", "02", "04"],
+      "status2026": "valid",
+      "summary": "Ngôn ngữ trung gian định kiểu tường minh cực nhỏ (~10 constructor) mà mọi cú pháp Haskell được desugar xuống để tối ưu hóa trước khi sinh mã STG.",
+      "deepDive": "Core là một biến thể của phép tính lambda đa hình System F mở rộng với Coercion (chứng minh đẳng thức kiểu cho newtype, GADT và Type Families). Vì Core giữ nguyên tính thuần hàm và có trình kiểm tra kiểu nội bộ (Core Lint), GHC có thể chạy hàng loạt pha biến đổi mạnh như Inlining, Float-out, Demand Analysis và Rewrite Rules một cách an toàn toán học."
+    },
+    {
+      "id": "gadt",
+      "term": "GADT (Generalized Algebraic Data Type)",
+      "en": "Generalized Algebraic Data Type",
+      "category": "type-system",
+      "chapters": ["02", "06"],
+      "status2026": "valid",
+      "summary": "Mở rộng của ADT cho phép từng constructor quy định cụ thể tham số kiểu trả về, nhúng các bất biến vào hệ kiểu tĩnh.",
+      "deepDive": "Khi pattern match một GADT, GHC đưa bằng chứng đẳng thức kiểu (Coercion trong System FC) vào phạm vi nhánh đó, giúp viết trình thông dịch AST hoặc máy trạng thái giao thức được kiểm chứng toàn phần lúc biên dịch mà không cần kiểm tra tag runtime."
+    },
+    {
+      "id": "dictionary-passing",
+      "term": "Dictionary Passing",
+      "en": "Typeclass Dictionary Passing",
+      "category": "type-system",
+      "chapters": ["02", "04", "06"],
+      "status2026": "valid",
+      "summary": "Cơ chế biên dịch Typeclass của GHC bằng cách truyền ẩn một record chứa con trỏ hàm (dictionary) vào hàm đa hình thay vì gắn vtable vào từng object.",
+      "deepDive": "Trong tầng Core, ràng buộc `Ord a =>` trở thành tham số giá trị `$dOrd :: Ord a`. Nhờ tách biệt dictionary khỏi object dữ liệu, kiểu dữ liệu giữ gọn nhẹ và mở rộng được (open-world). Khi kết hợp `INLINE` hoặc `SPECIALIZE`, GHC nội tuyến dictionary để đạt hiệu năng ngang monomorphization."
+    },
+    {
+      "id": "type-families",
+      "term": "Type Families & Data Families",
+      "en": "Associated Type & Data Families",
+      "category": "type-system",
+      "chapters": ["02", "06"],
+      "status2026": "valid",
+      "summary": "Cơ chế lập trình ở tầng kiểu cho phép định nghĩa hàm ánh xạ kiểu sang kiểu hoặc chọn biểu diễn lưu trữ tối ưu riêng cho từng kiểu khóa.",
+      "deepDive": "Closed/Open Type Families hoạt động như hàm trên kiểu được GHC rút gọn lúc type-checking. Associated Data Families cho phép thư viện như `vector` chọn bố cục bộ nhớ unboxed phẳng riêng biệt cho từng kiểu phần tử mà vẫn giữ chung giao diện đa hình."
+    },
+    {
+      "id": "io-realworld-token",
+      "term": "IO Monad & State# RealWorld Token",
+      "en": "IO Monad RealWorld State Token",
+      "category": "type-system",
+      "chapters": ["02", "04"],
+      "status2026": "valid",
+      "summary": "Định nghĩa nội bộ `IO a = State# RealWorld -> (# State# RealWorld, a #)` bảo toàn thứ tự thực thi I/O mà không phá vỡ tính thuần hàm.",
+      "deepDive": "Token `State# RealWorld` có kích thước 0 byte ở tầng STG/Cmm. Nó chỉ tồn tại ở tầng Core để tạo ràng buộc phụ thuộc dữ liệu tuyến tính giữa các bước `>>=`, ngăn trình tối ưu hóa đảo thứ tự hay loại bỏ tác vụ có hiệu ứng phụ, rồi biến mất hoàn toàn trong mã máy."
+    },
+    {
+      "id": "stg-machine",
+      "term": "STG Machine (Spineless Tagless G-Machine)",
+      "en": "Spineless Tagless G-Machine",
+      "category": "runtime-stg",
+      "chapters": ["04", "06"],
+      "status2026": "valid",
+      "summary": "Máy trừu tượng thực thi trung tâm của GHC, biểu diễn mọi giá trị đóng hộp, hàm và thunk dưới dạng Heap Closure đồng nhất có Info Table liền kề mã thực thi.",
+      "deepDive": "STG làm tường minh việc cấp phát closure, danh sách biến tự do, arity của hàm và điểm ép đánh giá (`case`). Với bố cục Tables Next To Code (TNTC), header mỗi object trên Heap chỉ tốn đúng 1 word duy nhất, tối ưu hóa mật độ bộ nhớ và hiệu suất CPU cache."
+    },
+    {
+      "id": "pointer-tagging",
+      "term": "Dynamic Pointer Tagging",
+      "en": "Dynamic Pointer Tagging",
+      "category": "runtime-stg",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Kỹ thuật dùng 3 bit thấp của con trỏ 64-bit căn chỉnh 8-byte để đánh dấu đối tượng đã ở dạng WHNF và mang chỉ số constructor nhỏ (1..7).",
+      "deepDive": "Nhờ kiểm tra 3 bit thấp trước khi nhảy, mã máy sinh từ `case` có thể đọc thẳng payload của constructor như `Just`, `Nothing`, `(:)` hay `[]` mà không phải nhảy gián tiếp vào entry code của closure, triệt tiêu chi phí branch misprediction."
+    },
+    {
+      "id": "thunk-blackhole",
+      "term": "Thunk, Update Frame & Blackhole",
+      "en": "Thunk, Update Frame & Blackholing",
+      "category": "laziness-perf",
+      "chapters": ["04", "06"],
+      "status2026": "valid",
+      "summary": "Cơ chế cốt lõi của Call-by-Need: biểu thức chưa tính nằm trên Heap dưới dạng Thunk, được ghi đè thành BLACKHOLE khi đang tính và thay bằng Indirection (IND) khi xong.",
+      "deepDive": "Blackholing giải phóng sớm tham chiếu tới các biến tự do (tránh space leak), phát hiện đệ quy vô hạn tự tham chiếu (`<<loop>>`), và đồng bộ hóa tự động khi nhiều luồng trên nhiều nhân CPU cùng yêu cầu giá trị của một thunk dùng chung."
+    },
+    {
+      "id": "whnf-nf",
+      "term": "WHNF vs Normal Form (seq / deepseq)",
+      "en": "Weak Head Normal Form vs Normal Form",
+      "category": "laziness-perf",
+      "chapters": ["01", "02", "04"],
+      "status2026": "valid",
+      "summary": "WHNF chỉ đánh giá vừa đủ tới constructor hoặc lambda ngoài cùng, trong khi Normal Form ép tính sạch mọi thunk lồng bên trong cấu trúc dữ liệu.",
+      "deepDive": "Hàm `seq` và BangPatterns (`!`) chỉ ép biểu thức về WHNF. Vì vậy `seq (a, b)` chỉ đánh giá dấu phẩy cặp ngoài cùng mà bỏ qua thunk bên trong `a` và `b`. Để ép hoàn toàn một cấu trúc lồng nhau, cần `StrictData` hoặc `deepseq` (`NFData`)."
+    },
+    {
+      "id": "unboxed-types",
+      "term": "Unboxed Types & Unboxed Tuples (#)",
+      "en": "Unboxed Primitives & Unboxed Tuples",
+      "category": "laziness-perf",
+      "chapters": ["01", "04"],
+      "status2026": "evolved",
+      "summary": "Các kiểu nguyên thủy không đóng hộp (`Int#`, `Double#`, `(# a, b #)`) nằm thẳng trên thanh ghi hoặc stack, không thể chứa thunk và không qua GC.",
+      "deepDive": "Các kiểu unboxed thuộc Kind `UnliftedType` (từ GHC 9.2+ hỗ trợ cả `UnliftedDataTypes` do người dùng tự định nghĩa). Phép biến đổi Worker/Wrapper của GHC tự động chuyển các hàm số học chặt thành hàm nội bộ dùng `Int#` và `(# ... #)` để loại bỏ 100% cấp phát Heap trong vòng lặp."
+    },
+    {
+      "id": "space-leak",
+      "term": "Space Leak & foldl vs foldl'",
+      "en": "Thunk Space Leak & Strict Folding",
+      "category": "laziness-perf",
+      "chapters": ["01", "02", "06"],
+      "status2026": "evolved",
+      "summary": "Hiện tượng rò rỉ bộ nhớ do tích tụ chuỗi thunk chưa đánh giá trong biến tích lũy hoặc cấu trúc dữ liệu lười, điển hình là `foldl (+)` trên danh sách lớn.",
+      "deepDive": "Thay vì cộng dồn ra một số, `foldl (+)` xây dựng cây thunk kích thước O(n) trên Heap rồi gây tràn stack khi đánh giá cuối cùng. Sử dụng `foldl'` (đã đưa vào `Prelude` từ GHC 9.10), `StrictData`, `Map.Strict` và công cụ Info-Table Profiling (`-hi`) là bộ giải pháp chuẩn 2026."
+    },
+    {
+      "id": "nursery-nonmoving-gc",
+      "term": "Nursery Copying GC & Non-Moving GC",
+      "en": "Generational Nursery & Concurrent Mark-Sweep GC",
+      "category": "runtime-stg",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Kiến trúc GC hai tầng của GHC: cấp phát bump-pointer cực nhanh trên Nursery cục bộ mỗi Capability, kết hợp tùy chọn `--nonmoving-gc` giảm độ trễ đuôi cho Old Gen.",
+      "deepDive": "Copying GC chỉ tốn chi phí tỷ lệ với đối tượng còn sống trong Nursery (thường < 5%), cực kỳ phù hợp với mã thuần hàm tạo nhiều rác ngắn hạn. Với heap nhiều GB, `--nonmoving-gc` (Ueno-Ohori) chạy mark-sweep đồng thời để cắt giảm thời gian Stop-the-World."
+    },
+    {
+      "id": "mn-capabilities",
+      "term": "M:N Green Threads & Capabilities",
+      "en": "GHC M:N Lightweight Threads & Capabilities",
+      "category": "concurrency-ffi",
+      "chapters": ["04", "05"],
+      "status2026": "valid",
+      "summary": "Mô hình lập lịch hàng triệu luồng nhẹ Haskell (`TSO` ~1 KB với STG Stack trên Heap) lên N luồng OS (`Capabilities`) kết hợp I/O bất đồng bộ `MIO`/`WinIO`.",
+      "deepDive": "Lập lịch chiếm quyền diễn ra sạch sẽ tại các điểm kiểm tra cấp phát Heap, cho phép viết mã mạng tuần tự đơn giản mà vẫn đạt thông lượng hàng trăm nghìn kết nối đồng thời không cần cú pháp async/await."
+    },
+    {
+      "id": "stm",
+      "term": "STM (Software Transactional Memory)",
+      "en": "Composable Software Transactional Memory",
+      "category": "concurrency-ffi",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Cơ chế đồng bộ hóa nguyên tử có khả năng tổ hợp (`atomically`, `TVar`, `retry`, `orElse`) không bao giờ deadlock nhờ kiểm soát đồng thời lạc quan và tính thuần hàm.",
+      "deepDive": "Vì hệ kiểu cấm `IO` bên trong `STM`, RTS có thể tự động rollback và chạy lại giao dịch khi xảy ra xung đột `TLog` mà không gây tác dụng phụ. `retry` cho phép luồng ngủ thụ động trên đúng tập `TVar` đã đọc thay vì busy-wait."
+    },
+    {
+      "id": "async-exceptions",
+      "term": "Asynchronous Exceptions & mask/bracket",
+      "en": "Asynchronous Exceptions & Safe Resource Masking",
+      "category": "concurrency-ffi",
+      "chapters": ["03", "05"],
+      "status2026": "evolved",
+      "summary": "Khả năng tiêm ngoại lệ từ một luồng sang luồng khác (`throwTo`) để hủy tác vụ và timeout an toàn, đòi hỏi bảo vệ vùng cấp phát/dọn dẹp bằng `mask` và `bracket`.",
+      "deepDive": "Async exceptions là nền tảng cho `timeout` và `race` của thư viện `async`. Để không vô tình nuốt tín hiệu hủy luồng hay làm rò rỉ tài nguyên, mã production luôn dùng `bracket` và `safe-exceptions`/`unliftio` kết hợp `ExceptionContext` (GHC 9.10+)."
+    },
+    {
+      "id": "safe-unsafe-ffi",
+      "term": "C FFI safe vs unsafe & Pinned ByteArray#",
+      "en": "FFI Safety Annotations & Pinned Heap Memory",
+      "category": "concurrency-ffi",
+      "chapters": ["05", "06"],
+      "status2026": "valid",
+      "summary": "Phân biệt gọi C trực tiếp không nhả Capability (`unsafe`, cực nhanh nhưng chặn GC) với gọi an toàn (`safe`, nhả Capability) cùng yêu cầu ghim vùng nhớ (`pinned`) trước Copying GC.",
+      "deepDive": "Copying GC tự do di chuyển mảng `ByteArray#` unpinned trên Heap, nên mọi con trỏ truyền sang hàm C `safe` bắt buộc phải nằm trong vùng nhớ pinned (`ForeignPtr`, `newPinnedByteArray#`) và giữ sống bằng `keepAlive#`. Lạm dụng pinned buffer nhỏ sống lâu lại gây phân mảnh block 4 KB."
+    },
+    {
+      "id": "ghc2024",
+      "term": "GHC2024 Edition & Cabal Nix-style Builds",
+      "en": "GHC2024 Language Edition & Cabal v2 Store",
+      "category": "toolchain",
+      "chapters": ["01", "03", "06"],
+      "status2026": "evolved",
+      "summary": "Chuẩn ngôn ngữ mặc định mới từ GHC 9.10 kết hợp bộ công cụ `ghcup` + `cabal 3.12` (store đánh hash chống xung đột gói) + `HLS` + `Hedgehog`.",
+      "deepDive": "GHC2024 gom nhóm các extension cốt lõi như `DataKinds`, `DerivingStrategies`, `LambdaCase`, `TypeApplications`, `ImportQualifiedPost` vào một chuẩn thống nhất, giảm hẳn sự phân mảnh phương ngữ và ma sát cấu hình dự án."
+    },
+    {
+      "id": "info-table-profiling",
+      "term": "Info-Table Profiling (-hi) & ghc-debug",
+      "en": "Info-Table Provenance Profiling & Live Heap Inspection",
+      "category": "toolchain",
+      "chapters": ["03", "06"],
+      "status2026": "evolved",
+      "summary": "Kỹ thuật chẩn đoán bộ nhớ hiện đại ánh xạ trực tiếp mỗi Info Pointer trên Heap về vị trí tệp/dòng mã nguồn gây cấp phát mà không cần biên dịch lại ở chế độ profiling cũ.",
+      "deepDive": "Khi bật `-finfo-table-map` kết hợp cờ runtime `+RTS -hi -l`, kỹ sư có thể dựng biểu đồ tiêu thụ bộ nhớ chính xác tới từng closure gây space leak trực tiếp trên binary tối ưu `-O2`, hoặc gắn `ghc-debug` để duyệt đồ thị con trỏ Heap sống."
+    }
+  ]
+}

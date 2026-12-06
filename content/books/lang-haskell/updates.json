@@ -1,0 +1,89 @@
+{
+  "title": "Bức tranh Kỹ thuật Haskell & GHC 9.10/9.12 năm 2026",
+  "subtitle": "Đánh giá tiến hóa từ chuẩn Haskell 2010 lịch sử sang kỷ nguyên GHC2024, chẩn đoán bộ nhớ sản xuất, Non-moving GC, Effect Systems và đa nền tảng Wasm/JS.",
+  "pillars": [
+    {
+      "id": "ghc2024-prelude",
+      "title": "Chuẩn GHC2024, Record Hiện đại & Cải tổ Prelude",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "Haskell 2010 yêu cầu khai báo thủ công hàng chục `LANGUAGE` pragmas ở đầu mỗi tệp, giữ `foldl` lười làm mặc định trong `Prelude`, không cảnh báo hàm partial (`head`/`tail`), và gặp xung đột tên toàn cục với cú pháp record cổ điển.",
+      "reality2026": "Từ GHC 9.10/9.12, chuẩn `GHC2024` hợp nhất bộ tiện ích sản xuất (`LambdaCase`, `DerivingStrategies`, `DataKinds`, `TypeApplications`, `ImportQualifiedPost`). `foldl'` chính thức có mặt trong `Prelude`, các hàm partial phát cảnh báo `x-partial`, và bộ `OverloadedRecordDot` + `NoFieldSelectors` + `DuplicateRecordFields` giải quyết triệt để bài toán record.",
+      "verdict": "Giảm mạnh ma sát khởi tạo dự án và loại bỏ nhiều cái bẫy nhập môn kinh điển, dù nợ lịch sử `String = [Char]` trong `base` vẫn đòi hỏi kỷ luật dùng `Text`/`ByteString`."
+    },
+    {
+      "id": "exception-and-profiling",
+      "title": "Exception Backtraces & Chẩn đoán Space Leak Production",
+      "status": "evolved",
+      "statusLabel": "Đột phá vận hành",
+      "originalText": "Trước đây, ngoại lệ runtime trong Haskell gần như không có stack trace trừ khi biên dịch lại toàn bộ cây phụ thuộc với `-prof` (làm chậm chương trình 3–5x và làm sai lệch tối ưu hóa), khiến điều tra space leak trên production vô cùng tốn kém.",
+      "reality2026": "GHC 9.10+ chuẩn hóa `ExceptionContext` tự động đính kèm backtrace vào ngoại lệ. Đồng thời, Info-Table Profiling (`-finfo-table-map` + `+RTS -hi`) kết hợp `ghc-debug` và `eventlog2html` cho phép truy vết chính xác dòng mã tạo ra thunk rò rỉ ngay trên binary `-O2` sản xuất.",
+      "verdict": "Thay đổi hoàn toàn cuộc chơi vận hành: gỡ bỏ một trong những rào cản lớn nhất khi đưa dịch vụ Haskell dài hạn vào hạ tầng doanh nghiệp."
+    },
+    {
+      "id": "runtime-gc-backends",
+      "title": "Non-Moving Concurrent GC, Linear/Unlifted Types & Wasm/JS",
+      "status": "evolved",
+      "statusLabel": "Mở rộng nền tảng",
+      "originalText": "GHC RTS trước kia chỉ dựa vào Stop-the-World Copying GC (dễ tăng p99 latency trên Heap > 10GB), mọi kiểu dữ liệu người dùng đều mặc định lười (lifted), và biên dịch sang trình duyệt phải dựa vào fork ngoài nhân như GHCJS.",
+      "reality2026": "Tùy chọn `+RTS --nonmoving-gc` đã ổn định cho máy chủ độ trễ thấp; `UnliftedDataTypes` và `LinearTypes` cho phép kiểm soát độ chặt và tài nguyên ngoài GC ngay trong hệ kiểu; backend **WebAssembly** và **JavaScript** được tích hợp chính thức trong nhánh GHC chính.",
+      "verdict": "GHC ngày càng linh hoạt cho cả máy chủ heap lớn lẫn ứng dụng web/edge, dù vẫn không thay thế được ngôn ngữ không-GC trong miền hard real-time."
+    },
+    {
+      "id": "concurrency-stm",
+      "title": "M:N Green Threads, STM & Structured Concurrency",
+      "status": "valid",
+      "statusLabel": "Vẫn dẫn đầu",
+      "originalText": "Mô hình M:N Green Threads của GHC RTS kết hợp `STM` (Software Transactional Memory) và I/O Manager bất đồng bộ là điểm sáng kiến trúc xuyên suốt từ thập kỷ trước.",
+      "reality2026": "Vẫn giữ vị thế hàng đầu về tính sạch sẽ của mã đồng thời (không màu sync/async), được củng cố bởi `WinIO` (IOCP) trên Windows và mẫu hình Structured Concurrency qua `async` + `safe-exceptions`/`unliftio`. Các thư viện hiệu ứng mới như `effectful` và `bluefin` giúp kết hợp concurrency với kiến trúc ứng dụng sát hiệu năng `IO` trần.",
+      "verdict": "Lợi thế cạnh tranh bền vững nhất của Haskell, với điều kiện nắm chắc biên giới `safe`/`unsafe` FFI và tránh phân mảnh pinned memory."
+    },
+    {
+      "id": "toolchain-abi",
+      "title": "Build Toolchain (ghcup/Cabal/HLS) & Nỗi đau ABI",
+      "status": "evolved",
+      "statusLabel": "Ổn định nhưng còn ma sát",
+      "originalText": "Giai đoạn 2012–2018 bị phủ bóng bởi xung đột phụ thuộc (Cabal hell), phân cực giữa Cabal và Stack, và thiếu công cụ IDE chính thức.",
+      "reality2026": "`ghcup` + `cabal 3.12` (Nix-style store, `cabal freeze`) + `Stackage LTS` + `HLS`/`Fourmolu`/`Hedgehog` đã tạo ra trải nghiệm phát triển thống nhất và tái lập cao. Tuy nhiên, GHC vẫn không có ổn định ABI xuyên phiên bản, thời gian biên dịch nặng với Template Haskell và mức tiêu thụ RAM của HLS trên dự án lớn vẫn là điểm yếu cố hữu.",
+      "verdict": "Đủ độ chín cho sản xuất quy mô vừa và lớn (đặc biệt khi kết hợp Nix binary cache), nhưng chi phí CI/CD và biên dịch vẫn cao hơn Go hay OCaml."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "chapterId": "01",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "status": "valid",
+      "note": "Nền tảng System FC, unboxed `#` và bất biến không đổi; chuẩn `GHC2024` làm gọn cú pháp mặc định, `Data.Text` đã chuyển hẳn sang UTF-8 từ `text-2.0+`."
+    },
+    {
+      "chapterId": "02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "status": "valid",
+      "note": "ADT/GADT, Typeclasses, Type Families và `IO` token giữ nguyên bản sắc; hệ sinh thái hiệu ứng dịch chuyển mạnh từ `mtl` nặng sang `ReaderT` pattern, `effectful` và `bluefin`."
+    },
+    {
+      "chapterId": "03",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "status": "evolved",
+      "note": "Tiến hóa lớn với `ExceptionContext` backtraces (GHC 9.10+), `GHC2024`, `ghcup`, `cabal 3.12` Nix-style store, `HLS`, `weeder` và `Hedgehog`."
+    },
+    {
+      "chapterId": "04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "status": "evolved",
+      "note": "Nhân STG, TNTC và Pointer Tagging giữ vững; bổ sung mạnh mẽ `--nonmoving-gc`, `UnliftedDataTypes`, backend Wasm/JS chính thức và Info-Table Profiling."
+    },
+    {
+      "chapterId": "05",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "status": "valid",
+      "note": "M:N Green Threads, `STM` và quy tắc `safe`/`unsafe` FFI + pinned memory tiếp tục là chuẩn mực; `keepAlive#` thay thế `touch#` và `WinIO` hoàn thiện I/O trên Windows."
+    },
+    {
+      "chapterId": "06",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "status": "evolved",
+      "note": "Các điểm nghẽn về chẩn đoán space leak, backtrace và `foldl'` đã giảm mạnh trong GHC 9.10/9.12, nhưng đánh đổi cốt lõi của default laziness, không ổn định ABI và tốc độ biên dịch vẫn tồn tại."
+    }
+  ]
+}

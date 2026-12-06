@@ -1,0 +1,95 @@
+{
+  "title": "Họ Lisp (Common Lisp, Scheme & Clojure) — Cập nhật Thực tiễn 2026",
+  "subtitle": "Đối chiếu 5 trụ cột từ chuẩn thiết kế cổ điển sang thực tế vận hành compiler, JVM 25 LTS, concurrency và toolchain năm 2026.",
+  "pillars": [
+    {
+      "id": "interop-and-clojure-112",
+      "title": "Clojure 1.12: Qualified Methods, Mảng Nguyên thủy & `add-libs`",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "Tương tác Java trước Clojure 1.12 buộc phải bọc phương thức thực thể trong hàm ẩn danh #(.method x), dễ rơi vào bẫy reflection âm thầm, và muốn thêm thư viện mới thường phải khởi động lại tiến trình REPL.",
+      "reality2026": "Clojure 1.12 cung cấp Qualified Methods (String/.toUpperCase) hoạt động như hàm hạng nhất kèm param-tags triệt tiêu reflection, cú pháp mảng nguyên thủy (long/1) và nạp động phụ thuộc Maven ngay trong REPL sống qua add-libs.",
+      "verdict": "Nên áp dụng mặc định cho mọi dự án Clojure mới và nâng cấp codebase cũ để giảm mã rườm rà và loại bỏ reflection cliff."
+    },
+    {
+      "id": "concurrency-virtual-threads",
+      "title": "Đồng thời trên JVM: Từ `core.async` sang JDK 21/25 Virtual Threads",
+      "status": "evolved",
+      "statusLabel": "Chuyển dịch mô hình",
+      "originalText": "Để xử lý hàng chục nghìn kết nối I/O đồng thời trong Clojure, lập trình viên gần như bắt buộc phải dùng macro go của core.async (chấp nhận function coloring và stack trace bị cắt đứt).",
+      "reality2026": "JDK 21/25 LTS cung cấp Virtual Threads (đặc biệt JEP 491 trên JDK 24/25 đã xóa bỏ pinning với synchronized/locking), cho phép viết mã I/O đồng bộ đơn giản với stack trace trọn vẹn; core.async quay về đúng vai trò điều phối kênh CSP và backpressure.",
+      "verdict": "Ưu tiên Virtual Threads cho mọi tác vụ I/O blocking thông thường; chỉ dùng core.async khi thực sự cần ngữ nghĩa kênh CSP (alts!, transducer pipeline)."
+    },
+    {
+      "id": "cold-start-and-ffi",
+      "title": "Khắc phục JVM Cold-Start & FFI Native không cần JNI",
+      "status": "evolved",
+      "statusLabel": "Đột phá hạ tầng",
+      "originalText": "Clojure từng bị loại khỏi bài toán CLI/scripting do cold-start 2–4 giây, còn gọi thư viện C (.so/.dll) buộc phải chịu gánh nặng viết mã keo JNI hoặc chấp nhận tốc độ thấp của JNA.",
+      "reality2026": "Babashka (< 15 ms boot) thống trị mảng scripting/DevOps Clojure; Project Leyden AOT Cache và CRaC rút ngắn thời gian khởi động dịch vụ JVM xuống 100–300 ms; Java FFM API (JEP 454) cho phép gọi thẳng C ABI tốc độ native an toàn bộ nhớ.",
+      "verdict": "Rào cản khởi động chậm và FFI phức tạp đã được thu hẹp căn bản ở tầng nền tảng 2026, nhưng vẫn chưa thay thế được Rust/C cho binary siêu nhỏ hay hệ thống nhúng."
+    },
+    {
+      "id": "static-analysis-and-schemas",
+      "title": "Phân tích Tĩnh & An toàn Dữ liệu (`clj-kondo`, Malli, Coalton)",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa công nghiệp",
+      "originalText": "Phát triển Lisp truyền thống phụ thuộc gần như tuyệt đối vào việc nạp mã vào REPL sống để phát hiện lỗi cú pháp, sai arity hay sai cấu trúc bản đồ dữ liệu.",
+      "reality2026": "clj-kondo (biên dịch native GraalVM) + clojure-lsp cung cấp phân tích tĩnh tức thời trong IDE và CI; Malli trở thành tiêu chuẩn thực tế cho data-driven schema; còn Coalton mang hệ kiểu tĩnh Hindley-Milner tốc độ ngang C vào trực tiếp Common Lisp/SBCL.",
+      "verdict": "Không còn lý do chấp nhận mã Lisp thiếu lưới kiểm tra: tích hợp bắt buộc clj-kondo + Malli cho Clojure và bật compiler optimization notes của SBCL trong CI."
+    },
+    {
+      "id": "cl-reproducible-toolchain",
+      "title": "Đóng gói Tái lập trong Common Lisp & SBCL Hiện đại",
+      "status": "valid",
+      "statusLabel": "Củng cố & ổn định",
+      "originalText": "Common Lisp có bộ compiler SBCL sinh mã máy cực nhanh và hệ thống Condition/Restart vượt trội, nhưng quản lý gói qua Quicklisp toàn cục thiếu lockfile khiến build CI kém tái lập.",
+      "reality2026": "SBCL 2.5+ bổ sung Mark-Region GC giảm pause time cùng tối ưu hóa SIMD/ARM64 sâu rộng; Qlot (qlfile.lock) và ocicl (OCI registry) giải quyết triệt để bài toán cô lập và khóa phiên bản phụ thuộc theo từng dự án.",
+      "verdict": "SBCL + ASDF + Qlot/ocicl là ngăn xếp Common Lisp sản xuất vững chắc nhất năm 2026 cho hệ thống biên dịch, tính toán biểu tượng và dịch vụ hiệu năng cao."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    }
+  ]
+}
