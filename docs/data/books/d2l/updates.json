@@ -1,0 +1,109 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Hệ thống Học sâu: Dive into Deep Learning (2023) → Thực tế 2026",
+  "subtitle": "Kiểm định khách quan 5 trụ cột nền tảng của giáo trình D2L trước bước nhảy vọt của kiến trúc LLM/VLM, mô hình không gian trạng thái (Mamba-2/Hybrid), bộ tối ưu Muon/SOAP, trình biên dịch torch.compile/Triton, FlashAttention, lượng tử hóa FP8/FP4 và huấn luyện phân tán 4D/5D năm 2026.",
+  "pillars": [
+    {
+      "id": "eager-hybridize-to-torch-compile-triton",
+      "title": "1. Nền tảng Autograd & Hybridization (TorchScript) → torch.compile, Triton & CUDA Graphs",
+      "status": "evolved",
+      "statusLabel": "Autograd giữ nguyên bản chất; tầng biên dịch chuyển hoàn toàn sang TorchDynamo/Inductor/Triton",
+      "originalText": "Các chương nền tảng (Ch. 1, 3 & 8 / D2L Ch. 2, 6, 13) xây dựng đồ thị vi phân động ở chế độ Eager và đề xuất Hybridization (MXNet HybridBlock / PyTorch TorchScript) để chuyển mã mệnh lệnh sang đồ thị tĩnh.",
+      "reality2026": "Cơ chế Reverse-Mode Autograd vẫn bất biến, nhưng TorchScript đã hoàn toàn bị khai tử và thay thế bởi ngăn xếp PyTorch 2.x torch.compile gồm TorchDynamo (bắt đồ thị bytecode PEP 523 kèm Graph Breaks), AOTAutograd (truy vết trước cả forward/backward và phân hoạch Min-Cut) và TorchInductor tự động sinh kernel OpenAI Triton gộp toán tử + CUDA Graphs. Lập trình viên viết Python thuần mà vẫn tự động xóa bỏ nút thắt băng thông HBM ở các phép elementwise/RMSNorm/SwiGLU.",
+      "verdict": "Hiểu sâu Autograd và thực thi bất đồng bộ trong D2L vẫn là kiến thức bắt buộc; nhưng kỹ sư Deep Learning năm 2026 không bao giờ dùng TorchScript nữa mà làm chủ mô hình Roofline, torch.compile và ngôn ngữ viết kernel GPU OpenAI Triton."
+    },
+    {
+      "id": "cnn-rnn-to-hybrid-ssm-and-native-vit",
+      "title": "2. Từ CNN & GRU/LSTM Cổ điển → Mamba-2 (SSD), Kiến trúc Lai & Vision Transformer Bản địa",
+      "status": "evolved",
+      "statusLabel": "Nguyên lý cổng & kết nối phần dư sống mãi; kiến trúc chuyển sang Hybrid SSM–Attention & NaViT",
+      "originalText": "Chương 4 & 5 trình bày tiến hóa CNN (LeNet → ResNet/ConvNeXt), mạng hồi quy tuần tự (BPTT, GRU/LSTM, Seq2Seq + Beam Search) và nhận định RNN kém song song hơn Transformer.",
+      "reality2026": "Kết nối phần dư (ResNet) và tư duy cổng quên chọn lọc của LSTM/GRU là di sản bất tử. Tuy nhiên, CNN thuần chủ yếu phục vụ thiết bị biên nhẹ, còn thị giác quy mô lớn chuyển sang ViT độ phân giải bản địa (NaViT, SigLIP 2, 2D/M-RoPE) hợp nhất thẳng vào mô hình đa phương thức. Ở bài toán chuỗi dài, các mô hình hồi quy tuyến tính thế hệ mới như Mamba-2 (Structured State Space Duality — chạy Chunkwise Matmul trên Tensor Cores), xLSTM và RWKV-7 hồi sinh mạnh mẽ; chuẩn thực chiến năm 2026 là kiến trúc lai 3:1 đến 7:1 giữa tầng SSM/Linear-Attention và tầng Full Attention giúp cắt giảm 70–85% KV Cache ở ngữ cảnh triệu token.",
+      "verdict": "Nắm chắc BPTT, cơ chế cổng và đường truyền phần dư giúp kỹ sư hiểu trọn vẹn bản chất của cả Mamba-2 lẫn kiến trúc lai Transformer–SSM năm 2026."
+    },
+    {
+      "id": "vanilla-transformer-to-gqa-mla-rope-moe",
+      "title": "3. Transformer 2017 (Post-Norm, MHA, Sinusoidal PE) → Pre-RMSNorm, RoPE, GQA/MLA & Sparse MoE",
+      "status": "evolved",
+      "statusLabel": "Khung QKV & Scaled Dot-Product bất biến; toàn bộ vi kiến trúc đã được tái thiết kế cho quy mô lớn",
+      "originalText": "Chương 6 (D2L Ch. 11) triển khai Transformer nguyên bản năm 2017: Post-LayerNorm, Multi-Head Attention đầy đủ, ReLU FFN, mã hóa vị trí cộng Sinusoidal PE và ViT cắt ảnh cố định 224×224.",
+      "reality2026": "Mọi thành phần phụ quanh lõi Attention đều đã tiến hóa triệt để: Pre-RMSNorm + QK-Norm thay Post-LayerNorm giúp mở rộng ổn định hàng trăm tầng; RoPE (+ NTK/YaRN) thay Sinusoidal PE cho khả năng ngoại suy ngữ cảnh 128K–1M+ token; GQA và đặc biệt Multi-Head Latent Attention (MLA với hấp thụ ma trận) cắt giảm 80–93% dung lượng KV Cache; SwiGLU và kiến trúc Sparse Mixture-of-Experts (MoE hạt mịn + chuyên gia dùng chung, cân bằng tải không hàm phạt phụ) thay thế FFN dày đặc để tách rời năng lực tri thức khỏi chi phí FLOPs suy luận.",
+      "verdict": "Khung lý thuyết QKV của D2L là điểm khởi đầu hoàn hảo, nhưng mọi hệ thống LLM/VLM sản xuất năm 2026 đều xây dựng trên bộ khung Pre-RMSNorm + QK-Norm + RoPE + GQA/MLA + Sparse MoE."
+    },
+    {
+      "id": "sgd-adam-cosine-to-adamw-muon-soap-wsd",
+      "title": "4. Tối ưu hóa (SGD, Adam & Cosine) → AdamW, Muon/SOAP, Lịch trình WSD & Quy luật μP",
+      "status": "evolved",
+      "statusLabel": "Momentum & tiền điều kiện giữ nguyên nền tảng; xuất hiện tối ưu hình học ma trận & lịch trình WSD",
+      "originalText": "Chương 7 (D2L Ch. 12) tập trung vào SGD, Momentum, AdaGrad, RMSProp, Adam/Yogi và lịch trình giảm tốc độ học Cosine Annealing / Multi-Step.",
+      "reality2026": "AdamW (tách rời Weight Decay khỏi mẫu số phương sai thích nghi) đã hoàn toàn thay thế Adam+L2. Đột phá lớn nhất giai đoạn 2024–2026 là sự lên ngôi của các bộ tối ưu nhận thức cấu trúc ma trận 2D: Muon (trực giao hóa quán tính bằng 5 bước Newton–Schulz ở BF16) và SOAP (chạy AdamW trong cơ sở riêng Kronecker của Shampoo) giúp tiết kiệm 25–45% FLOPs huấn luyện LLM. Đồng thời, lịch trình Warmup–Stable–Decay (WSD) thay thế Cosine Annealing cho tiền huấn luyện liên tục không cần chốt trước số bước, còn tham số hóa μP/CompleteP cho phép chuyển giao siêu tham số zero-shot từ mô hình nhỏ sang mô hình trăm tỷ tham số.",
+      "verdict": "Nắm vững hình học Hessian, Momentum và AdamW là nền móng không thể thiếu trước khi nâng cấp lên bộ công cụ tối ưu hóa 2026 gồm Muon + WSD + μP."
+    },
+    {
+      "id": "parameter-server-fp32-to-flashattn-fp8-4d-parallel",
+      "title": "5. Đa GPU (Parameter Server & DDP) → FlashAttention, FP8/NVFP4, FSDP2 & Song song 4D/5D trên NVL72",
+      "status": "evolved",
+      "statusLabel": "Parameter Server lỗi thời; hạ tầng chuyển sang IO-Aware Attention, lượng tử hóa siêu mịn & 4D/5D Parallel",
+      "originalText": "Chương 8 (D2L Ch. 13) trình bày huấn luyện đa GPU trên một máy chủ bằng Data Parallelism đơn giản, Parameter Server tập trung và vòng Ring-AllReduce ở độ chính xác FP32/FP16.",
+      "reality2026": "Huấn luyện hiện đại xoay quanh hai trụ cột: (1) IO-Aware Kernels và độ chính xác siêu thấp — FlashAttention-2/3 (Tiling SRAM + Online Softmax + Warp Specialization) hạ bộ nhớ về O(N), kết hợp BF16, FP8 co giãn theo khối mịn (1×128 / 128×128) và NVFP4/MXFP4 trên Blackwell; (2) Song song đa chiều 4D/5D chuẩn hóa qua TorchTitan: FSDP2 (DTensor), Tensor/Sequence Parallelism và Expert Parallelism đặt trong miền NVLink quy mô tủ rack (GB200 NVL72), kết hợp Pipeline Parallelism (1F1B/DualPipe) và Context Parallelism (Ring/Ulysses) liên máy chủ. Ở chiều triển khai, suy luận tách rời Prefill–Decode + PagedAttention + Speculative Decoding giảm chi phí phục vụ hàng chục lần.",
+      "verdict": "Bản chất giao tiếp tập thể (AllReduce, AllGather, ReduceScatter) vẫn nhất quán với D2L, nhưng thiết kế cụm huấn luyện và suy luận năm 2026 đòi hỏi tư duy đồng thiết kế phần cứng–thuật toán xuyên suốt từ SRAM tới tô-pô mạng NVLink/InfiniBand."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Tensor, Autograd & Mô hình Tuyến tính",
+      "originalTopic": "Đại số Tensor, broadcasting, Reverse-Mode Autograd, hồi quy tuyến tính, Softmax & Cross-Entropy",
+      "status2026": "evolved",
+      "modern2026": "AOTAutograd Min-Cut, DTensor phân tán, Fused Cross-Entropy (Liger-Kernel) tiết kiệm VRAM logit từ vựng lớn"
+    },
+    {
+      "ch": "02",
+      "title": "MLP, Khởi tạo Trọng số & Điều chuẩn",
+      "originalTopic": "MLP phi tuyến (ReLU/GELU), tiêu biến/bùng nổ gradient, khởi tạo Xavier/He, Dropout & Weight Decay",
+      "status2026": "evolved",
+      "modern2026": "SwiGLU/GeGLU FFN, tham số hóa co giãn μP/CompleteP, Decoupled Weight Decay & huấn luyện 0-dropout trên dữ liệu lớn"
+    },
+    {
+      "ch": "03",
+      "title": "Kiến trúc Tính toán Học sâu & GPU",
+      "originalTopic": "nn.Module, Custom Layers, khởi tạo trễ, quản lý tham số, lưu/nạp checkpoint & điều phối thiết bị GPU",
+      "status2026": "evolved",
+      "modern2026": "Meta-device initialization cho mô hình 100B+, Safetensors/DCP bất đồng bộ, quản lý CUDA Streams & Profiling Nsight"
+    },
+    {
+      "ch": "04",
+      "title": "Mạng Nơ-ron Tích chập (CNN) & Thị giác Hiện đại",
+      "originalTopic": "Tích chập 2D, Pooling, LeNet → AlexNet → VGG → GoogLeNet → BatchNorm → ResNet → DenseNet",
+      "status2026": "evolved",
+      "modern2026": "ConvNeXt, Depthwise Separable CNN cho thiết bị biên, kết nối phần dư mở rộng sang toàn ngành & chuyển dịch sang ViT/VLM"
+    },
+    {
+      "ch": "05",
+      "title": "Mạng Hồi quy (RNN), GRU/LSTM & Chuỗi",
+      "originalTopic": "Mô hình ngôn ngữ, Perplexity, BPTT, Gradient Clipping, GRU/LSTM, Bi-RNN, Seq2Seq & Beam Search",
+      "status2026": "evolved",
+      "modern2026": "Mamba-2 (Structured State Space Duality), xLSTM, RWKV-7 & kiến trúc lai 3:1–7:1 SSM–Attention cho ngữ cảnh 1M+ token"
+    },
+    {
+      "ch": "06",
+      "title": "Cơ chế Chú ý (Attention), Transformer & ViT",
+      "originalTopic": "QKV, Bahdanau vs Scaled Dot-Product, Multi-Head Attention, Sinusoidal PE, Post-Norm Transformer & ViT 224×224",
+      "status2026": "evolved",
+      "modern2026": "Pre-RMSNorm + QK-Norm, RoPE (NTK/YaRN/2D-RoPE), GQA & MLA nén KV Cache, Sparse MoE & NaViT độ phân giải bản địa"
+    },
+    {
+      "ch": "07",
+      "title": "Thuật toán Tối ưu hóa & Lịch trình Tốc độ học",
+      "originalTopic": "Convexity, Minibatch SGD, Momentum, AdaGrad, RMSProp, Adam/Yogi & Cosine Annealing",
+      "status2026": "evolved",
+      "modern2026": "AdamW tách weight decay, Lion, Muon (Newton–Schulz 2D), SOAP, lịch trình WSD cho tiền huấn luyện liên tục & 8-bit Optimizer"
+    },
+    {
+      "ch": "08",
+      "title": "Hiệu năng Tính toán, Biên dịch Đồ thị & Mở rộng 2026",
+      "originalTopic": "Hybridization (TorchScript), thực thi bất đồng bộ, đa GPU sơ khai, Parameter Server & Ring-AllReduce",
+      "status2026": "evolved",
+      "modern2026": "torch.compile (Dynamo/Inductor/Triton), FlashAttention-3, BF16/FP8/NVFP4, FSDP2/TP/PP/CP/EP trên NVL72 & Disaggregated Serving"
+    }
+  ]
+}
