@@ -1,17 +1,62 @@
 (() => {
+  const STORAGE_KEYS = {
+    theme: "td_theme",
+    fontSize: "td_font_size",
+    filterMode: "td_filter_mode",
+    focusMode: "td_focus_mode",
+    activeDoc: "td_active_doc",
+    readChapters: "td_read_chapters_v2",
+    positions: "td_reading_positions_v2",
+    lastResume: "td_last_resume_v2",
+    bookmarks: "td_bookmarks_v2",
+  };
+
+  function migrateLegacyStorage(defaultDocId) {
+    try {
+      if (!localStorage.getItem(STORAGE_KEYS.bookmarks) && localStorage.getItem("gh_bookmarks")) {
+        const oldBms = JSON.parse(localStorage.getItem("gh_bookmarks") || "[]").map((b) => ({
+          ...b,
+          docId: b.docId || defaultDocId,
+          id: `${b.docId || defaultDocId}::${b.chapterId}-${b.blockIdx}`,
+        }));
+        localStorage.setItem(STORAGE_KEYS.bookmarks, JSON.stringify(oldBms));
+      }
+      if (!localStorage.getItem(STORAGE_KEYS.positions) && localStorage.getItem("gh_reading_positions")) {
+        const oldPos = JSON.parse(localStorage.getItem("gh_reading_positions") || "{}");
+        const wrapped = {};
+        for (const [cid, val] of Object.entries(oldPos)) {
+          wrapped[`${defaultDocId}::${cid}`] = { ...val, docId: defaultDocId };
+        }
+        localStorage.setItem(STORAGE_KEYS.positions, JSON.stringify(wrapped));
+      }
+      if (!localStorage.getItem(STORAGE_KEYS.readChapters) && localStorage.getItem("gh_read_chapters")) {
+        const oldRead = JSON.parse(localStorage.getItem("gh_read_chapters") || "[]").map((c) => `${defaultDocId}::${c}`);
+        localStorage.setItem(STORAGE_KEYS.readChapters, JSON.stringify(oldRead));
+      }
+      if (!localStorage.getItem(STORAGE_KEYS.lastResume) && localStorage.getItem("gh_last_resume")) {
+        const oldLast = JSON.parse(localStorage.getItem("gh_last_resume") || "null");
+        if (oldLast) {
+          localStorage.setItem(STORAGE_KEYS.lastResume, JSON.stringify({ ...oldLast, docId: defaultDocId }));
+        }
+      }
+    } catch {}
+  }
+
   const state = {
-    manifest: null,
-    glossary: null,
-    landscape: null,
-    searchIndex: null,
+    catalog: null,
+    activeDocId: null,
+    manifestCache: new Map(),
     chapterCache: new Map(),
-    fontSize: Number(localStorage.getItem("gh_font_size") || 16.5),
-    filterMode: localStorage.getItem("gh_filter_mode") || "all",
-    focusMode: localStorage.getItem("gh_focus_mode") === "1",
-    lastChapter: localStorage.getItem("gh_last_chapter") || "00",
-    readChapters: new Set(JSON.parse(localStorage.getItem("gh_read_chapters") || "[]")),
-    readingPositions: JSON.parse(localStorage.getItem("gh_reading_positions") || "{}"),
-    bookmarks: JSON.parse(localStorage.getItem("gh_bookmarks") || "[]"),
+    searchCache: new Map(),
+    glossaryCache: new Map(),
+    landscapeCache: new Map(),
+    theme: localStorage.getItem(STORAGE_KEYS.theme) || "light",
+    fontSize: Number(localStorage.getItem(STORAGE_KEYS.fontSize) || 16.5),
+    filterMode: localStorage.getItem(STORAGE_KEYS.filterMode) || "all",
+    focusMode: localStorage.getItem(STORAGE_KEYS.focusMode) === "1",
+    readChapters: new Set(),
+    readingPositions: {},
+    bookmarks: [],
     currentChapterId: null,
     tocObserver: null,
     scrollSaveTimer: null,
@@ -20,6 +65,11 @@
 
   const els = {
     main: document.getElementById("main-content"),
+    brandDocLabel: document.getElementById("brand-doc-label"),
+    navOverview: document.getElementById("nav-overview-link"),
+    navRead: document.getElementById("nav-read-link"),
+    navAnalysis: document.getElementById("nav-analysis-link"),
+    navGlossary: document.getElementById("nav-glossary-link"),
     sidebarLeft: document.getElementById("sidebar-left"),
     sidebarNav: document.getElementById("sidebar-nav-content"),
     tocPanel: document.getElementById("toc-panel"),
@@ -32,6 +82,7 @@
     bookmarksBadge: document.getElementById("bookmarks-badge"),
     bookmarksModal: document.getElementById("bookmarks-modal"),
     bookmarksList: document.getElementById("bookmarks-list"),
+    themeToggleBtn: document.getElementById("theme-toggle-btn"),
     quickBookmarkFab: document.getElementById("quick-bookmark-fab"),
     toastNotice: document.getElementById("toast-notice"),
     focusToggleBtn: document.getElementById("focus-toggle-btn"),
@@ -48,23 +99,15 @@
 
   const STATUS_META = {
     valid: { label: "Còn nguyên giá trị", cls: "status-valid" },
-    evolved: { label: "Tiến hóa lên x64 / Mới", cls: "status-evolved" },
-    obsolete: { label: "Lỗi thời trước AC 2026", cls: "status-obsolete" },
-  };
-
-  const PART_DESCRIPTIONS = {
-    "Mở đầu": "Bối cảnh kinh tế, lịch sử và lộ trình tiếp cận tài liệu.",
-    "Phần 1: Bộ công cụ Chuyên dụng": "Quét bộ nhớ, gỡ lỗi assembly và trinh sát tiến trình Windows.",
-    "Phần 2: Giải phẫu Trò chơi": "Biểu diễn dữ liệu trong RAM, hợp ngữ x86, STL và Win32 Memory API.",
-    "Phần 3: Điều khiển Tiến trình": "Tiêm mã lệnh, Code Cave, DLL Injection và các kỹ thuật Hooking.",
-    "Phần 4: Chế tạo Bot Tự hành": "ESP, phản xạ tự động, FSM/A* và đối đầu Anti-Cheat hiện đại.",
+    evolved: { label: "Tiến hóa / Cập nhật mới", cls: "status-evolved" },
+    obsolete: { label: "Lỗi thời trước chuẩn mới", cls: "status-obsolete" },
   };
 
   const ICONS = {
     book: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
     shield: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
     cpu: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>',
-    home: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    library: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h6v18H3z"/><path d="M9 6h6v15H9z"/><path d="M15 4l6 2v15h-6z"/></svg>',
     list: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
     check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
     copy: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
@@ -88,6 +131,17 @@
     return Math.max(5, Math.ceil(words / 220));
   }
 
+  function posKey(docId, chId) {
+    return `${docId}::${chId}`;
+  }
+
+  function applyTheme(theme) {
+    const next = theme === "dark" ? "dark" : "light";
+    state.theme = next;
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem(STORAGE_KEYS.theme, next);
+  }
+
   function showToast(msg) {
     if (!els.toastNotice) return;
     els.toastNotice.textContent = msg;
@@ -99,7 +153,7 @@
   }
 
   function saveBookmarks() {
-    localStorage.setItem("gh_bookmarks", JSON.stringify(state.bookmarks));
+    localStorage.setItem(STORAGE_KEYS.bookmarks, JSON.stringify(state.bookmarks));
     updateBookmarkBadge();
   }
 
@@ -117,6 +171,150 @@
     } catch {
       return "";
     }
+  }
+
+  async function fetchJson(path) {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error(`HTTP ${res.status} khi tải ${path}`);
+    return res.json();
+  }
+
+  async function getManifest(docId) {
+    if (!state.manifestCache.has(docId)) {
+      state.manifestCache.set(docId, await fetchJson(`./data/${docId}/manifest.json`));
+    }
+    return state.manifestCache.get(docId);
+  }
+
+  function updateTopbarForDoc(docId) {
+    const docMeta = state.catalog?.documents.find((d) => d.id === docId) || state.catalog?.documents[0];
+    if (!docMeta) return;
+    state.activeDocId = docMeta.id;
+    localStorage.setItem(STORAGE_KEYS.activeDoc, docMeta.id);
+
+    els.brandDocLabel.textContent = docMeta.title;
+    els.navOverview.href = `#/doc/${docMeta.id}/overview`;
+    const firstCh = "00";
+    const lastPos = Object.values(state.readingPositions).find((p) => p.docId === docMeta.id);
+    const readTarget = lastPos?.chapterId || firstCh;
+    els.navRead.href = `#/doc/${docMeta.id}/chapter/${readTarget}`;
+    els.navAnalysis.href = `#/doc/${docMeta.id}/analysis`;
+    els.navGlossary.href = `#/doc/${docMeta.id}/glossary`;
+    els.navAnalysis.hidden = !docMeta.hasLandscape;
+    els.navGlossary.hidden = !docMeta.hasGlossary;
+  }
+
+  function setDrawerOpen(open) {
+    els.sidebarLeft.classList.toggle("open", open);
+    els.drawerBackdrop.hidden = !open;
+    els.menuToggle.setAttribute("aria-expanded", String(open));
+  }
+
+  function applyReaderPrefs() {
+    document.documentElement.style.setProperty("--reader-font-size", `${state.fontSize}px`);
+    localStorage.setItem(STORAGE_KEYS.fontSize, String(state.fontSize));
+    localStorage.setItem(STORAGE_KEYS.filterMode, state.filterMode);
+    localStorage.setItem(STORAGE_KEYS.focusMode, state.focusMode ? "1" : "0");
+    document.body.classList.toggle("focus-mode", state.focusMode && document.body.dataset.view === "chapter");
+    els.focusToggleBtn.classList.toggle("active", state.focusMode);
+    els.focusToggleBtn.setAttribute("aria-pressed", String(state.focusMode));
+    const body = document.querySelector(".chapter-body");
+    if (body) body.setAttribute("data-filter", state.filterMode);
+  }
+
+  function updateActiveNav(routeName, docId = null, chId = null) {
+    document.body.dataset.view = routeName;
+    if (routeName !== "chapter") state.currentChapterId = null;
+    if (docId) updateTopbarForDoc(docId);
+
+    document.querySelectorAll(".nav-pill").forEach((a) => {
+      a.classList.toggle("active", a.dataset.route === routeName);
+    });
+    document.querySelectorAll(".chapter-nav-item").forEach((a) => {
+      a.classList.toggle("active", chId !== null && a.dataset.chapter === chId);
+    });
+    applyReaderPrefs();
+  }
+
+  async function renderSidebar(docId) {
+    const manifest = await getManifest(docId);
+    const total = manifest.chapters.length;
+    const readCount = manifest.chapters.filter((c) => state.readChapters.has(posKey(docId, c.id))).length;
+    const pct = total > 0 ? Math.round((readCount / total) * 100) : 0;
+
+    const groups = new Map();
+    for (const ch of manifest.chapters) {
+      if (!groups.has(ch.part)) groups.set(ch.part, []);
+      groups.get(ch.part).push(ch);
+    }
+
+    let html = `
+      <div class="mobile-nav-links">
+        <a href="#/library" class="chapter-nav-item">${ICONS.library}<span>Thư viện tài liệu</span></a>
+        <a href="#/doc/${docId}/overview" class="chapter-nav-item">${ICONS.book}<span>Tổng quan tài liệu</span></a>
+        ${manifest.hasLandscape ? `<a href="#/doc/${docId}/analysis" class="chapter-nav-item">${ICONS.shield}<span>Đối chiếu hiện đại</span></a>` : ""}
+        ${manifest.hasGlossary ? `<a href="#/doc/${docId}/glossary" class="chapter-nav-item">${ICONS.cpu}<span>Từ điển Kỹ thuật</span></a>` : ""}
+      </div>
+      <a href="#/library" class="sidebar-doc-switcher">
+        <span>← Kệ Thư viện</span>
+        <span style="font-family:var(--font-mono);font-size:11px;color:var(--accent);">${state.catalog.totalDocuments} tài liệu</span>
+      </a>
+      <div class="sidebar-progress-box">
+        <div class="sidebar-progress-head">
+          <span>Hoàn thành</span>
+          <strong>${readCount}/${total} (${pct}%)</strong>
+        </div>
+        <div class="sidebar-progress-track">
+          <div class="sidebar-progress-fill" style="width:${pct}%"></div>
+        </div>
+      </div>
+    `;
+
+    for (const [partName, chapters] of groups.entries()) {
+      const shortPart = partName.replace(/^Phần\s+(\d+)\s*:\s*/i, "P$1 · ");
+      html += `<details class="sidebar-group" open><summary>${escapeHtml(shortPart)}</summary><div class="sidebar-group-list">`;
+      for (const ch of chapters) {
+        const key = posKey(docId, ch.id);
+        const pos = state.readingPositions[key];
+        let statusTag = `<span data-ch-status></span>`;
+        if (state.readChapters.has(key)) {
+          statusTag = `<span data-ch-status class="ch-read-dot" title="Đã hoàn thành"></span>`;
+        } else if (pos && pos.pct > 2) {
+          statusTag = `<span data-ch-status class="ch-pct-pill" title="Đang đọc dở">${pos.pct}%</span>`;
+        }
+        html += `
+          <a href="#/doc/${docId}/chapter/${ch.id}" class="chapter-nav-item" data-chapter="${ch.id}">
+            <span class="ch-num">${escapeHtml(ch.id)}</span>
+            <span class="ch-title-short">${escapeHtml(cleanChapterTitle(ch.title))}</span>
+            ${statusTag}
+          </a>
+        `;
+      }
+      html += `</div></details>`;
+    }
+    els.sidebarNav.innerHTML = html;
+  }
+
+  function updateSidebarProgressLabels() {
+    const docId = state.activeDocId;
+    if (!docId) return;
+    document.querySelectorAll(".chapter-nav-item[data-chapter]").forEach((link) => {
+      const cid = link.dataset.chapter;
+      const statusEl = link.querySelector("[data-ch-status]");
+      if (!statusEl) return;
+      const key = posKey(docId, cid);
+      const pos = state.readingPositions[key];
+      if (state.readChapters.has(key)) {
+        statusEl.className = "ch-read-dot";
+        statusEl.textContent = "";
+      } else if (pos && pos.pct > 2) {
+        statusEl.className = "ch-pct-pill";
+        statusEl.textContent = `${pos.pct}%`;
+      } else {
+        statusEl.className = "";
+        statusEl.textContent = "";
+      }
+    });
   }
 
   function getNearestHeadingForBlock(blockEl) {
@@ -146,9 +344,7 @@
     for (const el of blocks) {
       if (el.offsetParent === null) continue;
       const rect = el.getBoundingClientRect();
-      if (rect.top <= anchorY && rect.bottom >= 90) {
-        return el;
-      }
+      if (rect.top <= anchorY && rect.bottom >= 90) return el;
       const dist = Math.abs(rect.top - anchorY);
       if (dist < bestDist) {
         bestDist = dist;
@@ -158,16 +354,20 @@
     return best;
   }
 
-  function persistCurrentScrollPosition() {
-    if (document.body.dataset.view !== "chapter" || !state.currentChapterId) return;
+  async function persistCurrentScrollPosition() {
+    if (document.body.dataset.view !== "chapter" || !state.currentChapterId || !state.activeDocId) return;
     const block = getViewportBlock();
     if (!block) return;
+    const docId = state.activeDocId;
+    const chId = state.currentChapterId;
     const docH = document.documentElement.scrollHeight - window.innerHeight;
     const pct = docH > 0 ? Math.min(100, Math.max(0, Math.round((window.scrollY / docH) * 100))) : 0;
-    const chId = state.currentChapterId;
-    const chMeta = state.manifest?.chapters.find((c) => c.id === chId);
+    const manifest = await getManifest(docId);
+    const chMeta = manifest.chapters.find((c) => c.id === chId);
 
     const posData = {
+      docId,
+      docTitle: manifest.title,
       chapterId: chId,
       chapterLabel: chMeta?.shortLabel || `Ch.${chId}`,
       chapterTitle: chMeta ? cleanChapterTitle(chMeta.title) : `Chương ${chId}`,
@@ -177,44 +377,25 @@
       snippet: getBlockSnippet(block),
       updatedAt: Date.now(),
     };
-    state.readingPositions[chId] = posData;
-    localStorage.setItem("gh_reading_positions", JSON.stringify(state.readingPositions));
-    localStorage.setItem("gh_last_resume", JSON.stringify(posData));
+    const key = posKey(docId, chId);
+    state.readingPositions[key] = posData;
+    localStorage.setItem(STORAGE_KEYS.positions, JSON.stringify(state.readingPositions));
+    localStorage.setItem(STORAGE_KEYS.lastResume, JSON.stringify(posData));
 
-    if (pct >= 90 && !state.readChapters.has(chId)) {
-      state.readChapters.add(chId);
-      localStorage.setItem("gh_read_chapters", JSON.stringify([...state.readChapters]));
+    if (pct >= 90 && !state.readChapters.has(key)) {
+      state.readChapters.add(key);
+      localStorage.setItem(STORAGE_KEYS.readChapters, JSON.stringify([...state.readChapters]));
     }
     updateSidebarProgressLabels();
   }
 
-  function updateSidebarProgressLabels() {
-    document.querySelectorAll(".chapter-nav-item[data-chapter]").forEach((link) => {
-      const cid = link.dataset.chapter;
-      const statusEl = link.querySelector("[data-ch-status]");
-      if (!statusEl) return;
-      const pos = state.readingPositions[cid];
-      if (state.readChapters.has(cid)) {
-        statusEl.className = "ch-read-dot";
-        statusEl.textContent = "";
-        statusEl.title = "Đã hoàn thành";
-      } else if (pos && pos.pct > 2) {
-        statusEl.className = "ch-pct-pill";
-        statusEl.textContent = `${pos.pct}%`;
-        statusEl.title = `Đang đọc dở (${pos.pct}%)`;
-      } else {
-        statusEl.className = "";
-        statusEl.textContent = "";
-      }
-    });
-  }
-
   function applyBlockBookmarkDecorations() {
     const chId = state.currentChapterId;
-    if (!chId) return;
+    const docId = state.activeDocId;
+    if (!chId || !docId) return;
     const chapterBms = new Map(
       state.bookmarks
-        .filter((b) => b.chapterId === chId)
+        .filter((b) => b.docId === docId && b.chapterId === chId)
         .map((b) => [Number(b.blockIdx), b])
     );
 
@@ -224,13 +405,14 @@
       const existingTag = el.querySelector(":scope > .bm-inline-tag");
       if (bm) {
         el.classList.add("is-bookmarked");
+        const tagHtml = `${ICONS.bookmark}<span>Đánh dấu đọc đến đây</span>${bm.note ? `<span class="bm-inline-note">· ${escapeHtml(bm.note)}</span>` : ""}`;
         if (!existingTag) {
           const tag = document.createElement("div");
           tag.className = "bm-inline-tag";
-          tag.innerHTML = `${ICONS.bookmark}<span>Đánh dấu đọc đến đây</span>${bm.note ? `<span class="bm-inline-note">· ${escapeHtml(bm.note)}</span>` : ""}`;
+          tag.innerHTML = tagHtml;
           el.insertBefore(tag, el.firstChild);
         } else {
-          existingTag.innerHTML = `${ICONS.bookmark}<span>Đánh dấu đọc đến đây</span>${bm.note ? `<span class="bm-inline-note">· ${escapeHtml(bm.note)}</span>` : ""}`;
+          existingTag.innerHTML = tagHtml;
         }
       } else {
         el.classList.remove("is-bookmarked");
@@ -239,12 +421,13 @@
     });
   }
 
-  function toggleBookmarkOnBlock(blockEl, askNote = false) {
-    if (!blockEl || !state.currentChapterId) return;
+  async function toggleBookmarkOnBlock(blockEl, askNote = false) {
+    if (!blockEl || !state.currentChapterId || !state.activeDocId) return;
+    const docId = state.activeDocId;
     const chId = state.currentChapterId;
     const blockIdx = Number(blockEl.dataset.blockIdx);
     const existingIdx = state.bookmarks.findIndex(
-      (b) => b.chapterId === chId && Number(b.blockIdx) === blockIdx
+      (b) => b.docId === docId && b.chapterId === chId && Number(b.blockIdx) === blockIdx
     );
 
     if (existingIdx !== -1 && !askNote) {
@@ -263,9 +446,12 @@
       note = entered.trim();
     }
 
-    const chMeta = state.manifest?.chapters.find((c) => c.id === chId);
+    const manifest = await getManifest(docId);
+    const chMeta = manifest.chapters.find((c) => c.id === chId);
     const entry = {
-      id: `${chId}-${blockIdx}`,
+      id: `${docId}::${chId}-${blockIdx}`,
+      docId,
+      docTitle: manifest.title,
       chapterId: chId,
       chapterLabel: chMeta?.shortLabel || `Ch.${chId}`,
       chapterTitle: chMeta ? cleanChapterTitle(chMeta.title) : `Chương ${chId}`,
@@ -276,11 +462,8 @@
       createdAt: Date.now(),
     };
 
-    if (existingIdx !== -1) {
-      state.bookmarks[existingIdx] = entry;
-    } else {
-      state.bookmarks.unshift(entry);
-    }
+    if (existingIdx !== -1) state.bookmarks[existingIdx] = entry;
+    else state.bookmarks.unshift(entry);
     saveBookmarks();
     applyBlockBookmarkDecorations();
     showToast(`Đã đánh dấu tại "${entry.heading}".`);
@@ -294,36 +477,36 @@
   function renderBookmarksModal() {
     let lastResume = null;
     try {
-      lastResume = JSON.parse(localStorage.getItem("gh_last_resume") || "null");
+      lastResume = JSON.parse(localStorage.getItem(STORAGE_KEYS.lastResume) || "null");
     } catch {
       lastResume = null;
     }
 
     let html = "";
-    if (lastResume && lastResume.chapterId) {
+    if (lastResume && lastResume.chapterId && lastResume.docId) {
       html += `<div class="bm-section-label">Vị trí tự động lưu gần nhất</div>
         <div class="bm-item is-auto">
           <div class="bm-item-top">
-            <span class="bm-item-meta">${escapeHtml(lastResume.chapterLabel)} · ${lastResume.pct}% đã đọc</span>
+            <span class="bm-item-meta">${escapeHtml(lastResume.docTitle || lastResume.docId)} · ${escapeHtml(lastResume.chapterLabel)} (${lastResume.pct}%)</span>
             <span class="bm-item-time">${escapeHtml(formatTimeVi(lastResume.updatedAt))}</span>
           </div>
           <div class="bm-item-heading">${escapeHtml(lastResume.chapterTitle)} — ${escapeHtml(lastResume.heading)}</div>
           <p class="bm-item-snippet">${escapeHtml(lastResume.snippet)}</p>
           <div class="bm-item-actions">
             <span></span>
-            <a href="#/chapter/${escapeHtml(lastResume.chapterId)}?block=${lastResume.blockIdx}" class="btn-sm active" data-bm-jump>Đọc tiếp từ đây →</a>
+            <a href="#/doc/${escapeHtml(lastResume.docId)}/chapter/${escapeHtml(lastResume.chapterId)}?block=${lastResume.blockIdx}" class="btn-sm active" data-bm-jump>Đọc tiếp từ đây →</a>
           </div>
         </div>`;
     }
 
     html += `<div class="bm-section-label">Các đoạn bạn đã đánh dấu (${state.bookmarks.length})</div>`;
     if (!state.bookmarks.length) {
-      html += `<p class="search-hint">Chưa có dấu trang thủ công nào. Khi đang đọc, bấm nút <strong>"Đánh dấu chỗ này"</strong> (phím <code>B</code>) hoặc bấm biểu tượng cờ ở đầu bất kỳ đoạn văn nào.</p>`;
+      html += `<p class="search-hint">Chưa có dấu trang nào. Khi đang đọc tài liệu, bấm <strong>"Đánh dấu chỗ này"</strong> (phím <code>B</code>) hoặc biểu tượng cờ bên lề đoạn văn.</p>`;
     } else {
       html += state.bookmarks.map((b) => `
         <div class="bm-item">
           <div class="bm-item-top">
-            <span class="bm-item-meta">${escapeHtml(b.chapterLabel)} · Đoạn #${b.blockIdx + 1}</span>
+            <span class="bm-item-meta">${escapeHtml(b.docTitle || b.docId)} · ${escapeHtml(b.chapterLabel)} · Đoạn #${b.blockIdx + 1}</span>
             <span class="bm-item-time">${escapeHtml(formatTimeVi(b.createdAt))}</span>
           </div>
           <div class="bm-item-heading">${escapeHtml(b.chapterTitle)} — ${escapeHtml(b.heading)}</div>
@@ -331,7 +514,7 @@
           ${b.note ? `<div class="bm-item-note">Ghi chú: ${escapeHtml(b.note)}</div>` : ""}
           <div class="bm-item-actions">
             <button type="button" class="btn-sm" data-bm-delete="${escapeHtml(b.id)}">${ICONS.trash}<span>Xóa</span></button>
-            <a href="#/chapter/${escapeHtml(b.chapterId)}?block=${b.blockIdx}" class="btn-sm active" data-bm-jump>Nhảy tới đoạn này →</a>
+            <a href="#/doc/${escapeHtml(b.docId)}/chapter/${escapeHtml(b.chapterId)}?block=${b.blockIdx}" class="btn-sm active" data-bm-jump>Nhảy tới đoạn này →</a>
           </div>
         </div>
       `).join("");
@@ -339,9 +522,7 @@
 
     els.bookmarksList.innerHTML = html;
     els.bookmarksList.querySelectorAll("[data-bm-jump]").forEach((a) => {
-      a.addEventListener("click", () => {
-        els.bookmarksModal.hidden = true;
-      });
+      a.addEventListener("click", () => { els.bookmarksModal.hidden = true; });
     });
     els.bookmarksList.querySelectorAll("[data-bm-delete]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -354,120 +535,125 @@
     });
   }
 
-  async function fetchJson(path) {
-    const res = await fetch(path);
-    if (!res.ok) throw new Error(`HTTP ${res.status} khi tải ${path}`);
-    return res.json();
-  }
-
-  function setDrawerOpen(open) {
-    els.sidebarLeft.classList.toggle("open", open);
-    els.drawerBackdrop.hidden = !open;
-    els.menuToggle.setAttribute("aria-expanded", String(open));
-  }
-
-  function applyReaderPrefs() {
-    document.documentElement.style.setProperty("--reader-font-size", `${state.fontSize}px`);
-    localStorage.setItem("gh_font_size", String(state.fontSize));
-    localStorage.setItem("gh_filter_mode", state.filterMode);
-    localStorage.setItem("gh_focus_mode", state.focusMode ? "1" : "0");
-    document.body.classList.toggle("focus-mode", state.focusMode && document.body.dataset.view === "chapter");
-    els.focusToggleBtn.classList.toggle("active", state.focusMode);
-    els.focusToggleBtn.setAttribute("aria-pressed", String(state.focusMode));
-    const body = document.querySelector(".chapter-body");
-    if (body) body.setAttribute("data-filter", state.filterMode);
-  }
-
-  function setActiveChapterState(chId) {
-    state.lastChapter = chId;
-    state.currentChapterId = chId;
-    localStorage.setItem("gh_last_chapter", chId);
-    renderSidebar();
-  }
-
-  function updateActiveNav(routeName, chId = null) {
-    document.body.dataset.view = routeName;
-    if (routeName !== "chapter") state.currentChapterId = null;
-    document.querySelectorAll(".nav-pill").forEach((a) => {
-      a.classList.toggle("active", a.dataset.route === routeName);
-    });
-    document.querySelectorAll(".chapter-nav-item").forEach((a) => {
-      a.classList.toggle("active", chId !== null && a.dataset.chapter === chId);
-    });
-    applyReaderPrefs();
-  }
-
-  function renderSidebar() {
-    if (!state.manifest) return;
-    const total = state.manifest.chapters.length;
-    const readCount = state.readChapters.size;
-    const pct = Math.round((readCount / total) * 100);
-
-    const groups = new Map();
-    for (const ch of state.manifest.chapters) {
-      if (!groups.has(ch.part)) groups.set(ch.part, []);
-      groups.get(ch.part).push(ch);
-    }
-
-    let html = `
-      <div class="mobile-nav-links">
-        <a href="#/overview" class="chapter-nav-item">${ICONS.home}<span>Tổng quan</span></a>
-        <a href="#/analysis-2026" class="chapter-nav-item">${ICONS.shield}<span>Đối chiếu 2016 → 2026</span></a>
-        <a href="#/glossary" class="chapter-nav-item">${ICONS.book}<span>Từ điển Kỹ thuật</span></a>
-      </div>
-      <div class="sidebar-progress-box">
-        <div class="sidebar-progress-head">
-          <span>Hoàn thành</span>
-          <strong>${readCount}/${total} (${pct}%)</strong>
-        </div>
-        <div class="sidebar-progress-track">
-          <div class="sidebar-progress-fill" style="width:${pct}%"></div>
-        </div>
-      </div>
-    `;
-
-    for (const [partName, chapters] of groups.entries()) {
-      const shortPart = partName.replace(/^Phần\s+(\d+)\s*:\s*/i, "P$1 · ");
-      html += `<details class="sidebar-group" open><summary>${escapeHtml(shortPart)}</summary><div class="sidebar-group-list">`;
-      for (const ch of chapters) {
-        const pos = state.readingPositions[ch.id];
-        let statusTag = `<span data-ch-status></span>`;
-        if (state.readChapters.has(ch.id)) {
-          statusTag = `<span data-ch-status class="ch-read-dot" title="Đã hoàn thành"></span>`;
-        } else if (pos && pos.pct > 2) {
-          statusTag = `<span data-ch-status class="ch-pct-pill" title="Đang đọc dở">${pos.pct}%</span>`;
-        }
-        html += `
-          <a href="#/chapter/${ch.id}" class="chapter-nav-item" data-chapter="${ch.id}">
-            <span class="ch-num">${escapeHtml(ch.id)}</span>
-            <span class="ch-title-short">${escapeHtml(cleanChapterTitle(ch.title))}</span>
-            ${statusTag}
-          </a>
-        `;
-      }
-      html += `</div></details>`;
-    }
-    els.sidebarNav.innerHTML = html;
-  }
-
-  async function renderOverview() {
-    updateActiveNav("overview");
+  async function renderLibrary() {
+    const c = state.catalog;
+    const defaultDocId = c.documents[0]?.id;
+    updateActiveNav("library", defaultDocId);
     els.tocPanel.innerHTML = "";
+    els.brandDocLabel.textContent = c.siteSubtitle;
 
-    const m = state.manifest;
-    const totalWords = m.totalWords.toLocaleString("vi-VN");
     let lastResume = null;
     try {
-      lastResume = JSON.parse(localStorage.getItem("gh_last_resume") || "null");
+      lastResume = JSON.parse(localStorage.getItem(STORAGE_KEYS.lastResume) || "null");
     } catch {
       lastResume = null;
     }
 
-    const lastChMeta = m.chapters.find((c) => c.id === state.lastChapter) || m.chapters[0];
-    let continueHref = `#/chapter/${lastChMeta.id}`;
-    let continueLabel = state.lastChapter === "00" ? "Bắt đầu đọc từ Mở đầu" : `Tiếp tục đọc: ${lastChMeta.shortLabel}`;
-    if (lastResume && lastResume.chapterId) {
-      continueHref = `#/chapter/${lastResume.chapterId}?block=${lastResume.blockIdx}`;
+    const cardsHtml = c.documents.map((doc) => {
+      const doneCount = Object.keys(state.readChapters) // Wait, Set
+      const readCnt = [...state.readChapters].filter((k) => k.startsWith(`${doc.id}::`)).length;
+      const pct = doc.chapterCount > 0 ? Math.round((readCnt / doc.chapterCount) * 100) : 0;
+      const firstCh = doc.id === "game-hacking-2016" ? "00" : "01";
+      return `
+        <article class="doc-book-card">
+          <div>
+            <div class="doc-book-meta">
+              <span>${escapeHtml(doc.category)} · ${doc.publishedYear || ""}${doc.analysisYear ? " → " + doc.analysisYear : ""}</span>
+              <span>${pct > 0 ? `Đã xong ${pct}%` : "Chưa đọc"}</span>
+            </div>
+            <h2>${escapeHtml(doc.title)}</h2>
+            <p class="doc-book-en">${escapeHtml(doc.titleEn)} · ${escapeHtml(doc.author)}</p>
+            <p class="doc-book-summary">${escapeHtml(doc.summary)}</p>
+          </div>
+          <div>
+            <div class="doc-book-stats" style="margin-bottom:12px;">
+              <span>${doc.chapterCount} chương</span>
+              <span>${doc.totalWords.toLocaleString("vi-VN")} từ</span>
+              <span>${doc.totalConcepts} giải nghĩa</span>
+              <span>${doc.totalModern} đối chiếu</span>
+            </div>
+            <div class="doc-book-actions">
+              <a href="#/doc/${doc.id}/overview" class="btn-primary">Mở tài liệu →</a>
+              <a href="#/doc/${doc.id}/chapter/${firstCh}" class="btn-secondary">Đọc từ đầu</a>
+              ${doc.hasLandscape ? `<a href="#/doc/${doc.id}/analysis" class="btn-secondary">Đối chiếu ${doc.analysisYear || "mới"}</a>` : ""}
+            </div>
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    els.main.innerHTML = `
+      <div class="view-container">
+        <section class="library-hero">
+          <div class="library-kicker">${ICONS.library}<span>TECHDOCS ARCHIVE · THƯ VIỆN TÀI LIỆU KỸ THUẬT</span></div>
+          <h1>Kho Dịch thuật &amp; Phân tích Chuyên sâu</h1>
+          <p>
+            Nơi lưu trữ các tài liệu và sách kỹ thuật tiếng Anh được chuyển ngữ trọn vẹn sang tiếng Việt, đi kèm hệ thống giải phẫu khái niệm nền tảng và đánh giá khách quan so với công nghệ hiện đại.
+          </p>
+          <div class="hero-actions">
+            ${lastResume ? `<a href="#/doc/${escapeHtml(lastResume.docId)}/chapter/${escapeHtml(lastResume.chapterId)}?block=${lastResume.blockIdx}" class="btn-primary">Đọc tiếp: ${escapeHtml(lastResume.chapterLabel)} (${lastResume.pct}%) →</a>` : ""}
+            <a href="#/doc/${escapeHtml(defaultDocId)}/overview" class="btn-secondary">Xem tài liệu nổi bật</a>
+          </div>
+        </section>
+
+        <section class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-top"><span>Tài liệu lưu trữ</span><span class="stat-icon">${ICONS.library}</span></div>
+            <div class="stat-value">${c.totalDocuments}</div>
+            <div class="stat-label">Đóng gói độc lập trong library/</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-top"><span>Tổng từ biên dịch</span><span class="stat-icon">${ICONS.book}</span></div>
+            <div class="stat-value">${c.totalWords.toLocaleString("vi-VN")}</div>
+            <div class="stat-label">Dịch đầy đủ, không tóm tắt</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-top"><span>Khái niệm làm rõ</span><span class="stat-icon">${ICONS.cpu}</span></div>
+            <div class="stat-value">${c.totalConcepts}</div>
+            <div class="stat-label">Giải nghĩa cơ chế chuyên sâu</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-top"><span>Đánh giá đối chiếu</span><span class="stat-icon">${ICONS.shield}</span></div>
+            <div class="stat-value">${c.totalModern}</div>
+            <div class="stat-label">Cập nhật chuẩn kỹ thuật mới</div>
+          </div>
+        </section>
+
+        <div class="shelf-grid ${c.documents.length === 1 ? "single-doc" : ""}">${cardsHtml}</div>
+
+        <section class="add-doc-guide">
+          <h3>Mở rộng thư viện với tài liệu mới</h3>
+          <p>Kiến trúc được thiết kế tách biệt hoàn toàn giữa giao diện và dữ liệu. Để thêm sách hoặc PDF kỹ thuật mới trong tương lai, chỉ cần nhân bản thư mục mẫu <code>library/_template/</code> thành <code>library/&lt;ten-tai-lieu&gt;/</code>, bỏ các tệp Markdown vào <code>chapters/</code> và chạy <code>python scripts/build_site.py</code> — trang web tự động nhận diện và tạo mục lục mới.</p>
+        </section>
+
+        <footer class="site-footer">
+          <span>TechDocs Archive · Giao diện giấy Sepia ấm &amp; Nocturne Dark</span>
+          <span>Phím tắt: <code>T</code> Đổi Sáng/Tối · <code>Ctrl+K</code> Tìm kiếm</span>
+        </footer>
+      </div>
+    `;
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  async function renderOverview(docId) {
+    const m = await getManifest(docId);
+    updateActiveNav("overview", docId);
+    els.tocPanel.innerHTML = "";
+
+    const totalWords = m.totalWords.toLocaleString("vi-VN");
+    let lastResume = null;
+    try {
+      const r = JSON.parse(localStorage.getItem(STORAGE_KEYS.lastResume) || "null");
+      if (r && r.docId === docId) lastResume = r;
+    } catch {
+      lastResume = null;
+    }
+
+    const firstCh = m.chapters[0]?.id || "00";
+    let continueHref = `#/doc/${docId}/chapter/${firstCh}`;
+    let continueLabel = `Bắt đầu đọc: ${m.chapters[0]?.shortLabel || "Ch.01"}`;
+    if (lastResume) {
+      continueHref = `#/doc/${docId}/chapter/${lastResume.chapterId}?block=${lastResume.blockIdx}`;
       continueLabel = `Đọc tiếp ${lastResume.chapterLabel} (${lastResume.pct}%)`;
     }
 
@@ -482,12 +668,13 @@
       const cardsHtml = chapters.map((ch) => {
         const st = STATUS_META[ch.status2026] || STATUS_META.evolved;
         const mins = estimateMinutes(ch.wordCount);
-        const pos = state.readingPositions[ch.id];
-        const progInfo = state.readChapters.has(ch.id)
+        const key = posKey(docId, ch.id);
+        const pos = state.readingPositions[key];
+        const progInfo = state.readChapters.has(key)
           ? " · Đã xong"
           : (pos && pos.pct > 2 ? ` · Dừng ở ${pos.pct}%` : "");
         return `
-          <a href="#/chapter/${ch.id}" class="chapter-card">
+          <a href="#/doc/${docId}/chapter/${ch.id}" class="chapter-card">
             <div>
               <div class="chapter-card-top">
                 <span class="chapter-card-code">${escapeHtml(ch.shortLabel)}${progInfo}</span>
@@ -508,62 +695,48 @@
         <section class="part-section">
           <div class="part-section-header">
             <h2>${escapeHtml(partName)}</h2>
-            <span>${escapeHtml(PART_DESCRIPTIONS[partName] || "")}</span>
+            <span>${escapeHtml(m.partDescriptions?.[partName] || "")}</span>
           </div>
           <div class="roadmap-grid ${chapters.length === 1 ? "single-item" : ""}">${cardsHtml}</div>
         </section>
       `;
     }
 
+    const partSummaries = [...groups.entries()].map(([pName, chs]) => {
+      const first = chs[0]?.shortLabel || "";
+      const last = chs[chs.length - 1]?.shortLabel || "";
+      const range = first === last ? first : `${first}–${last}`;
+      return `
+        <a href="#/doc/${docId}/chapter/${chs[0].id}" class="stack-layer">
+          <div>
+            <div class="stack-layer-title">${escapeHtml(pName)}</div>
+            <div class="stack-layer-sub">${escapeHtml(m.partDescriptions?.[pName] || `${chs.length} chương`)}</div>
+          </div>
+          <span class="stack-layer-tag">${escapeHtml(range)}</span>
+        </a>
+      `;
+    }).join("");
+
     els.main.innerHTML = `
       <div class="view-container">
         <section class="hero-grid">
           <div class="hero-content">
-            <div class="hero-badge"><span class="hero-badge-dot"></span>PHIÊN BẢN CHÚ GIẢI KỸ THUẬT · 2016 → 2026</div>
-            <h1>Game Hacking: Phát triển Bot Tự hành</h1>
-            <p class="hero-lead">
-              Bản dịch đầy đủ tiếng Việt nguyên tác của <strong>Nick Cano</strong> (No Starch Press, 2016). Không chỉ chuyển ngữ trọn vẹn 12 chương, ấn bản này giải phẫu tường tận cơ chế hệ điều hành, ABI x86/x64 và đối chiếu khách quan mọi kỹ thuật với bối cảnh Anti-Cheat năm 2026.
-            </p>
+            <div class="hero-badge"><span class="hero-badge-dot"></span>${escapeHtml(m.author)} · ${m.publishedYear || ""}${m.analysisYear ? " → ĐỐI CHIẾU " + m.analysisYear : ""}</div>
+            <h1>${escapeHtml(m.title)}</h1>
+            <p class="hero-lead">${escapeHtml(m.summary)}</p>
             <div class="hero-actions">
               <a href="${escapeHtml(continueHref)}" class="btn-primary">${escapeHtml(continueLabel)} →</a>
-              <a href="#/analysis-2026" class="btn-secondary">${ICONS.shield} Báo cáo 2016 → 2026</a>
-              <a href="#/glossary" class="btn-secondary">${ICONS.book} Từ điển (${m.totalConcepts}+)</a>
+              ${m.hasLandscape ? `<a href="#/doc/${docId}/analysis" class="btn-secondary">${ICONS.shield} Báo cáo ${m.analysisYear || "mới"}</a>` : ""}
+              ${m.hasGlossary ? `<a href="#/doc/${docId}/glossary" class="btn-secondary">${ICONS.book} Từ điển</a>` : ""}
             </div>
           </div>
 
           <div class="hero-stack-card">
             <div class="stack-card-head">
-              <span>Kiến trúc 4 Tầng Tài liệu</span>
-              <span>307 Trang PDF</span>
+              <span>Cấu trúc Tài liệu</span>
+              <span>${m.pages ? m.pages + " Trang" : m.chapters.length + " Chương"}</span>
             </div>
-            <a href="#/chapter/01" class="stack-layer">
-              <div>
-                <div class="stack-layer-title">Phần 1 · Bộ công cụ Chuyên dụng</div>
-                <div class="stack-layer-sub">Cheat Engine, OllyDbg → x64dbg, ProcMon</div>
-              </div>
-              <span class="stack-layer-tag">Ch.01–03</span>
-            </a>
-            <a href="#/chapter/04" class="stack-layer">
-              <div>
-                <div class="stack-layer-title">Phần 2 · Giải phẫu Trò chơi</div>
-                <div class="stack-layer-sub">Memory Layout, x86/x64 ABI, STL, ASLR</div>
-              </div>
-              <span class="stack-layer-tag">Ch.04–06</span>
-            </a>
-            <a href="#/chapter/07" class="stack-layer">
-              <div>
-                <div class="stack-layer-title">Phần 3 · Điều khiển Tiến trình</div>
-                <div class="stack-layer-sub">Code Caves, DLL Injection, IAT/VF/Jump Hook</div>
-              </div>
-              <span class="stack-layer-tag">Ch.07–08</span>
-            </a>
-            <a href="#/chapter/11" class="stack-layer">
-              <div>
-                <div class="stack-layer-title">Phần 4 · Bot Tự hành & Ẩn mình</div>
-                <div class="stack-layer-sub">ESP, FSM, A*, Ring-0 AC, IOMMU & VACNet 3.0</div>
-              </div>
-              <span class="stack-layer-tag">Ch.09–12</span>
-            </a>
+            ${partSummaries}
           </div>
         </section>
 
@@ -571,61 +744,66 @@
           <div class="stat-card">
             <div class="stat-top"><span>Khối lượng dịch thuật</span><span class="stat-icon">${ICONS.book}</span></div>
             <div class="stat-value">${totalWords}</div>
-            <div class="stat-label">Từ tiếng Việt · 4 Phần / 12 Chương</div>
+            <div class="stat-label">Từ tiếng Việt · ${m.chapters.length} mục/chương</div>
           </div>
           <div class="stat-card">
             <div class="stat-top"><span>Làm rõ khái niệm</span><span class="stat-icon">${ICONS.cpu}</span></div>
             <div class="stat-value">${m.totalConcepts}</div>
-            <div class="stat-label">Khối giải phẫu cơ chế tầng thấp</div>
+            <div class="stat-label">Khối giải nghĩa kỹ thuật</div>
           </div>
           <div class="stat-card">
-            <div class="stat-top"><span>Kiểm định 2016 → 2026</span><span class="stat-icon">${ICONS.shield}</span></div>
+            <div class="stat-top"><span>Kiểm định hiện đại</span><span class="stat-icon">${ICONS.shield}</span></div>
             <div class="stat-value">${m.totalModern}</div>
             <div class="stat-label">Đánh giá khách quan công nghệ mới</div>
           </div>
           <div class="stat-card">
-            <div class="stat-top"><span>Sơ đồ & Ảnh gốc</span><span class="stat-icon">${ICONS.list}</span></div>
-            <div class="stat-value">44 Hình</div>
-            <div class="stat-label">Tối ưu nền tối + Lightbox phóng to</div>
+            <div class="stat-top"><span>Hình minh họa</span><span class="stat-icon">${ICONS.list}</span></div>
+            <div class="stat-value">${m.totalFigures} Hình</div>
+            <div class="stat-label">Tối ưu Sepia &amp; Nocturne Dark</div>
           </div>
         </section>
 
         ${roadmapSections}
 
         <footer class="site-footer">
-          <span>Nguyên tác: <em>Game Hacking</em> (Nick Cano, 2016) · Biên soạn & Chú giải Kỹ thuật Tiếng Việt (2026)</span>
-          <span>Phím tắt: <code>Ctrl+K</code> Tìm kiếm · <code>B</code> Đánh dấu vị trí · <code>F</code> Tập trung</span>
+          <span><a href="#/library">← Quay về Kệ Thư viện</a> · Nguyên tác: <em>${escapeHtml(m.titleEn || m.title)}</em></span>
+          <span>Phím tắt: <code>T</code> Sáng/Tối · <code>B</code> Đánh dấu · <code>Ctrl+K</code> Tìm kiếm</span>
         </footer>
       </div>
     `;
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
-  async function renderChapter(chId, targetHashId = null, targetBlockIdx = null) {
-    const chMeta = state.manifest.chapters.find((c) => c.id === chId);
+  async function renderChapter(docId, chId, targetHashId = null, targetBlockIdx = null) {
+    const manifest = await getManifest(docId);
+    const chMeta = manifest.chapters.find((c) => c.id === chId);
     if (!chMeta) {
-      els.main.innerHTML = `<div class="view-container"><h1>Không tìm thấy chương ${escapeHtml(chId)}</h1><p><a href="#/overview">Quay về trang tổng quan</a></p></div>`;
+      els.main.innerHTML = `<div class="view-container"><h1>Không tìm thấy chương ${escapeHtml(chId)}</h1><p><a href="#/doc/${escapeHtml(docId)}/overview">Quay về tổng quan tài liệu</a></p></div>`;
       return;
     }
 
-    updateActiveNav("chapter", chId);
+    updateActiveNav("chapter", docId, chId);
+    await renderSidebar(docId);
+    updateActiveNav("chapter", docId, chId);
+
     els.main.innerHTML = `<div class="loading-state"><div class="spinner"></div><p>Đang nạp ${escapeHtml(chMeta.title)}...</p></div>`;
 
-    let data = state.chapterCache.get(chId);
+    const cacheKey = posKey(docId, chId);
+    let data = state.chapterCache.get(cacheKey);
     if (!data) {
-      data = await fetchJson(`./data/chapters/ch${chId}.json`);
-      state.chapterCache.set(chId, data);
+      data = await fetchJson(`./data/${docId}/chapters/ch${chId}.json`);
+      state.chapterCache.set(cacheKey, data);
     }
 
-    const idx = state.manifest.chapters.findIndex((c) => c.id === chId);
-    const prevCh = idx > 0 ? state.manifest.chapters[idx - 1] : null;
-    const nextCh = idx < state.manifest.chapters.length - 1 ? state.manifest.chapters[idx + 1] : null;
+    const idx = manifest.chapters.findIndex((c) => c.id === chId);
+    const prevCh = idx > 0 ? manifest.chapters[idx - 1] : null;
+    const nextCh = idx < manifest.chapters.length - 1 ? manifest.chapters[idx + 1] : null;
     const st = STATUS_META[chMeta.status2026] || STATUS_META.evolved;
     const mins = estimateMinutes(data.wordCount);
 
-    const savedPos = state.readingPositions[chId];
+    const savedPos = state.readingPositions[cacheKey];
     const showResumeBanner = targetBlockIdx === null && targetHashId === null && savedPos && savedPos.pct >= 4 && savedPos.pct < 96;
-    const isCompleted = state.readChapters.has(chId);
+    const isCompleted = state.readChapters.has(cacheKey);
 
     const tocHtml = data.toc.map((t) =>
       `<a href="javascript:void(0)" class="toc-link level-${t.level}" data-scroll-to="${escapeHtml(t.id)}">${escapeHtml(t.text)}</a>`
@@ -637,7 +815,7 @@
       <div class="toc-stats">
         <div class="toc-stat-row"><span>Thời lượng đọc</span><strong>~${mins} phút</strong></div>
         <div class="toc-stat-row"><span>Khái niệm kỹ thuật</span><strong>${data.conceptCount}</strong></div>
-        <div class="toc-stat-row"><span>Đối chiếu 2026</span><strong>${data.modernCount}</strong></div>
+        <div class="toc-stat-row"><span>Đối chiếu mới</span><strong>${data.modernCount}</strong></div>
         <div class="toc-stat-row"><span>Số từ</span><strong>${data.wordCount.toLocaleString("vi-VN")}</strong></div>
       </div>
     `;
@@ -652,13 +830,13 @@
             <span class="status-badge ${st.cls}"><span class="status-dot"></span>${st.label}</span>
           </div>
           <h1>${escapeHtml(chMeta.title)}</h1>
-          <p class="chapter-subtitle-en">Nguyên tác: ${escapeHtml(chMeta.titleEn)} · ~${data.wordCount.toLocaleString("vi-VN")} từ · ~${mins} phút đọc</p>
+          <p class="chapter-subtitle-en">${chMeta.titleEn ? `Nguyên tác: ${escapeHtml(chMeta.titleEn)} · ` : ""}~${data.wordCount.toLocaleString("vi-VN")} từ · ~${mins} phút đọc</p>
 
           <div class="reader-toolbar">
             <div class="toolbar-group" role="group" aria-label="Chế độ xem nội dung">
               <button class="btn-sm filter-btn" data-filter-val="all">Đầy đủ</button>
               <button class="btn-sm filter-btn" data-filter-val="translation">Chỉ bản dịch</button>
-              <button class="btn-sm filter-btn" data-filter-val="insights">Khái niệm & 2026</button>
+              <button class="btn-sm filter-btn" data-filter-val="insights">Khái niệm &amp; Đối chiếu</button>
             </div>
             <div class="toolbar-group" role="group" aria-label="Cỡ chữ và đánh dấu">
               <button class="btn-sm" id="toolbar-bm-btn" title="Đánh dấu vị trí đang đọc (Phím B)">${ICONS.bookmark}<span>Đánh dấu</span></button>
@@ -699,11 +877,13 @@
         </div>
 
         <nav class="chapter-pager" aria-label="Chuyển chương">
-          ${prevCh ? `<a href="#/chapter/${prevCh.id}" class="pager-card prev"><small>← Chương trước</small><strong>${escapeHtml(prevCh.shortLabel)}: ${escapeHtml(cleanChapterTitle(prevCh.title))}</strong></a>` : `<div></div>`}
-          ${nextCh ? `<a href="#/chapter/${nextCh.id}" class="pager-card next"><small>Chương tiếp theo →</small><strong>${escapeHtml(nextCh.shortLabel)}: ${escapeHtml(cleanChapterTitle(nextCh.title))}</strong></a>` : `<div></div>`}
+          ${prevCh ? `<a href="#/doc/${docId}/chapter/${prevCh.id}" class="pager-card prev"><small>← Chương trước</small><strong>${escapeHtml(prevCh.shortLabel)}: ${escapeHtml(cleanChapterTitle(prevCh.title))}</strong></a>` : `<div></div>`}
+          ${nextCh ? `<a href="#/doc/${docId}/chapter/${nextCh.id}" class="pager-card next"><small>Chương tiếp theo →</small><strong>${escapeHtml(nextCh.shortLabel)}: ${escapeHtml(cleanChapterTitle(nextCh.title))}</strong></a>` : `<div></div>`}
         </nav>
       </article>
     `;
+
+    state.currentChapterId = chId;
 
     document.querySelectorAll(".filter-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.filterVal === state.filterMode);
@@ -717,7 +897,6 @@
     document.getElementById("toolbar-bm-btn")?.addEventListener("click", () => {
       toggleBookmarkOnBlock(getViewportBlock(), true);
     });
-
     document.getElementById("resume-jump-btn")?.addEventListener("click", () => {
       jumpToBlockIndex(savedPos.blockIdx, true);
       document.getElementById("resume-banner")?.remove();
@@ -728,20 +907,19 @@
 
     document.getElementById("toggle-complete-btn")?.addEventListener("click", (e) => {
       const btn = e.currentTarget;
-      if (state.readChapters.has(chId)) {
-        state.readChapters.delete(chId);
+      if (state.readChapters.has(cacheKey)) {
+        state.readChapters.delete(cacheKey);
         btn.classList.remove("active");
         btn.innerHTML = `${ICONS.check}<span>Đánh dấu hoàn thành chương</span>`;
         showToast("Đã bỏ đánh dấu hoàn thành chương.");
       } else {
-        state.readChapters.add(chId);
+        state.readChapters.add(cacheKey);
         btn.classList.add("active");
         btn.innerHTML = `${ICONS.check}<span>Đã đánh dấu hoàn thành ✓</span>`;
         showToast("Đã đánh dấu hoàn thành chương!");
       }
-      localStorage.setItem("gh_read_chapters", JSON.stringify([...state.readChapters]));
-      renderSidebar();
-      updateActiveNav("chapter", chId);
+      localStorage.setItem(STORAGE_KEYS.readChapters, JSON.stringify([...state.readChapters]));
+      renderSidebar(docId).then(() => updateActiveNav("chapter", docId, chId));
     });
 
     document.getElementById("font-dec")?.addEventListener("click", () => {
@@ -757,8 +935,6 @@
       applyReaderPrefs();
     });
 
-    setActiveChapterState(chId);
-    updateActiveNav("chapter", chId);
     bindChapterInteractions();
     applyReaderPrefs();
 
@@ -797,16 +973,15 @@
     els.lightboxWrap.className = "lightbox-img-wrap";
     if (isRaw) {
       els.lightboxWrap.classList.add("light-bg");
-      els.lightboxBgToggle.textContent = "Nền tối";
+      els.lightboxBgToggle.textContent = "Theo giao diện";
     } else {
       if (isDiagram) els.lightboxWrap.classList.add("diagram-dark");
-      els.lightboxBgToggle.textContent = "Đổi nền gốc";
+      els.lightboxBgToggle.textContent = "Đổi nền trắng gốc";
     }
     els.lightboxModal.hidden = false;
   }
 
   function bindChapterInteractions() {
-    // Index top-level content blocks for precise cross-device bookmarks & auto-resume
     const bodyEl = document.querySelector(".chapter-body");
     if (bodyEl) {
       let bIdx = 0;
@@ -856,9 +1031,7 @@
     });
 
     document.querySelectorAll(".figure-img-frame, [data-zoom-fig]").forEach((el) => {
-      el.addEventListener("click", () => {
-        openFigureLightbox(el.closest("figure"));
-      });
+      el.addEventListener("click", () => { openFigureLightbox(el.closest("figure")); });
     });
 
     document.querySelectorAll("[data-toggle-fig-bg]").forEach((btn) => {
@@ -866,7 +1039,7 @@
         const fig = btn.closest("figure");
         if (!fig) return;
         const isRaw = fig.classList.toggle("raw-bg");
-        btn.textContent = isRaw ? "Nền tối" : "Nền gốc";
+        btn.textContent = isRaw ? "Theo giao diện" : "Nền gốc";
       });
     });
 
@@ -896,10 +1069,15 @@
     }
   }
 
-  async function renderAnalysis2026() {
-    updateActiveNav("analysis-2026");
-    if (!state.landscape) state.landscape = await fetchJson("./data/landscape2026.json");
-    const d = state.landscape;
+  async function renderAnalysis(docId) {
+    updateActiveNav("analysis", docId);
+    await renderSidebar(docId);
+    updateActiveNav("analysis", docId);
+
+    if (!state.landscapeCache.has(docId)) {
+      state.landscapeCache.set(docId, await fetchJson(`./data/${docId}/landscape.json`));
+    }
+    const d = state.landscapeCache.get(docId);
 
     const pillarsHtml = d.pillars.map((p) => {
       const st = STATUS_META[p.status] || STATUS_META.evolved;
@@ -911,11 +1089,11 @@
           </div>
           <div class="pillar-compare">
             <div class="compare-col">
-              <h4>Kỹ thuật trong sách (2016)</h4>
+              <h4>Kỹ thuật trong sách</h4>
               <p style="margin:0;">${escapeHtml(p.book2016)}</p>
             </div>
             <div class="compare-col">
-              <h4>Thực tế Công nghệ & Bảo mật (2026)</h4>
+              <h4>Thực tế Công nghệ &amp; Bảo mật</h4>
               <p style="margin:0;">${escapeHtml(p.reality2026)}</p>
             </div>
           </div>
@@ -930,7 +1108,7 @@
       const st = STATUS_META[row.status2026] || STATUS_META.evolved;
       return `
         <tr data-status="${row.status2026}">
-          <td><a href="#/chapter/${row.ch}"><strong>${escapeHtml(row.ch === "00" ? "Mở đầu" : "Ch." + row.ch)}</strong></a></td>
+          <td><a href="#/doc/${docId}/chapter/${row.ch}"><strong>${escapeHtml(row.ch === "00" ? "Mở đầu" : "Ch." + row.ch)}</strong></a></td>
           <td>${escapeHtml(row.title)}</td>
           <td>${escapeHtml(row.topic2016)}</td>
           <td><span class="status-badge ${st.cls}"><span class="status-dot"></span>${st.label}</span></td>
@@ -942,30 +1120,30 @@
     els.main.innerHTML = `
       <div class="view-container">
         <header class="chapter-header">
-          <div class="chapter-eyebrow">KIỂM ĐỊNH KỸ THUẬT · CẬP NHẬT THÁNG 12/2026</div>
+          <div class="chapter-eyebrow">KIỂM ĐỊNH KỸ THUẬT · PHÂN TÍCH ĐỐI CHIẾU</div>
           <h1>${escapeHtml(d.title)}</h1>
           <p class="chapter-subtitle-en">${escapeHtml(d.subtitle)}</p>
         </header>
 
         <div class="filter-bar">
-          <button class="btn-sm active" data-status-filter="all">Tất cả (7 trụ cột)</button>
+          <button class="btn-sm active" data-status-filter="all">Tất cả (${d.pillars.length} trụ cột)</button>
           <button class="btn-sm" data-status-filter="valid">Còn nguyên giá trị</button>
-          <button class="btn-sm" data-status-filter="evolved">Tiến hóa lên x64 / Mới</button>
-          <button class="btn-sm" data-status-filter="obsolete">Lỗi thời trước AC 2026</button>
+          <button class="btn-sm" data-status-filter="evolved">Tiến hóa / Cập nhật mới</button>
+          <button class="btn-sm" data-status-filter="obsolete">Lỗi thời trước chuẩn mới</button>
         </div>
 
         <div id="pillars-list">${pillarsHtml}</div>
 
-        <h2 style="font-family:var(--font-display);margin:34px 0 14px;color:var(--text-heading);">Ma trận Đối chiếu Toàn bộ 12 Chương</h2>
+        <h2 style="font-family:var(--font-heading);margin:34px 0 14px;color:var(--text-primary);">Ma trận Đối chiếu Toàn bộ Chương</h2>
         <div class="table-scroll chapter-body">
           <table>
             <thead>
               <tr>
                 <th>Chương</th>
                 <th>Chủ đề</th>
-                <th>Kỹ thuật gốc (2016)</th>
+                <th>Kỹ thuật gốc</th>
                 <th>Mức độ hiện tại</th>
-                <th>Thay thế / Thực tế (2026)</th>
+                <th>Thay thế / Thực tế hiện đại</th>
               </tr>
             </thead>
             <tbody>${matrixRows}</tbody>
@@ -986,10 +1164,15 @@
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
-  async function renderGlossary() {
-    updateActiveNav("glossary");
-    if (!state.glossary) state.glossary = await fetchJson("./data/glossary.json");
-    const g = state.glossary;
+  async function renderGlossary(docId) {
+    updateActiveNav("glossary", docId);
+    await renderSidebar(docId);
+    updateActiveNav("glossary", docId);
+
+    if (!state.glossaryCache.has(docId)) {
+      state.glossaryCache.set(docId, await fetchJson(`./data/${docId}/glossary.json`));
+    }
+    const g = state.glossaryCache.get(docId);
 
     const catButtons = [`<button class="btn-sm active" data-cat="all">Tất cả (${g.terms.length})</button>`]
       .concat(g.categories.map((c) => `<button class="btn-sm" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`))
@@ -1000,7 +1183,7 @@
         <header class="chapter-header">
           <div class="chapter-eyebrow">TỪ ĐIỂN SONG NGỮ ANH – VIỆT · ${g.terms.length} KHÁI NIỆM</div>
           <h1>Giải nghĩa Khái niệm Kỹ thuật Cốt lõi</h1>
-          <p class="chapter-subtitle-en">Hệ thống hóa các thuật ngữ phần cứng, nhân Windows, biên dịch C++, đồ họa và bảo mật xuyên suốt 12 chương.</p>
+          <p class="chapter-subtitle-en">Hệ thống hóa các thuật ngữ phần cứng, nhân hệ điều hành, biên dịch, đồ họa và bảo mật.</p>
         </header>
 
         <input id="glossary-filter-input" class="glossary-search" type="search" placeholder="Lọc thuật ngữ theo tên tiếng Việt, tiếng Anh hoặc nội dung..." />
@@ -1022,7 +1205,7 @@
       });
       grid.innerHTML = filtered.map((t) => {
         const st = STATUS_META[t.status2026] || STATUS_META.valid;
-        const chLinks = t.chapters.map((c) => `<a href="#/chapter/${c}">Ch.${c}</a>`).join(", ");
+        const chLinks = t.chapters.map((c) => `<a href="#/doc/${docId}/chapter/${c}">Ch.${c}</a>`).join(", ");
         return `
           <article class="glossary-card">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
@@ -1059,21 +1242,27 @@
   async function openSearch() {
     els.searchModal.hidden = false;
     els.searchInput.focus();
-    if (!state.searchIndex) {
-      state.searchIndex = await fetchJson("./data/search-index.json");
+    const docId = state.activeDocId || state.catalog.documents[0].id;
+    if (!state.searchCache.has(docId)) {
+      state.searchCache.set(docId, await fetchJson(`./data/${docId}/search-index.json`));
+    }
+    if (els.searchInput.value.trim().length >= 2) {
+      runSearch(els.searchInput.value);
     }
   }
 
   function runSearch(q) {
     const query = q.trim().toLowerCase();
+    const docId = state.activeDocId || state.catalog.documents[0].id;
+    const index = state.searchCache.get(docId);
     if (query.length < 2) {
-      els.searchResults.innerHTML = `<p class="search-hint">Nhập ít nhất 2 ký tự để tìm trên toàn bộ 12 chương, khối giải nghĩa kỹ thuật và báo cáo 2026.</p>`;
+      els.searchResults.innerHTML = `<p class="search-hint">Nhập ít nhất 2 ký tự để tìm kiếm trên toàn bộ nội dung tài liệu đang mở.</p>`;
       return;
     }
-    if (!state.searchIndex) return;
+    if (!index) return;
 
     const hits = [];
-    for (const item of state.searchIndex) {
+    for (const item of index) {
       const hay = `${item.title} ${item.heading} ${item.text}`.toLowerCase();
       if (hay.includes(query)) {
         const textPos = item.text.toLowerCase().indexOf(query);
@@ -1096,7 +1285,9 @@
     const safeRe = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi");
     els.searchResults.innerHTML = hits.map(({ item, snippet }) => {
       const highlighted = escapeHtml(snippet).replace(safeRe, "<mark>$1</mark>");
-      const href = item.headingId ? `#/chapter/${item.chapterId}?id=${encodeURIComponent(item.headingId)}` : `#/chapter/${item.chapterId}`;
+      const href = item.headingId
+        ? `#/doc/${docId}/chapter/${item.chapterId}?id=${encodeURIComponent(item.headingId)}`
+        : `#/doc/${docId}/chapter/${item.chapterId}`;
       return `
         <a href="${href}" class="search-hit" data-search-jump>
           <small>${escapeHtml(item.chapterLabel)} — ${escapeHtml(item.heading)}</small>
@@ -1106,29 +1297,48 @@
     }).join("");
 
     els.searchResults.querySelectorAll("[data-search-jump]").forEach((a) => {
-      a.addEventListener("click", () => {
-        els.searchModal.hidden = true;
-      });
+      a.addEventListener("click", () => { els.searchModal.hidden = true; });
     });
   }
 
   async function handleRoute() {
     setDrawerOpen(false);
-    const raw = location.hash || "#/overview";
+    const defaultDocId = state.activeDocId || state.catalog.documents[0]?.id;
+    const raw = location.hash || "#/library";
     const [pathPart, queryPart] = raw.replace(/^#/, "").split("?");
     const params = new URLSearchParams(queryPart || "");
     const parts = pathPart.split("/").filter(Boolean);
 
     try {
+      // Multi-document routes: #/doc/<docId>/...
+      if (parts[0] === "doc" && parts[1]) {
+        const docId = parts[1];
+        const sub = parts[2] || "overview";
+        if (sub === "chapter" && parts[3]) {
+          const blk = params.get("block");
+          await renderChapter(docId, parts[3], params.get("id"), blk !== null ? Number(blk) : null);
+        } else if (sub === "analysis") {
+          await renderAnalysis(docId);
+        } else if (sub === "glossary") {
+          await renderGlossary(docId);
+        } else {
+          await renderOverview(docId);
+        }
+        return;
+      }
+
+      // Legacy single-book routes compatibility
       if (parts[0] === "chapter" && parts[1]) {
         const blk = params.get("block");
-        await renderChapter(parts[1], params.get("id"), blk !== null ? Number(blk) : null);
-      } else if (parts[0] === "analysis-2026") {
-        await renderAnalysis2026();
+        await renderChapter(defaultDocId, parts[1], params.get("id"), blk !== null ? Number(blk) : null);
+      } else if (parts[0] === "analysis-2026" || parts[0] === "analysis") {
+        await renderAnalysis(defaultDocId);
       } else if (parts[0] === "glossary") {
-        await renderGlossary();
+        await renderGlossary(defaultDocId);
+      } else if (parts[0] === "overview") {
+        await renderOverview(defaultDocId);
       } else {
-        await renderOverview();
+        await renderLibrary();
       }
     } catch (err) {
       els.main.innerHTML = `<div class="view-container"><h2>Đã xảy ra lỗi tải dữ liệu</h2><p>${escapeHtml(err.message)}</p></div>`;
@@ -1136,14 +1346,31 @@
   }
 
   async function init() {
-    state.manifest = await fetchJson("./data/manifest.json");
-    renderSidebar();
+    applyTheme(state.theme);
+    state.catalog = await fetchJson("./data/catalog.json");
+    const firstDocId = state.catalog.documents[0]?.id || "game-hacking-2016";
+    migrateLegacyStorage(firstDocId);
+
+    state.readChapters = new Set(JSON.parse(localStorage.getItem(STORAGE_KEYS.readChapters) || "[]"));
+    state.readingPositions = JSON.parse(localStorage.getItem(STORAGE_KEYS.positions) || "{}");
+    state.bookmarks = JSON.parse(localStorage.getItem(STORAGE_KEYS.bookmarks) || "[]");
+
+    const savedDoc = localStorage.getItem(STORAGE_KEYS.activeDoc);
+    state.activeDocId = state.catalog.documents.some((d) => d.id === savedDoc) ? savedDoc : firstDocId;
+
+    updateTopbarForDoc(state.activeDocId);
     updateBookmarkBadge();
     applyReaderPrefs();
 
     els.menuToggle.addEventListener("click", () => setDrawerOpen(true));
     els.drawerClose.addEventListener("click", () => setDrawerOpen(false));
     els.drawerBackdrop.addEventListener("click", () => setDrawerOpen(false));
+
+    els.themeToggleBtn.addEventListener("click", () => {
+      const next = state.theme === "light" ? "dark" : "light";
+      applyTheme(next);
+      showToast(next === "light" ? "Đã chuyển sang nền giấy Warm Sepia" : "Đã chuyển sang nền tối Nocturne");
+    });
 
     els.focusToggleBtn.addEventListener("click", () => {
       state.focusMode = !state.focusMode;
@@ -1168,7 +1395,7 @@
     });
     els.lightboxBgToggle.addEventListener("click", () => {
       const isLight = els.lightboxWrap.classList.toggle("light-bg");
-      els.lightboxBgToggle.textContent = isLight ? "Nền tối" : "Đổi nền gốc";
+      els.lightboxBgToggle.textContent = isLight ? "Theo giao diện" : "Đổi nền trắng gốc";
     });
 
     window.addEventListener("keydown", (e) => {
@@ -1177,6 +1404,11 @@
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         openSearch();
+      } else if (!typing && e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        const next = state.theme === "light" ? "dark" : "light";
+        applyTheme(next);
+        showToast(next === "light" ? "Chế độ Sáng (Warm Sepia)" : "Chế độ Tối (Nocturne)");
       } else if (!typing && e.key.toLowerCase() === "f" && document.body.dataset.view === "chapter") {
         e.preventDefault();
         state.focusMode = !state.focusMode;

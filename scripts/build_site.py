@@ -8,33 +8,13 @@ from pygments import highlight
 from pygments.lexers import get_lexer_by_name, TextLexer
 from pygments.formatters import HtmlFormatter
 
-CHAPTER_DEFS = [
-    ("00", "00-front-matter.md", "Mở đầu", "Lời tựa, Cảm ơn & Giới thiệu", "Foreword, Acknowledgments & Introduction", "Mở đầu", "evolved"),
-    ("01", "01-cheat-engine.md", "Ch.01", "Chương 1: Quét Bộ nhớ với Cheat Engine", "Chapter 1: Scanning Memory Using Cheat Engine", "Phần 1: Bộ công cụ Chuyên dụng", "evolved"),
-    ("02", "02-ollydbg.md", "Ch.02", "Chương 2: Gỡ lỗi Game với OllyDbg", "Chapter 2: Debugging Games with OllyDbg", "Phần 1: Bộ công cụ Chuyên dụng", "obsolete"),
-    ("03", "03-reconnaissance.md", "Ch.03", "Chương 3: Trinh sát Tiến trình với Process Monitor & Process Explorer", "Chapter 3: Reconnaissance with Process Monitor and Process Explorer", "Phần 1: Bộ công cụ Chuyên dụng", "evolved"),
-    ("04", "04-code-to-memory.md", "Ch.04", "Chương 4: Từ Mã nguồn đến Bộ nhớ & Nhập môn Hợp ngữ x86", "Chapter 4: From Code to Memory: A General Primer", "Phần 2: Giải phẫu Trò chơi", "evolved"),
-    ("05", "05-memory-forensics.md", "Ch.05", "Chương 5: Pháp y Bộ nhớ Nâng cao & Cấu trúc STL", "Chapter 5: Advanced Memory Forensics", "Phần 2: Giải phẫu Trò chơi", "evolved"),
-    ("06", "06-reading-writing-memory.md", "Ch.06", "Chương 6: Đọc/Ghi Bộ nhớ Game, Bảo vệ Trang nhớ & ASLR", "Chapter 6: Reading from and Writing to Game Memory", "Phần 2: Giải phẫu Trò chơi", "obsolete"),
-    ("07", "07-code-injection.md", "Ch.07", "Chương 7: Tiêm Mã lệnh (Code Injection)", "Chapter 7: Code Injection", "Phần 3: Điều khiển Tiến trình", "obsolete"),
-    ("08", "08-control-flow.md", "Ch.08", "Chương 8: Thao túng Luồng Điều khiển (Hooking)", "Chapter 8: Manipulating Control Flow in a Game", "Phần 3: Điều khiển Tiến trình", "obsolete"),
-    ("09", "09-esp-hacks.md", "Ch.09", "Chương 9: Kỹ thuật ESP Xuyên Sương mù", "Chapter 9: Using Extrasensory Perception to Ward Off Fog of War", "Phần 4: Chế tạo Bot Tự hành", "evolved"),
-    ("10", "10-responsive-hacks.md", "Ch.10", "Chương 10: Hack Phản xạ Tự động", "Chapter 10: Responsive Hacks", "Phần 4: Chế tạo Bot Tự hành", "evolved"),
-    ("11", "11-autonomous-bots.md", "Ch.11", "Chương 11: Xây dựng Bot Tự hành Hoàn chỉnh", "Chapter 11: Putting It All Together: Writing Autonomous Bots", "Phần 4: Chế tạo Bot Tự hành", "valid"),
-    ("12", "12-staying-hidden.md", "Ch.12", "Chương 12: Ẩn mình & Cuộc chiến Anti-Cheat", "Chapter 12: Staying Hidden", "Phần 4: Chế tạo Bot Tự hành", "obsolete"),
-]
+LIBRARY_DIR = "library"
+DOCS_DIR = "docs"
 
 STATUS_LABELS = {
     "valid": "Còn nguyên giá trị",
-    "evolved": "Tiến hóa lên x64 / Mới",
-    "obsolete": "Lỗi thời trước AC 2026",
-}
-
-DIAGRAM_FIGS = {
-    "fig-4-1.png", "fig-4-5.png", "fig-4-6.png", "fig-4-7.png", "fig-4-8.png",
-    "fig-5-5.png", "fig-5-6.png", "fig-8-1.png", "fig-9-1.png", "fig-9-2.png",
-    "fig-10-1.png", "fig-10-2.png", "fig-10-3.png",
-    "fig-11-1.png", "fig-11-2.png", "fig-11-3.png", "fig-11-4.png", "fig-11-5.png",
+    "evolved": "Tiến hóa / Cập nhật mới",
+    "obsolete": "Lỗi thời trước chuẩn mới",
 }
 
 CALLOUT_META = {
@@ -47,7 +27,7 @@ CALLOUT_META = {
         '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>'
     ),
     "modern2026": (
-        "ĐỐI CHIẾU HIỆN ĐẠI · 2026",
+        "ĐỐI CHIẾU HIỆN ĐẠI",
         '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>'
     ),
     "tip": (
@@ -111,17 +91,10 @@ def preprocess_code_blocks(md_text):
     pattern = re.compile(r"^```([a-zA-Z0-9_+-]*)[ \t]*\r?\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
     formatter = HtmlFormatter(nowrap=False, cssclass="codehilite")
     pretty_map = {
-        "cpp": "C++",
-        "c++": "C++",
-        "c": "C",
-        "nasm": "x86 Assembly",
-        "asm": "x86 Assembly",
-        "x86": "x86 Assembly",
-        "lua": "Lua",
-        "python": "Python",
-        "bash": "Shell",
-        "text": "Output / Memory",
-        "": "Plain Text",
+        "cpp": "C++", "c++": "C++", "c": "C",
+        "nasm": "x86 Assembly", "asm": "x86 Assembly", "x86": "x86 Assembly",
+        "lua": "Lua", "python": "Python", "bash": "Shell",
+        "text": "Output / Memory", "": "Plain Text",
     }
 
     def repl(match):
@@ -223,7 +196,7 @@ def process_custom_blocks(md_text):
 
     return "\n".join(out_lines), concept_count, modern_count
 
-def postprocess_html(html_text):
+def postprocess_html(html_text, doc_id, diagram_figs):
     toc = []
     used_ids = {}
 
@@ -246,8 +219,14 @@ def postprocess_html(html_text):
         alt_txt = alt_m.group(1) if alt_m else ""
         src_m = re.search(r'src="([^"]*)"', attrs)
         src_txt = src_m.group(1) if src_m else ""
+
+        # Rewrite relative ./assets/... to ./assets/<doc_id>/...
+        if src_txt.startswith("./assets/") and not src_txt.startswith(f"./assets/{doc_id}/"):
+            rel_sub = src_txt[len("./assets/"):]
+            src_txt = f"./assets/{doc_id}/{rel_sub}"
+
         fname = os.path.basename(src_txt)
-        fig_cls = "is-diagram" if fname in DIAGRAM_FIGS else "is-screenshot"
+        fig_cls = "is-diagram" if fname in diagram_figs else "is-screenshot"
         cap_badge = ""
         cap_body = alt_txt
         cm = re.match(r"^(Hình\s+\d+-\d+)\s*:\s*(.*)$", alt_txt)
@@ -274,7 +253,7 @@ def postprocess_html(html_text):
 
     return html_text, toc
 
-def extract_search_chunks(ch_id, ch_label, ch_title, html_text):
+def extract_search_chunks(doc_id, ch_id, ch_label, ch_title, html_text):
     chunks = []
     parts = re.split(r'(<h[23]\s+id="[^"]+">.*?</h[23]>)', html_text, flags=re.DOTALL)
     current_heading = ch_title
@@ -286,6 +265,7 @@ def extract_search_chunks(ch_id, ch_label, ch_title, html_text):
         plain = " ".join(plain.split())
         if plain:
             chunks.append({
+                "docId": doc_id,
                 "chapterId": ch_id,
                 "chapterLabel": ch_label,
                 "title": ch_title,
@@ -307,100 +287,213 @@ def extract_search_chunks(ch_id, ch_label, ch_title, html_text):
     flush()
     return chunks
 
-def main():
-    docs_dir = "docs"
-    data_dir = os.path.join(docs_dir, "data")
-    ch_out_dir = os.path.join(data_dir, "chapters")
-    os.makedirs(ch_out_dir, exist_ok=True)
+def discover_chapters(doc_dir, cfg):
+    chapters = cfg.get("chapters")
+    if chapters:
+        return chapters
+    # Fallback: auto-discover chapters/*.md if not listed in doc.json
+    ch_dir = os.path.join(doc_dir, "chapters")
+    discovered = []
+    for idx, fname in enumerate(sorted(os.listdir(ch_dir)), 1):
+        if not fname.endswith(".md"):
+            continue
+        cid = f"{idx:02d}"
+        title = os.path.splitext(fname)[0]
+        with open(os.path.join(ch_dir, fname), "r", encoding="utf-8") as f:
+            first_line = f.readline().strip()
+            if first_line.startswith("#"):
+                title = first_line.lstrip("#").strip()
+        discovered.append({
+            "id": cid,
+            "file": fname,
+            "shortLabel": f"Ch.{cid}",
+            "title": title,
+            "titleEn": "",
+            "part": "Nội dung chính",
+            "status2026": "valid",
+        })
+    return discovered
 
-    for fname in ["index.html", "styles.css", "app.js"]:
-        shutil.copy2(os.path.join("src", fname), os.path.join(docs_dir, fname))
+def build_document(doc_dir):
+    with open(os.path.join(doc_dir, "doc.json"), "r", encoding="utf-8") as f:
+        cfg = json.load(f)
 
-    with open(os.path.join(docs_dir, ".nojekyll"), "w", encoding="utf-8") as f:
-        f.write("")
+    doc_id = cfg["id"]
+    diagram_figs = set(cfg.get("diagramFigs", []))
+    out_data_dir = os.path.join(DOCS_DIR, "data", doc_id)
+    out_ch_dir = os.path.join(out_data_dir, "chapters")
+    os.makedirs(out_ch_dir, exist_ok=True)
 
-    for gname in ["glossary.json", "landscape2026.json"]:
-        shutil.copy2(os.path.join("content", gname), os.path.join(data_dir, gname))
+    # Copy doc assets if present
+    src_assets = os.path.join(doc_dir, "assets")
+    if os.path.exists(src_assets):
+        dst_assets = os.path.join(DOCS_DIR, "assets", doc_id)
+        shutil.copytree(src_assets, dst_assets, dirs_exist_ok=True)
 
+    has_glossary = False
+    src_glossary = os.path.join(doc_dir, "glossary.json")
+    if os.path.exists(src_glossary):
+        shutil.copy2(src_glossary, os.path.join(out_data_dir, "glossary.json"))
+        has_glossary = True
+
+    has_landscape = False
+    src_landscape = os.path.join(doc_dir, "landscape.json")
+    if os.path.exists(src_landscape):
+        shutil.copy2(src_landscape, os.path.join(out_data_dir, "landscape.json"))
+        has_landscape = True
+
+    chapters_cfg = discover_chapters(doc_dir, cfg)
     manifest_chapters = []
     search_index = []
     total_words = 0
     total_concepts = 0
     total_modern = 0
+    total_figures = 0
 
-    for ch_id, fname, short_label, title_vi, title_en, part_name, status2026 in CHAPTER_DEFS:
-        md_path = os.path.join("content", "chapters", fname)
+    for ch in chapters_cfg:
+        ch_id = ch["id"]
+        md_path = os.path.join(doc_dir, "chapters", ch["file"])
         if not os.path.exists(md_path):
-            raise FileNotFoundError(f"Thiếu file chương: {md_path}")
+            raise FileNotFoundError(f"[{doc_id}] Thiếu tệp chương: {md_path}")
 
         with open(md_path, "r", encoding="utf-8") as f:
             raw_md = f.read()
 
         raw_md = re.sub(r"^\s*#\s+[^\n]+\n+", "", raw_md)
-
         processed_md, concept_cnt, modern_cnt = process_custom_blocks(raw_md)
         processed_md = preprocess_code_blocks(processed_md)
         math_store = []
         processed_md = protect_math(processed_md, math_store)
         html_raw = markdown.markdown(processed_md, extensions=["tables", "sane_lists"], output_format="html5")
         html_raw = restore_math(html_raw, math_store)
-        html_final, toc = postprocess_html(html_raw)
+        html_final, toc = postprocess_html(html_raw, doc_id, diagram_figs)
 
+        fig_cnt = len(re.findall(r"<figure\b", html_final))
         plain_text = " ".join(re.sub(r"<[^>]+>", " ", html_final).split())
         word_count = len(plain_text.split())
 
         total_words += word_count
         total_concepts += concept_cnt
         total_modern += modern_cnt
+        total_figures += fig_cnt
 
         ch_payload = {
+            "docId": doc_id,
             "id": ch_id,
-            "shortLabel": short_label,
-            "title": title_vi,
-            "titleEn": title_en,
-            "part": part_name,
-            "status2026": status2026,
+            "shortLabel": ch["shortLabel"],
+            "title": ch["title"],
+            "titleEn": ch.get("titleEn", ""),
+            "part": ch.get("part", "Nội dung"),
+            "status2026": ch.get("status2026", "valid"),
             "wordCount": word_count,
             "conceptCount": concept_cnt,
             "modernCount": modern_cnt,
             "toc": toc,
             "html": html_final,
         }
-        with open(os.path.join(ch_out_dir, f"ch{ch_id}.json"), "w", encoding="utf-8") as f:
+        with open(os.path.join(out_ch_dir, f"ch{ch_id}.json"), "w", encoding="utf-8") as f:
             json.dump(ch_payload, f, ensure_ascii=False)
 
         manifest_chapters.append({
             "id": ch_id,
-            "shortLabel": short_label,
-            "title": title_vi,
-            "titleEn": title_en,
-            "part": part_name,
-            "status2026": status2026,
+            "shortLabel": ch["shortLabel"],
+            "title": ch["title"],
+            "titleEn": ch.get("titleEn", ""),
+            "part": ch.get("part", "Nội dung"),
+            "status2026": ch.get("status2026", "valid"),
             "wordCount": word_count,
             "conceptCount": concept_cnt,
             "modernCount": modern_cnt,
         })
 
-        search_index.extend(extract_search_chunks(ch_id, short_label, title_vi, html_final))
-        print(f"Built ch{ch_id}.json | {word_count:6d} words | {concept_cnt} concepts | {modern_cnt} modern2026 | {len(toc)} toc items")
+        search_index.extend(extract_search_chunks(doc_id, ch_id, ch["shortLabel"], ch["title"], html_final))
+        print(f"  [{doc_id}] ch{ch_id}.json | {word_count:6d} words | {concept_cnt} concepts | {modern_cnt} analyses | {fig_cnt} figs")
 
     manifest = {
-        "bookTitle": "Game Hacking: Developing Autonomous Bots for Online Games",
-        "author": "Nick Cano",
-        "publishedYear": 2016,
-        "analysisYear": 2026,
+        "id": doc_id,
+        "title": cfg["title"],
+        "titleEn": cfg.get("titleEn", ""),
+        "author": cfg.get("author", ""),
+        "publisher": cfg.get("publisher", ""),
+        "publishedYear": cfg.get("publishedYear"),
+        "analysisYear": cfg.get("analysisYear"),
+        "category": cfg.get("category", "Kỹ thuật"),
+        "pages": cfg.get("pages", 0),
+        "summary": cfg.get("summary", ""),
+        "partDescriptions": cfg.get("partDescriptions", {}),
+        "hasGlossary": has_glossary,
+        "hasLandscape": has_landscape,
         "totalWords": total_words,
         "totalConcepts": total_concepts,
         "totalModern": total_modern,
+        "totalFigures": total_figures,
         "chapters": manifest_chapters,
     }
-    with open(os.path.join(data_dir, "manifest.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(out_data_dir, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
 
-    with open(os.path.join(data_dir, "search-index.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(out_data_dir, "search-index.json"), "w", encoding="utf-8") as f:
         json.dump(search_index, f, ensure_ascii=False)
 
-    print(f"\nDONE: {len(manifest_chapters)} chapters, {total_words} words total, {total_concepts} concepts, {total_modern} 2026 analyses.")
+    return {
+        "id": doc_id,
+        "title": cfg["title"],
+        "titleEn": cfg.get("titleEn", ""),
+        "author": cfg.get("author", ""),
+        "publisher": cfg.get("publisher", ""),
+        "publishedYear": cfg.get("publishedYear"),
+        "analysisYear": cfg.get("analysisYear"),
+        "category": cfg.get("category", "Kỹ thuật"),
+        "pages": cfg.get("pages", 0),
+        "summary": cfg.get("summary", ""),
+        "hasGlossary": has_glossary,
+        "hasLandscape": has_landscape,
+        "chapterCount": len(manifest_chapters),
+        "totalWords": total_words,
+        "totalConcepts": total_concepts,
+        "totalModern": total_modern,
+        "totalFigures": total_figures,
+    }
+
+def main():
+    if not os.path.exists(LIBRARY_DIR):
+        raise FileNotFoundError("Missing library/ directory")
+
+    # Clean generated docs/data and docs/assets so no stale files remain
+    for sub in ["data", "assets"]:
+        p = os.path.join(DOCS_DIR, sub)
+        if os.path.exists(p):
+            shutil.rmtree(p)
+        os.makedirs(p, exist_ok=True)
+
+    for fname in ["index.html", "styles.css", "app.js"]:
+        shutil.copy2(os.path.join("src", fname), os.path.join(DOCS_DIR, fname))
+
+    with open(os.path.join(DOCS_DIR, ".nojekyll"), "w", encoding="utf-8") as f:
+        f.write("")
+
+    catalog_docs = []
+    for entry in sorted(os.listdir(LIBRARY_DIR)):
+        if entry.startswith("_") or entry.startswith("."):
+            continue
+        doc_dir = os.path.join(LIBRARY_DIR, entry)
+        if os.path.isdir(doc_dir) and os.path.exists(os.path.join(doc_dir, "doc.json")):
+            print(f"Building document: {entry}")
+            catalog_docs.append(build_document(doc_dir))
+
+    catalog = {
+        "siteName": "TechDocs Archive",
+        "siteSubtitle": "Thư viện Dịch thuật & Chú giải Tài liệu Kỹ thuật",
+        "totalDocuments": len(catalog_docs),
+        "totalWords": sum(d["totalWords"] for d in catalog_docs),
+        "totalConcepts": sum(d["totalConcepts"] for d in catalog_docs),
+        "totalModern": sum(d["totalModern"] for d in catalog_docs),
+        "documents": catalog_docs,
+    }
+    with open(os.path.join(DOCS_DIR, "data", "catalog.json"), "w", encoding="utf-8") as f:
+        json.dump(catalog, f, ensure_ascii=False, indent=2)
+
+    print(f"\nDONE: {len(catalog_docs)} document(s), {catalog['totalWords']:,} words total.")
 
 if __name__ == "__main__":
     main()
