@@ -1,0 +1,109 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Bảo mật Nhị phân, Nhân & Sandbox: CTF Wiki → Thực tế 2026",
+  "subtitle": "Kiểm định khách quan 5 trụ cột từ dịch ngược nhị phân, lỗ hổng ngăn xếp/chuỗi định dạng/số nguyên, bộ cấp phát Heap ptmalloc2 cho đến bảo mật nhân Linux 6.12+ và kiến trúc Sandbox trình duyệt (Chromium Mojo IPC, V8 Ubercage) trong bối cảnh kỹ thuật phòng thủ năm 2026.",
+  "pillars": [
+    {
+      "id": "binary-linking-re-automation",
+      "title": "1. Kiến trúc ELF/PE, Dịch ngược & Phân tích Tự động (OLLVM/angr/Frida → Full RELRO, Ghidra/LLM & Concolic Fuzzing)",
+      "status": "evolved",
+      "statusLabel": "Nền tảng ELF/PE & CFG bất biến; tự động hóa dịch ngược và gia cố liên kết nhảy vọt",
+      "originalText": "Chương 1–3 trình bày cấu trúc ELF64/PE32+, liên kết trễ PLT/GOT qua _dl_runtime_resolve, giải mã tuyến tính/đệ quy, kỹ thuật đóng gói/OLLVM/VM, chống gỡ lỗi, thực thi tượng trưng angr/Z3 thuần túy và can thiệp động Frida/Pin/Unicorn.",
+      "reality2026": "Về mặt phòng thủ nhị phân, Full RELRO (-Wl,-z,relro,-z,now) kết hợp PIE trở thành mặc định trên các bản phân phối Linux chủ lực, vô hiệu hóa hầu hết rủi ro gắn với Lazy Binding và bảng GOT có quyền ghi. Về mặt phân tích và kiểm toán, hệ sinh thái năm 2026 chuyển từ thực thi tượng trưng thuần túy (dễ bùng nổ trạng thái) sang kiến trúc lai Coverage-Guided Fuzzing + Concolic Execution (QSYM, SymCC, LibAFL), kết hợp rút gọn đại số MBA tự động (SiMBA/GAMBA) và quy trình dịch ngược tăng cường mô hình ngôn ngữ lớn tích hợp trực tiếp trên Ghidra/IDA/Binary Ninja để khôi phục kiểu dữ liệu và ngữ nghĩa hàm tốc độ cao.",
+      "verdict": "Nắm vững ELF/PE, ABI, CFG, SMT và DBI vẫn là nền móng không thể thay thế của kỹ sư bảo mật hệ thống; nhưng năng lực sản xuất năm 2026 đòi hỏi phải phối hợp nhuần nhuyễn giữa phân tích tĩnh, fuzzing có hướng dẫn độ phủ và kiểm định tự động quy mô lớn."
+    },
+    {
+      "id": "stack-fmtstr-integer-to-hw-cfi",
+      "title": "2. An toàn Ngăn xếp, Chuỗi Định dạng & Số học (ROP/SROP, printf, Integer UB → CET, PAC, _FORTIFY_SOURCE=3 & Safe Languages)",
+      "status": "evolved",
+      "statusLabel": "Lý thuyết lỗi C/C++ còn nguyên giá trị; phòng thủ chuyển từ vá phần mềm sang CFI phần cứng & kiểm kiểu tĩnh",
+      "originalText": "Chương 4–5 phân tích nguyên nhân gốc rễ từ bố cục khung ngăn xếp Von Neumann, lý thuyết tái sử dụng mã (ROP, ret2libc, ret2csu, ret2dlresolve, SROP), quy ước va_list trong lỗi chuỗi định dạng và tràn/cắt cụt số nguyên C/C++.",
+      "reality2026": "Nhiều bề mặt cổ điển đã bị đóng chặt ở tầng biên dịch và thư viện: __libc_csu_init đã bị xóa từ glibc 2.34; _FORTIFY_SOURCE=3 mặc định chặn đặc tả %n trên chuỗi có quyền ghi và kiểm tra kích thước động; -Werror=format-security, -fstack-clash-protection và UBSan trở thành chuẩn CI/CD. Quan trọng nhất, phòng thủ luồng điều khiển đã lên tầng silicon với Intel CET (Shadow Stack khóa chặt địa chỉ trả về + IBT chặn nhảy giữa thân hàm) và ARM64 PAC+BTI, đồng thời chuẩn C23 (ckd_add/ckd_mul), C++20 std::format và Rust loại bỏ tận gốc lỗi chuỗi định dạng và tràn số nguyên âm thầm.",
+      "verdict": "Lý thuyết ngăn xếp, ROP và ngữ nghĩa số học C vẫn là bài học cốt lõi để hiểu vì sao các cơ chế phần cứng như CET/PAC ra đời, nhưng kỹ thuật phần mềm an toàn năm 2026 ưu tiên triệt tiêu lỗi ngay từ thiết kế ngôn ngữ và trình biên dịch."
+    },
+    {
+      "id": "heap-ptmalloc2-to-secure-allocators-mte",
+      "title": "3. Tiến hóa Bộ cấp phát Heap (ptmalloc2 → Glibc 2.40 Safe-Linking, PartitionAlloc/MiraclePtr, Scudo & ARM MTE)",
+      "status": "evolved",
+      "statusLabel": "Kỷ nguyên khai thác siêu dữ liệu ptmalloc2 đơn lẻ khép lại; chuyển sang Out-of-Band, Quarantine & MTE",
+      "originalText": "Chương 6–7 giải phẫu cấu trúc nội băng malloc_chunk, 5 tầng bin (tcache, fastbin, unsorted, smallbin, largebin) của glibc ptmalloc2 cùng các lớp lỗi không gian/thời gian (UAF, Double-Free, Off-by-Null, unlink) và biên niên sử gia cố glibc.",
+      "reality2026": "Chuỗi nâng cấp từ glibc 2.29 đến 2.40 (Safe-Linking, khóa ngẫu nhiên tcache_key, kiểm tra nhất quán prev_size, xóa bỏ hoàn toàn __malloc_hook/__free_hook, siết chặt _IO_validate_vtable) đã đóng lại hầu hết bề mặt siêu dữ liệu cổ điển của ptmalloc2. Tuy nhiên, bước nhảy thực sự của năm 2026 nằm ở thế hệ trình cấp phát Bảo mật ngay từ Kiến trúc: PartitionAlloc kết hợp MiraclePtr (BackupRefPtr Quarantine hạ cấp >50% lỗi UAF trong Chromium), Scudo có tổng kiểm tra CRC32 trên Android, mimalloc MI_SECURE mã hóa freelist theo trang, và đặc biệt là phần cứng ARM MTE (thẻ màu 4-bit trên mỗi granule 16 byte phát hiện cả tràn biên lẫn UAF ngay tại lệnh load/store).",
+      "verdict": "Hiểu sâu ptmalloc2 giúp kỹ sư thấu hiểu đánh đổi giữa hiệu năng và an toàn bộ nhớ; trong kiến trúc thực chiến năm 2026, mọi hệ thống xử lý dữ liệu không tin cậy đều dịch chuyển sang bộ cấp phát tách siêu dữ liệu, phần cứng MTE và Rust."
+    },
+    {
+      "id": "linux-kernel-hardening-and-rust",
+      "title": "4. Bảo mật Nhân Linux (SLUB, SMEP/SMAP, KPTI, KASLR → RANDOM_KMALLOC_CACHES, SLAB_BUCKETS, FineIBT & Rust-for-Linux)",
+      "status": "evolved",
+      "statusLabel": "Cô lập cache SLUB, CFI mịn FineIBT và Rust trong nhân thay đổi cục diện an toàn Ring 0",
+      "originalText": "Chương 8 khảo sát nền tảng đặc quyền Ring 0, struct cred, bộ cấp phát SLUB, các phòng thủ SMEP/SMAP/KPTI/KASLR và trình xác minh eBPF trong nhân Linux truyền thống.",
+      "reality2026": "Nhân Linux 6.6–6.12+ đã dựng lên hàng rào nhiều tầng vượt xa thế hệ 4.x–5.x: CONFIG_SLAB_FREELIST_HARDENED, slab_nomerge, kmalloc-cg-*, CONFIG_RANDOM_KMALLOC_CACHES (16 bản sao ngẫu nhiên theo vị trí gọi) và CONFIG_SLAB_BUCKETS phá vỡ hoàn toàn tính tất định khi tái sử dụng slab; CR4 Pinning chặn tắt SMEP/SMAP; KCFI và FineIBT (Intel CET IBT + hash chữ ký hàm) khóa chặt mọi lệnh gọi gián tiếp trong nhân; còn Rust-for-Linux cùng hạ tầng kiểm thử mờ liên tục Syzkaller + KASAN/KCSAN đang thu hẹp dần nguồn gốc lỗi bộ nhớ tại tầng trình điều khiển và hệ thống tệp.",
+      "verdict": "Tư duy phòng thủ nhân năm 2026 không còn dừng ở ngăn chặn nhảy về User Space mà tập trung vào cô lập dữ liệu nội bộ nhân, toàn vẹn luồng điều khiển mịn và chuyển dịch các phân hệ biên sang ngôn ngữ an toàn bộ nhớ."
+    },
+    {
+      "id": "modern-sandboxing-landlock-ubercage",
+      "title": "5. Kiến trúc Cô lập & Sandbox Hiện đại (Namespaces/Seccomp → Landlock LSM, Site Isolation, Mojo IPC & V8 Ubercage)",
+      "status": "evolved",
+      "statusLabel": "Phòng thủ theo bốn vòng đồng tâm: từ Sandbox nội tiến trình (PKU/MPK) đến MicroVM",
+      "originalText": "Chương 8 đối chiếu mô hình cô lập tiến trình Linux (Namespaces, cgroups, Seccomp-BPF) với kiến trúc trình duyệt đa tiến trình Chromium và động cơ JavaScript V8.",
+      "reality2026": "Sandbox hiện đại năm 2026 vận hành như chuỗi rào chắn nối tiếp: ở cấp hệ điều hành, Landlock LSM bổ sung kiểm soát truy cập đối tượng nhân không cần root và miễn nhiễm TOCTOU đường dẫn cho Seccomp-BPF, kết hợp cgroups v2 và các MicroVM siêu nhẹ (Firecracker, Kata Containers) cho hạ tầng đám mây đa khách hàng. Ở cấp trình duyệt, Chromium củng cố Site Isolation + xác thực năng lực nghiêm ngặt phía Browser của Mojo IPC, đồng thời triển khai V8 Sandbox / Ubercage (nén con trỏ 4 GB/1 TB, bảng chuyển tiếp EPT/TPT/CPT ngoài sandbox và cách ly mã JIT bằng khóa phần cứng Intel PKU/MPK), giam cầm hậu quả lỗi bộ nhớ ngay bên trong thành phần phát sinh.",
+      "verdict": "Nguyên lý kiến trúc quan trọng nhất của bảo mật hệ thống năm 2026 là giả định mọi thành phần phức tạp đều có thể có lỗi và thiết kế sẵn ranh giới cách ly nhiều lớp để bán kính tác động luôn được kiểm soát tuyệt đối."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Kiến trúc ELF/PE, Liên kết Động & Quy trình Nạp",
+      "originalTopic": "ELF64 Linking/Execution View, PLT/GOT Lazy Binding (_dl_runtime_resolve), PE IAT/EAT, execve & auxv, bố cục RAM x86-64",
+      "status2026": "evolved",
+      "modern2026": "Full RELRO (-z now) + PIE mặc định đóng bề mặt ghi GOT; kiểm tra toàn vẹn phân đoạn mã với CET/BTI & chữ ký số tệp thực thi"
+    },
+    {
+      "ch": "02",
+      "title": "Dịch ngược Tĩnh/Động, Làm rối & Chống Gỡ lỗi",
+      "originalTopic": "Linear Sweep vs Recursive Traversal, Entropy Shannon, giải gói OEP/IAT, OLLVM (CFF/MBA), VM bytecode, Anti-Debug Linux/Windows",
+      "status2026": "evolved",
+      "modern2026": "Rút gọn MBA tự động (SiMBA/GAMBA), nâng bytecode VM về LLVM IR và dịch ngược tăng cường LLM tích hợp Ghidra/IDA/Binary Ninja"
+    },
+    {
+      "ch": "03",
+      "title": "Thực thi Tượng trưng (angr/Z3) & Can thiệp Động (Frida/DBI)",
+      "originalTopic": "Mô hình trạng thái tượng trưng, Path Explosion, bộ giải SMT Z3 Bit-Vector, angr, mô phỏng Unicorn/Qiling, DBI Frida/Pin/DynamoRIO",
+      "status2026": "evolved",
+      "modern2026": "Concolic Execution lai Fuzzing theo độ phủ (LibAFL, SymCC, QSYM) kết hợp DBI tăng tốc phần cứng (Intel PT) và mô phỏng đa lõi"
+    },
+    {
+      "ch": "04",
+      "title": "Lỗ hổng Ngăn xếp, Tái sử dụng Mã & Phòng thủ Phần cứng",
+      "originalTopic": "System V AMD64 ABI, khung ngăn xếp, lý thuyết ROP/ret2libc/ret2csu/ret2dlresolve/SROP, Stack Canary, NX, ASLR",
+      "status2026": "evolved",
+      "modern2026": "Xóa __libc_csu_init (glibc 2.34), Intel CET Shadow Stack & IBT, ARM64 PAC/BTI, Clang CFI & SafeStack triệt tiêu ROP/SROP cổ điển"
+    },
+    {
+      "ch": "05",
+      "title": "Chuỗi Định dạng & Tràn Số Nguyên trong C/C++",
+      "originalTopic": "Quy ước va_list x86/x86-64, bộ phân tích vfprintf và đặc tả %n, tràn/cắt cụt số nguyên, Signed Overflow UB, lỗi tính kích thước cấp phát",
+      "status2026": "evolved",
+      "modern2026": "_FORTIFY_SOURCE=3, -Werror=format-security, C23 checked arithmetic (ckd_*), C++20 std::format, UBSan và ngôn ngữ kiểm tra tràn mặc định (Rust)"
+    },
+    {
+      "ch": "06",
+      "title": "Giải phẫu Nội tại Trình Cấp phát Glibc (ptmalloc2)",
+      "originalTopic": "Syscall brk/mmap, cấu trúc malloc_chunk & cờ A|M|P, Main/Thread Arena, vòng đời 5 tầng bin (tcache, fastbin, unsorted, smallbin, largebin) & top chunk",
+      "status2026": "evolved",
+      "modern2026": "ptmalloc2 vẫn là chuẩn Linux đa dụng; hệ thống nhạy cảm chuyển sang bộ cấp phát tách siêu dữ liệu ngoài băng (PartitionAlloc, Scudo, mimalloc)"
+    },
+    {
+      "ch": "07",
+      "title": "Các Lớp Lỗ hổng Heap & Gia cố Glibc 2.29–2.40",
+      "originalTopic": "An toàn không gian vs thời gian (UAF, Double-Free, Off-by-Null, unlink), tcache->key, Safe-Linking, xóa malloc hooks, _IO_validate_vtable",
+      "status2026": "evolved",
+      "modern2026": "Glibc 2.40 khóa chặt freelist/hooks/vtable; phòng thủ chủ đạo chuyển sang MiraclePtr Quarantine, ARM MTE phần cứng & Borrow Checker của Rust"
+    },
+    {
+      "ch": "08",
+      "title": "Bảo mật Nhân Linux & Kiến trúc Sandbox Hiện đại",
+      "originalTopic": "struct cred (COW/RCU), SLUB/kmalloc, SMEP/SMAP/KPTI/KASLR/KCFI/FineIBT, eBPF Verifier, Namespaces/cgroups v2/Seccomp/Landlock, Chromium Mojo & V8 Sandbox",
+      "status2026": "evolved",
+      "modern2026": "CONFIG_RANDOM_KMALLOC_CACHES, SLAB_BUCKETS, CR4 Pinning, FineIBT, Rust-for-Linux, Landlock LSM, V8 Ubercage + Intel PKU/MPK & MicroVMs"
+    }
+  ]
+}

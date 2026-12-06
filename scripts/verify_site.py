@@ -165,7 +165,7 @@ def main():
                     errors.append(f"[{bid}] Mangled LaTeX math containing <em> tag in ch{cid}.json: {mm.group(0)[:80]}")
                     break
 
-            for m in re.finditer(r'src="([^"]+)"', html):
+            for m in re.finditer(r'<img\b[^>]*\bsrc="([^"]+)"', no_code):
                 src = m.group(1)
                 if not src.startswith(f"./assets/books/{bid}/figures/"):
                     errors.append(f"[{bid}] Unexpected image path in ch{cid}: {src}")
