@@ -1,0 +1,95 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Kỹ thuật: Rust (1.0 / Edition 2021) → Thực tế Edition 2024 & 2026",
+  "subtitle": "Đánh giá khách quan 5 trụ cột thiết kế của Rust dưới góc nhìn hệ sinh thái công nghiệp 2026: Borrow Checker Polonius, Async Rust, Rust-for-Linux, tốc độ biên dịch Cranelift/lld và bài toán ổn định ABI.",
+  "pillars": [
+    {
+      "id": "borrow-checker-ergonomics",
+      "title": "1. Hệ thống Ownership & Borrow Checker → NLL, Edition 2024 & Polonius",
+      "status": "evolved",
+      "statusLabel": "Bất biến an toàn bộ nhớ giữ vững; cải thiện công thái học với Edition 2024 & Polonius",
+      "originalText": "Rust 1.0 dùng Lexical Lifetimes chặt cứng khiến nhiều mẫu mượn hợp lệ bị từ chối; ngay cả NLL trên Edition 2021 vẫn gặp hạn chế ở các nhánh điều kiện trả về tham chiếu và quy tắc thu bắt lifetime ngầm trong impl Trait.",
+      "reality2026": "Edition 2024 (từ Rust 1.85+) thống nhất quy tắc Precise Capturing (use<..>) cho RPIT, cải thiện phạm vi drop tạm trong if let/tail expressions, trong khi thuật toán phân tích mượn thế hệ mới Polonius và trình kiểm chứng MIRI (Tree Borrows) giúp vừa nới lỏng giới hạn giả tạo vừa siết chặt an toàn cho mã unsafe.",
+      "verdict": "Mô hình Ownership/XOR Aliasing đã chứng minh độ chín công nghiệp trong hạ tầng cloud, nhân hệ điều hành và trình duyệt; tuy nhiên đồ thị tự tham chiếu phức tạp vẫn đòi hỏi kiến trúc kiểu arena/handle thay vì con trỏ chéo."
+    },
+    {
+      "id": "async-ecosystem-pin",
+      "title": "2. Async Rust, Pin<P> & Phân mảnh Runtime (Tokio vs smol/embassy)",
+      "status": "evolved",
+      "statusLabel": "RPITIT & async fn trong trait đã ổn định; bài toán dyn async & chuẩn runtime còn đánh đổi",
+      "originalText": "Async/await ra mắt năm 2019 dựa trên Future::poll và Pin nhưng thiếu async fn trong trait, phải dùng macro async-trait cấp phát Box trên heap và chịu sự phân mảnh sâu giữa các runtime (Tokio, async-std).",
+      "reality2026": "Native async fn trong trait (AFIT) cho tĩnh dispatch đã ổn định, Tokio trở thành chuẩn thực tế trên máy chủ trong khi Embassy thống trị vi điều khiển nhúng không cấp phát heap. Tuy vậy, dyn Trait kết hợp async, hủy tác vụ an toàn (cancellation safety) và Async Drop vẫn là điểm phức tạp kỹ thuật lớn nhất của ngôn ngữ.",
+      "verdict": "Async Rust đạt hiệu năng và độ gọn bộ nhớ đỉnh cao cho I/O mật độ cực lớn, nhưng chỉ nên áp dụng khi workload thực sự bị nghẽn I/O thay vì dùng mặc định cho mọi dịch vụ nội bộ."
+    },
+    {
+      "id": "compiler-speed-backends",
+      "title": "3. Pipeline MIR/LLVM & Tốc độ Biên dịch → Cranelift, lld & Parallel Frontend",
+      "status": "evolved",
+      "statusLabel": "Chi phí Monomorphization vẫn là bản chất; độ trễ phát triển giảm rõ nhờ backend mới",
+      "originalText": "Rust dựa hoàn toàn vào LLVM ở cả bản debug lẫn release, kết hợp đơn hình hóa nặng và proc-macro khiến thời gian biên dịch dự án lớn kéo dài hàng chục phút.",
+      "reality2026": "Backend Cranelift (rustc_codegen_cranelift) phục vụ nhanh các chu kỳ debug, trình liên kết mặc định chuyển dần sang rust-lld/mold, cùng frontend song song (-Z threads) giúp rút ngắn rõ rệt vòng lặp sửa-biên dịch-chạy. Dù vậy, bản tối ưu hóa phát hành với LTO và cây phụ thuộc proc-macro lớn vẫn tiêu tốn CPU đáng kể.",
+      "verdict": "Kỷ luật tách crate workspace gọn, hạn chế lạm dụng proc-macro và sử dụng dynamic dispatch ở tầng không nóng vẫn là kỹ năng bắt buộc với kỹ sư Rust năm 2026."
+    },
+    {
+      "id": "unsafe-ffi-interop",
+      "title": "4. Unsafe Rust, C ABI & Giao tiếp C++ (cxx / bindgen / Rust-for-Linux)",
+      "status": "evolved",
+      "statusLabel": "Giao tiếp C chuẩn xác; tương tác C++ hiện đại vẫn cần cầu nối trung gian",
+      "originalText": "Rust giao tiếp trực tiếp với C qua extern \"C\" nhưng thiếu ABI ổn định của riêng Rust và không thể đọc trực tiếp template/exception của C++.",
+      "reality2026": "Edition 2024 buộc mọi khối extern phải đánh dấu unsafe extern để minh bạch hóa biên giới tin cậy. Hệ sinh thái cxx, autocxx và Crubit cho phép tích hợp an toàn dần vào codebase C++ khổng lồ (Chromium, Android, Windows), còn Rust-for-Linux đã bước vào các phân hệ driver sản xuất trên nhân Linux 6.x.",
+      "verdict": "Rust là ứng cử viên hàng đầu để thay thế dần các thành phần xử lý dữ liệu không tin cậy trong C/C++, nhưng chưa thể thay thế hoàn toàn hệ sinh thái plugin động yêu cầu ABI ngôn ngữ ổn định mà không bọc qua lớp C ABI."
+    },
+    {
+      "id": "security-memory-safety-mandate",
+      "title": "5. Vị thế Ngôn ngữ An toàn Bộ nhớ trong Chính sách & Hạ tầng 2026",
+      "status": "valid",
+      "statusLabel": "Khẳng định vai trò chuẩn mực cho hạ tầng an toàn bộ nhớ không GC",
+      "originalText": "Khoảng 70% lỗ hổng bảo mật nghiêm trọng trong các mã nguồn C/C++ quy mô lớn bắt nguồn từ lỗi an toàn bộ nhớ (Use-After-Free, Buffer Overflow, Data Race).",
+      "reality2026": "Các khuyến nghị bảo mật cấp quốc gia (CISA/NSA) và tiêu chuẩn kỹ thuật tại Google, Microsoft, AWS, Cloudflare đặt Rust làm lựa chọn mặc định cho dịch vụ hạ tầng mới, trình phân tích cú pháp, proxy mạng và công cụ phát triển (uv, ruff, swc, oxc, turbopack).",
+      "verdict": "Đánh đổi độ dốc đường cong học tập và thời gian biên dịch của Rust hoàn toàn xứng đáng cho phần mềm hệ thống dài hạn cần đồng thời độ tin cậy, bảo mật bộ nhớ và hiệu năng dự đoán được."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "originalTopic": "Biến bất biến mặc định, hệ kiểu nguyên thủy, slice/String, ADT enum, pattern matching, closure Fn/FnMut/FnOnce",
+      "status2026": "valid",
+      "modern2026": "Cú pháp cốt lõi ổn định tuyệt đối; bổ sung let-else, inline const và quy tắc Edition 2024 gọn hơn"
+    },
+    {
+      "ch": "02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "originalTopic": "Ownership/Borrowing, Lifetimes, Typestate, Zero-Cost Iterator, Trait & Blanket Implementation",
+      "status2026": "valid",
+      "modern2026": "Chuẩn hóa Precise Capturing (use<..>) cho impl Trait và tối ưu hóa kiểm tra mượn hướng tới Polonius"
+    },
+    {
+      "ch": "03",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "originalTopic": "Result/Option, toán tử ?, thiserror vs anyhow, cây module, Cargo Workspace, clippy/miri",
+      "status2026": "evolved",
+      "modern2026": "Cargo resolver v3 nhận thức MSRV, cargo-nextest, rust-lld mặc định và quy trình kiểm toán cargo-deny/vet"
+    },
+    {
+      "ch": "04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "originalTopic": "Stack/Heap, Fat Pointers, Niche Optimization, #[repr(C)], MIR → LLVM IR, Drop glue",
+      "status2026": "valid",
+      "modern2026": "Bổ sung backend Cranelift cho debug nhanh và mô hình hóa chính thức Tree Borrows trong MIRI"
+    },
+    {
+      "ch": "05",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "originalTopic": "Send/Sync, Mutex/Atomic, Async/Await & Pin state machines, Tokio, extern \"C\" & bindgen/cxx",
+      "status2026": "evolved",
+      "modern2026": "Edition 2024 bắt buộc unsafe extern; AFIT ổn định; tích hợp sâu Rust-for-Linux và Crubit/cxx"
+    },
+    {
+      "ch": "06",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "originalTopic": "5 trục phản biện: kiến trúc borrowck/async, nợ lịch sử, ngưỡng gãy compile/bloat, ABI/toolchain và anti-patterns",
+      "status2026": "evolved",
+      "modern2026": "Đánh giá khách quan vị trí của Rust cạnh Zig, C++26, Go và hệ sinh thái công cụ phát triển tốc độ cao 2026"
+    }
+  ]
+}

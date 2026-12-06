@@ -1,0 +1,95 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Kỹ thuật: Python Cổ điển (3.8–3.10) → Python 3.13/3.14 (2026)",
+  "subtitle": "Kiểm định 5 trụ cột cú pháp, máy ảo CPython, mô hình đồng thời không GIL, giao tiếp native ABI và hệ sinh thái toolchain của Python trong thực tế kỹ thuật năm 2026.",
+  "pillars": [
+    {
+      "id": "syntax-typing-evolution",
+      "title": "1. Cú pháp Hiện đại & Hệ Kiểu Tĩnh: TypeVar/f-string → PEP 695/696, Deferred Annotations & t-strings",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa cú pháp Generics bản địa, đánh giá kiểu lười & nội suy an toàn",
+      "originalText": "Python 3.8–3.10 phải khai báo TypeVar/Generic rườm rà ở cấp module, chịu chi phí đánh giá type annotation ngay lúc import (hoặc dùng mẹo chuỗi hóa PEP 563 gây gãy runtime introspection), và thiếu cơ chế nội suy chuỗi có cấu trúc an toàn cho SQL/HTML.",
+      "reality2026": "Python 3.12–3.14 chuẩn hóa toàn diện cú pháp kiểu và chuỗi: PEP 695 & PEP 696 đưa tham số kiểu và giá trị mặc định trực tiếp vào def/class/type; Python 3.14 (PEP 649/749) áp dụng mặc định hàm __annotate__ đánh giá trì hoãn qua annotationlib chấm dứt xung đột giữa tốc độ import và Pydantic/FastAPI; đồng thời PEP 750 bổ sung Template Strings (t\"...\") tách bạch chuỗi tĩnh và biểu thức nội suy chống injection ngay tầng cú pháp.",
+      "verdict": "Dù type hints vẫn bị xóa tại runtime (gradual typing), cú pháp kiểu và chuỗi của Python 3.13/3.14 đã đạt độ chín cao, giảm hẳn mã mẫu và loại bỏ nhiều cái bẫy kỹ thuật kinh niên."
+    },
+    {
+      "id": "cpython-vm-jit-gc",
+      "title": "2. Lõi Máy ảo CPython: Vòng lặp ceval tĩnh & GC Gen-2 STW → PEP 659, Tail-Call, Copy-and-Patch JIT & Incremental GC",
+      "status": "evolved",
+      "statusLabel": "Tái kiến trúc lõi thực thi & GC, nhưng vẫn bị giới hạn bởi C-API boxing",
+      "originalText": "CPython truyền thống cấp phát PyFrameObject trên heap cho mọi lời gọi hàm, chạy bytecode đa hình không chuyên biệt hóa, và chịu các cơn dừng Stop-The-World hàng trăm mili-giây khi Cyclic GC quét toàn bộ Generation 2.",
+      "reality2026": "CPython 3.11–3.14 chuyển sang khung ngăn xếp liên tục không cấp phát heap, zero-cost exception tables, Tier-1 Adaptive Specializing Interpreter (PEP 659), trình thông dịch Tail-Call (3.14) tối ưu dự đoán nhánh CPU, Incremental Cyclic GC (3.14) cắt giảm >10x độ trễ dừng dài, và Tier-2 Copy-and-Patch JIT (PEP 744) dùng stencil LLVM dựng sẵn. Tuy vậy, do hợp đồng C-API khóa chặt con trỏ PyObject* hộp hóa, JIT mới đạt mức tăng tốc khiêm tốn ~5–15% thay vì bước nhảy bậc độ lớn như V8/LuaJIT.",
+      "verdict": "CPython 3.14 là bản CPython nhanh và mượt độ trễ đuôi nhất lịch sử, nhưng ranh giới hiệu năng vật lý của mô hình heap-first boxing vẫn yêu cầu đẩy vòng lặp tính toán dày đặc sang C/Rust/CUDA."
+    },
+    {
+      "id": "concurrency-nogil-subinterpreters",
+      "title": "3. Đồng thời & Đa lõi: Độc tôn GIL + multiprocessing → Free-Threaded (3.14t), Subinterpreters & TaskGroup",
+      "status": "evolved",
+      "statusLabel": "Gỡ bỏ GIL bước vào hỗ trợ chính thức; bổ sung Subinterpreters & Structured Concurrency",
+      "originalText": "Trong nhiều thập kỷ, mọi mã bytecode Python đa luồng đều bị Global Interpreter Lock tuần tự hóa trên 1 lõi CPU; muốn tận dụng đa lõi bắt buộc phải fork/spawn nhiều tiến trình qua multiprocessing tốn RAM và chi phí pickle.",
+      "reality2026": "Năm 2026 đánh dấu kỷ nguyên đa lõi thực thụ trong một tiến trình duy nhất: Free-Threaded Python (PEP 703 → PEP 779) được hỗ trợ chính thức ở 3.14t với Biased Refcounting, Per-Object PyMutex, QSBR và mimalloc (phụ phí đơn luồng rút từ ~35% xuống còn ~5–10%); Python 3.14 bổ sung stdlib concurrent.interpreters (PEP 734) cho song song cô lập không data race; asyncio.TaskGroup + except* chuẩn hóa đồng thời có cấu trúc cho I/O; và multiprocessing đổi mặc định Linux sang forkserver an toàn.",
+      "verdict": "Sự tồn tại song song của asyncio (I/O), Free-Threaded (shared-memory CPU) và Subinterpreters (isolated CPU) tháo gỡ rào cản kiến trúc lớn nhất của Python suốt 30 năm qua."
+    },
+    {
+      "id": "ffi-abi-boundary",
+      "title": "4. Ranh giới Native & ABI: C-API thủ công / Cython → Rust PyO3 & Phân tách Wheel GIL vs Free-Threaded",
+      "status": "evolved",
+      "statusLabel": "PyO3/maturin trở thành chuẩn vàng viết extension mới; nhưng ABI bị phân đôi tạm thời",
+      "originalText": "Mở rộng hiệu năng cho Python chủ yếu viết bằng C/C++ thủ công (dễ rò rỉ Py_INCREF/Py_DECREF hoặc tràn bộ đệm) hoặc Cython, phân phối qua wheel gắn chặt từng phiên bản Python hoặc Stable ABI (abi3).",
+      "reality2026": "Rust kết hợp PyO3 và maturin đã trở thành lựa chọn số một để xây dựng lõi hiệu năng cao cho thư viện Python (Pydantic v2, Polars, Ruff, cryptography) nhờ an toàn bộ nhớ lúc biên dịch và hỗ trợ trực tiếp gil_used = false. Tuy nhiên, việc PyObject phình từ 16B lên 32B trong bản Free-Threaded tạo ra cuộc phân tách ABI lớn giữa wheel cp313/cp314 và cp313t/cp314t, khiến abi3 tạm thời chưa dùng chung được và chỉ một extension cũ chưa opt-in cũng đủ tự động bật lại GIL lúc import.",
+      "verdict": "Kết hợp Python + Rust/PyO3 là kiến trúc hai ngôn ngữ mạnh nhất năm 2026, nhưng các nhóm chuyển lên 3.14t bắt buộc phải kiểm toán chặt toàn bộ cây phụ thuộc C-extension."
+    },
+    {
+      "id": "toolchain-packaging-2026",
+      "title": "5. Đóng gói & Toolchain: setup.py + pip/poetry/flake8/black → uv + ruff + pyproject.toml (PEP 735/751)",
+      "status": "evolved",
+      "statusLabel": "Cuộc hợp nhất tốc độ cao bằng công cụ lõi Rust chấm dứt thời kỳ phân mảnh",
+      "originalText": "Hệ sinh thái công cụ Python khét tiếng vì chậm và chồng chéo: lập trình viên phải ghép nối pyenv, virtualenv, pip/pip-tools/poetry, flake8, isort, black, mypy và chạy setup.py chứa mã thực thi tùy ý.",
+      "reality2026": "Năm 2026, chuẩn khai báo tĩnh pyproject.toml (PEP 517/621/735 Dependency Groups, PEP 751 pylock.toml, PEP 723 inline scripts) kết hợp bộ công cụ viết bằng Rust gồm uv (quản lý Python, venv, resolver, lockfile, workspace) và ruff (lint + format) rút thời gian cài đặt môi trường và kiểm tra CI từ hàng phút xuống dưới một giây; thế hệ type checker viết bằng Rust (ty, pyrefly) cũng bắt đầu bổ sung bên cạnh basedpyright và mypy.",
+      "verdict": "Nỗi đau trải nghiệm lập trình viên (DX) về quản lý gói và lint của Python đã gần như được giải quyết triệt để nhờ cuộc cách mạng Rust tooling."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "originalTopic": "Name binding, kiểu nguyên thủy, collections, slicing, control flow, functions & closures",
+      "status2026": "evolved",
+      "modern2026": "PEP 634–636 match/case, PEP 709 inlined comprehensions, PEP 695/696 Generics & PEP 649/749 Deferred Annotations (3.14)"
+    },
+    {
+      "ch": "02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "originalTopic": "Descriptors, Metaclasses, C3 MRO, Generators, Context Managers & Decorators",
+      "status2026": "evolved",
+      "modern2026": "@dataclass(slots=True, frozen=True, kw_only=True), Protocol, copy.replace (3.13) & Template Strings t\"...\" PEP 750 (3.14)"
+    },
+    {
+      "ch": "03",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "originalTopic": "try/except, PEP 451 import machinery, packages, pip/virtualenv/setup.py",
+      "status2026": "evolved",
+      "modern2026": "Zero-cost exception tables, ExceptionGroup/except*, PEP 758 bare except, pyproject.toml (PEP 735/751) & Rust toolchain uv + ruff"
+    },
+    {
+      "ch": "04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "originalTopic": "PyObject 16B header, pymalloc, Reference Counting + 3-gen Cyclic GC, bytecode loop",
+      "status2026": "evolved",
+      "modern2026": "32B Free-Threaded PyObject, mimalloc, Incremental Cyclic GC (3.14), PEP 659 Specializer, Tail-Call Interpreter & PEP 744 Copy-and-Patch JIT"
+    },
+    {
+      "ch": "05",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "originalTopic": "asyncio, threading dưới GIL, multiprocessing fork, ctypes & C-API/Cython",
+      "status2026": "evolved",
+      "modern2026": "Free-Threaded 3.14t (PEP 703/779, Biased RC & QSBR), concurrent.interpreters (PEP 734), TaskGroup, forkserver default & Rust PyO3"
+    },
+    {
+      "ch": "06",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "originalTopic": "Dynamic binding overhead, GIL bottlenecks, packaging fragmentation",
+      "status2026": "evolved",
+      "modern2026": "Phân tích ngưỡng gãy pointer chasing/CoW, phụ phí 5–10% & RAM 32B của 3.14t, phân tách ABI wheel cp314 vs cp314t và định vị thay thế 2026"
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật C/C++: Chuẩn Cổ điển → C23 & C++23/26 (2026)",
+  "subtitle": "Kiểm định khách quan 5 trụ cột tiến hóa từ nền tảng C99/C++11–17 kinh điển (Learn X in Y Minutes) sang thực tế chuẩn hóa, ABI, toolchain và hệ sinh thái sản xuất năm 2026.",
+  "pillars": [
+    {
+      "id": "c23-modernization",
+      "title": "1. C Hiện đại hóa Thực chất: Từ C99/C11 → C23 (ISO/IEC 9899:2024)",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa chính thức typeof, constexpr, nullptr, _BitInt & #embed",
+      "originalText": "Tài liệu C kinh điển dựa trên C99/C11 với hằng số dùng #define/enum, con trỏ rỗng NULL nhập nhằng giữa 0 và (void*)0, hàm void f() không rõ tham số kiểu K&R, thiếu kiểu số nguyên độ rộng tùy ý và phải dùng script ngoài để nhúng dữ liệu nhị phân.",
+      "reality2026": "ISO/IEC 9899:2024 (C23) đã được triển khai rộng rãi trên GCC 14/15 và Clang 19–21: bổ sung nullptr (nullptr_t), constexpr cho đối tượng, typeof/typeof_unqual, auto suy luận kiểu, _BitInt(N) không integer promotion, #embed nhúng nhị phân trực tiếp, <stdckdint.h> chống tràn, enum có kiểu nền cố định, và chấm dứt hoàn toàn nguyên mẫu hàm K&R.",
+      "verdict": "C23 là bản nâng cấp thực dụng nhất của C trong 25 năm qua — giữ nguyên triết lý ABI đơn giản, không thêm runtime ẩn, nhưng loại bỏ hàng loạt macro thủ công và bẫy tiền xử lý tồn tại từ thập niên 1980."
+    },
+    {
+      "id": "cpp-abstraction-reflection",
+      "title": "2. C++ Từ Templates SFINAE → Concepts, Ranges, std::mdspan & Reflection P2996",
+      "status": "evolved",
+      "statusLabel": "C++23 ổn định; C++26 hoàn tất Static Reflection & Contracts",
+      "originalText": "C++11/14/17 dựa vào SFINAE phức tạp, vòng lặp iterator thủ công, không có kiểu đa chiều chuẩn, thiếu kiểu kết quả lỗi không ngoại lệ và hoàn toàn mù về cấu trúc struct tại compile-time (phụ thuộc macro hoặc codegen như Qt moc/protoc).",
+      "reality2026": "C++20/23 mang lại Concepts với subsumption, Ranges lazy pipeline (kèm ranges::to), Deducing this, std::expected<T, E> monadic và std::mdspan với toán tử [i, j]. Đến năm 2026, C++26 đánh dấu bước ngoặt lịch sử với Static Reflection (P2996: ^^T, [:r:], template for), Contracts (P2900), Erroneous Behavior (P2795) và std::inplace_vector.",
+      "verdict": "Độ biểu đạt zero-overhead của C++23/26 đã đạt tầm cao mới, nhưng đòi hỏi kỷ luật nghiêm ngặt (Rule of Zero, tránh dangling views) vì toàn bộ cú pháp cũ vẫn tồn tại song song để bảo toàn tương thích ngược."
+    },
+    {
+      "id": "abi-layout-and-ub",
+      "title": "3. Bố cục Bộ nhớ, Itanium vs MSVC ABI & Bẫy Trình tối ưu hóa UB",
+      "status": "valid",
+      "statusLabel": "Quy luật ABI bất biến; áp lực đóng băng ABI ngày càng lớn",
+      "originalText": "Các tài liệu nhập môn thường chỉ mô tả struct/class và con trỏ ở mức khái niệm mà bỏ qua tail padding, chênh lệch vtable Itanium vs MSVC, Strict Aliasing (TBAA) và những đánh đổi của việc đóng băng ABI thư viện chuẩn.",
+      "reality2026": "Sự bất tương thích giữa Itanium C++ ABI (Linux/macOS) và MSVC ABI (Windows) cùng cam kết đóng băng ABI của libstdc++/MSVC vẫn nguyên vẹn năm 2026, khiến các điểm nghẽn lịch sử (std::unordered_map cấp phát từng nút, std::regex chậm, std::unique_ptr truyền qua stack thay vì thanh ghi) không thể sửa trong chỗ. C++20/23 cung cấp std::bit_cast và std::start_lifetime_as để tránh bẫy TBAA/UB.",
+      "verdict": "Kỹ sư hệ thống bắt buộc phải nắm sâu padding, alignas, vptr/thunk, TBAA và dùng extern \"C\" với Opaque Handle tại mọi ranh giới thư viện động (.so/.dll)."
+    },
+    {
+      "id": "modules-and-toolchain",
+      "title": "4. Hệ thống Module (C++20 Modules) & Chuỗi Build/Package 2026",
+      "status": "evolved",
+      "statusLabel": "import std; và CMake 3.30+ P1689 sẵn sàng; BMI vẫn không di động",
+      "originalText": "Dự án C/C++ truyền thống chịu đựng vụ nổ #include văn bản lặp lại hàng trăm nghìn dòng mỗi đơn vị dịch, ô nhiễm macro giữa các header, và cấu hình Makefile/CMake rời rạc thiếu trình quản lý gói tiêu chuẩn.",
+      "reality2026": "CMake 3.30+ kết hợp Ninja, quét phụ thuộc P1689 và import std; đã đi vào sản xuất trên MSVC, Clang và GCC 15; Meson thống trị hệ C23 Linux; vcpkg (manifest mode) và Conan 2.0 chuẩn hóa quản lý phụ thuộc nhị phân; bộ ASan/UBSan/TSan trở thành cổng bắt buộc trong CI. Tuy vậy, tệp BMI (.pcm/.ifc/.gcm) vẫn gắn cứng theo compiler/flags.",
+      "verdict": "Toolchain 2026 đã cải thiện rõ rệt so với 5 năm trước, nhưng chi phí tích hợp build/package và ma trận ABI vẫn là nhược điểm lớn nhất của C/C++ khi đặt cạnh Rust Cargo hay Zig."
+    },
+    {
+      "id": "concurrency-safety-landscape",
+      "title": "5. Đồng thời (Coroutines/P2300) & Vị thế Trước Áp lực Memory Safety 2026",
+      "status": "evolved",
+      "statusLabel": "P2300 std::execution chuẩn hóa; Rust/Zig chiếm lĩnh biên mạng mới",
+      "originalText": "Lập trình đồng thời trước đây xoay quanh std::thread thô (dễ gọi std::terminate), mutex và callback bất đồng bộ lồng nhau; C/C++ từng là lựa chọn mặc định duy nhất cho gần như mọi phần mềm hệ thống.",
+      "reality2026": "C++20/23/26 chuyển dịch sang std::jthread + stop_token, Stackless Coroutines (std::generator, HALO) và khung bất đồng bộ có cấu trúc std::execution (P2300) phủ từ CPU đến GPU. Đồng thời, dưới khuyến nghị an toàn bộ nhớ từ CISA/NSA và doanh nghiệp lớn, các parser biên mạng và dịch vụ greenfield đang chuyển mạnh sang Rust, còn C23/C++26 giữ vững vị thế lõi ở GPU/AI (CUDA/GGML), game engine AAA, trình biên dịch và hệ thống nhúng kế thừa.",
+      "verdict": "Chọn đúng bài toán là quyết định kiến trúc quan trọng nhất năm 2026: giữ C23/C++23/26 nơi hệ sinh thái native/GPU/HFT đòi hỏi, và chọn Rust/Go/Zig cho dịch vụ mạng hoặc dự án greenfield ưu tiên memory safety."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "originalTopic": "Kiểu nguyên thủy C99/C++11, mảng, chuỗi C/std::string, tham chiếu, lambda & template cơ bản",
+      "status2026": "evolved",
+      "modern2026": "C23 (_BitInt, typeof, constexpr, nullptr, auto) & C++23 (std::span, string_view, flat_map, variant, abbreviated concepts)"
+    },
+    {
+      "ch": "02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "originalTopic": "RAII cơ bản, rvalue reference C++11, smart pointers & SFINAE",
+      "status2026": "evolved",
+      "modern2026": "C23 #embed & <stdckdint.h>; C++23 Deducing this, Ranges + ranges::to, std::mdspan [i,j]; C++26 Reflection P2996 & Contracts"
+    },
+    {
+      "ch": "03",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "originalTopic": "try/catch, mã lỗi C, #include header guard & Makefile truyền thống",
+      "status2026": "evolved",
+      "modern2026": "C++23 std::expected monadic, C++20 Modules + import std;, CMake 3.30+ P1689/Ninja, Meson, vcpkg/Conan 2 & ASan/UBSan"
+    },
+    {
+      "ch": "04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "originalTopic": "Stack/Heap, struct padding cơ bản, vtable khái niệm và ép kiểu con trỏ",
+      "status2026": "valid",
+      "modern2026": "Giải phẫu Itanium vs MSVC ABI (vptr/thunk/vbtable), [[no_unique_address]], SSO/SBO, TBAA, std::bit_cast & start_lifetime_as"
+    },
+    {
+      "ch": "05",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "originalTopic": "std::thread, mutex cơ bản và liên kết hàm C thuần",
+      "status2026": "evolved",
+      "modern2026": "Acquire-Release trên x86-64 TSO vs ARM64 LDAR/STLR, std::jthread, Stackless Coroutines/HALO, P2300 std::execution & C ABI Exception Firewall"
+    },
+    {
+      "ch": "06",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "originalTopic": "Liệt kê nhanh một vài quirk của C/C++ (object slicing, NULL == 0)",
+      "status2026": "evolved",
+      "modern2026": "Phản biện 5 trục tầng compiler/ABI (monomorphization, UB traps, unordered_map/unique_ptr ABI cliffs, dual ABI) & bối cảnh Rust/C++26"
+    }
+  ]
+}

@@ -1,0 +1,191 @@
+{
+  "categories": [
+    "Quản lý Bộ nhớ & Allocator",
+    "Hệ kiểu & Siêu lập trình comptime",
+    "Xử lý Lỗi & Luồng Điều khiển",
+    "Bố cục Bộ nhớ & Đường ống Biên dịch",
+    "Đồng thời, FFI & Toolchain 2026"
+  ],
+  "terms": [
+    {
+      "id": "explicit-allocator-vtable",
+      "term": "Giao diện Allocator Tường minh & VTable (std.mem.Allocator)",
+      "en": "Explicit Allocator Interface & VTable",
+      "category": "Quản lý Bộ nhớ & Allocator",
+      "chapters": ["02", "04", "06"],
+      "status2026": "evolved",
+      "summary": "Con trỏ béo 16 byte gồm { ptr: *anyopaque, vtable: *const VTable } được truyền tường minh vào mọi hàm cần cấp phát bộ nhớ động thay vì dùng malloc toàn cục ngầm.",
+      "deepDive": "Từ Zig 0.14, VTable gồm 4 con trỏ hàm: alloc, resize, remap (hỗ trợ mremap không sao chép) và free, nhận kèm std.mem.Alignment (log2 alignment 1 byte) và địa chỉ trả về phục vụ ghi dấu vết rò rỉ. Cơ chế này cho phép ghép tầng linh hoạt (StackFallback + Arena + DebugAllocator) nhưng phát sinh chi phí gọi gián tiếp vtable trên đường nóng nếu không gom lô."
+    },
+    {
+      "id": "debug-allocator-gpa",
+      "term": "DebugAllocator (trước đây là GeneralPurposeAllocator)",
+      "en": "DebugAllocator / GeneralPurposeAllocator (GPA)",
+      "category": "Quản lý Bộ nhớ & Allocator",
+      "chapters": ["02", "03", "06"],
+      "status2026": "evolved",
+      "summary": "Bộ cấp phát an toàn dùng cho Debug và kiểm thử với khả năng tự động phát hiện rò rỉ bộ nhớ, double-free và use-after-free kèm stack trace.",
+      "deepDive": "Trong Zig 0.14, GeneralPurposeAllocator được đổi tên thành DebugAllocator để chấm dứt hiểu nhầm mang lên môi trường ReleaseFast. Thay vào đó, sản xuất đa luồng chuyển sang std.heap.smp_allocator hoặc c_allocator giúp tăng thông lượng gấp 5–20 lần."
+    },
+    {
+      "id": "arena-and-fixed-buffer-allocator",
+      "term": "ArenaAllocator & FixedBufferAllocator",
+      "en": "ArenaAllocator & FixedBufferAllocator",
+      "category": "Quản lý Bộ nhớ & Allocator",
+      "chapters": ["02", "04", "06"],
+      "status2026": "valid",
+      "summary": "Hai chiến lược cấp phát bump-pointer cực nhanh: Arena thu hồi toàn bộ vùng nhớ cùng lúc khi kết thúc vòng đời tác vụ; FixedBuffer cấp phát 0-syscall trên mảng byte tĩnh hoặc stack.",
+      "deepDive": "ArenaAllocator hỗ trợ arena.reset(.retain_capacity) để tái sử dụng trang nhớ giữa các vòng lặp request mà không gọi lại OS. Ngược lại, FixedBufferAllocator chỉ thu hồi được khối nhớ cấp phát gần nhất khi gọi free, đòi hỏi thiết kế kích thước bộ đệm cẩn trọng để tránh phân mảnh."
+    },
+    {
+      "id": "unmanaged-containers",
+      "term": "Cấu trúc Dữ liệu Unmanaged (ArrayListUnmanaged / HashMapUnmanaged)",
+      "en": "Unmanaged Standard Containers",
+      "category": "Quản lý Bộ nhớ & Allocator",
+      "chapters": ["01", "02", "06"],
+      "status2026": "evolved",
+      "summary": "Các bộ sưu tập không lưu trường Allocator 16 byte bên trong struct mà nhận tham số allocator trực tiếp ở từng lời gọi đột biến (append, put, deinit).",
+      "deepDive": "Giúp tiết kiệm 16 byte trên mỗi thực thể lồng nhau, cho phép khởi tạo 0-chi-phí bằng Decl Literal (.empty chuẩn Zig 0.14+) và trở thành thiết kế mặc định của std.ArrayList từ Zig 0.15."
+    },
+    {
+      "id": "comptime-evaluation",
+      "term": "Đánh giá Thời điểm Biên dịch (comptime) & Type Reification",
+      "en": "Comptime Evaluation & Type Reification (@typeInfo / @Type)",
+      "category": "Hệ kiểu & Siêu lập trình comptime",
+      "chapters": ["01", "02", "04", "06"],
+      "status2026": "valid",
+      "summary": "Thực thi trực tiếp mã Zig trong pha phân tích ngữ nghĩa (Sema), coi kiểu dữ liệu (type) là giá trị hạng nhất để sinh cấu trúc generic, phản xạ tĩnh và tính sẵn bảng tra cứu.",
+      "deepDive": "Thay thế hoàn toàn C preprocessor, C++ templates và Rust proc-macros. Mọi kiểu tạo ra được chuẩn hóa (interned) trong InternPool theo khóa (hàm, tham số comptime) và chịu giới hạn vòng lặp EvalBranchQuota để chống treo trình biên dịch."
+    },
+    {
+      "id": "duck-typed-anytype",
+      "term": "Giao diện Vịt Tĩnh qua anytype",
+      "en": "Compile-time Duck Typing via anytype",
+      "category": "Hệ kiểu & Siêu lập trình comptime",
+      "chapters": ["02", "05", "06"],
+      "status2026": "evolved",
+      "summary": "Cơ chế đa hình tĩnh không cần cú pháp generic hay trait bound: kiểu đối số được suy diễn tại điểm gọi và kiểm tra phương thức/trường trong quá trình đơn hình hóa.",
+      "deepDive": "Đem lại sự gọn nhẹ cú pháp nhưng đánh đổi khả năng kiểm tra kiểu mô-đun, gây phình mã máy do monomorphization và khiến công cụ ZLS khó gợi ý hoàn thành mã. Trong Zig 0.15, std.Io.Reader/Writer đã từ bỏ anytype để chuyển sang giao diện xâm lấn không generic."
+    },
+    {
+      "id": "result-location-semantics",
+      "term": "Ngữ nghĩa Vị trí Kết quả (Result Location Semantics — RLS)",
+      "en": "Result Location Semantics (RLS)",
+      "category": "Hệ kiểu & Siêu lập trình comptime",
+      "chapters": ["01", "04", "06"],
+      "status2026": "valid",
+      "summary": "Cơ chế truyền kiểu đích và địa chỉ ô nhớ đích từ ngoài vào trong để khởi tạo trực tiếp literal (.{ ... }) tại chỗ mà không tạo bản sao tạm trên stack.",
+      "deepDive": "RLS mở khóa cú pháp Decl Literal (.empty) ở Zig 0.14 và là nền tảng để khởi tạo tại chỗ các struct tự tham chiếu hoặc giao diện xâm lấn dùng @fieldParentPtr."
+    },
+    {
+      "id": "error-union-and-return-traces",
+      "term": "Error Union (!T) & Error Return Traces",
+      "en": "Error Union (!T) & Stack-Allocated Error Return Traces",
+      "category": "Xử lý Lỗi & Luồng Điều khiển",
+      "chapters": ["01", "03", "04"],
+      "status2026": "valid",
+      "summary": "Kiểu hợp nhất mang thẻ mã lỗi toàn cục u16 hoặc giá trị hợp lệ T, kết hợp cơ chế ghi vết lan truyền lỗi trên stack không cần stack unwinding.",
+      "deepDive": "Loại bỏ hoàn toàn chi phí bảng .eh_frame/DWARF của ngoại lệ C++. Trong Debug và ReleaseSafe, mỗi bước try hoặc return err ghi địa chỉ lệnh vào bộ đệm vòng cố định trên stack với chi phí bằng 0 trên đường thành công."
+    },
+    {
+      "id": "defer-and-errdefer",
+      "term": "Dọn dẹp Phạm vi Tất định (defer & errdefer)",
+      "en": "Lexical-Scope Cleanup (defer / errdefer)",
+      "category": "Xử lý Lỗi & Luồng Điều khiển",
+      "chapters": ["02", "05", "06"],
+      "status2026": "valid",
+      "summary": "Đăng ký mã giải phóng tài nguyên chạy theo thứ tự LIFO khi thoát khối từ vựng hiện tại (defer) hoặc chỉ khi thoát bằng đường lỗi (errdefer |err|).",
+      "deepDive": "Thay thế RAII/destructor ẩn bằng mã giải phóng hiển thị tường minh ngay cạnh điểm cấp phát; đặc biệt hiệu quả cho hàm khởi tạo đa bước (transactional init), nhưng đòi hỏi kỷ luật lập trình vì compiler không tự bắt lỗi quên deinit."
+    },
+    {
+      "id": "labeled-switch",
+      "term": "Biểu thức Switch Gán nhãn (Labeled Switch)",
+      "en": "Labeled Switch with continue :label",
+      "category": "Xử lý Lỗi & Luồng Điều khiển",
+      "chapters": ["01", "06"],
+      "status2026": "evolved",
+      "summary": "Tính năng từ Zig 0.14 cho phép gán nhãn cho switch và dùng continue :label next_state để nhảy thẳng sang nhánh kế tiếp mà không cần vòng lặp while bọc ngoài.",
+      "deepDive": "Biên dịch thành bảng nhảy trực tiếp (indirect jump table) tương đương tiện ích computed goto của GCC, cải thiện rõ rệt tỷ lệ dự đoán nhánh CPU trong máy ảo bytecode, bộ phân tích cú pháp và máy trạng thái giao thức."
+    },
+    {
+      "id": "packed-and-extern-struct",
+      "term": "Struct Nén Bit (packed struct) & Struct ABI C (extern struct)",
+      "en": "Bit-Exact packed struct & C-ABI extern struct",
+      "category": "Bố cục Bộ nhớ & Đường ống Biên dịch",
+      "chapters": ["02", "04", "05", "06"],
+      "status2026": "valid",
+      "summary": "Hai bổ nghĩa kiểm soát bố cục bộ nhớ tường minh: extern struct tuân thủ thứ tự trường và padding theo C ABI; packed struct(BackingInt) nén chặt từng bit không đệm từ LSB.",
+      "deepDive": "Trái với struct mặc định nơi compiler tự do sắp xếp lại trường để thu gọn kích thước, packed struct hỗ trợ con trỏ lệch bit *align(1:bit_offset:host_size) T và @bitCast tức thời, nhưng truy cập trường lẻ bit chịu chi phí đọc-sửa-ghi mặt nạ bit."
+    },
+    {
+      "id": "slice-fat-pointer-and-sentinels",
+      "term": "Slice Fat Pointer ([]T) & Kiểu Canh gác (Sentinel [:0]T)",
+      "en": "Slice Fat Pointer & Sentinel-Terminated Types",
+      "category": "Bố cục Bộ nhớ & Đường ống Biên dịch",
+      "chapters": ["01", "04", "05"],
+      "status2026": "valid",
+      "summary": "Cặp { ptr: [*]T, len: usize } kích thước 16 byte trên 64-bit cung cấp an toàn biên runtime, cùng biến thể [:0]T bảo đảm có phần tử kết thúc 0 tương thích chuỗi C.",
+      "deepDive": "Tách bạch hoàn toàn con trỏ đơn *T (không cho số học con trỏ), con trỏ mảng [*]T và slice []T giúp ngăn chặn phần lớn lỗi tràn bộ đệm kinh điển của C ngay tại hệ kiểu."
+    },
+    {
+      "id": "field-parent-ptr-intrusive-interface",
+      "term": "Giao diện Xâm lấn qua @fieldParentPtr",
+      "en": "Intrusive Interface Pattern via @fieldParentPtr",
+      "category": "Bố cục Bộ nhớ & Đường ống Biên dịch",
+      "chapters": ["02", "04", "06"],
+      "status2026": "evolved",
+      "summary": "Kỹ thuật nhúng trường giao diện (như std.Io.Reader) trực tiếp trong struct triển khai và tính ngược con trỏ struct cha bằng một phép trừ offset hằng số.",
+      "deepDive": "Trở thành mẫu đa hình động chủ đạo trong Zig 0.15 cho hệ thống I/O có đệm, loại bỏ monomorphization bloat của anytype nhưng yêu cầu địa chỉ struct cha phải được ghim ổn định trong bộ nhớ."
+    },
+    {
+      "id": "stage2-zir-air-pipeline",
+      "term": "Đường ống Biên dịch Stage 2 (AST SoA → ZIR → Sema → AIR)",
+      "en": "Zig Stage 2 Data-Oriented Compiler Pipeline",
+      "category": "Bố cục Bộ nhớ & Đường ống Biên dịch",
+      "chapters": ["01", "04", "06"],
+      "status2026": "evolved",
+      "summary": "Kiến trúc trình biên dịch tự chủ viết bằng Zig tổ chức AST và ZIR theo mảng Structure-of-Arrays (SoA), phân tích ngữ nghĩa lười và hỗ trợ nhiều backend codegen.",
+      "deepDive": "Từ Zig 0.15, backend x86-64 tự chủ thay thế LLVM làm mặc định cho chế độ Debug trên Linux/macOS kèm bộ liên kết tăng dần (-fincremental), rút ngắn mạnh thời gian biên dịch lặp trong khi vẫn giữ LLVM cho các bản ReleaseFast/ReleaseSafe."
+    },
+    {
+      "id": "colorless-async-std-io",
+      "term": "I/O Bất đồng bộ Không màu (std.Io Colorless Async I/O)",
+      "en": "Colorless Async I/O via Explicit std.Io Interface",
+      "category": "Đồng thời, FFI & Toolchain 2026",
+      "chapters": ["05", "06"],
+      "status2026": "evolved",
+      "summary": "Kiến trúc đồng thời thế hệ mới (2025–2026) truyền tham số io: std.Io tương tự Allocator để tách rời mã thư viện khỏi chiến lược thực thi (Threaded, Evented io_uring/kqueue hay SingleThreaded).",
+      "deepDive": "Thay thế thiết kế stackless coroutine cũ đã bị xóa từ Zig 0.11. Phân biệt rõ io.async (tối ưu song song tùy chọn) với io.concurrent (bắt buộc đồng thời thực sự chống deadlock) và hỗ trợ hủy tác vụ có cấu trúc qua errdefer."
+    },
+    {
+      "id": "c-import-and-zig-cc",
+      "term": "Biên dịch Chéo Kín zig cc & Dịch Header @cImport / translate-c",
+      "en": "Hermetic Cross-Compilation (zig cc) & C Header Translation",
+      "category": "Đồng thời, FFI & Toolchain 2026",
+      "chapters": ["03", "05", "06"],
+      "status2026": "evolved",
+      "summary": "Trình biên dịch C/C++ tích hợp Clang + LLD kèm bộ header/CRT nén sẵn cho musl, glibc đa phiên bản, mingw-w64 và WASI cùng khả năng dịch trực tiếp header .h sang Zig.",
+      "deepDive": "Cho phép biên dịch chéo sang mọi mục tiêu từ một máy chủ duy nhất không cần Docker/sysroot. Xu hướng Zig 0.15–2026 tách translate-c thành bước tường minh b.addTranslateC trong build.zig để gỡ phụ thuộc Clang khỏi frontend Zig lõi."
+    },
+    {
+      "id": "build-zig-zon-fingerprint",
+      "term": "Đồ thị Build (build.zig) & Kê khai Gói (build.zig.zon)",
+      "en": "Zig Build DAG & Declarative Package Manifest (ZON)",
+      "category": "Đồng thời, FFI & Toolchain 2026",
+      "chapters": ["03", "06"],
+      "status2026": "evolved",
+      "summary": "Hệ thống build viết bằng chính mã Zig mô tả đồ thị phụ thuộc Step, kết hợp tệp build.zig.zon ghim gói theo mã băm nội dung (.hash) và dấu vân tay (.fingerprint).",
+      "deepDive": "Zig 0.14 chuẩn hóa API root_module trong build.zig, yêu cầu .fingerprint 64-bit và .name dạng enum literal trong build.zig.zon, đồng thời tích hợp sẵn fuzzing đo độ phủ ngay trong lệnh zig build test --fuzz."
+    },
+    {
+      "id": "releasefast-safety-cliff",
+      "term": "Vách đá An toàn ReleaseFast & Hành vi Bất hợp lệ (Illegal Behavior)",
+      "en": "ReleaseFast Safety Stripping & Illegal Behavior",
+      "category": "Bố cục Bộ nhớ & Đường ống Biên dịch",
+      "chapters": ["01", "04", "06"],
+      "status2026": "valid",
+      "summary": "Sự khác biệt triệt để giữa chế độ Debug/ReleaseSafe (bắt mọi lỗi tràn số, vượt biên, null, tag union bằng panic) và ReleaseFast (chuyển chúng thành giả định UB cho LLVM tối ưu).",
+      "deepDive": "Cho phép Zig đạt hiệu năng tương đương C -O3 nhưng biến các lệnh .?, unreachable hay phép toán + thông thường thành nguồn lỗ hổng bảo mật nếu bật ReleaseFast trên đầu vào không tin cậy mà không dùng @setRuntimeSafety hoặc ReleaseSafe."
+    }
+  ]
+}

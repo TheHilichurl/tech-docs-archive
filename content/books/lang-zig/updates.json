@@ -1,0 +1,95 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Zig: Chuẩn 0.10–0.13 → Thực tế 0.14–0.15 & Lộ trình 2026",
+  "subtitle": "Đối chiếu thẳng thắn cú pháp tham chiếu learnxinyminutes và đặc tả Zig giai đoạn đầu với thực tế Zig 0.14–0.15 năm 2026 trên năm trụ cột: Allocator & Unmanaged Containers, Comptime & Intrusive I/O, Toolchain/Self-Hosted Backend, Colorless Async std.Io và Rủi ro Pre-1.0.",
+  "pillars": [
+    {
+      "id": "explicit-allocators-and-unmanaged-std",
+      "title": "1. Mô hình Allocator Tường minh: Từ GPA & Managed ArrayList → DebugAllocator, smp_allocator, remap & Unmanaged",
+      "status": "evolved",
+      "statusLabel": "Nguyên lý bất biến; API chuẩn hóa mạnh sang Unmanaged & smp_allocator",
+      "originalText": "Tài liệu tham chiếu cũ (learnxinyminutes) minh họa GeneralPurposeAllocator cho mọi kịch bản, dùng các API đã lỗi thời như ArrayList(u8).initAllocated(allocator) hay std.heap.arena_allocator viết thường và chưa có cơ chế realloc không sao chép ở tầng VTable.",
+      "reality2026": "Zig 0.14 đổi tên GeneralPurposeAllocator thành DebugAllocator nhằm tách bạch rõ vai trò phát hiện rò rỉ trong phát triển, đồng thời bổ sung std.heap.smp_allocator cho hiệu năng đa luồng ReleaseFast và hàm VTable.remap hỗ trợ mở rộng vùng nhớ không sao chép qua mremap. Từ Zig 0.14–0.15, thư viện chuẩn đồng loạt chuẩn hóa sang bộ sưu tập Unmanaged (khởi tạo bằng Decl Literal .empty), tiết kiệm 16 byte mỗi container và loại bỏ rủi ro nhân bản con trỏ allocator.",
+      "verdict": "Mô hình truyền Allocator tường minh vẫn là di sản thiết kế xuất sắc nhất của Zig; lập trình viên năm 2026 bắt buộc phải phân biệt rạch ròi DebugAllocator (chỉ Debug/test) với smp_allocator/Arena (ReleaseFast) và ưu tiên cấu trúc Unmanaged."
+    },
+    {
+      "id": "comptime-generics-to-intrusive-io",
+      "title": "2. Comptime, Duck Typing (anytype) & Đại phẫu I/O Xâm lấn (@fieldParentPtr)",
+      "status": "evolved",
+      "statusLabel": "Comptime giữ nguyên cốt lõi; std.Io.Reader/Writer bỏ anytype sang giao diện không generic",
+      "originalText": "Zig giai đoạn 0.11–0.13 lạm dụng rộng rãi tham số anytype (GenericWriter / GenericReader) cho toàn bộ tầng I/O và định dạng chuỗi, cùng cú pháp cũ như @enumToInt và thẻ @typeInfo viết hoa (PascalCase).",
+      "reality2026": "Các hàm ép kiểu đã thống nhất thành @intFromEnum/@enumFromInt, thẻ std.builtin.Type đổi sang snake_case (.@\"struct\"), và Zig 0.14 bổ sung Labeled switch cùng Decl Literals. Đặc biệt, Zig 0.15 viết lại hoàn toàn std.Io.Reader và std.Io.Writer thành giao diện không generic có vùng đệm tích hợp dùng @fieldParentPtr nhằm chấm dứt tình trạng phình mã máy do monomorphization và tăng tốc độ I/O thực tế.",
+      "verdict": "Comptime tiếp tục là vũ khí siêu lập trình mạnh nhất không cần macro, nhưng cộng đồng Zig 2026 đã trưởng thành hơn: chỉ dùng anytype khi thực sự cần chuyên biệt hóa tĩnh và chuyển giao diện I/O sang đa hình xâm lấn gọn nhẹ."
+    },
+    {
+      "id": "colorless-async-std-io-redesign",
+      "title": "3. Đồng thời & Bất đồng bộ: Từ Xóa Stackless Coroutines → Tái thiết kế std.Io Không màu (2025–2026)",
+      "status": "evolved",
+      "statusLabel": "Từ khóa async/await cũ đã bị xóa; thay bằng giao diện tường minh io: std.Io",
+      "originalText": "Tài liệu cũ nhắc tới thao tác frame bất đồng bộ (@Frame, async/await/suspend/resume) của trình biên dịch Stage 1; thực tế toàn bộ tính năng này đã bị loại bỏ từ Zig 0.11 đến 0.14 khiến dự án sản xuất phải dựa hoàn toàn vào OS threads hoặc thư viện vòng lặp sự kiện rời (libxev).",
+      "reality2026": "Mô hình Zig New Async I/O (2025–2026) tái hiện lý tưởng hàm không màu bằng cách truyền tường minh giao diện io: std.Io tương tự Allocator. Mã thư viện gọi io.async hoặc io.concurrent độc lập với bộ thực thi; ứng dụng tự chọn Io.Threaded, Io.Evented (fiber trên io_uring/kqueue/IOCP) hay Io.SingleThreaded tại main().",
+      "verdict": "Cách tiếp cận IoC tường minh của std.Io tránh được vết xe đổ chia đôi hệ sinh thái sync/async của Rust/JS, dù API vẫn đang trong quá trình ổn định hóa và đòi hỏi cập nhật khi tiến tới 1.0."
+    },
+    {
+      "id": "toolchain-selfhosted-and-c-interop",
+      "title": "4. Toolchain, Build DAG, Self-Hosted Backend & Dịch chuyển @cImport",
+      "status": "evolved",
+      "statusLabel": "zig cc trưởng thành vượt bậc; x86-64 backend tự chủ mặc định ở Debug (0.15)",
+      "originalText": "Giai đoạn đầu, Zig phụ thuộc hoàn toàn vào LLVM cho mọi chế độ biên dịch (tốc độ biên dịch lại chậm), dùng @cImport nhúng thẳng trong mã nguồn và chưa có quản lý gói chuẩn hóa.",
+      "reality2026": "build.zig chuẩn hóa sang root_module; build.zig.zon bổ sung .fingerprint 64-bit và .hash định địa chỉ nội dung; std.testing.fuzz tích hợp fuzzing đo độ phủ trực tiếp vào zig build test --fuzz. Từ Zig 0.15, backend x86-64 tự chủ kết hợp liên kết tăng dần (-fincremental) trở thành mặc định cho Debug trên Linux/macOS giúp rút ngắn thời gian biên dịch lại xuống hàng chục mili-giây, trong khi translate-c dịch chuyển dần sang bước b.addTranslateC tách rời Clang khỏi frontend lõi.",
+      "verdict": "Chuỗi công cụ biên dịch chéo kín (zig cc + build.zig) là điểm sáng trưởng thành nhất của Zig năm 2026, đủ tin cậy để dùng ngay cả trong các dự án C/Go/Rust."
+    },
+    {
+      "id": "memory-safety-and-pre10-tradeoffs",
+      "title": "5. An toàn Bộ nhớ Thực tế (Spatial vs Temporal) & Rủi ro Pre-1.0 Churn",
+      "status": "valid",
+      "statusLabel": "Đánh đổi kiến trúc cố hữu: không Borrow Checker, không RAII và stdlib vẫn biến động",
+      "originalText": "Nhiều bài giới thiệu đơn giản hóa Zig như một ngôn ngữ 'khắc phục hết UB của C' mà ít nhấn mạnh giới hạn vĩnh viễn của việc thiếu phân tích vòng đời tham chiếu và thiếu destructor.",
+      "reality2026": "Năm 2026, giới kỹ thuật nhìn nhận tỉnh táo hơn: Zig cung cấp an toàn không gian rất tốt ở Debug/ReleaseSafe nhưng hoàn toàn không chặn được Use-After-Free, dangling stack pointer hay Data Race tại biên dịch; ReleaseFast vẫn biến .?/unreachable thành UB thực thụ; và chu kỳ phá vỡ tương thích ngược 0.13 → 0.14 → 0.15 cùng giới hạn gợi ý mã của ZLS trên anytype tạo ra chi phí bảo trì thực tế đáng kể.",
+      "verdict": "Zig xuất sắc khi thay thế C, viết hạ tầng hiệu năng cực hạn và lập trình nhúng; nhưng không phải phương án thay thế trực tiếp Rust ở các hệ thống đa đội nhóm cần bảo chứng an toàn thời gian và ổn định ABI lâu dài."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "originalTopic": "Biến const/var, số nguyên tùy biến bit, toán tử tràn (+%/+|), con trỏ/slice/chuỗi, struct/enum/tagged union, Lazy Sema & RLS",
+      "status2026": "evolved",
+      "modern2026": "Cập nhật @intFromEnum thay @enumToInt, Labeled switch (continue :sw) và Decl Literals (.empty) chuẩn Zig 0.14–0.15"
+    },
+    {
+      "ch": "02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "originalTopic": "Explicit Allocator (GPA/Arena/FBA), defer/errdefer LIFO, comptime type-level metaprogramming, duck typing & packed struct",
+      "status2026": "evolved",
+      "modern2026": "Đổi GPA thành DebugAllocator, bổ sung smp_allocator, ưu tiên Unmanaged containers và giao diện xâm lấn @fieldParentPtr"
+    },
+    {
+      "ch": "03",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "originalTopic": "Error sets/unions (!T), Error Return Traces, file-as-struct modules, build.zig, build.zig.zon & zig cc hermetic cross-compile",
+      "status2026": "evolved",
+      "modern2026": "Chuẩn hóa root_module, .fingerprint trong ZON, built-in fuzzing (std.testing.fuzz), self-hosted x86_64 Debug & b.addTranslateC"
+    },
+    {
+      "ch": "04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "originalTopic": "Stack vs Heap, RLS/PRO, byte layout struct/extern/packed, fat pointer slice & Allocator VTable, đường ống Stage 2 (ZIR→AIR)",
+      "status2026": "valid",
+      "modern2026": "Bổ sung VTable.remap (0.14) cho mremap không sao chép và kích hoạt backend x86_64 tự chủ + liên kết tăng dần ở chế độ Debug (0.15)"
+    },
+    {
+      "ch": "05",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "originalTopic": "std.Thread/Mutex Futex/Atomics, tái thiết kế colorless async I/O (std.Io), @cImport và xuất thư viện động .so/.dll bằng callconv(.c)",
+      "status2026": "evolved",
+      "modern2026": "Đổi quy ước gọi sang callconv(.c) (0.14+), chuyển dịch từ bỏ stackless coroutines cũ sang giao diện io: std.Io (async vs concurrent)"
+    },
+    {
+      "ch": "06",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "originalTopic": "5 trục phản biện: thiếu RAII/Borrow Checker, bẫy ReleaseFast/UAF, ngưỡng gãy GPA/VTable/monomorphization, pre-1.0 churn & anti-patterns",
+      "status2026": "evolved",
+      "modern2026": "Cân bằng đánh giá giữa đột phá hiệu năng/toolchain của Zig 0.14–0.15 với chi phí pre-1.0 churn và ranh giới chọn Rust/Go/C++"
+    }
+  ]
+}

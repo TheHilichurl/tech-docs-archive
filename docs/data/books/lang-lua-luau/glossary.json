@@ -1,0 +1,190 @@
+{
+  "categories": [
+    "Hệ Kiểu & Ngữ nghĩa Cú pháp",
+    "Nội tại VM & Bố cục Bộ nhớ",
+    "Quản lý Bộ nhớ & Thu gom Rác",
+    "Đồng thời, Sandbox & FFI"
+  ],
+  "terms": [
+    {
+      "id": "tvalue-tagged-union",
+      "term": "TValue Tagged Union",
+      "en": "TValue Tagged Union (16-Byte Value Slot)",
+      "category": "Nội tại VM & Bố cục Bộ nhớ",
+      "chapters": ["01", "04", "06"],
+      "status2026": "evolved",
+      "summary": "Cấu trúc C cố định 16 byte trên 64-bit đại diện cho mọi giá trị trên thanh ghi VM, mảng và bảng băm trong Lua 5.4 và Luau.",
+      "deepDive": "Lua 5.4 dùng union 8 byte Value + 1 byte thẻ tt_ (phân biệt int64/float64 và bit collectable) + 7 byte padding để đảm bảo khả chuyển ANSI C. Luau tận dụng 4 byte padding làm trường extra cho phép nhúng thẳng kiểu vector 3x float32 (12 byte) vào TValue mà không cần cấp phát heap. LuaJIT chọn hướng đối lập là NaN-boxing 8 byte nhưng đánh đổi tính khả chuyển kiến trúc phần cứng."
+    },
+    {
+      "id": "hybrid-table-array-hash",
+      "term": "Bảng Lai Array + Hash (Unified Table)",
+      "en": "Hybrid Table (Contiguous Array + Coalesced Hash Part)",
+      "category": "Nội tại VM & Bố cục Bộ nhớ",
+      "chapters": ["01", "04", "06"],
+      "status2026": "evolved",
+      "summary": "Cấu trúc dữ liệu hợp thành duy nhất của Lua/Luau, tách nội bộ thành mảng liên tục cho khóa nguyên 1..n và bảng băm kết hợp (coalesced hashing) cho khóa bất kỳ.",
+      "deepDive": "Phần băm dùng biến thể Brent's coalesced hashing lưu chuỗi va chạm ngay trong cùng mảng Node lũy thừa của 2 thông qua offset nguyên next (24B/Node ở Lua 5.4, 32B/Node ở Luau). Khi rehash, VM chọn kích thước phần mảng là lũy thừa 2 lớn nhất có mật độ chiếm dụng > 50%. Hướng phát triển Lua 5.5 giới thiệu Compact Arrays tách mảng tag riêng giảm từ 16B xuống 9B/phần tử."
+    },
+    {
+      "id": "register-based-vm",
+      "term": "Máy ảo Thanh ghi (Register-Based VM)",
+      "en": "Register-Based Virtual Machine Bytecode",
+      "category": "Nội tại VM & Bố cục Bộ nhớ",
+      "chapters": ["01", "04"],
+      "status2026": "valid",
+      "summary": "Kiến trúc máy ảo mã hóa trực tiếp chỉ số thanh ghi ảo đích và nguồn (R(A), R(B), R(C)) trong lệnh 32-bit thay vì đẩy/lấy liên tục qua đỉnh ngăn xếp.",
+      "deepDive": "So với Stack VM truyền thống, Register VM của Lua 5.4 và Luau giảm 30–50% số lệnh bytecode thực thi và giảm đáng kể lỗi dự đoán nhánh gián tiếp (indirect branch misprediction) trong vòng lặp dispatch. Các thanh ghi ảo thực chất là cửa sổ trượt trực tiếp trên mảng TValue của Lua stack theo con trỏ base trong CallInfo."
+    },
+    {
+      "id": "metatable-metamethods",
+      "term": "Metatable & Metamethods (__index / __newindex)",
+      "en": "Metatables, Metamethods & Negative Tag-Method Cache",
+      "category": "Hệ Kiểu & Ngữ nghĩa Cú pháp",
+      "chapters": ["02", "04", "06"],
+      "status2026": "valid",
+      "summary": "Bảng phụ đính kèm vào Table hoặc Userdata cho phép định nghĩa lại hành vi tra cứu khóa vắng mặt, gán khóa mới, nạp chồng toán tử, gọi hàm và đóng tài nguyên.",
+      "deepDive": "Đường tra cứu nhanh của VM chỉ chạm metatable khi khóa vắng mặt trong bảng gốc; header của Table chứa bitmask 1-byte (flags/tmcache) lưu bộ đệm phủ định các metamethod vắng mặt để tránh băm lại. Đặt __index trỏ vào bảng phẳng chạy vòng lặp C nội tuyến cực nhanh, trong khi __index dạng hàm closure phá vỡ fast-path và inline cache."
+    },
+    {
+      "id": "luau-new-type-solver",
+      "term": "Luau New Type Solver (Hệ Kiểu Tĩnh Dần dần)",
+      "en": "Luau New Type Solver (Constraint-Based Bidirectional Inference)",
+      "category": "Hệ Kiểu & Ngữ nghĩa Cú pháp",
+      "chapters": ["01", "03", "06"],
+      "status2026": "evolved",
+      "summary": "Bộ kiểm kiểu thế hệ mới của Luau sử dụng đồ thị ràng buộc, suy diễn hai chiều, subtyping ngữ nghĩa (union/intersection/negation) và User-Defined Type Functions.",
+      "deepDive": "Khác với bộ giải cũ phụ thuộc nhiều quy tắc đặc biệt, New Type Solver biểu diễn tinh gọn việc thu hẹp kiểu theo luồng điều khiển (ví dụ `if x ~= nil` tính phép giao `(T | nil) & ~nil -> T`), phân biệt bảng kín/mở và cung cấp nền tảng kiểu tĩnh tin cậy cho trình biên dịch Luau Native Codegen."
+    },
+    {
+      "id": "to-be-closed-variables",
+      "term": "Biến Đóng Tất định (<close> / __close)",
+      "en": "To-Be-Closed Variables (Lua 5.4 Deterministic RAII)",
+      "category": "Hệ Kiểu & Ngữ nghĩa Cú pháp",
+      "chapters": ["01", "02", "03", "05"],
+      "status2026": "valid",
+      "summary": "Thuộc tính biến cục bộ trong Lua 5.4 đảm bảo kích hoạt metamethod __close theo thứ tự LIFO ngay khi thoát khỏi phạm vi khối lệnh, bất kể bình thường hay do lỗi/coroutine.close.",
+      "deepDive": "Cơ chế <close> giải quyết triệt để điểm yếu lịch sử của finalizer __gc (chạy bất định theo GC) và thay thế vai trò khối `finally`/`defer` mà không cần thêm cú pháp try-catch. Đây là công cụ chuẩn mực để quản lý file descriptor, khóa mutex và kết nối mạng trong Lua 5.4."
+    },
+    {
+      "id": "upvalue-open-closed",
+      "term": "Upvalue (Mở & Đóng) trong Closure",
+      "en": "Lexical Closure Upvalues (Open vs Closed)",
+      "category": "Nội tại VM & Bố cục Bộ nhớ",
+      "chapters": ["01", "04"],
+      "status2026": "valid",
+      "summary": "Cơ chế cho phép hàm lồng nhau truy cập và đột biến biến cục bộ của hàm bao ngoài ngay cả sau khi hàm bao ngoài đã thoát khỏi call stack.",
+      "deepDive": "Khi hàm bao ngoài còn đang hoạt động, upvalue ở trạng thái 'open' trỏ thẳng vào slot TValue trên Lua stack (nằm trong danh sách liên kết openupval của lua_State). Ngay lúc khung stack đó kết thúc, lệnh OP_CLOSE sao chép giá trị sang chính struct UpVal trên heap (chuyển sang trạng thái 'closed') để mọi closure cùng chia sẻ một ô nhớ."
+    },
+    {
+      "id": "luau-native-codegen",
+      "term": "Luau Native Codegen (--!native)",
+      "en": "Luau Method-Based Native Code Generation (x86-64 & ARM64)",
+      "category": "Nội tại VM & Bố cục Bộ nhớ",
+      "chapters": ["01", "04", "05", "06"],
+      "status2026": "evolved",
+      "summary": "Trình biên dịch mã máy cấp hàm của Luau chuyển đổi Luau Bytecode qua Luau IR sang lệnh x86-64 và ARM64 trực tiếp, tối ưu SIMD cho vector và thao tác buffer.",
+      "deepDive": "Thay vì Tracing JIT khó dự đoán và tốn RAM, Luau Native Codegen biên dịch nhanh ở mức hàm với các chốt bảo vệ kiểu (type guards) fallback về VM helper nếu dữ liệu động thay đổi hình dạng. Hoạt động tối ưu nhất khi kết hợp chú thích kiểu `--!strict` với `number`, `vector` và `buffer`."
+    },
+    {
+      "id": "luau-safeenv-fastcall",
+      "term": "Luau SafeEnv, GETIMPORT & FASTCALL",
+      "en": "Luau SafeEnv Deoptimization & Intrinsic Fast-Calls",
+      "category": "Nội tại VM & Bố cục Bộ nhớ",
+      "chapters": ["02", "04", "06"],
+      "status2026": "valid",
+      "summary": "Hệ thống tối ưu hóa đường nhanh của Luau cho phép nạp sẵn hằng số thư viện chuẩn đã đóng băng và hạ thấp các hàm toán học/bit/buffer thành lệnh CPU trực tiếp.",
+      "deepDive": "Cờ `safeenv` trên `lua_State` mặc định bật khi môi trường sạch và các thư viện chuẩn bị `table.freeze`. Bất kỳ lời gọi `setfenv`/`getfenv` nào làm ô nhiễm môi trường đều lập tức tắt `safeenv`, kích hoạt deoptimization toàn bộ `FASTCALL` trong luồng về đường gọi hàm thông thường."
+    },
+    {
+      "id": "lua54-generational-gc",
+      "term": "GC Hai Chế độ (Incremental & Generational GC)",
+      "en": "Lua 5.4 Dual-Mode Tri-Color Incremental & Generational GC",
+      "category": "Quản lý Bộ nhớ & Thu gom Rác",
+      "chapters": ["04", "06"],
+      "status2026": "valid",
+      "summary": "Bộ thu gom rác không di chuyển đối tượng của Lua 5.4 hỗ trợ chuyển đổi động giữa chế độ tăng dần ba màu (Incremental) và phân thế hệ (Generational Minor/Major).",
+      "deepDive": "Chế độ Generational chia đối tượng theo tuổi (G_NEW, G_SURVIVAL, G_OLD) để các chu kỳ Minor chỉ quét đối tượng mới sinh và tập nhớ bảng cũ, tối ưu cho tải tạo nhiều đối tượng ngắn hạn. Cả hai chế độ đều bảo toàn bất biến ba màu bằng forward barrier (`luaC_barrier`) và backward barrier (`luaC_barrierback`) cho Table."
+    },
+    {
+      "id": "luau-page-allocator-gc",
+      "term": "Bộ Cấp phát Phân trang Luau (Page-Based Arena GC)",
+      "en": "Luau Segregated Page Allocator & Memory Category Accounting",
+      "category": "Quản lý Bộ nhớ & Thu gom Rác",
+      "chapters": ["04", "05"],
+      "status2026": "valid",
+      "summary": "Kiến trúc quản lý heap của Luau cấp phát đối tượng GC theo các trang bộ nhớ đồng kích thước, cho phép pha sweep duyệt tuyến tính thân thiện cache và kế toán RAM per-sandbox.",
+      "deepDive": "Thay vì duyệt danh sách liên kết con trỏ rời rạc gây cache miss, pha Sweep của Luau quét tuần tự từng trang bộ nhớ liên tục. Mỗi trang gắn nhãn `memcat` cho phép host tính chính xác tổng RAM của từng script/plugin trong O(1) để cưỡng chế hạn mức chống tấn công OOM."
+    },
+    {
+      "id": "weak-ephemeron-tables",
+      "term": "Bảng Yếu & Ephemeron Tables (__mode)",
+      "en": "Weak Tables & Ephemeron Semantics",
+      "category": "Quản lý Bộ nhớ & Thu gom Rác",
+      "chapters": ["02"],
+      "status2026": "valid",
+      "summary": "Bảng có metatable khai báo `__mode = 'k'`, `'v'` hoặc `'kv'` không ngăn GC thu hồi khóa hoặc giá trị khi không còn tham chiếu mạnh bên ngoài.",
+      "deepDive": "Lua 5.4 hiện thực đầy đủ ngữ nghĩa Ephemeron cho bảng yếu theo khóa (`__mode = 'k'`): ngay cả khi giá trị có tham chiếu vòng trở lại chính khóa đó, cặp khóa–giá trị vẫn được thu hồi đúng nếu khóa không thể truy cập từ gốc GC (roots), loại bỏ lỗi rò rỉ bộ nhớ kinh điển trong các bảng cache metadata."
+    },
+    {
+      "id": "stackful-asymmetric-coroutines",
+      "term": "Stackful Asymmetric Coroutines",
+      "en": "Stackful Asymmetric Coroutines & Yieldable C Continuations",
+      "category": "Đồng thời, Sandbox & FFI",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Luồng thực thi cộng tác nhẹ (`thread`) có call stack Lua riêng, cho phép tạm dừng (`yield`) từ bất kỳ độ sâu hàm nào mà không gây nhiễm màu `async/await`.",
+      "deepDive": "Mỗi coroutine là một `lua_State` con chia sẻ chung `global_State` và heap. Lua 5.4 bổ sung `coroutine.close(co)` để thu dọn tất định biến `<close>` của coroutine bị hủy bỏ, cùng cơ chế `lua_callk`/`lua_pcallk`/`lua_yieldk` cho phép tạm dừng an toàn xuyên qua khung hàm C."
+    },
+    {
+      "id": "parallel-luau-actor-isolation",
+      "term": "Parallel Luau & Cách ly Multi-VM Actor",
+      "en": "Parallel Luau Share-Nothing Multi-VM Actor Isolation",
+      "category": "Đồng thời, Sandbox & FFI",
+      "chapters": ["05", "06"],
+      "status2026": "evolved",
+      "summary": "Mô hình song song đa lõi của Luau tách biệt mỗi Actor trên một VM độc lập, luân chuyển pha song song/nối tiếp (`desynchronize`/`synchronize`) và trao đổi qua `SharedTable`.",
+      "deepDive": "Vì mỗi `lua_State` không dùng khóa nguyên tử trên Table để giữ hiệu năng đơn luồng tối đa, song song hóa thật sự đạt được bằng kiến trúc Share-Nothing Multi-VM trên worker thread pool C++. Dữ liệu dùng chung đi qua `SharedTable` nguyên tử hoặc `buffer` bất biến, loại bỏ hoàn toàn Data Race ở tầng script."
+    },
+    {
+      "id": "lua-c-virtual-stack",
+      "term": "Ngăn xếp Ảo C API (lua_State Virtual Stack)",
+      "en": "Lua C Stack API & Full Userdata (`lua_newuserdatauv`)",
+      "category": "Đồng thời, Sandbox & FFI",
+      "chapters": ["05", "06"],
+      "status2026": "valid",
+      "summary": "Giao diện trao đổi dữ liệu cách ly giữa mã C/C++ và Lua VM thông qua chỉ số ngăn xếp hai chiều (+1 đáy, -1 đỉnh), bảo vệ mã host khỏi chi tiết nội bộ của GC.",
+      "deepDive": "Mọi đối tượng C cần GC quản lý vòng đời được cấp phát qua `lua_newuserdatauv` (Lua 5.4) kèm metatable định danh (`luaL_newmetatable`) và hàm hủy `__gc`. Lập trình viên C phải tuân thủ kỷ luật gọi `lua_checkstack` khi đẩy quá 20 phần tử và không giữ con trỏ chuỗi sau khi đã pop khỏi stack."
+    },
+    {
+      "id": "luajit-ffi-vs-sandbox",
+      "term": "LuaJIT FFI & Trade-off Bảo mật Sandbox",
+      "en": "LuaJIT Direct C ABI FFI vs Host-Controlled Sandbox",
+      "category": "Đồng thời, Sandbox & FFI",
+      "chapters": ["05", "06"],
+      "status2026": "valid",
+      "summary": "Thư viện FFI tích hợp trong LuaJIT cho phép khai báo trực tiếp struct/hàm C (`ffi.cdef`) và biên dịch lời gọi native thẳng vào trace JIT với chi phí gần bằng 0.",
+      "deepDive": "LuaJIT FFI loại bỏ hoàn toàn lớp mã bọc C và boxing TValue cho mảng struct C lớn, nhưng phá vỡ hoàn toàn biên giới an toàn bộ nhớ và sandbox (một lỗi ép kiểu con trỏ gây crash hoặc RCE ngay). Ngược lại, Luau khóa chặt không cho guest chạm con trỏ thô, thay bằng `buffer` kiểm tra biên và host bindings."
+    },
+    {
+      "id": "border-operator-sparse-array",
+      "term": "Toán tử Biên `#t` & Mảng Thưa (Sparse Array Cliff)",
+      "en": "Table Border Semantics (`#t`) & Sparse Array Footgun",
+      "category": "Hệ Kiểu & Ngữ nghĩa Cú pháp",
+      "chapters": ["01", "06"],
+      "status2026": "valid",
+      "summary": "Toán tử `#t` trả về một biên bất kỳ n thỏa `t[n] ~= nil` và `t[n+1] == nil` qua tìm kiếm nhị phân O(log n), nên trở nên bất định khi mảng chứa lỗ `nil`.",
+      "deepDive": "Vì gán `t[i] = nil` đồng thời là thao tác xóa khóa, mảng có lỗ `nil` không phải là dãy hợp lệ (proper sequence). Kết quả `#t` phụ thuộc vào cách phần mảng và phần băm của Table được cấp phát hoặc rehash trước đó, là một trong những bẫy thiết kế gây lỗi âm thầm phổ biến nhất của Lua."
+    },
+    {
+      "id": "luau-buffer-vector-primitives",
+      "term": "Kiểu Nguyên thủy `vector` & `buffer` (Luau)",
+      "en": "Luau Inline SIMD `vector` & Raw Binary `buffer` Primitives",
+      "category": "Hệ Kiểu & Ngữ nghĩa Cú pháp",
+      "chapters": ["01", "04", "05", "06"],
+      "status2026": "evolved",
+      "summary": "Hai kiểu dữ liệu bậc nhất bổ sung vào lõi Luau VM giúp tính toán toán học 3D không cấp phát heap và đọc/ghi dữ liệu nhị phân tại chỗ không tạo chuỗi rác.",
+      "deepDive": "Kiểu `vector` nằm gọn trong 12 byte của `TValue` và ánh xạ trực tiếp sang thanh ghi SSE/NEON trong Native Codegen. Kiểu `buffer` cấp phát một vùng byte liên tục có kiểm tra biên an toàn, hỗ trợ đọc/ghi số nguyên/số thực mọi kích thước (`readu32`, `writef32`), trở thành cầu nối giao thức nhị phân và dữ liệu giữa các Actor với chi phí thấp nhất."
+    }
+  ]
+}

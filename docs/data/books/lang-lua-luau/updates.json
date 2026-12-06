@@ -1,0 +1,95 @@
+{
+  "title": "Báo cáo Đối chiếu & Tiến hóa Ngôn ngữ: Lua 5.x Cổ điển → Chuẩn Lua 5.4/5.5 & Luau 2026",
+  "subtitle": "Đánh giá kỹ thuật 5 trụ cột cốt lõi — Hệ kiểu tĩnh dần dần, Kiến trúc thực thi VM/Native Codegen, Mô hình bộ nhớ & GC, Đồng thời/Sandbox đa lõi và Hệ sinh thái công cụ — nhằm định vị chính xác Lua 5.4 và Luau trong bối cảnh kỹ nghệ phần mềm năm 2026.",
+  "pillars": [
+    {
+      "id": "dynamic-lua-to-luau-new-type-solver",
+      "title": "1. Từ Ngôn ngữ Thuần Động → Hệ Kiểu Tĩnh Dần dần (Luau New Type Solver) & LuaLS",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh: Luau New Type Solver & Type Functions đạt chuẩn sản xuất 2026",
+      "originalText": "Lua truyền thống (5.1–5.4) hoàn toàn định kiểu động, không có kiểm kiểu tĩnh trong trình biên dịch và mặc định mọi định danh chưa khai báo là biến toàn cục, khiến lỗi chính tả và sai kiểu chỉ lộ diện lúc chạy.",
+      "reality2026": "Nhánh Luau đã thay thế bộ giải kiểu cũ bằng New Type Solver (dựa trên đồ thị ràng buộc, suy diễn hai chiều, subtyping đại số với union/intersection/negation và User-Defined Type Functions), kết hợp `luau-analyze` vào CI mà không cần bước transpile. Phía PUC-Rio Lua 5.4 dùng LuaLS (LuaCATS annotations) cho kiểm tra trong IDE, đồng thời định hướng Lua 5.5 giới thiệu khai báo `global` tường minh để chấm dứt bẫy global-by-default ngay ở tầng cú pháp.",
+      "verdict": "Năm 2026, phát triển kho mã quy mô lớn bằng Luau `--!strict` mang lại độ an toàn kiểu tiệm cận TypeScript với tốc độ kiểm tra C++ tức thì; còn Lua 5.4 vẫn đòi hỏi kỷ luật linter/LuaLS nghiêm ngặt."
+    },
+    {
+      "id": "register-vm-to-native-codegen-vs-luajit",
+      "title": "2. Thực thi Register VM Bytecode → Luau Native Codegen (`--!native`) vs LuaJIT Tracing JIT",
+      "status": "evolved",
+      "statusLabel": "Hội tụ hiệu năng & bảo mật: Method-based Native Codegen hỗ trợ x86-64 & ARM64",
+      "originalText": "Họ Lua lịch sử bị chia cực giữa PUC-Rio interpreter (an toàn, khả chuyển nhưng chậm trên tính toán nặng) và LuaJIT 2.1 (siêu nhanh nhờ Tracing JIT & FFI nhưng kẹt ở Lua 5.1, khó bảo mật sandbox và dễ gãy vì NYI trace aborts).",
+      "reality2026": "Luau tạo ra cực thứ ba cân bằng vượt trội trong năm 2026: trình biên dịch đa pha (`-O2` inlining, `GETIMPORT`/`FASTCALL`, inline cache cho `NAMECALL`) kết hợp Luau Native Codegen biên dịch thẳng các hàm `--!native` từ Luau IR sang mã máy x86-64 và ARM64 với SIMD cho `vector` và truy cập trực tiếp `buffer`. Nhờ biên dịch ở mức hàm kèm type guard fallback về VM, Native Codegen tránh hoàn toàn chứng trace abort của LuaJIT và bảo toàn 100% tính năng sandbox.",
+      "verdict": "LuaJIT vẫn giữ ngôi vương tốc độ tuyệt đối cho hệ thống tin cậy một chủ sở hữu (OpenResty/FFI nặng), nhưng Luau Native Codegen là chuẩn mực mới cho kịch bản hiệu năng cao chạy mã không tin cậy."
+    },
+    {
+      "id": "memory-layout-table-gc-evolution",
+      "title": "3. Bố cục `TValue` / `Table` Lai & GC → Generational GC (5.4), Page Allocator (Luau) & Compact Arrays (5.5)",
+      "status": "evolved",
+      "statusLabel": "Tối ưu sâu mật độ RAM: vector/buffer inline, Page-based Sweep & đề xuất Compact Arrays",
+      "originalText": "Mô hình 'mọi thứ đều là Table' với TValue 16 byte và Node hash 40 byte (Lua 5.3) tạo chi phí bộ nhớ cao gấp 6–8 lần struct C và gây cache miss nặng khi duyệt danh sách liên kết GC.",
+      "reality2026": "Lua 5.4 thu gọn `Node` xuống 24 byte, bổ sung Generational GC giảm pause cho đối tượng tạm ngắn hạn, và đề xuất Lua 5.5 Compact Arrays hạ mảng thuần từ 16B xuống 9B/phần tử. Phía Luau giải quyết trực tiếp bài toán dữ liệu số học và nhị phân bằng kiểu giá trị `vector` 12B nhúng thẳng vào `TValue` cùng `buffer` raw bytes, kết hợp bộ cấp phát phân trang (segregated page allocator) cho pha Sweep tuyến tính thân thiện hardware prefetcher và kế toán RAM theo từng sandbox (`memcat`).",
+      "verdict": "Dù Table vẫn không thay thế được struct đóng gói của Rust/C++, các cải tiến `vector`, `buffer`, Page Allocator và Compact Arrays đã thu hẹp đáng kể ngưỡng gãy bộ nhớ của dòng ngôn ngữ Lua."
+    },
+    {
+      "id": "concurrency-sandbox-and-ffi-boundary",
+      "title": "4. Đồng thời Đơn luồng & C API → Stackful Coroutines + `<close>`, Parallel Luau Actors & C ABI",
+      "status": "evolved",
+      "statusLabel": "Đa lõi an toàn không Data Race qua Multi-VM Actor & SharedTable",
+      "originalText": "Một `lua_State` đơn luồng nghiêm ngặt giúp lõi VM nhẹ và không có khóa, nhưng buộc mọi bài toán tận dụng đa lõi CPU hoặc tương tác thư viện C phải tự xây hạ tầng bọc thủ công dễ rò rỉ tài nguyên.",
+      "reality2026": "Lua 5.4 hoàn thiện vòng đời tài nguyên cho stackful coroutines bằng biến `<close>` và `coroutine.close(co)`, đồng thời duy trì C Stack API (`lua_newuserdatauv`, `lua_callk`) như chuẩn vàng cho nhúng ANSI C. Trong khi đó, Parallel Luau chuẩn hóa mô hình Share-Nothing Multi-VM Actor (`task.desynchronize`/`synchronize` + `SharedTable` nguyên tử), mở khóa song song hóa đa lõi thực thụ trên worker thread pool mà không phá vỡ bất biến đơn luồng hay làm lộ raw pointer FFI.",
+      "verdict": "Mô hình 'Stackful Coroutine trong 1 VM + Multi-VM Actor giữa các lõi' đã trở thành mẫu kiến trúc chuẩn mực năm 2026 cho cả game engine lẫn hạ tầng chạy plugin sandbox."
+    },
+    {
+      "id": "minimal-stdlib-and-2026-toolchain",
+      "title": "5. Điểm yếu Thư viện Tối giản & Phân mảnh → Chuẩn hóa Rust Toolchain (Lux, Pesde, Lune, StyLua, `require-by-string`)",
+      "status": "evolved",
+      "statusLabel": "Đột phá DX: Công cụ viết bằng Rust & chuẩn `require-by-string` thống nhất Luau độc lập",
+      "originalText": "Cả Lua lẫn Luau đều thiếu thư viện chuẩn mở rộng và trình quản lý gói tích hợp; LuaRocks thiếu lockfile chuẩn, còn Luau ban đầu bị khóa chặt vào môi trường đồ họa Roblox Studio.",
+      "reality2026": "Hệ công cụ năm 2026 đã lột xác nhờ làn sóng công cụ viết bằng Rust: StyLua (format), Selene (lint), Rokit (quản lý toolchain), Lux (`lx`) giải quyết lockfile và cách ly môi trường cho Lua/Neovim, còn Pesde kết hợp runtime độc lập Lune và chuẩn `require-by-string` (`.luaurc` aliases) biến Luau thành ngôn ngữ kịch bản đa năng chạy trực tiếp trên CLI/CI mà không cần Roblox Studio. Dù vậy, sự đứt gãy C ABI giữa Lua 5.1/LuaJIT, Lua 5.4 và Luau vẫn tồn tại vĩnh viễn.",
+      "verdict": "Trải nghiệm lập trình viên (DX) năm 2026 đã tiệm cận ngôn ngữ hiện đại, nhưng kỹ sư vẫn phải chọn rõ một trong ba nhánh (LuaJIT, Lua 5.4, hay Luau) ngay từ đầu dự án do không tương thích ABI."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "01",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "originalTopic": "Biến local/global, 8 kiểu nguyên thủy, chuỗi bất biến, Table 1-based, vòng lặp, closure và đa giá trị trả về",
+      "status2026": "evolved",
+      "modern2026": "Lua 5.4 `<const>`/`<close>` & subtype int64/float64; Luau New Type Solver (bidirectional inference, type functions), `vector`, `buffer`, string interpolation & biểu thức `if-then-else`"
+    },
+    {
+      "ch": "02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "originalTopic": "Metatable (`__index`/`__newindex`/`__gc`), Prototype OOP với `:`, Weak Tables và thay đổi môi trường hàm",
+      "status2026": "evolved",
+      "modern2026": "Tối ưu cờ `Table.flags` & `NAMECALL` inline cache; Lua 5.4 Ephemeron + `_ENV` + `<close>` RAII; Luau `table.freeze`, `__iter`, SafeEnv & loại bỏ `__gc` người dùng để bảo vệ sandbox"
+    },
+    {
+      "ch": "03",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "originalTopic": "Bộ đôi `nil, err` / `pcall`/`xpcall`, nạp module qua `require`/`package.searchers` và LuaRocks cổ điển",
+      "status2026": "evolved",
+      "modern2026": "Yieldable `pcall`, kiểu tĩnh `Result<T, E>`, Luau `require-by-string` + `.luaurc`, hệ sinh thái công cụ Rust 2026 (Lux, Pesde, Rokit, Lune, StyLua, Selene, `luau-analyze` / LuaLS)"
+    },
+    {
+      "ch": "04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "originalTopic": "Biểu diễn `TValue`, bảng lai Array+Hash, mã lệnh Register VM 32-bit và Tri-Color Mark-and-Sweep GC",
+      "status2026": "evolved",
+      "modern2026": "Luau `TValue` nhúng `vector` 12B, Lua 5.4 `Node` 24B + Generational GC, Luau Native Codegen (IR → x86-64/ARM64), Page-based Arena GC với `memcat` & định hướng Compact Arrays Lua 5.5"
+    },
+    {
+      "ch": "05",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "originalTopic": "Stackful Asymmetric Coroutines, C Stack API (`lua_State`), Userdata và LuaJIT FFI gọi thẳng thư viện C",
+      "status2026": "evolved",
+      "modern2026": "Lua 5.4 `coroutine.close` + `lua_newuserdatauv` + yieldable `lua_callk`; Parallel Luau Multi-VM Actor (`desynchronize`/`synchronize`, `SharedTable`) & `buffer` zero-copy sandboxed interop"
+    },
+    {
+      "ch": "06",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "originalTopic": "Đánh đổi kiến trúc Table/stdlib/đơn luồng, bẫy global-by-default, 1-based `#t`, vách đá hiệu năng và phân mảnh ABI",
+      "status2026": "evolved",
+      "modern2026": "Ma trận anti-pattern & ngôn ngữ thay thế 2026 (Rust/Go/TS/Wasm), tổng kết cập nhật Lua 5.4.8 / lộ trình Lua 5.5 (`global`, compact arrays) và Luau 2026 (New Type Solver, ARM64 Native Codegen, Lune)"
+    }
+  ]
+}
