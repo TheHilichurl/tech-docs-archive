@@ -66,9 +66,11 @@ export function deleteMarkByKey(key) {
 
 export function updateMarksBadge() {
   const count = listAllMarks().length;
-  if (!els.marksBadge) return;
-  els.marksBadge.textContent = String(count);
-  els.marksBadge.hidden = count === 0;
+  if (els.marksBadge) {
+    els.marksBadge.textContent = String(count);
+    els.marksBadge.hidden = count === 0;
+  }
+  window.dispatchEvent(new CustomEvent("td:marks-updated", { detail: { count } }));
 }
 
 export function migrateLegacyStorage(defaultBookId = "game-hacking-2016") {
@@ -243,6 +245,7 @@ export async function toggleOrSaveMark(blockEl, opts = {}) {
   if (existing && !askNote && !highlightText && !opts.forceSave) {
     deleteMarkByKey(makeMarkKey(bookId, chId, blockId));
     applyBlockMarkDecorations();
+    navigator.vibrate?.(12);
     showToast("Đã bỏ Mark tại đoạn này.");
     return;
   }
@@ -273,6 +276,7 @@ export async function toggleOrSaveMark(blockEl, opts = {}) {
   });
 
   applyBlockMarkDecorations();
+  navigator.vibrate?.(15);
   showToast(`Đã lưu Mark tại "${entry.heading}".`);
 }
 
@@ -436,6 +440,7 @@ export async function importMarksJson(file) {
 
 export function hideSelectionMarkBar() {
   if (els.selectionMarkBar) els.selectionMarkBar.hidden = true;
+  document.body.classList.remove("mobile-selection-active");
   pendingSelectionInfo = null;
 }
 
@@ -456,10 +461,17 @@ export function initMarksUi() {
     e.target.value = "";
   });
 
-  // Text selection quick-lookup & highlight bar inside reader (Desktop mouse + Mobile touch)
+  // Text selection quick-lookup & highlight bar inside reader (Desktop mouse + Mobile touch / selectionchange)
   let selTouchTimer = null;
+  let selChangeTimer = null;
+  const selMobileMQ = window.matchMedia("(max-width: 768px)");
+
   function evaluateSelectionBar() {
     if (document.body.dataset.view !== "chapter") {
+      hideSelectionMarkBar();
+      return;
+    }
+    if (els.glossaryDrawer && !els.glossaryDrawer.hidden) {
       hideSelectionMarkBar();
       return;
     }
@@ -482,12 +494,26 @@ export function initMarksUi() {
     }
     pendingSelectionInfo = { blockEl, text: txt.slice(0, 260), rect };
     els.selectionMarkBar.hidden = false;
-    const barW = els.selectionMarkBar.offsetWidth || 276;
-    const top = Math.max(66, rect.top - 48);
-    const left = Math.min(window.innerWidth - barW - 10, Math.max(10, rect.left + rect.width / 2 - barW / 2));
-    els.selectionMarkBar.style.top = `${Math.round(top)}px`;
-    els.selectionMarkBar.style.left = `${Math.round(left)}px`;
+
+    if (selMobileMQ.matches) {
+      // On Mobile: anchor cleanly at bottom thumb zone (CSS handles fixed bottom positioning)
+      els.selectionMarkBar.style.top = "";
+      els.selectionMarkBar.style.left = "";
+      document.body.classList.add("mobile-selection-active");
+    } else {
+      document.body.classList.remove("mobile-selection-active");
+      const barW = els.selectionMarkBar.offsetWidth || 276;
+      const top = Math.max(66, rect.top - 48);
+      const left = Math.min(window.innerWidth - barW - 10, Math.max(10, rect.left + rect.width / 2 - barW / 2));
+      els.selectionMarkBar.style.top = `${Math.round(top)}px`;
+      els.selectionMarkBar.style.left = `${Math.round(left)}px`;
+    }
   }
+
+  document.addEventListener("selectionchange", () => {
+    clearTimeout(selChangeTimer);
+    selChangeTimer = setTimeout(evaluateSelectionBar, 140);
+  });
 
   document.addEventListener("mouseup", (e) => {
     if (e.target?.closest?.("#selection-mark-bar, #term-popover, #book-glossary-drawer")) return;
@@ -497,13 +523,15 @@ export function initMarksUi() {
   document.addEventListener("touchend", (e) => {
     if (e.target?.closest?.("#selection-mark-bar, #term-popover, #book-glossary-drawer")) return;
     clearTimeout(selTouchTimer);
-    selTouchTimer = setTimeout(evaluateSelectionBar, 80);
+    selTouchTimer = setTimeout(evaluateSelectionBar, 90);
   });
 
+  els.selectionMarkBar?.addEventListener("pointerdown", (e) => e.preventDefault());
   els.selLookupTrigger?.addEventListener("mousedown", (e) => e.preventDefault());
   els.selLookupTrigger?.addEventListener("click", () => {
     if (!pendingSelectionInfo) return;
     const { text, rect } = pendingSelectionInfo;
+    window.getSelection()?.removeAllRanges();
     hideSelectionMarkBar();
     lookupSelectionText(text, rect);
   });
@@ -534,4 +562,6 @@ export function initMarksUi() {
     window.getSelection()?.removeAllRanges();
     hideSelectionMarkBar();
   });
+
+  window.addEventListener("td:hide-selection-bar", hideSelectionMarkBar);
 }

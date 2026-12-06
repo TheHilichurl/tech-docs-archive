@@ -1,6 +1,7 @@
 import { els, escapeHtml, setDrawerOpen, state } from "./state.js";
 import { hideSelectionMarkBar } from "./marks.js";
 import { closeGlossaryDrawer, hideTermPopover } from "./glossary.js";
+import { onRouteWillChange, syncMobileDockState } from "./mobile-ux.js";
 import { renderCatalog } from "./views/catalog.js";
 import { renderBookGlossary, renderBookOverview, renderBookUpdates } from "./views/book.js";
 import { renderChapter } from "./views/reader.js";
@@ -57,6 +58,7 @@ function resolveRedirect(rawHash) {
 }
 
 export async function handleRoute() {
+  onRouteWillChange();
   setDrawerOpen(false);
   hideSelectionMarkBar();
   hideTermPopover();
@@ -91,5 +93,7 @@ export async function handleRoute() {
     await renderCatalog();
   } catch (err) {
     els.main.innerHTML = `<div class="view-container"><h2>Đã xảy ra lỗi tải dữ liệu</h2><p>${escapeHtml(err.message)}</p><p><a href="#/library">← Quay về Tủ sách</a></p></div>`;
+  } finally {
+    syncMobileDockState();
   }
 }

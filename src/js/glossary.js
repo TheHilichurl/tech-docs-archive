@@ -11,10 +11,10 @@ import {
   state,
 } from "./state.js";
 
-const MAX_OCCURRENCES_PER_TERM = 2;
-const MAX_HIGHLIGHTS_PER_CHAPTER = 55;
 const SKIP_ANCESTOR_SELECTOR =
-  "pre, .code-wrapper, .katex, .katex-display, h1, h2, h3, h4, a, button, .bm-inline-tag, .callout-header, figcaption, .glossary-term-inline, script, style";
+  "pre, code, svg, a, button, h1, h2, h3, h4, h5, h6, .code-wrapper, .katex, .katex-display, .bm-inline-tag, .callout-header, figcaption, .glossary-term-inline, script, style";
+
+const mobileMQ = window.matchMedia("(max-width: 768px)");
 
 let hoverOpenTimer = null;
 let hoverCloseTimer = null;
@@ -120,41 +120,35 @@ export async function annotateChapterGlossary(bodyEl, bookId, chId) {
 
   phrasePairs.sort((a, b) => b.phrase.length - a.phrase.length);
   const phraseToTerm = new Map(phrasePairs.map((p) => [p.key, p.term]));
-  const termHits = new Map();
-  let totalHighlights = 0;
 
-  // 1. Tag matching inline <code> elements (outside <pre>)
-  bodyEl.querySelectorAll("code:not(pre code)").forEach((codeEl) => {
-    if (totalHighlights >= MAX_HIGHLIGHTS_PER_CHAPTER) return;
-    if (codeEl.closest(SKIP_ANCESTOR_SELECTOR)) return;
-    const raw = (codeEl.textContent || "").trim();
-    if (raw.length < 2 || raw.length > 48) return;
-    const term = phraseToTerm.get(raw.toLowerCase());
-    if (!term) return;
-    const curCnt = termHits.get(term.id) || 0;
-    if (curCnt >= MAX_OCCURRENCES_PER_TERM) return;
-
-    codeEl.classList.add("glossary-code-term");
-    codeEl.dataset.termId = term.id;
-    codeEl.tabIndex = 0;
-    codeEl.setAttribute("role", "button");
-    codeEl.title = `Tra nhanh: ${term.term}`;
-    termHits.set(term.id, curCnt + 1);
-    drawerState.chapterTermIds.add(term.id);
-    totalHighlights++;
-  });
-
-  // 2. Annotate prose text nodes with subtle dotted interactive spans
+  // Walk prose text nodes only (strictly skipping pre/code/svg/a/headings/math/already-wrapped tags)
+  // and wrap ONLY the FIRST occurrence of each term per section (delimited by H2 headings).
   const regexSrc = phrasePairs.map((p) => escapeRegExp(p.phrase)).join("|");
   if (!regexSrc) return;
   const matcher = new RegExp(regexSrc, "gi");
+
+  const getSectionKey = (node) => {
+    let top = node.parentElement;
+    while (top && top.parentElement !== bodyEl) {
+      top = top.parentElement;
+    }
+    if (!top) return 0;
+    let sec = 0;
+    let cur = bodyEl.firstElementChild;
+    while (cur) {
+      if (cur.tagName === "H2") sec++;
+      if (cur === top) return sec;
+      cur = cur.nextElementSibling;
+    }
+    return sec;
+  };
 
   const walker = document.createTreeWalker(bodyEl, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       if (!node.nodeValue || node.nodeValue.trim().length < 3) return NodeFilter.FILTER_REJECT;
       const parent = node.parentElement;
       if (!parent) return NodeFilter.FILTER_REJECT;
-      if (parent.closest(SKIP_ANCESTOR_SELECTOR) || parent.closest("code")) return NodeFilter.FILTER_REJECT;
+      if (parent.closest(SKIP_ANCESTOR_SELECTOR)) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     },
   });
@@ -163,8 +157,15 @@ export async function annotateChapterGlossary(bodyEl, bookId, chId) {
   let n;
   while ((n = walker.nextNode())) textNodes.push(n);
 
+  const seenPerSection = new Map();
   for (const textNode of textNodes) {
-    if (totalHighlights >= MAX_HIGHLIGHTS_PER_CHAPTER) break;
+    const secKey = getSectionKey(textNode);
+    let seenInSec = seenPerSection.get(secKey);
+    if (!seenInSec) {
+      seenInSec = new Set();
+      seenPerSection.set(secKey, seenInSec);
+    }
+
     const text = textNode.nodeValue;
     matcher.lastIndex = 0;
     const matches = [];
@@ -178,19 +179,16 @@ export async function annotateChapterGlossary(bodyEl, bookId, chId) {
 
       const term = phraseToTerm.get(m[0].toLowerCase());
       if (!term) continue;
-      // For short all-caps acronyms (<= 4 chars like DMA, AoB, TLB, ROP), avoid matching accidental lowercase prose
+      // Avoid accidental lowercase match for uppercase short acronyms (e.g. DMA, AoB, TLB, ROP)
       if (m[0].length <= 4 && /^[a-z]+$/.test(m[0]) && /^[A-Z0-9]+$/.test(phrasePairs.find((p) => p.key === m[0].toLowerCase())?.phrase || "")) {
         continue;
       }
 
-      const curCnt = termHits.get(term.id) || 0;
-      if (curCnt >= MAX_OCCURRENCES_PER_TERM) continue;
+      if (seenInSec.has(term.id)) continue;
+      seenInSec.add(term.id);
 
       matches.push({ start, end, matchedText: m[0], term });
-      termHits.set(term.id, curCnt + 1);
       drawerState.chapterTermIds.add(term.id);
-      totalHighlights++;
-      if (totalHighlights >= MAX_HIGHLIGHTS_PER_CHAPTER) break;
     }
 
     if (!matches.length) continue;
@@ -353,23 +351,37 @@ async function paintGlossaryDrawerBody() {
     ? g.terms.filter((t) => drawerState.chapterTermIds.has(t.id) || (t.chapters || []).includes(state.currentChapterId))
     : [];
 
+  let sgData = null;
+  if (drawerState.scope === "global") {
+    sgData = await getSharedGlossary().catch(() => null);
+  }
+  const sharedCount = state.catalog?.sharedGlossaryCount || sgData?.terms?.length || "";
+
   if (scopeEl) {
     scopeEl.innerHTML = inChapterView
       ? `
-        <button type="button" class="scope-pill ${drawerState.scope === "chapter" ? "active" : ""}" data-gd-scope="chapter">Chương đang đọc (Ch.${escapeHtml(state.currentChapterId)} · ${chTerms.length})</button>
-        <button type="button" class="scope-pill ${drawerState.scope === "book" ? "active" : ""}" data-gd-scope="book">Toàn bộ sách này (${g.terms.length})</button>
+        <button type="button" class="scope-pill ${drawerState.scope === "chapter" ? "active" : ""}" data-gd-scope="chapter">Chương này (${chTerms.length})</button>
+        <button type="button" class="scope-pill ${drawerState.scope === "book" ? "active" : ""}" data-gd-scope="book">Cuốn này (${g.terms.length})</button>
+        <button type="button" class="scope-pill ${drawerState.scope === "global" ? "active" : ""}" data-gd-scope="global">Toàn kho${sharedCount ? ` (${sharedCount})` : ""}</button>
       `
-      : `<span class="scope-pill active">Từ điển riêng sách này (${g.terms.length} thuật ngữ)</span>`;
+      : `
+        <button type="button" class="scope-pill ${drawerState.scope !== "global" ? "active" : ""}" data-gd-scope="book">Cuốn này (${g.terms.length})</button>
+        <button type="button" class="scope-pill ${drawerState.scope === "global" ? "active" : ""}" data-gd-scope="global">Toàn kho${sharedCount ? ` (${sharedCount})` : ""}</button>
+      `;
 
     scopeEl.querySelectorAll("[data-gd-scope]").forEach((btn) => {
       btn.addEventListener("click", () => {
         drawerState.scope = btn.dataset.gdScope;
+        drawerState.category = "all";
+        drawerState.highlightTermId = "";
         paintGlossaryDrawerBody();
       });
     });
   }
 
-  const baseTerms = (inChapterView && drawerState.scope === "chapter") ? chTerms : g.terms;
+  const baseTerms = drawerState.scope === "global"
+    ? (sgData?.terms || [])
+    : ((inChapterView && drawerState.scope === "chapter") ? chTerms : g.terms);
 
   if (catsEl) {
     const cats = [...new Set(baseTerms.map((t) => t.category).filter(Boolean))];
@@ -399,10 +411,12 @@ async function paintGlossaryDrawerBody() {
   let html = filtered.map((t) => {
     const st = STATUS_META[t.status2026] || STATUS_META.valid;
     const isTarget = drawerState.highlightTermId && drawerState.highlightTermId === t.id;
-    const chPills = (t.chapters || [])
-      .map((c) => `<a href="#/book/${escapeHtml(bookId)}/chapter/${escapeHtml(c)}" class="backlink-pill ${c === state.currentChapterId ? "is-current" : ""}" data-gd-ch-jump>Ch.${escapeHtml(c)}</a>`)
-      .join(" ");
-    const inCurCh = inChapterView && (drawerState.chapterTermIds.has(t.id) || (t.chapters || []).includes(state.currentChapterId));
+    const chPills = drawerState.scope === "global"
+      ? (t.backlinks || []).slice(0, 4).map((b) => `<a href="#/book/${escapeHtml(b.bookId)}/chapter/${escapeHtml(b.chapters?.[0]?.id || "01")}" class="backlink-pill" data-gd-ch-jump>${escapeHtml(b.bookTitle.slice(0, 22))}</a>`).join(" ")
+      : (t.chapters || [])
+          .map((c) => `<a href="#/book/${escapeHtml(bookId)}/chapter/${escapeHtml(c)}" class="backlink-pill ${c === state.currentChapterId ? "is-current" : ""}" data-gd-ch-jump>Ch.${escapeHtml(c)}</a>`)
+          .join(" ");
+    const inCurCh = drawerState.scope !== "global" && inChapterView && (drawerState.chapterTermIds.has(t.id) || (t.chapters || []).includes(state.currentChapterId));
 
     return `
       <article class="gd-term-card ${isTarget ? "is-highlighted" : ""}" data-gd-term-id="${escapeHtml(t.id)}">
@@ -506,6 +520,8 @@ export async function openGlossaryDrawer(opts = {}) {
   }
 
   hideTermPopover();
+  document.body.classList.remove("mobile-bars-hidden");
+  window.dispatchEvent(new CustomEvent("td:hide-selection-bar"));
   const manifest = await getManifest(bookId).catch(() => null);
   const bookTitle = manifest?.title || getBookMetaTitle(bookId);
   const inChapterView = document.body.dataset.view === "chapter" && Boolean(state.currentChapterId);
@@ -561,14 +577,25 @@ export async function lookupSelectionText(rawText, selectionRect) {
       if (partial.length === 1) exact = partial[0];
     }
 
-    if (exact && selectionRect) {
+    if (exact && selectionRect && !mobileMQ.matches) {
       showTermPopover(exact, selectionRect, bookId);
+      return;
+    }
+    if (exact && mobileMQ.matches) {
+      await openGlossaryDrawer({ bookId, termId: exact.id, scope: "book" });
       return;
     }
   }
 
-  // Fallback: open slide-over per-book glossary drawer pre-filtered to selected text
-  await openGlossaryDrawer({ bookId, query: q, scope: "book" });
+  // On mobile, auto-switch to global tab if book has zero partial matches for this query
+  const low = q.toLowerCase();
+  const hasBookMatch = Boolean(g?.terms?.some((t) =>
+    `${t.term} ${t.en} ${(t.matchTerms || []).join(" ")} ${t.summary || ""}`.toLowerCase().includes(low)
+  ));
+  await openGlossaryDrawer({ bookId, query: q, scope: hasBookMatch ? "book" : "global" });
+  if (!hasBookMatch && mobileMQ.matches) {
+    showToast("Không có trong sách này · Đã chuyển sang Toàn kho");
+  }
 }
 
 export function toggleInlineTermsHighlighting() {
@@ -610,9 +637,19 @@ export function initGlossaryUi() {
   els.main?.addEventListener("click", async (e) => {
     const hit = e.target?.closest?.(".glossary-term-inline, .glossary-code-term");
     if (!hit) return;
+    const sel = window.getSelection();
+    if (sel && sel.toString().trim().length > 0) return;
+
     e.stopPropagation();
     const tid = hit.dataset.termId;
     if (!tid || !state.activeBookId) return;
+
+    // On Mobile (<= 768px), 1 tap opens the 58dvh Bottom Sheet highlighted at the term
+    if (mobileMQ.matches) {
+      await openGlossaryDrawer({ bookId: state.activeBookId, termId: tid, scope: "book" });
+      return;
+    }
+
     if (activePopoverTermId === tid && !els.termPopover.hidden) {
       hideTermPopover();
       return;

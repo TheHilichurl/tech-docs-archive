@@ -2,7 +2,7 @@
 <html lang="vi" data-theme="warm-sepia" data-color-mode="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
   <title>TechDocs Archive — Thư viện Tri thức Kỹ thuật Đa Tài liệu</title>
   <meta name="description" content="Thư viện dịch thuật, giải phẫu cơ chế tầng thấp và đối chiếu cập nhật công nghệ 2026 cho sách, bài báo khoa học và tài liệu kinh điển." />
@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="./css/layout.css" />
   <link rel="stylesheet" href="./css/components.css" />
   <link rel="stylesheet" href="./css/reader.css" />
+  <link rel="stylesheet" href="./css/mobile-ux.css" />
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous" defer></script>
 </head>
@@ -60,6 +61,10 @@
           <span class="brand-text">
             <strong>TechDocs Archive</strong>
             <small id="brand-doc-label">Thư viện Tri thức Kỹ thuật Đa Tài liệu</small>
+            <span class="mobile-live-status" aria-live="polite">
+              <span class="mobile-live-dot" id="mobile-live-dot"></span>
+              <span id="mobile-live-block">Đang đọc · Tự lưu</span>
+            </span>
           </span>
         </a>
       </div>
@@ -125,13 +130,16 @@
   <div class="app-shell">
     <aside id="sidebar-left" class="sidebar-left" aria-label="Danh sách chương">
       <div class="sidebar-header mobile-only">
-        <span>Mục lục</span>
-        <button id="drawer-close" class="icon-btn" aria-label="Đóng mục lục">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18"/>
-            <line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-        </button>
+        <div class="sheet-drag-handle" aria-hidden="true"></div>
+        <div class="sidebar-header-row">
+          <span>Mục lục</span>
+          <button id="drawer-close" class="icon-btn" aria-label="Đóng mục lục">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
       </div>
       <div class="sidebar-scroll" id="sidebar-nav-content"></div>
     </aside>
@@ -177,19 +185,22 @@
     <div class="modal-backdrop" data-close-marks></div>
     <div class="modal-card bookmarks-card">
       <div class="bookmarks-modal-head">
-        <div class="bookmarks-modal-title-row">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
-          </svg>
-          <strong id="marks-modal-title">Ngăn Mark &amp; Đồng bộ Dữ liệu Đọc</strong>
-        </div>
-        <div class="marks-sync-actions">
-          <button type="button" id="marks-export-btn" class="btn-sm" title="Xuất toàn bộ Mark & tiến độ sang tệp JSON">Export JSON</button>
-          <label class="btn-sm import-label" title="Nhập tệp JSON để đồng bộ giữa PC và điện thoại">
-            Import JSON
-            <input type="file" id="marks-import-input" accept=".json,application/json" hidden />
-          </label>
-          <button class="kbd-close" data-close-marks aria-label="Đóng ngăn Mark">ESC</button>
+        <div class="sheet-drag-handle" aria-hidden="true"></div>
+        <div class="marks-head-row">
+          <div class="bookmarks-modal-title-row">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+            </svg>
+            <strong id="marks-modal-title">Ngăn Mark &amp; Đồng bộ Dữ liệu Đọc</strong>
+          </div>
+          <div class="marks-sync-actions">
+            <button type="button" id="marks-export-btn" class="btn-sm" title="Xuất toàn bộ Mark & tiến độ sang tệp JSON">Export JSON</button>
+            <label class="btn-sm import-label" title="Nhập tệp JSON để đồng bộ giữa PC và điện thoại">
+              Import JSON
+              <input type="file" id="marks-import-input" accept=".json,application/json" hidden />
+            </label>
+            <button class="kbd-close" data-close-marks aria-label="Đóng ngăn Mark">ESC</button>
+          </div>
         </div>
       </div>
       <div class="marks-filter-bar" id="marks-filter-bar"></div>
@@ -217,11 +228,14 @@
     <div class="glossary-drawer-backdrop" data-close-glossary-drawer></div>
     <div class="glossary-drawer-panel">
       <div class="gd-head">
-        <div class="gd-head-meta">
-          <span class="gd-kicker">TỪ ĐIỂN RIÊNG THEO SÁCH · TRA TẠI CHỖ</span>
-          <strong id="gd-book-title">Từ điển tài liệu</strong>
+        <div class="sheet-drag-handle" aria-hidden="true"></div>
+        <div class="gd-head-row">
+          <div class="gd-head-meta">
+            <span class="gd-kicker">TỪ ĐIỂN RIÊNG THEO SÁCH · TRA TẠI CHỖ</span>
+            <strong id="gd-book-title">Từ điển tài liệu</strong>
+          </div>
+          <button type="button" class="kbd-close" data-close-glossary-drawer aria-label="Đóng ngăn Từ điển">ESC</button>
         </div>
-        <button type="button" class="kbd-close" data-close-glossary-drawer aria-label="Đóng ngăn Từ điển">ESC</button>
       </div>
       <div class="gd-controls">
         <input id="gd-search-input" class="gd-search-input" type="search" placeholder="Tra thuật ngữ, viết tắt, thanh ghi, cơ chế trong sách này..." autocomplete="off" />
@@ -269,6 +283,37 @@
       <polyline points="5 12 12 5 19 12"/>
     </svg>
   </button>
+
+  <!-- Mobile-Only Auto-Hide Bottom Navigation Dock -->
+  <nav id="mobile-bottom-dock" class="mobile-bottom-dock" aria-label="Điều hướng đọc một tay">
+    <button type="button" class="dock-btn" data-dock-action="toc">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+        <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+      </svg>
+      <span>Mục lục</span>
+    </button>
+    <button type="button" class="dock-btn" data-dock-action="glossary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+      </svg>
+      <span>Từ điển</span>
+    </button>
+    <button type="button" class="dock-btn" data-dock-action="marks">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+      </svg>
+      <span>Mark</span>
+      <span id="dock-marks-badge" class="dock-badge" hidden>0</span>
+    </button>
+    <button type="button" class="dock-btn" data-dock-action="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+      <span>Tìm kiếm</span>
+    </button>
+  </nav>
 
   <script type="module" src="./js/main.js"></script>
 </body>

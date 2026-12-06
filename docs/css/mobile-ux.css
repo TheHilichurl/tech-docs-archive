@@ -1,0 +1,434 @@
+/* ==========================================================================
+   TechDocs Archive — One-Handed Mobile UX Upgrade (Strictly <= 768px)
+   Zero layout impact on Desktop (min-width: 769px).
+   All colors/fonts inherit strictly from active theme tokens in tokens.css.
+   ========================================================================== */
+
+/* Desktop default: mobile-only additions remain completely hidden */
+.mobile-bottom-dock,
+.sheet-drag-handle,
+.code-wrap-btn,
+.mobile-live-status {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* ------------------------------------------------------------------------
+     A. Auto-Hide Top Header & Bottom Dock (4 Thumb-Friendly Actions)
+     ------------------------------------------------------------------------ */
+  .topbar {
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease;
+    will-change: transform;
+  }
+
+  body.mobile-bars-hidden .topbar {
+    transform: translateY(-108%);
+  }
+
+  /* When bottom dock is active inside a book/chapter, hide redundant header triggers */
+  body.mobile-has-dock #menu-toggle,
+  body.mobile-has-dock #search-open-btn,
+  body.mobile-has-dock #marks-open-btn,
+  body.mobile-has-dock #glossary-drawer-btn {
+    display: none !important;
+  }
+
+  body[data-view="chapter"] .mobile-live-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  body[data-view="chapter"] #brand-doc-label {
+    display: none !important;
+  }
+
+  .mobile-live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+    transition: transform 0.22s ease;
+  }
+
+  .mobile-live-dot.pulse {
+    transform: scale(1.55);
+  }
+
+  /* Ensure header subtitle/status shows on narrow phones too */
+  @media (max-width: 430px) {
+    body[data-view="chapter"] .mobile-live-status {
+      display: inline-flex !important;
+    }
+  }
+
+  .mobile-bottom-dock {
+    display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 920;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 7px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: var(--topbar-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-lg);
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease;
+    will-change: transform;
+  }
+
+  body.mobile-has-dock .mobile-bottom-dock {
+    display: grid;
+  }
+
+  body.mobile-bars-hidden .mobile-bottom-dock,
+  body.mobile-selection-active .mobile-bottom-dock {
+    transform: translateY(120%);
+  }
+
+  .dock-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .dock-btn:active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    transform: scale(0.95);
+  }
+
+  .dock-btn svg {
+    width: 19px;
+    height: 19px;
+    flex-shrink: 0;
+  }
+
+  .dock-badge {
+    position: absolute;
+    top: 2px;
+    right: calc(50% - 21px);
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--cta-text);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .dock-badge[hidden] {
+    display: none !important;
+  }
+
+  /* Leave clear room above Bottom Dock; hide floating FAB that duplicates Mark/double-tap */
+  body.mobile-has-dock .main-content {
+    padding-bottom: calc(98px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.mobile-has-dock .quick-bm-fab {
+    display: none !important;
+  }
+
+  body.mobile-has-dock .back-to-top {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    right: 14px;
+    width: 36px;
+    height: 36px;
+    transition: bottom 0.24s ease;
+  }
+
+  body.mobile-has-dock.mobile-bars-hidden .back-to-top {
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .toast-notice {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 28px);
+    text-align: center;
+    padding: 8px 15px;
+    font-size: 12.5px;
+  }
+
+  /* ------------------------------------------------------------------------
+     B. Convert TOC, Glossary & Marks Drawers into Swipe-to-Dismiss Bottom Sheets
+     ------------------------------------------------------------------------ */
+  .sheet-drag-handle {
+    display: block;
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    margin: 0 auto 8px;
+    flex-shrink: 0;
+  }
+
+  /* 1) Mục lục (#sidebar-left) -> Bottom Sheet */
+  .sidebar-left {
+    top: auto !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: 78dvh !important;
+    border-right: none !important;
+    border-top: 1px solid var(--border-strong);
+    border-radius: 18px 18px 0 0;
+    background: var(--bg-surface);
+    transform: translateY(105%) !important;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    overflow: hidden;
+  }
+
+  .sidebar-left.open {
+    transform: translateY(0) !important;
+  }
+
+  .sidebar-left .sidebar-header {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px 16px 10px;
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--border-subtle);
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+  }
+
+  .sidebar-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .sidebar-scroll {
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* 2) Ngăn Từ điển tài liệu (#book-glossary-drawer) -> 58dvh Bottom Sheet */
+  .glossary-drawer-panel {
+    top: auto !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    max-height: 58dvh !important;
+    border-left: none !important;
+    border-top: 1px solid var(--border-strong);
+    border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+
+  .glossary-drawer .gd-head {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px 16px 10px;
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+  }
+
+  .gd-head-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .glossary-drawer .gd-controls {
+    padding: 8px 14px;
+    gap: 6px;
+  }
+
+  .glossary-drawer .gd-cats {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    max-height: none;
+    padding-bottom: 2px;
+  }
+
+  .glossary-drawer .gd-cats .btn-sm {
+    flex-shrink: 0;
+  }
+
+  .glossary-drawer .gd-footer {
+    display: none;
+  }
+
+  .glossary-drawer .gd-list {
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* 3) Ngăn Mark (#marks-modal) & Search Modal (#search-modal) -> Bottom Sheet */
+  #marks-modal,
+  #search-modal {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+
+  #marks-modal .modal-card,
+  #search-modal .modal-card {
+    width: 100%;
+    max-width: 100%;
+    max-height: 80dvh !important;
+    border-radius: 18px 18px 0 0 !important;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+
+  #marks-modal .bookmarks-modal-head {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px 16px 10px;
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+  }
+
+  .marks-head-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  #marks-modal .bookmarks-list,
+  #search-modal .search-results {
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .sheet-dragging {
+    transition: none !important;
+  }
+
+  /* ------------------------------------------------------------------------
+     C. Bottom-Anchored Selection Bar (Thumb Zone, Clears Native OS Menu)
+     ------------------------------------------------------------------------ */
+  .selection-mark-bar {
+    position: fixed !important;
+    top: auto !important;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 50% !important;
+    transform: translateX(-50%);
+    width: calc(100vw - 24px);
+    max-width: 460px;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-radius: 14px;
+    gap: 8px;
+    border: 1px solid var(--border-strong);
+    touch-action: manipulation;
+  }
+
+  .sel-lookup-btn {
+    padding: 6px 12px;
+    font-size: 12.5px;
+    border-radius: 9px;
+  }
+
+  .sel-note-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: 9px;
+  }
+
+  .sel-color-dot {
+    width: 19px;
+    height: 19px;
+  }
+
+  /* ------------------------------------------------------------------------
+     D. Compact Block Highlight / Double-Tap Feedback on Mobile
+     ------------------------------------------------------------------------ */
+  .chapter-body > .is-bookmarked {
+    padding: 10px 12px;
+  }
+
+  /* ------------------------------------------------------------------------
+     E. Isolate Horizontal Swipe in Code & Tables + 1-Tap Wrap Toggle
+     ------------------------------------------------------------------------ */
+  .code-scroll,
+  .table-scroll {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .code-wrap-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.84);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .code-wrap-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .code-wrapper.is-wrapped .code-scroll {
+    overflow-x: hidden;
+  }
+
+  .code-wrapper.is-wrapped pre {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere;
+  }
+}

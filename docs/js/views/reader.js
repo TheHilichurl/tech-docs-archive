@@ -26,6 +26,7 @@ import {
   openGlossaryDrawer,
   toggleInlineTermsHighlighting,
 } from "../glossary.js";
+import { onChapterRendered } from "../mobile-ux.js";
 import { renderSidebar } from "./book.js";
 
 export function updateSidebarProgressLabels() {
@@ -404,4 +405,12 @@ export async function renderChapter(bookId, chId, targetHashId = null, targetBlo
   } else {
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+
+  onChapterRendered({
+    bookId,
+    chapterId: chId,
+    bodyEl: document.querySelector(".chapter-body"),
+    targetHashId,
+    targetBlockId,
+  });
 }
