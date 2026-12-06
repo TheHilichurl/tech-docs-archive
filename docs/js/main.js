@@ -9,6 +9,7 @@ import {
 } from "./state.js";
 import { closeThemePopover, cycleTheme, initThemes } from "./themes.js";
 import { getViewportBlock, hideSelectionMarkBar, initMarksUi, migrateLegacyStorage, toggleOrSaveMark } from "./marks.js";
+import { closeGlossaryDrawer, hideTermPopover, initGlossaryUi, isGlossaryDrawerOpen, openGlossaryDrawer } from "./glossary.js";
 import { initSearchUi, openSearch } from "./search.js";
 import { persistCurrentScrollPosition } from "./views/reader.js";
 import { handleRoute } from "./router.js";
@@ -33,6 +34,7 @@ async function init() {
   state.activeBookId = catalog.books.some((b) => b.id === savedBook) ? savedBook : defaultBookId;
 
   initMarksUi();
+  initGlossaryUi();
   initSearchUi();
   applyReaderPrefs();
 
@@ -69,10 +71,16 @@ async function init() {
     } else if (!typing && e.key.toLowerCase() === "b" && document.body.dataset.view === "chapter") {
       e.preventDefault();
       toggleOrSaveMark(getViewportBlock(), { askNote: true, forceSave: true });
+    } else if (!typing && e.key.toLowerCase() === "g" && ["overview", "chapter", "updates", "glossary"].includes(document.body.dataset.view)) {
+      e.preventDefault();
+      if (isGlossaryDrawerOpen()) closeGlossaryDrawer();
+      else openGlossaryDrawer({ bookId: state.activeBookId, scope: "auto" });
     } else if (e.key === "Escape") {
       els.searchModal.hidden = true;
       els.lightboxModal.hidden = true;
       els.marksModal.hidden = true;
+      closeGlossaryDrawer();
+      hideTermPopover();
       closeThemePopover();
       hideSelectionMarkBar();
       setDrawerOpen(false);

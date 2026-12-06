@@ -21,6 +21,11 @@ import {
   getViewportBlock,
   toggleOrSaveMark,
 } from "../marks.js";
+import {
+  annotateChapterGlossary,
+  openGlossaryDrawer,
+  toggleInlineTermsHighlighting,
+} from "../glossary.js";
 import { renderSidebar } from "./book.js";
 
 export function updateSidebarProgressLabels() {
@@ -219,6 +224,11 @@ function bindChapterInteractions() {
       throwOnError: false,
     });
   }
+
+  // Highlight per-book glossary terms inline AFTER KaTeX finishes so math spans stay untouched
+  if (bodyEl && state.activeBookId && state.currentChapterId) {
+    annotateChapterGlossary(bodyEl, state.activeBookId, state.currentChapterId);
+  }
 }
 
 export async function renderChapter(bookId, chId, targetHashId = null, targetBlockId = null) {
@@ -284,7 +294,9 @@ export async function renderChapter(bookId, chId, targetHashId = null, targetBlo
             <button class="btn-sm filter-btn" data-filter-val="translation">Chỉ nguyên tác</button>
             <button class="btn-sm filter-btn" data-filter-val="insights">Giải phẫu &amp; 2026</button>
           </div>
-          <div class="toolbar-group" role="group" aria-label="Cỡ chữ và đánh dấu">
+          <div class="toolbar-group" role="group" aria-label="Từ điển sách, cỡ chữ và đánh dấu">
+            ${manifest.hasGlossary ? `<button class="btn-sm" id="toolbar-glossary-btn" title="Mở ngăn Từ điển riêng của sách ngay bên cạnh bài đọc (Phím G)">${ICONS.glossary}<span>Từ điển (${manifest.glossaryCount || ""})</span></button>` : ""}
+            ${manifest.hasGlossary ? `<button class="btn-sm ${state.inlineTermsEnabled ? "active" : ""}" id="toolbar-inline-terms-btn" title="Bật/tắt gạch chân tra nhanh thuật ngữ ngay trong văn bản">Gạch chân thuật ngữ</button>` : ""}
             <button class="btn-sm" id="toolbar-bm-btn" title="Đánh dấu vị trí đang đọc (Phím B)">${ICONS.bookmark}<span>Mark</span></button>
             <button class="btn-sm" id="font-dec" title="Giảm cỡ chữ">A-</button>
             <button class="btn-sm" id="font-reset" title="Cỡ chữ mặc định">A</button>
@@ -340,6 +352,12 @@ export async function renderChapter(bookId, chId, targetHashId = null, targetBlo
     });
   });
 
+  document.getElementById("toolbar-glossary-btn")?.addEventListener("click", () => {
+    openGlossaryDrawer({ bookId, scope: "auto" });
+  });
+  document.getElementById("toolbar-inline-terms-btn")?.addEventListener("click", () => {
+    toggleInlineTermsHighlighting();
+  });
   document.getElementById("toolbar-bm-btn")?.addEventListener("click", () => {
     toggleOrSaveMark(getViewportBlock(), { askNote: true, forceSave: true });
   });

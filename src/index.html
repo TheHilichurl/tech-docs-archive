@@ -66,12 +66,11 @@
 
       <nav class="topbar-nav" aria-label="Điều hướng chính">
         <a href="#/library" data-route="library" class="nav-pill">Tủ sách</a>
-        <a href="#/terms" data-route="terms" class="nav-pill">Từ điển chung</a>
         <span class="nav-sep" id="nav-book-sep" hidden></span>
         <a href="#/book/game-hacking-2016/overview" id="nav-overview-link" data-route="overview" class="nav-pill" hidden>Tổng quan</a>
         <a href="#/book/game-hacking-2016/chapter/00" id="nav-read-link" data-route="chapter" class="nav-pill" hidden>Đọc sách</a>
         <a href="#/book/game-hacking-2016/updates" id="nav-updates-link" data-route="updates" class="nav-pill" hidden>Đối chiếu 2026</a>
-        <a href="#/book/game-hacking-2016/glossary" id="nav-glossary-link" data-route="glossary" class="nav-pill" hidden>Thuật ngữ</a>
+        <a href="#/book/game-hacking-2016/glossary" id="nav-glossary-link" data-route="glossary" class="nav-pill" hidden>Từ điển sách</a>
       </nav>
 
       <div class="topbar-actions">
@@ -82,6 +81,13 @@
           </svg>
           <span class="search-label">Tìm toàn thư viện...</span>
           <kbd>Ctrl K</kbd>
+        </button>
+
+        <button id="glossary-drawer-btn" class="icon-btn glossary-trigger" title="Tra nhanh Từ điển riêng của sách đang đọc (Phím G)" aria-label="Mở ngăn Từ điển sách" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+          </svg>
         </button>
 
         <button id="marks-open-btn" class="icon-btn bookmark-trigger" title="Ngăn Mark & Đồng bộ JSON" aria-label="Mở danh sách đã Mark">
@@ -157,11 +163,11 @@
       <div class="search-scope-bar" id="search-scope-bar">
         <button type="button" class="scope-pill active" data-search-scope="all">Toàn thư viện</button>
         <button type="button" class="scope-pill" data-search-scope="current" id="search-scope-current" hidden>Chỉ tài liệu đang mở</button>
-        <button type="button" class="scope-pill" data-search-scope="glossary">Từ điển chung</button>
+        <button type="button" class="scope-pill" data-search-scope="glossary">Từ điển theo sách</button>
       </div>
       <div id="search-modal-title" class="sr-only">Tìm kiếm toàn thư viện</div>
       <div id="search-results" class="search-results">
-        <p class="search-hint">Nhập ít nhất 2 ký tự để tìm xuyên suốt toàn bộ sách, bài báo và từ điển chung.</p>
+        <p class="search-hint">Nhập ít nhất 2 ký tự để tìm xuyên suốt toàn bộ sách, bài báo và từ điển từng cuốn.</p>
       </div>
     </div>
   </div>
@@ -191,14 +197,43 @@
     </div>
   </div>
 
-  <!-- Text Selection Quick-Mark Floating Popover -->
+  <!-- Text Selection Quick-Lookup & Mark Floating Popover -->
   <div id="selection-mark-bar" class="selection-mark-bar" hidden>
-    <span class="sel-label">Đánh dấu:</span>
+    <button type="button" class="sel-lookup-btn" id="sel-lookup-trigger" title="Tra giải nghĩa thuật ngữ đang chọn ngay tại chỗ">Tra từ</button>
+    <span class="sel-divider" aria-hidden="true"></span>
+    <span class="sel-label">Mark:</span>
     <button type="button" class="sel-color-dot color-amber" data-sel-color="amber" title="Vàng hổ phách"></button>
     <button type="button" class="sel-color-dot color-emerald" data-sel-color="emerald" title="Xanh ngọc"></button>
     <button type="button" class="sel-color-dot color-cobalt" data-sel-color="cobalt" title="Xanh lam"></button>
     <button type="button" class="sel-color-dot color-crimson" data-sel-color="crimson" title="Đỏ thẫm"></button>
     <button type="button" class="sel-note-btn" id="sel-note-trigger">+ Ghi chú</button>
+  </div>
+
+  <!-- Contextual Inline Term Definition Popover -->
+  <div id="term-popover" class="term-popover" hidden role="dialog" aria-label="Giải nghĩa thuật ngữ tại chỗ"></div>
+
+  <!-- In-Reader Slide-Over Per-Book Glossary Drawer -->
+  <div id="book-glossary-drawer" class="glossary-drawer" hidden role="dialog" aria-modal="true" aria-labelledby="gd-book-title">
+    <div class="glossary-drawer-backdrop" data-close-glossary-drawer></div>
+    <div class="glossary-drawer-panel">
+      <div class="gd-head">
+        <div class="gd-head-meta">
+          <span class="gd-kicker">TỪ ĐIỂN RIÊNG THEO SÁCH · TRA TẠI CHỖ</span>
+          <strong id="gd-book-title">Từ điển tài liệu</strong>
+        </div>
+        <button type="button" class="kbd-close" data-close-glossary-drawer aria-label="Đóng ngăn Từ điển">ESC</button>
+      </div>
+      <div class="gd-controls">
+        <input id="gd-search-input" class="gd-search-input" type="search" placeholder="Tra thuật ngữ, viết tắt, thanh ghi, cơ chế trong sách này..." autocomplete="off" />
+        <div class="gd-scopes" id="gd-scopes"></div>
+        <div class="gd-cats" id="gd-cats"></div>
+      </div>
+      <div class="gd-list" id="gd-list"></div>
+      <div class="gd-footer">
+        <span>Tra cứu trực tiếp không làm mất vị trí đang đọc</span>
+        <a href="#/book/game-hacking-2016/glossary" id="gd-full-page-link">Xem trang đầy đủ →</a>
+      </div>
+    </div>
   </div>
 
   <!-- Toast Notice -->

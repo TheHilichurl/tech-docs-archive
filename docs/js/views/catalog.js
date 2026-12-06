@@ -94,12 +94,13 @@ function paintCatalogCards() {
             <span>${book.totalWords.toLocaleString("vi-VN")} từ</span>
             <span>${book.totalConcepts} giải phẫu</span>
             <span>${book.totalModern} đối chiếu 2026</span>
+            ${book.glossaryCount ? `<span>${book.glossaryCount} thuật ngữ</span>` : ""}
             ${book.totalFigures ? `<span>${book.totalFigures} hình WebP</span>` : ""}
           </div>
           <div class="doc-book-actions">
             <a href="#/book/${book.id}/overview" class="btn-primary">Mở tài liệu →</a>
             <a href="#/book/${book.id}/chapter/${book.firstChapterId || "01"}" class="btn-secondary">Đọc ngay</a>
-            ${book.hasUpdates ? `<a href="#/book/${book.id}/updates" class="btn-secondary">Đối chiếu 2026</a>` : ""}
+            ${book.hasGlossary ? `<a href="#/book/${book.id}/glossary" class="btn-secondary">Từ điển (${book.glossaryCount || ""})</a>` : ""}
           </div>
         </div>
       </article>
@@ -157,7 +158,6 @@ export async function renderCatalog() {
         </p>
         <div class="hero-actions">
           ${lastResume && lastResume.bookId ? `<a href="#/book/${escapeHtml(lastResume.bookId)}/chapter/${escapeHtml(lastResume.chapterId)}?block=${escapeHtml(lastResume.blockId ?? 0)}" class="btn-primary">Đọc tiếp: ${escapeHtml(lastResume.chapterLabel)} (${lastResume.pct}%) →</a>` : ""}
-          <a href="#/terms" class="btn-secondary">${ICONS.cpu} Từ điển Chung (${c.sharedGlossaryCount} thuật ngữ)</a>
         </div>
       </section>
 
@@ -211,7 +211,7 @@ export async function renderCatalog() {
 
       <footer class="site-footer">
         <span>TechDocs Archive · 6 Theme (Warm Sepia / Swiss Clean / Tungsten / Titanium / Cobalt / Crimson)</span>
-        <span>Phím tắt: <code>Ctrl+K</code> Tìm toàn thư viện · <code>T</code> Đổi Theme · <code>B</code> Mark</span>
+        <span>Phím tắt: <code>Ctrl+K</code> Tìm thư viện · <code>G</code> Từ điển sách đang đọc · <code>T</code> Đổi Theme · <code>B</code> Mark</span>
       </footer>
     </div>
   `;

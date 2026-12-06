@@ -401,6 +401,89 @@ def normalize_updates(data):
     }
 
 
+GLOSSARY_STOPWORDS = {
+    "the", "and", "for", "with", "from", "into", "over", "under", "mode", "modes", "model", "models",
+    "system", "systems", "data", "type", "types", "code", "file", "files", "error", "errors",
+    "thread", "threads", "memory", "process", "processes", "function", "functions", "value", "values",
+    "class", "classes", "object", "objects", "module", "modules", "state", "states", "user", "kernel",
+    "server", "client", "web", "api", "app", "test", "testing", "key", "keys", "lock", "locks", "loop",
+    "tree", "trees", "list", "lists", "map", "maps", "set", "sets", "table", "tables", "layer", "layers",
+    "level", "levels", "block", "blocks", "page", "pages", "call", "calls", "time", "base", "core",
+    "modern", "standard", "fast", "safe", "unsafe", "static", "dynamic", "global", "local", "shared",
+    "native", "runtime", "compiler", "language", "library", "framework", "protocol", "architecture",
+    "interface", "interfaces", "pattern", "patterns", "method", "methods", "property", "properties",
+    "variable", "variables", "pointer", "pointers", "array", "arrays", "string", "strings", "number",
+    "integer", "float", "boolean", "struct", "enum", "trait", "impl", "async", "await", "return",
+    "check", "checking", "control", "flow", "graph", "node", "nodes", "edge", "edges", "vector", "vectors",
+    "matrix", "matrices", "linear", "optimization", "learning", "network", "networks", "deep",
+    "security", "attack", "attacks", "defense", "vulnerability", "vulnerabilities", "service", "services",
+    "cluster", "container", "containers", "pipeline", "pipelines", "stream", "streams", "event", "events",
+    "queue", "queues", "buffer", "buffers", "cache", "register", "registers", "instruction", "instructions",
+    "program", "execution", "virtual", "physical", "address", "addresses", "offset", "offsets",
+    "machine", "supervisor", "slice", "basis", "rank", "norm", "metric", "gram", "schmidt", "rotations",
+    "stack", "heap", "frame", "driver", "drivers", "shell", "script", "scripts", "query", "queries",
+    "hệ", "thống", "bộ", "nhớ", "cơ", "chế", "kiểu", "dữ", "liệu", "hàm", "lớp", "đối", "tượng", "mô", "hình",
+    "cấu", "trúc", "thuật", "toán", "mạng", "bảo", "mật", "tối", "ưu", "hóa", "phân", "tích", "kiến", "trúc",
+    "chương", "phần", "ngôn", "ngữ", "lập", "trình", "biên", "dịch", "thực", "thi", "tiến", "luồng",
+}
+
+TRAILING_NOISE_SUFFIXES = (
+    " Byte Order",
+    " Floating-Point",
+    " Register",
+    " CSR",
+    " Instruction Prefixes",
+    " Addressing Bytes",
+)
+
+
+def extract_term_match_phrases(term_obj):
+    out = []
+    seen = set()
+
+    def add(raw_s):
+        s = re.sub(r"\s+", " ", (raw_s or "").strip(" \t\n\r—–-:;,./()[]\"'"))
+        if not s or len(s) < 2 or len(s) > 54:
+            return
+        low = s.lower()
+        if low in seen or low in GLOSSARY_STOPWORDS:
+            return
+        if " " not in s:
+            if len(s) < 3:
+                return
+            # Single word must be either an uppercase/mixed acronym/identifier, contain digits/symbols, or be a long technical noun
+            is_upper_or_mixed = bool(re.search(r"[A-Z]{2,}|[a-z][A-Z]|[0-9_.<>/#+-]", s))
+            is_long_en_tech = bool(re.match(r"^[A-Za-z]{8,}$", s))
+            if not (is_upper_or_mixed or is_long_en_tech):
+                return
+        seen.add(low)
+        out.append(s)
+
+    for alias in term_obj.get("aliases", []):
+        add(alias)
+
+    raw_vi = term_obj.get("term", "")
+    raw_en = term_obj.get("en", "")
+    for src in (raw_vi, raw_en):
+        base = re.sub(r"\([^)]*\)", "", src).strip()
+        for part in re.split(r"\s*(?:/|&|,|\s+—\s+|\s+–\s+|\s+vs\.?\s+|\s+và\s+)\s*", base):
+            if 1 <= len(part.split()) <= 6:
+                add(part)
+                for suf in TRAILING_NOISE_SUFFIXES:
+                    if part.endswith(suf):
+                        add(part[: -len(suf)])
+        for paren in re.findall(r"\(([^)]+)\)", src):
+            for part in re.split(r"\s*(?:/|&|,|;|\s+—\s+|\s+–\s+|\s+vs\.?\s+|\s+và\s+)\s*", paren):
+                if 1 <= len(part.split()) <= 6:
+                    add(part)
+                    for suf in TRAILING_NOISE_SUFFIXES:
+                        if part.endswith(suf):
+                            add(part[: -len(suf)])
+
+    out.sort(key=lambda x: (-len(x), x))
+    return out[:10]
+
+
 def build_book(book_dir, global_search, chapter_corpus):
     with open(os.path.join(book_dir, "meta.json"), "r", encoding="utf-8") as f:
         cfg = json.load(f)
@@ -419,9 +502,31 @@ def build_book(book_dir, global_search, chapter_corpus):
     copy_figures_as_webp(os.path.join(book_dir, "figures"), dst_fig_dir)
 
     has_glossary = False
+    glossary_count = 0
+    glossary_search_entries = []
     src_glossary = os.path.join(book_dir, "glossary.json")
     if os.path.exists(src_glossary):
-        shutil.copy2(src_glossary, os.path.join(out_data_dir, "glossary.json"))
+        with open(src_glossary, "r", encoding="utf-8") as f:
+            g_data = json.load(f)
+        for gt in g_data.get("terms", []):
+            gt["matchTerms"] = extract_term_match_phrases(gt)
+            glossary_search_entries.append({
+                "kind": "book-glossary",
+                "termId": gt.get("id", ""),
+                "bookId": book_id,
+                "bookTitle": cfg["title"],
+                "tags": book_tags,
+                "type": "glossary",
+                "chapterId": (gt.get("chapters") or [""])[0],
+                "chapterLabel": f"Từ điển sách · {gt.get('category', 'Thuật ngữ')}",
+                "title": gt.get("term", ""),
+                "heading": f"{gt.get('term', '')} ({gt.get('en', '')})",
+                "headingId": gt.get("id", ""),
+                "text": f"{gt.get('en', '')} — {gt.get('summary', '')} {gt.get('deepDive', '')}"[:900],
+            })
+        glossary_count = len(g_data.get("terms", []))
+        with open(os.path.join(out_data_dir, "glossary.json"), "w", encoding="utf-8") as f:
+            json.dump(g_data, f, ensure_ascii=False, indent=2)
         has_glossary = True
 
     has_updates = False
@@ -528,6 +633,7 @@ def build_book(book_dir, global_search, chapter_corpus):
         "summary": cfg.get("summary", ""),
         "partDescriptions": cfg.get("partDescriptions", {}),
         "hasGlossary": has_glossary,
+        "glossaryCount": glossary_count,
         "hasUpdates": has_updates,
         "totalWords": total_words,
         "totalConcepts": total_concepts,
@@ -537,6 +643,9 @@ def build_book(book_dir, global_search, chapter_corpus):
     }
     with open(os.path.join(out_data_dir, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
+
+    book_search.extend(glossary_search_entries)
+    global_search.extend(glossary_search_entries)
 
     with open(os.path.join(out_data_dir, "search-index.json"), "w", encoding="utf-8") as f:
         json.dump(book_search, f, ensure_ascii=False)
@@ -557,6 +666,7 @@ def build_book(book_dir, global_search, chapter_corpus):
         "sourceUrl": cfg.get("sourceUrl", ""),
         "summary": cfg.get("summary", ""),
         "hasGlossary": has_glossary,
+        "glossaryCount": glossary_count,
         "hasUpdates": has_updates,
         "firstChapterId": manifest_chapters[0]["id"] if manifest_chapters else "01",
         "chapterCount": len(manifest_chapters),
@@ -602,20 +712,6 @@ def build_shared_glossary(chapter_corpus, global_search):
                 total_backlinks += 1
 
         term["backlinks"] = list(book_map.values())
-        global_search.append({
-            "kind": "glossary",
-            "termId": term["id"],
-            "bookId": "_shared",
-            "bookTitle": "Từ điển Chung Toàn Thư viện",
-            "tags": term.get("tags", []),
-            "type": "glossary",
-            "chapterId": "",
-            "chapterLabel": term.get("category", "Thuật ngữ"),
-            "title": term["term"],
-            "heading": f"{term['term']} ({term.get('en', '')})",
-            "headingId": term["id"],
-            "text": f"{term.get('summary', '')} {term.get('deepDive', '')}"[:900],
-        })
 
     out_path = os.path.join(DOCS_DIR, "data", "shared-glossary.json")
     with open(out_path, "w", encoding="utf-8") as f:

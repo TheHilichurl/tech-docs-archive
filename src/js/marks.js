@@ -10,6 +10,7 @@ import {
   showToast,
   state,
 } from "./state.js";
+import { lookupSelectionText } from "./glossary.js";
 
 const MARK_PREFIX = "mark::";
 let activeMarksBookFilter = "all";
@@ -455,15 +456,16 @@ export function initMarksUi() {
     e.target.value = "";
   });
 
-  // Text selection quick-highlight bar inside reader
-  document.addEventListener("mouseup", () => {
+  // Text selection quick-lookup & highlight bar inside reader (Desktop mouse + Mobile touch)
+  let selTouchTimer = null;
+  function evaluateSelectionBar() {
     if (document.body.dataset.view !== "chapter") {
       hideSelectionMarkBar();
       return;
     }
     const sel = window.getSelection();
     const txt = (sel?.toString() || "").trim();
-    if (txt.length < 4 || !sel.rangeCount) {
+    if (txt.length < 2 || !sel.rangeCount) {
       hideSelectionMarkBar();
       return;
     }
@@ -474,12 +476,36 @@ export function initMarksUi() {
       return;
     }
     const rect = sel.getRangeAt(0).getBoundingClientRect();
-    pendingSelectionInfo = { blockEl, text: txt.slice(0, 260) };
-    const top = Math.max(66, rect.top - 44);
-    const left = Math.min(window.innerWidth - 220, Math.max(12, rect.left + rect.width / 2 - 105));
-    els.selectionMarkBar.style.top = `${top}px`;
-    els.selectionMarkBar.style.left = `${left}px`;
+    if (!rect || (rect.width === 0 && rect.height === 0)) {
+      hideSelectionMarkBar();
+      return;
+    }
+    pendingSelectionInfo = { blockEl, text: txt.slice(0, 260), rect };
     els.selectionMarkBar.hidden = false;
+    const barW = els.selectionMarkBar.offsetWidth || 276;
+    const top = Math.max(66, rect.top - 48);
+    const left = Math.min(window.innerWidth - barW - 10, Math.max(10, rect.left + rect.width / 2 - barW / 2));
+    els.selectionMarkBar.style.top = `${Math.round(top)}px`;
+    els.selectionMarkBar.style.left = `${Math.round(left)}px`;
+  }
+
+  document.addEventListener("mouseup", (e) => {
+    if (e.target?.closest?.("#selection-mark-bar, #term-popover, #book-glossary-drawer")) return;
+    evaluateSelectionBar();
+  });
+
+  document.addEventListener("touchend", (e) => {
+    if (e.target?.closest?.("#selection-mark-bar, #term-popover, #book-glossary-drawer")) return;
+    clearTimeout(selTouchTimer);
+    selTouchTimer = setTimeout(evaluateSelectionBar, 80);
+  });
+
+  els.selLookupTrigger?.addEventListener("mousedown", (e) => e.preventDefault());
+  els.selLookupTrigger?.addEventListener("click", () => {
+    if (!pendingSelectionInfo) return;
+    const { text, rect } = pendingSelectionInfo;
+    hideSelectionMarkBar();
+    lookupSelectionText(text, rect);
   });
 
   els.selectionMarkBar?.querySelectorAll("[data-sel-color]").forEach((btn) => {

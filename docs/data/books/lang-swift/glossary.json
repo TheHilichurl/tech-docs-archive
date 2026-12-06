@@ -23,160 +23,295 @@
       "term": "ARC & InlineRefCounts",
       "en": "Automatic Reference Counting & 64-bit Inline Refcounts",
       "category": "memory-arc",
-      "chapters": ["01", "04", "06"],
+      "chapters": [
+        "01",
+        "04",
+        "06"
+      ],
       "status2026": "valid",
       "summary": "Cơ chế quản lý bộ nhớ tất định dùng bộ đếm tham chiếu nguyên tử 64-bit nhúng ngay trong tiêu đề 16 byte của HeapObject.",
-      "deepDive": "Mỗi đối tượng class Swift chứa một trường InlineRefCounts 64-bit lưu đồng thời số tham chiếu mạnh (strong), không sở hữu (unowned) và cờ trạng thái. Mọi thao tác retain/release phải dùng chỉ thị nguyên tử (LOCK XADD / LDADDAL) để an toàn đa luồng, giúp loại bỏ GC pause nhưng có thể gây cache-line bouncing trên đối tượng chia sẻ nóng và không tự giải quyết vòng tham chiếu (retain cycles)."
+      "deepDive": "Mỗi đối tượng class Swift chứa một trường InlineRefCounts 64-bit lưu đồng thời số tham chiếu mạnh (strong), không sở hữu (unowned) và cờ trạng thái. Mọi thao tác retain/release phải dùng chỉ thị nguyên tử (LOCK XADD / LDADDAL) để an toàn đa luồng, giúp loại bỏ GC pause nhưng có thể gây cache-line bouncing trên đối tượng chia sẻ nóng và không tự giải quyết vòng tham chiếu (retain cycles).",
+      "matchTerms": [
+        "Automatic Reference Counting",
+        "64-bit Inline Refcounts",
+        "InlineRefCounts",
+        "ARC"
+      ]
     },
     {
       "id": "weak-side-table",
       "term": "Weak Side-Table",
       "en": "HeapObjectSideTableEntry",
       "category": "memory-arc",
-      "chapters": ["04"],
+      "chapters": [
+        "04"
+      ],
       "status2026": "valid",
       "summary": "Cấu trúc phụ 32 byte trên heap được cấp phát lười ở lần đầu tiên tạo tham chiếu weak tới một đối tượng class.",
-      "deepDive": "Khi tham chiếu weak xuất hiện, Swift chuyển các bộ đếm sang HeapObjectSideTableEntry và đặt con trỏ side table vào ô InlineRefCounts của đối tượng gốc. Nhờ đó, khi strongRC chạm 0, vùng nhớ chính của đối tượng có thể được giải phóng ngay lập tức dù các tham chiếu weak vẫn còn tồn tại, chỉ giữ lại 32 byte side table cho đến khi weakRC về 0."
+      "deepDive": "Khi tham chiếu weak xuất hiện, Swift chuyển các bộ đếm sang HeapObjectSideTableEntry và đặt con trỏ side table vào ô InlineRefCounts của đối tượng gốc. Nhờ đó, khi strongRC chạm 0, vùng nhớ chính của đối tượng có thể được giải phóng ngay lập tức dù các tham chiếu weak vẫn còn tồn tại, chỉ giữ lại 32 byte side table cho đến khi weakRC về 0.",
+      "matchTerms": [
+        "HeapObjectSideTableEntry",
+        "Weak Side-Table"
+      ]
     },
     {
       "id": "copy-on-write",
       "term": "Copy-on-Write (CoW)",
       "en": "Copy-on-Write Value Semantics",
       "category": "memory-arc",
-      "chapters": ["01", "02", "06"],
+      "chapters": [
+        "01",
+        "02",
+        "06"
+      ],
       "status2026": "valid",
       "summary": "Kỹ thuật chia sẻ bộ đệm heap bất biến giữa các bản sao struct và chỉ sao chép dữ liệu thực tế khi có thao tác ghi lên bộ đệm dùng chung.",
-      "deepDive": "Array, Dictionary và Set triển khai CoW bằng hàm isKnownUniquelyReferenced(&storage) để kiểm tra nguyên tử xem bộ đếm mạnh có bằng 1 hay không. Lưu ý hàm này chỉ hoạt động đúng với lớp Swift thuần; lớp kế thừa NSObject luôn trả về false và khiến mọi phép ghi đều sao chép toàn bộ bộ đệm."
+      "deepDive": "Array, Dictionary và Set triển khai CoW bằng hàm isKnownUniquelyReferenced(&storage) để kiểm tra nguyên tử xem bộ đếm mạnh có bằng 1 hay không. Lưu ý hàm này chỉ hoạt động đúng với lớp Swift thuần; lớp kế thừa NSObject luôn trả về false và khiến mọi phép ghi đều sao chép toàn bộ bộ đệm.",
+      "matchTerms": [
+        "Copy-on-Write Value Semantics",
+        "Copy-on-Write",
+        "CoW"
+      ]
     },
     {
       "id": "extra-inhabitants",
       "term": "Extra Inhabitants (Niche Optimization)",
       "en": "Extra Inhabitants Layout Optimization",
       "category": "memory-arc",
-      "chapters": ["01", "04"],
+      "chapters": [
+        "01",
+        "04"
+      ],
       "status2026": "valid",
       "summary": "Kỹ thuật tái sử dụng các mẫu bit không hợp lệ của kiểu dữ liệu gốc để mã hóa thẻ phân biệt của enum hoặc trạng thái nil của Optional.",
-      "deepDive": "Ví dụ một con trỏ class trên 64-bit không bao giờ có giá trị 0x0..0xFFF, nên Optional<MyClass> dùng giá trị 0x0 để biểu diễn .none mà không tăng kích thước từ 8 byte lên 16 byte. Tương tự, Optional<Bool> vẫn chỉ chiếm đúng 1 byte."
+      "deepDive": "Ví dụ một con trỏ class trên 64-bit không bao giờ có giá trị 0x0..0xFFF, nên Optional<MyClass> dùng giá trị 0x0 để biểu diễn .none mà không tăng kích thước từ 8 byte lên 16 byte. Tương tự, Optional<Bool> vẫn chỉ chiếm đúng 1 byte.",
+      "matchTerms": [
+        "Extra Inhabitants Layout Optimization",
+        "Niche Optimization",
+        "Extra Inhabitants"
+      ]
     },
     {
       "id": "existential-container",
       "term": "Existential Container (any Protocol)",
       "en": "Existential Container (3-Word Inline Buffer + VWT/PWT)",
       "category": "type-system",
-      "chapters": ["02", "04", "06"],
+      "chapters": [
+        "02",
+        "04",
+        "06"
+      ],
       "status2026": "valid",
       "summary": "Hộp chứa kích thước cố định 40 byte (5 từ máy trên 64-bit) dùng để lưu các giá trị dị kiểu tuân thủ cùng một giao thức.",
-      "deepDive": "Gồm 3 từ máy (24 byte) làm Value Buffer nội tuyến, 1 từ trỏ tới Value Witness Table (VWT) quản lý sao chép/hủy và 1 từ trỏ tới Protocol Witness Table (PWT) điều phối phương thức. Nếu kiểu cụ thể lớn hơn 24 byte hoặc căn lề > 8 byte, runtime phải cấp phát hộp trung gian trên heap kèm ARC — tạo nên ngưỡng gãy hiệu năng 24 byte."
+      "deepDive": "Gồm 3 từ máy (24 byte) làm Value Buffer nội tuyến, 1 từ trỏ tới Value Witness Table (VWT) quản lý sao chép/hủy và 1 từ trỏ tới Protocol Witness Table (PWT) điều phối phương thức. Nếu kiểu cụ thể lớn hơn 24 byte hoặc căn lề > 8 byte, runtime phải cấp phát hộp trung gian trên heap kèm ARC — tạo nên ngưỡng gãy hiệu năng 24 byte.",
+      "matchTerms": [
+        "3-Word Inline Buffer + VWT",
+        "Existential Container",
+        "any Protocol",
+        "PWT"
+      ]
     },
     {
       "id": "opaque-type-some",
       "term": "Opaque Type (some Protocol)",
       "en": "Opaque Result & Parameter Types",
       "category": "type-system",
-      "chapters": ["01", "02", "04"],
+      "chapters": [
+        "01",
+        "02",
+        "04"
+      ],
       "status2026": "valid",
       "summary": "Kiểu trừu tượng tĩnh giữ nguyên danh tính kiểu cụ thể tại biên dịch nhưng ẩn chi tiết cài đặt khỏi bên gọi.",
-      "deepDive": "Khác với any Protocol (xóa kiểu động), some Protocol đảm bảo chỉ có đúng một kiểu cụ thể duy nhất tại biên dịch, cho phép trình biên dịch chuyên biệt hóa (monomorphize), inline mã máy và loại bỏ hoàn toàn chi phí Existential Container 40 byte."
+      "deepDive": "Khác với any Protocol (xóa kiểu động), some Protocol đảm bảo chỉ có đúng một kiểu cụ thể duy nhất tại biên dịch, cho phép trình biên dịch chuyên biệt hóa (monomorphize), inline mã máy và loại bỏ hoàn toàn chi phí Existential Container 40 byte.",
+      "matchTerms": [
+        "Parameter Types",
+        "Opaque Result",
+        "some Protocol",
+        "Opaque Type"
+      ]
     },
     {
       "id": "noncopyable-types",
       "term": "Kiểu Không Sao chép (~Copyable)",
       "en": "Noncopyable (Move-Only) Types",
       "category": "type-system",
-      "chapters": ["01", "02", "05", "06"],
+      "chapters": [
+        "01",
+        "02",
+        "05",
+        "06"
+      ],
       "status2026": "evolved",
       "summary": "Kiểu struct/enum từ bỏ giao thức Copyable mặc định để thực thi quyền sở hữu duy nhất (move-only) và hỗ trợ deinit trên stack.",
-      "deepDive": "Được hoàn thiện cùng generics (<T: ~Copyable>, SE-0427) trong Swift 6, kiểu ~Copyable kết hợp các phương thức borrowing, consuming và câu lệnh discard self để quản lý tài nguyên hệ thống (FD, Mutex, C++ unique_ptr) mà không tốn cấp phát heap hay bộ đếm ARC."
+      "deepDive": "Được hoàn thiện cùng generics (<T: ~Copyable>, SE-0427) trong Swift 6, kiểu ~Copyable kết hợp các phương thức borrowing, consuming và câu lệnh discard self để quản lý tài nguyên hệ thống (FD, Mutex, C++ unique_ptr) mà không tốn cấp phát heap hay bộ đếm ARC.",
+      "matchTerms": [
+        "Kiểu Không Sao chép",
+        "Noncopyable Types",
+        "Move-Only"
+      ]
     },
     {
       "id": "typed-throws",
       "term": "Typed Throws (SE-0413)",
       "en": "Typed Throws",
       "category": "type-system",
-      "chapters": ["03", "06"],
+      "chapters": [
+        "03",
+        "06"
+      ],
       "status2026": "evolved",
       "summary": "Cơ chế khai báo tường minh kiểu lỗi cụ thể trên chữ ký hàm throws(MyError) trong Swift 6.",
-      "deepDive": "Loại bỏ chi phí heap boxing sang existential any Error, cho phép khối catch kiểm tra vét cạn tại biên dịch và hợp nhất throws(Never) với hàm không lỗi. Đặc biệt thiết yếu cho đường nóng hiệu năng cao và Embedded Swift không có runtime động."
+      "deepDive": "Loại bỏ chi phí heap boxing sang existential any Error, cho phép khối catch kiểm tra vét cạn tại biên dịch và hợp nhất throws(Never) với hàm không lỗi. Đặc biệt thiết yếu cho đường nóng hiệu năng cao và Embedded Swift không có runtime động.",
+      "matchTerms": [
+        "Typed Throws",
+        "SE-0413"
+      ]
     },
     {
       "id": "protocol-witness-table",
       "term": "Bảng Chứng kiến (VWT & PWT)",
       "en": "Value Witness Table & Protocol Witness Table",
       "category": "memory-arc",
-      "chapters": ["02", "04", "06"],
+      "chapters": [
+        "02",
+        "04",
+        "06"
+      ],
       "status2026": "valid",
       "summary": "Các bảng con trỏ hàm do trình biên dịch sinh ra để hỗ trợ quản lý vòng đời (VWT) và điều phối phương thức giao thức (PWT) cho kiểu tổng quát hoặc existential.",
-      "deepDive": "Phương thức khai báo trong thân protocol sẽ có một mục trong PWT (cho phép dynamic dispatch), trong khi phương thức chỉ viết trong protocol extension không có mặt trong PWT và luôn đi theo static dispatch dựa trên kiểu tĩnh tại điểm gọi."
+      "deepDive": "Phương thức khai báo trong thân protocol sẽ có một mục trong PWT (cho phép dynamic dispatch), trong khi phương thức chỉ viết trong protocol extension không có mặt trong PWT và luôn đi theo static dispatch dựa trên kiểu tĩnh tại điểm gọi.",
+      "matchTerms": [
+        "Protocol Witness Table",
+        "Value Witness Table",
+        "Bảng Chứng kiến",
+        "PWT",
+        "VWT"
+      ]
     },
     {
       "id": "region-based-isolation",
       "term": "Region-Based Isolation & sending",
       "en": "Region-Based Isolation (SE-0414) & sending Parameters (SE-0430)",
       "category": "concurrency",
-      "chapters": ["04", "05"],
+      "chapters": [
+        "04",
+        "05"
+      ],
       "status2026": "evolved",
       "summary": "Phân tích luồng điều khiển theo vùng cô lập cho phép chuyển giao an toàn giá trị non-Sendable qua biên giới actor/task mà không cần sao chép.",
-      "deepDive": "Trình biên dịch theo dõi các nhóm giá trị có thể chia sẻ tham chiếu (regions). Nếu một giá trị được truyền vào tham số đánh dấu sending và không còn bị miền nguồn truy cập sau điểm chuyển giao, Swift 6 xác nhận an toàn data-race tuyệt đối tại biên dịch mà không ép kiểu đó phải tuân thủ Sendable."
+      "deepDive": "Trình biên dịch theo dõi các nhóm giá trị có thể chia sẻ tham chiếu (regions). Nếu một giá trị được truyền vào tham số đánh dấu sending và không còn bị miền nguồn truy cập sau điểm chuyển giao, Swift 6 xác nhận an toàn data-race tuyệt đối tại biên dịch mà không ép kiểu đó phải tuân thủ Sendable.",
+      "matchTerms": [
+        "Region-Based Isolation",
+        "sending Parameters",
+        "SE-0414",
+        "SE-0430"
+      ]
     },
     {
       "id": "actor-reentrancy",
       "term": "Tính Tái nhập Actor",
       "en": "Actor Reentrancy",
       "category": "concurrency",
-      "chapters": ["05", "06"],
+      "chapters": [
+        "05",
+        "06"
+      ],
       "status2026": "valid",
       "summary": "Đặc tính một phương thức của actor nhả quyền khóa logic tại mọi điểm tạm dừng await để actor xử lý thông điệp khác nhằm tránh deadlock.",
-      "deepDive": "Tuy ngăn chặn deadlock và bảo đảm tiến trình trên Cooperative Thread Pool, tính tái nhập khiến trạng thái bên trong actor có thể thay đổi trước và sau một lệnh await — nguồn gốc hàng đầu của lỗi race condition logic nếu không lưu Task đang chạy hoặc kiểm tra lại bất biến."
+      "deepDive": "Tuy ngăn chặn deadlock và bảo đảm tiến trình trên Cooperative Thread Pool, tính tái nhập khiến trạng thái bên trong actor có thể thay đổi trước và sau một lệnh await — nguồn gốc hàng đầu của lỗi race condition logic nếu không lưu Task đang chạy hoặc kiểm tra lại bất biến.",
+      "matchTerms": [
+        "Tính Tái nhập Actor",
+        "Actor Reentrancy"
+      ]
     },
     {
       "id": "cooperative-thread-pool",
       "term": "Cooperative Thread Pool",
       "en": "Swift Concurrency Cooperative Thread Pool",
       "category": "concurrency",
-      "chapters": ["05", "06"],
+      "chapters": [
+        "05",
+        "06"
+      ],
       "status2026": "valid",
       "summary": "Nhóm luồng thực thi của Swift runtime bị giới hạn đúng bằng số lõi CPU vật lý để loại bỏ hiện tượng bùng nổ luồng (thread explosion).",
-      "deepDive": "Hoạt động nhờ stackless coroutines lưu khung tiếp nối trên Task Allocator slab. Đòi hỏi tuyệt đối hợp đồng forward-progress: mã async không được gọi thao tác chặn luồng OS (mutex truyền thống, semaphore, I/O đồng bộ) để tránh làm tê liệt toàn bộ nhóm luồng."
+      "deepDive": "Hoạt động nhờ stackless coroutines lưu khung tiếp nối trên Task Allocator slab. Đòi hỏi tuyệt đối hợp đồng forward-progress: mã async không được gọi thao tác chặn luồng OS (mutex truyền thống, semaphore, I/O đồng bộ) để tránh làm tê liệt toàn bộ nhóm luồng.",
+      "matchTerms": [
+        "Swift Concurrency Cooperative Thread Pool",
+        "Cooperative Thread Pool"
+      ]
     },
     {
       "id": "approachable-concurrency",
       "term": "Approachable Concurrency (Swift 6.2)",
       "en": "Approachable Concurrency (SE-0461 / SE-0466)",
       "category": "concurrency",
-      "chapters": ["06"],
+      "chapters": [
+        "06"
+      ],
       "status2026": "evolved",
       "summary": "Tập cải tiến công thái học đồng thời giai đoạn 2025–2026 giúp giảm ma sát của Swift 6.0 cho mã ứng dụng thông thường.",
-      "deepDive": "Cho phép hàm nonisolated async chạy trên executor của bên gọi thay vì tự động nhảy sang nền (nonisolated(nonsending)), hỗ trợ cấu hình mặc định MainActor isolation theo target và đánh dấu tường minh @concurrent khi cần thực thi song song nền."
+      "deepDive": "Cho phép hàm nonisolated async chạy trên executor của bên gọi thay vì tự động nhảy sang nền (nonisolated(nonsending)), hỗ trợ cấu hình mặc định MainActor isolation theo target và đánh dấu tường minh @concurrent khi cần thực thi song song nền.",
+      "matchTerms": [
+        "Approachable Concurrency",
+        "Swift 6.2",
+        "SE-0461",
+        "SE-0466"
+      ]
     },
     {
       "id": "sil-ir",
       "term": "SIL (Swift Intermediate Language)",
       "en": "Swift Intermediate Language",
       "category": "compiler-interop",
-      "chapters": ["01", "04"],
+      "chapters": [
+        "01",
+        "04"
+      ],
       "status2026": "valid",
       "summary": "Ngôn ngữ trung gian dạng SSA định kiểu cao nằm giữa AST và LLVM IR trong trình biên dịch swiftc.",
-      "deepDive": "SIL bảo toàn ngữ nghĩa Swift (value types, generics, ownership, ARC) để thực hiện Definite Initialization, Ownership SSA checking, Generic Specialization, Devirtualization và ARC Optimization trước khi hạ xuống LLVM IR."
+      "deepDive": "SIL bảo toàn ngữ nghĩa Swift (value types, generics, ownership, ARC) để thực hiện Definite Initialization, Ownership SSA checking, Generic Specialization, Devirtualization và ARC Optimization trước khi hạ xuống LLVM IR.",
+      "matchTerms": [
+        "Swift Intermediate Language",
+        "SIL"
+      ]
     },
     {
       "id": "bidirectional-cxx-interop",
       "term": "Giao tiếp C++ Hai chiều",
       "en": "Bidirectional C++ Interoperability",
       "category": "compiler-interop",
-      "chapters": ["05", "06"],
+      "chapters": [
+        "05",
+        "06"
+      ],
       "status2026": "evolved",
       "summary": "Khả năng gọi trực tiếp kiểu giá trị, template, STL và kiểu move-only giữa Swift và C++ mà không cần lớp bọc C thủ công.",
-      "deepDive": "Kích hoạt qua .interoperabilityMode(.Cxx), Clang Importer ánh xạ trực tiếp std::vector, std::string, std::unique_ptr (~Copyable) sang Swift, đồng thời sinh header -Swift.h để C++ gọi ngược vào kiểu Swift với chi phí gọi hàm bản địa."
+      "deepDive": "Kích hoạt qua .interoperabilityMode(.Cxx), Clang Importer ánh xạ trực tiếp std::vector, std::string, std::unique_ptr (~Copyable) sang Swift, đồng thời sinh header -Swift.h để C++ gọi ngược vào kiểu Swift với chi phí gọi hàm bản địa.",
+      "matchTerms": [
+        "Bidirectional C++ Interoperability",
+        "Giao tiếp C++ Hai chiều"
+      ]
     },
     {
       "id": "inline-array-span",
       "term": "InlineArray & Span",
       "en": "Fixed-Size InlineArray (SE-0453) & Safe Span (SE-0447)",
       "category": "memory-arc",
-      "chapters": ["06"],
+      "chapters": [
+        "06"
+      ],
       "status2026": "evolved",
       "summary": "Hai kiểu dữ liệu hiệu năng hệ thống mới trong hệ sinh thái Swift 6.2 cho lưu trữ cố định trên stack và mượn vùng nhớ liên tục an toàn.",
-      "deepDive": "InlineArray<N, Element> lưu phần tử trực tiếp nội tuyến không cấp phát heap hay ARC; Span<T> là kiểu không thoát phạm vi (non-escapable ~Escapable) thay thế UnsafeBufferPointer bằng kiểm tra biên và vòng đời ngay tại thời điểm biên dịch."
+      "deepDive": "InlineArray<N, Element> lưu phần tử trực tiếp nội tuyến không cấp phát heap hay ARC; Span<T> là kiểu không thoát phạm vi (non-escapable ~Escapable) thay thế UnsafeBufferPointer bằng kiểm tra biên và vòng đời ngay tại thời điểm biên dịch.",
+      "matchTerms": [
+        "Fixed-Size InlineArray",
+        "InlineArray",
+        "Safe Span",
+        "SE-0447",
+        "SE-0453"
+      ]
     }
   ]
 }

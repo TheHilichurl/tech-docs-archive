@@ -19,180 +19,328 @@
       "term": "SEXP / SEXPREC",
       "en": "S-Expression Pointer & Core C Object Record",
       "category": "memory-runtime",
-      "chapters": ["01", "04", "05"],
+      "chapters": [
+        "01",
+        "04",
+        "05"
+      ],
       "status2026": "valid",
       "summary": "Con trỏ nền tảng trỏ tới cấu trúc `SEXPREC` trên heap đại diện cho mọi đối tượng trong trình thông dịch GNU R.",
-      "deepDive": "Trên kiến trúc 64-bit (R 4.x), header chung của `SEXPREC` gồm 64-bit bitfield `sxpinfo_struct` cùng ba con trỏ (`attrib`, `gengc_next_node`, `gengc_prev_node`) chiếm 32 byte. Với vector (`VECTOR_SEXPREC`), thêm 16 byte cho `length` và `truelength` 64-bit thành header 48 byte trước mảng dữ liệu liên tục; các nút không phải vector chiếm 56 byte."
+      "deepDive": "Trên kiến trúc 64-bit (R 4.x), header chung của `SEXPREC` gồm 64-bit bitfield `sxpinfo_struct` cùng ba con trỏ (`attrib`, `gengc_next_node`, `gengc_prev_node`) chiếm 32 byte. Với vector (`VECTOR_SEXPREC`), thêm 16 byte cho `length` và `truelength` 64-bit thành header 48 byte trước mảng dữ liệu liên tục; các nút không phải vector chiếm 56 byte.",
+      "matchTerms": [
+        "Core C Object Record",
+        "S-Expression Pointer",
+        "SEXPREC",
+        "SEXP"
+      ]
     },
     {
       "id": "copy-on-modify-refcnt",
       "term": "Copy-on-Modify & REFCNT",
       "en": "Copy-on-Modify Reference Counting",
       "category": "memory-runtime",
-      "chapters": ["01", "04", "06"],
+      "chapters": [
+        "01",
+        "04",
+        "06"
+      ],
       "status2026": "evolved",
       "summary": "Cơ chế trì hoãn nhân bản bộ nhớ cho tới khi một đối tượng đang được chia sẻ bị sửa đổi, quản lý bằng bộ đếm tham chiếu `REFCNT` từ R 4.0.",
-      "deepDive": "Thay thế cho cơ chế 2-bit `NAMED` không bao giờ giảm ở R 3.x, `REFCNT` tự động tăng khi thêm binding và giảm khi binding rời khỏi scope. Khi đột biến phần tử, runtime kiểm tra `MAYBE_SHARED(x)` (`REFCNT > 1`): nếu bằng 1, R sửa đổi trực tiếp tại chỗ mà không cấp phát lại bộ nhớ."
+      "deepDive": "Thay thế cho cơ chế 2-bit `NAMED` không bao giờ giảm ở R 3.x, `REFCNT` tự động tăng khi thêm binding và giảm khi binding rời khỏi scope. Khi đột biến phần tử, runtime kiểm tra `MAYBE_SHARED(x)` (`REFCNT > 1`): nếu bằng 1, R sửa đổi trực tiếp tại chỗ mà không cấp phát lại bộ nhớ.",
+      "matchTerms": [
+        "Copy-on-Modify Reference Counting",
+        "Copy-on-Modify",
+        "REFCNT"
+      ]
     },
     {
       "id": "altrep",
       "term": "ALTREP",
       "en": "Alternative Representations",
       "category": "memory-runtime",
-      "chapters": ["04", "05"],
+      "chapters": [
+        "04",
+        "05"
+      ],
       "status2026": "evolved",
       "summary": "Kiến trúc vector tùy biến qua bảng phương thức ảo (vtable) ở tầng C cho phép biểu diễn dữ liệu lười, nén gọn hoặc ánh xạ bộ nhớ (mmap).",
-      "deepDive": "Khi bit `alt` trong `sxpinfo` được bật, `VECTOR_SEXPREC` ủy quyền các thao tác `Elt`, `Dataptr`, `Sum`, `Is_sorted` cho vtable C. Nhờ đó `1:1e9` chỉ tốn ~680 byte RAM thay vì 4 GB, và các gói như `vroom` hay `arrow` có thể đọc dữ liệu zero-copy trực tiếp vào R mà không nhân bản buffer."
+      "deepDive": "Khi bit `alt` trong `sxpinfo` được bật, `VECTOR_SEXPREC` ủy quyền các thao tác `Elt`, `Dataptr`, `Sum`, `Is_sorted` cho vtable C. Nhờ đó `1:1e9` chỉ tốn ~680 byte RAM thay vì 4 GB, và các gói như `vroom` hay `arrow` có thể đọc dữ liệu zero-copy trực tiếp vào R mà không nhân bản buffer.",
+      "matchTerms": [
+        "Alternative Representations",
+        "ALTREP"
+      ]
     },
     {
       "id": "global-string-pool",
       "term": "Global String Pool (CHARSXP)",
       "en": "Interned Global String Hash Table",
       "category": "memory-runtime",
-      "chapters": ["01", "04"],
+      "chapters": [
+        "01",
+        "04"
+      ],
       "status2026": "valid",
       "summary": "Bảng băm toàn cục (`R_StringHash`) lưu duy nhất một bản sao của mỗi chuỗi ký tự dưới dạng `CHARSXP` trong toàn tiến trình R.",
-      "deepDive": "Mỗi vector chuỗi (`STRSXP`) thực chất là mảng các con trỏ 8-byte tới các `CHARSXP` đã intern hóa. Điều này tiết kiệm bộ nhớ đáng kể khi cột dữ liệu lặp giá trị và cho phép so sánh bằng chuỗi ở độ phức tạp $O(1)$ qua so sánh con trỏ, nhưng là một lý do khiến R runtime không an toàn đa luồng."
+      "deepDive": "Mỗi vector chuỗi (`STRSXP`) thực chất là mảng các con trỏ 8-byte tới các `CHARSXP` đã intern hóa. Điều này tiết kiệm bộ nhớ đáng kể khi cột dữ liệu lặp giá trị và cho phép so sánh bằng chuỗi ở độ phức tạp $O(1)$ qua so sánh con trỏ, nhưng là một lý do khiến R runtime không an toàn đa luồng.",
+      "matchTerms": [
+        "Interned Global String Hash Table",
+        "Global String Pool",
+        "CHARSXP"
+      ]
     },
     {
       "id": "bytecode-vm-bceval",
       "term": "Bytecode VM (`bcEval`)",
       "en": "Stack-Based Bytecode Virtual Machine",
       "category": "memory-runtime",
-      "chapters": ["04", "06"],
+      "chapters": [
+        "04",
+        "06"
+      ],
       "status2026": "valid",
       "summary": "Máy ảo thực thi bytecode ngăn xếp mặc định của GNU R (JIT tier `R_ENABLE_JIT=3`) giúp tăng tốc vòng lặp so với diễn giải AST trực tiếp.",
-      "deepDive": "Trình biên dịch `compiler` chuyển AST (`LANGSXP`) thành `BCODESXP` và chạy qua vòng lặp threaded-code `bcEval()` có đường dẫn scalar stack không đóng hộp cho số học đơn giản. Tuy nhiên, nó không phải tracing JIT sinh mã máy native nên vòng lặp vô hướng phức tạp vẫn gặp ngưỡng gãy hiệu năng so với C/Rust."
+      "deepDive": "Trình biên dịch `compiler` chuyển AST (`LANGSXP`) thành `BCODESXP` và chạy qua vòng lặp threaded-code `bcEval()` có đường dẫn scalar stack không đóng hộp cho số học đơn giản. Tuy nhiên, nó không phải tracing JIT sinh mã máy native nên vòng lặp vô hướng phức tạp vẫn gặp ngưỡng gãy hiệu năng so với C/Rust.",
+      "matchTerms": [
+        "Stack-Based Bytecode Virtual Machine",
+        "Bytecode VM",
+        "`bcEval`"
+      ]
     },
     {
       "id": "generational-gc-protect",
       "term": "Generational GC & `PROTECT` Stack",
       "en": "Non-Moving Generational Garbage Collector & Protection Stack",
       "category": "memory-runtime",
-      "chapters": ["04", "05"],
+      "chapters": [
+        "04",
+        "05"
+      ],
       "status2026": "valid",
       "summary": "Bộ thu gom rác đánh dấu-quét không di chuyển gồm 3 thế hệ kết hợp ngăn xếp bảo vệ con trỏ `R_PPStack` dành cho mã C.",
-      "deepDive": "Vì không nén/di chuyển đối tượng, địa chỉ `SEXP` luôn cố định trong suốt vòng đời, giữ ABI C đơn giản. Bất kỳ đối tượng `SEXP` nào mới cấp phát trong mã C đều phải đăng ký bằng `PROTECT()` trước khi gọi hàm R kế tiếp (có thể kích hoạt GC) và giải phóng cân bằng bằng `UNPROTECT()`."
+      "deepDive": "Vì không nén/di chuyển đối tượng, địa chỉ `SEXP` luôn cố định trong suốt vòng đời, giữ ABI C đơn giản. Bất kỳ đối tượng `SEXP` nào mới cấp phát trong mã C đều phải đăng ký bằng `PROTECT()` trước khi gọi hàm R kế tiếp (có thể kích hoạt GC) và giải phóng cân bằng bằng `UNPROTECT()`.",
+      "matchTerms": [
+        "Non-Moving Generational Garbage Collector",
+        "Protection Stack",
+        "Generational GC",
+        "`PROTECT` Stack"
+      ]
     },
     {
       "id": "lazy-promise",
       "term": "Lazy Promise (`PROMSXP`)",
       "en": "Call-by-Need Argument Promise",
       "category": "oop-evaluation",
-      "chapters": ["01", "02", "04"],
+      "chapters": [
+        "01",
+        "02",
+        "04"
+      ],
       "status2026": "valid",
       "summary": "Cấu trúc gói bộ ba `(biểu thức, môi trường, giá trị đệm)` trì hoãn việc tính toán đối số hàm cho đến lần truy xuất đầu tiên.",
-      "deepDive": "Promise vừa là nền tảng cho đánh giá lười (call-by-need) vừa cho phép Non-Standard Evaluation bằng cách đọc thẳng trường `expr` trước khi định giá. Lập trình viên cần dùng `force()` trong các hàm factory sinh closure bên trong vòng lặp để tránh capture giá trị biến lặp đã bị thay đổi."
+      "deepDive": "Promise vừa là nền tảng cho đánh giá lười (call-by-need) vừa cho phép Non-Standard Evaluation bằng cách đọc thẳng trường `expr` trước khi định giá. Lập trình viên cần dùng `force()` trong các hàm factory sinh closure bên trong vòng lặp để tránh capture giá trị biến lặp đã bị thay đổi.",
+      "matchTerms": [
+        "Call-by-Need Argument Promise",
+        "Lazy Promise",
+        "`PROMSXP`"
+      ]
     },
     {
       "id": "nse-quosure",
       "term": "NSE & Quosure (Tidy Evaluation)",
       "en": "Non-Standard Evaluation & Quoted Closure",
       "category": "oop-evaluation",
-      "chapters": ["02", "06"],
+      "chapters": [
+        "02",
+        "06"
+      ],
       "status2026": "evolved",
       "summary": "Khả năng bắt và tự định giá AST của đối số tại runtime; `quosure` của `rlang` gắn kèm môi trường từ vựng để đảm bảo vệ sinh scoping.",
-      "deepDive": "Khắc phục lỗi mất ngữ cảnh lexical của `base::substitute()` khi lồng nhiều hàm wrapper, Tidy Evaluation kết hợp `enquo()`, toán tử ôm `{{ var }}` (tunneling) và đại từ `.data`/`.env` để phân biệt rạch ròi giữa cột trong `data.frame` và biến ngoài môi trường gọi."
+      "deepDive": "Khắc phục lỗi mất ngữ cảnh lexical của `base::substitute()` khi lồng nhiều hàm wrapper, Tidy Evaluation kết hợp `enquo()`, toán tử ôm `{{ var }}` (tunneling) và đại từ `.data`/`.env` để phân biệt rạch ròi giữa cột trong `data.frame` và biến ngoài môi trường gọi.",
+      "matchTerms": [
+        "Non-Standard Evaluation",
+        "Tidy Evaluation",
+        "Quoted Closure",
+        "NSE"
+      ]
     },
     {
       "id": "s3-dispatch",
       "term": "S3 Generic Dispatch",
       "en": "Informal Single-Dispatch Functional OOP",
       "category": "oop-evaluation",
-      "chapters": ["01", "02"],
+      "chapters": [
+        "01",
+        "02"
+      ],
       "status2026": "valid",
       "summary": "Hệ thống OOP hàm nhẹ nhất của R dựa trên thuộc tính `class` và cơ chế tìm kiếm tên hàm `generic.class` qua `UseMethod()`.",
-      "deepDive": "Không cần khai báo định nghĩa lớp hình thức, S3 là xương sống của `base`, `stats` và `tidyverse`. Hạn chế của S3 là không kiểm chứng lược đồ thuộc tính và chỉ hỗ trợ điều phối đơn (single dispatch) theo đối số đầu tiên."
+      "deepDive": "Không cần khai báo định nghĩa lớp hình thức, S3 là xương sống của `base`, `stats` và `tidyverse`. Hạn chế của S3 là không kiểm chứng lược đồ thuộc tính và chỉ hỗ trợ điều phối đơn (single dispatch) theo đối số đầu tiên.",
+      "matchTerms": [
+        "Informal Single-Dispatch Functional OOP",
+        "S3 Generic Dispatch"
+      ]
     },
     {
       "id": "s4-r6-s7-oop",
       "term": "Hệ sinh thái OOP S4, R6 & S7",
       "en": "Formal Multiple-Dispatch (S4/S7) & Encapsulated Mutable (R6) OOP",
       "category": "oop-evaluation",
-      "chapters": ["02", "06"],
+      "chapters": [
+        "02",
+        "06"
+      ],
       "status2026": "evolved",
       "summary": "Ba mô hình OOP bổ trợ S3: S4 hình thức đa điều phối của Bioconductor, R6 đột biến tham chiếu trên `environment`, và S7 kế nhiệm hợp nhất S3+S4.",
-      "deepDive": "S7 (do R Consortium chủ trì giai đoạn 2023–2026) mang lại định nghĩa lớp có validator, thuộc tính động (`new_property`), multiple dispatch qua `new_generic()` và tương thích ngược hoàn toàn với hệ thống S3 hiện hữu."
+      "deepDive": "S7 (do R Consortium chủ trì giai đoạn 2023–2026) mang lại định nghĩa lớp có validator, thuộc tính động (`new_property`), multiple dispatch qua `new_generic()` và tương thích ngược hoàn toàn với hệ thống S3 hiện hữu.",
+      "matchTerms": [
+        "Encapsulated Mutable OOP",
+        "Formal Multiple-Dispatch",
+        "Hệ sinh thái OOP S4"
+      ]
     },
     {
       "id": "datatable-reference-gforce",
       "term": "data.table `:=` & GForce",
       "en": "In-Place Reference Semantics & Multi-Threaded C Aggregation",
       "category": "oop-evaluation",
-      "chapters": ["02", "06"],
+      "chapters": [
+        "02",
+        "06"
+      ],
       "status2026": "valid",
       "summary": "Cơ chế sửa đổi cột tại chỗ không sao chép bảng bằng cấp phát dư khe con trỏ (`truelength`) kết hợp trình tối ưu tổng hợp C đa luồng GForce.",
-      "deepDive": "Bằng cách vượt qua Copy-on-Modify một cách có kiểm soát và sử dụng radix sort $O(N)$ đa luồng OpenMP (`setkey`), `data.table` xử lý tập dữ liệu hàng chục GB trong RAM với tốc độ vượt trội `data.frame` chuẩn hàng chục lần."
+      "deepDive": "Bằng cách vượt qua Copy-on-Modify một cách có kiểm soát và sử dụng radix sort $O(N)$ đa luồng OpenMP (`setkey`), `data.table` xử lý tập dữ liệu hàng chục GB trong RAM với tốc độ vượt trội `data.frame` chuẩn hàng chục lần.",
+      "matchTerms": [
+        "In-Place Reference Semantics",
+        "Multi-Threaded C Aggregation",
+        "data.table `:=`",
+        "GForce"
+      ]
     },
     {
       "id": "vector-recycling-na",
       "term": "Vector Recycling & Typed `NA`",
       "en": "Implicit Vector Length Recycling & Typed Missing Values",
       "category": "oop-evaluation",
-      "chapters": ["01", "06"],
+      "chapters": [
+        "01",
+        "06"
+      ],
       "status2026": "valid",
       "summary": "Quy tắc lặp lại vector ngắn cho khớp vector dài trong phép toán nhị phân, cùng hệ thống hằng khuyết thiếu định kiểu ở tầng bit (`NA_integer_`, `NA_real_`).",
-      "deepDive": "Nếu độ dài vector lớn là bội số nguyên của vector nhỏ, recycling diễn ra hoàn toàn im lặng không cảnh báo — một bẫy thiết kế nguy hiểm trong pipeline tự động. Song song đó, `NA` tuân theo logic ba trị Kleene và tách biệt rạch ròi với `NaN` và `NULL`."
+      "deepDive": "Nếu độ dài vector lớn là bội số nguyên của vector nhỏ, recycling diễn ra hoàn toàn im lặng không cảnh báo — một bẫy thiết kế nguy hiểm trong pipeline tự động. Song song đó, `NA` tuân theo logic ba trị Kleene và tách biệt rạch ròi với `NaN` và `NULL`.",
+      "matchTerms": [
+        "Implicit Vector Length Recycling",
+        "Typed Missing Values",
+        "Vector Recycling",
+        "Typed `NA`"
+      ]
     },
     {
       "id": "condition-restart-system",
       "term": "Condition & Restart System",
       "en": "Lisp-Inspired Signaling, Calling Handlers & Restarts",
       "category": "concurrency-ffi",
-      "chapters": ["03"],
+      "chapters": [
+        "03"
+      ],
       "status2026": "valid",
       "summary": "Hệ thống xử lý lỗi linh hoạt phân biệt exiting handler (`tryCatch`) với calling handler (`withCallingHandlers`) hỗ trợ tiếp tục thực thi qua `invokeRestart`.",
-      "deepDive": "Cho phép can thiệp, ghi log ngữ cảnh stack đầy đủ hoặc triệt tiêu chọn lọc cảnh báo (`muffleWarning`) ngay tại điểm phát sinh mà không cắt bỏ call stack, kết hợp cùng `rlang::abort()` để tạo lỗi phân tầng có cấu trúc."
+      "deepDive": "Cho phép can thiệp, ghi log ngữ cảnh stack đầy đủ hoặc triệt tiêu chọn lọc cảnh báo (`muffleWarning`) ngay tại điểm phát sinh mà không cắt bỏ call stack, kết hợp cùng `rlang::abort()` để tạo lỗi phân tầng có cấu trúc.",
+      "matchTerms": [
+        "Lisp-Inspired Signaling",
+        "Calling Handlers",
+        "Restart System",
+        "Condition",
+        "Restarts"
+      ]
     },
     {
       "id": "namespace-two-tier",
       "term": "Namespace Hai tầng",
       "en": "Two-Tier Package Namespace & Imports Search Chain",
       "category": "concurrency-ffi",
-      "chapters": ["03"],
+      "chapters": [
+        "03"
+      ],
       "status2026": "valid",
       "summary": "Cơ chế cô lập tìm kiếm biểu tượng của gói R theo chuỗi `namespace:pkg -> imports:pkg -> base -> .GlobalEnv` giúp miễn nhiễm với shadowing từ người dùng.",
-      "deepDive": "Bảo đảm các thuật toán nội bộ của một gói luôn gọi đúng phiên bản hàm phụ thuộc đã khai báo trong `NAMESPACE`, bất kể người dùng tải gói nào khác sau đó hay ghi đè tên hàm trong `.GlobalEnv`."
+      "deepDive": "Bảo đảm các thuật toán nội bộ của một gói luôn gọi đúng phiên bản hàm phụ thuộc đã khai báo trong `NAMESPACE`, bất kể người dùng tải gói nào khác sau đó hay ghi đè tên hàm trong `.GlobalEnv`.",
+      "matchTerms": [
+        "Two-Tier Package Namespace",
+        "Imports Search Chain",
+        "Namespace Hai tầng"
+      ]
     },
     {
       "id": "mirai-nng-async",
       "term": "`mirai` & NNG Async Daemons",
       "en": "Minimalist Non-Blocking Async Evaluation via NNG Sockets",
       "category": "concurrency-ffi",
-      "chapters": ["05", "06"],
+      "chapters": [
+        "05",
+        "06"
+      ],
       "status2026": "evolved",
       "summary": "Khung thực thi bất đồng bộ và phân tán thế hệ mới xây trên thư viện C `nanonext`/NNG, đạt độ trễ điều phối mức micro-giây.",
-      "deepDive": "Duy trì nhóm daemon trường tồn giao tiếp qua IPC/TCP không chặn, `mirai` đã trở thành nền tảng song song chuẩn năm 2025–2026 cho `purrr::in_parallel()`, `shiny::ExtendedTask` và tích hợp trực tiếp với hệ sinh thái `future`."
+      "deepDive": "Duy trì nhóm daemon trường tồn giao tiếp qua IPC/TCP không chặn, `mirai` đã trở thành nền tảng song song chuẩn năm 2025–2026 cho `purrr::in_parallel()`, `shiny::ExtendedTask` và tích hợp trực tiếp với hệ sinh thái `future`.",
+      "matchTerms": [
+        "NNG Async Daemons"
+      ]
     },
     {
       "id": "call-cpp11-unwind",
       "term": "`.Call()` ABI & `cpp11` Unwind Protection",
       "en": "Zero-Copy Native SEXP FFI & C++ Destructor Safety",
       "category": "concurrency-ffi",
-      "chapters": ["04", "05"],
+      "chapters": [
+        "04",
+        "05"
+      ],
       "status2026": "evolved",
       "summary": "Giao diện FFI gốc truyền trực tiếp `SEXP` kết hợp lớp bọc C++ `cpp11` bảo vệ destructor C++ trước cơ chế `longjmp` của R.",
-      "deepDive": "Khác với `.C()` sao chép toàn bộ mảng, `.Call()` chia sẻ trực tiếp con trỏ `SEXP`. `cpp11` dùng `R_UnwindProtect` biến lỗi `longjmp` của R thành ngoại lệ C++ chuẩn để tránh rò rỉ bộ nhớ và tách biệt rạch ròi vector chỉ đọc với vector ghi."
+      "deepDive": "Khác với `.C()` sao chép toàn bộ mảng, `.Call()` chia sẻ trực tiếp con trỏ `SEXP`. `cpp11` dùng `R_UnwindProtect` biến lỗi `longjmp` của R thành ngoại lệ C++ chuẩn để tránh rò rỉ bộ nhớ và tách biệt rạch ròi vector chỉ đọc với vector ghi.",
+      "matchTerms": [
+        "Zero-Copy Native SEXP FFI",
+        "`cpp11` Unwind Protection",
+        "C++ Destructor Safety",
+        "`.Call` ABI"
+      ]
     },
     {
       "id": "extendr-rust-ffi",
       "term": "`extendr` (Rust FFI)",
       "en": "Safe Rust Bindings & Rayon Parallelism for R",
       "category": "concurrency-ffi",
-      "chapters": ["05", "06"],
+      "chapters": [
+        "05",
+        "06"
+      ],
       "status2026": "evolved",
       "summary": "Framework cầu nối biên dịch thư viện Rust thành gói R native an toàn bộ nhớ, hỗ trợ mượn slice zero-copy và đa luồng `rayon`.",
-      "deepDive": "Thông qua proc-macro `#[extendr]`, lập trình viên mượn trực tiếp `REALSXP` dưới dạng `&[f64]` bất biến tôn trọng Copy-on-Modify và song song hóa CPU-bound bằng `rayon` mà borrow checker ngăn chặn tĩnh lỗi gọi R API từ luồng con."
+      "deepDive": "Thông qua proc-macro `#[extendr]`, lập trình viên mượn trực tiếp `REALSXP` dưới dạng `&[f64]` bất biến tôn trọng Copy-on-Modify và song song hóa CPU-bound bằng `rayon` mà borrow checker ngăn chặn tĩnh lỗi gọi R API từ luồng con.",
+      "matchTerms": [
+        "Rayon Parallelism for R",
+        "Safe Rust Bindings",
+        "Rust FFI"
+      ]
     },
     {
       "id": "toolchain-2026-rust",
       "term": "Toolchain R 2026 (`pak`, `Air`, `Positron`)",
       "en": "Modern Rust-Powered R Engineering Stack",
       "category": "concurrency-ffi",
-      "chapters": ["03", "06"],
+      "chapters": [
+        "03",
+        "06"
+      ],
       "status2026": "evolved",
       "summary": "Thế hệ công cụ phát triển R mới thay thế quy trình cũ: `pak` cài gói song song, `Air` định dạng mã bằng Rust siêu tốc và IDE đa ngôn ngữ `Positron`.",
-      "deepDive": "Kết hợp cùng `rig` (quản lý phiên bản R), `renv` (lockfile tái lập), `jarl` (linter viết bằng Rust) và `WebR` (WASM trong trình duyệt), hệ sinh thái kỹ nghệ R năm 2026 đạt tốc độ phản hồi và độ tin cậy ngang hàng các ngôn ngữ hiện đại."
+      "deepDive": "Kết hợp cùng `rig` (quản lý phiên bản R), `renv` (lockfile tái lập), `jarl` (linter viết bằng Rust) và `WebR` (WASM trong trình duyệt), hệ sinh thái kỹ nghệ R năm 2026 đạt tốc độ phản hồi và độ tin cậy ngang hàng các ngôn ngữ hiện đại.",
+      "matchTerms": [
+        "Modern Rust-Powered R Engineering Stack",
+        "Toolchain R 2026"
+      ]
     }
   ]
 }

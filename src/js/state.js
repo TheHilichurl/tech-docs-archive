@@ -3,6 +3,7 @@ export const STORAGE_KEYS = {
   fontSize: "td_font_size",
   filterMode: "td_filter_mode",
   focusMode: "td_focus_mode",
+  inlineTerms: "td_inline_terms",
   activeBook: "td_active_book",
   readChapters: "td_read_chapters_v3",
   positions: "td_reading_positions_v3",
@@ -33,6 +34,7 @@ export const ICONS = {
   check: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
   copy: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
   bookmark: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+  glossary: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
   trash: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
 };
 
@@ -51,6 +53,7 @@ export const state = {
   fontSize: Number(localStorage.getItem(STORAGE_KEYS.fontSize) || 16.5),
   filterMode: localStorage.getItem(STORAGE_KEYS.filterMode) || "all",
   focusMode: localStorage.getItem(STORAGE_KEYS.focusMode) === "1",
+  inlineTermsEnabled: localStorage.getItem(STORAGE_KEYS.inlineTerms) !== "0",
   readChapters: new Set(),
   readingPositions: {},
   tocObserver: null,
@@ -90,7 +93,11 @@ export const els = {
   marksList: document.getElementById("marks-list"),
   marksExportBtn: document.getElementById("marks-export-btn"),
   marksImportInput: document.getElementById("marks-import-input"),
+  glossaryDrawerBtn: document.getElementById("glossary-drawer-btn"),
+  glossaryDrawer: document.getElementById("book-glossary-drawer"),
+  termPopover: document.getElementById("term-popover"),
   selectionMarkBar: document.getElementById("selection-mark-bar"),
+  selLookupTrigger: document.getElementById("sel-lookup-trigger"),
   selNoteTrigger: document.getElementById("sel-note-trigger"),
   themeMenuBtn: document.getElementById("theme-menu-btn"),
   themePopover: document.getElementById("theme-popover"),
@@ -200,12 +207,14 @@ export function updateTopbarForBook(bookId, showBookTabs = true) {
     els.navRead.href = `#/book/${bookMeta.id}/chapter/${readTarget}`;
     els.navUpdates.href = `#/book/${bookMeta.id}/updates`;
     els.navGlossary.href = `#/book/${bookMeta.id}/glossary`;
+    els.navGlossary.textContent = bookMeta.glossaryCount ? `Từ điển (${bookMeta.glossaryCount})` : "Từ điển sách";
 
     els.navBookSep.hidden = !showBookTabs;
     els.navOverview.hidden = !showBookTabs;
     els.navRead.hidden = !showBookTabs;
     els.navUpdates.hidden = !showBookTabs || !bookMeta.hasUpdates;
     els.navGlossary.hidden = !showBookTabs || !bookMeta.hasGlossary;
+    if (els.glossaryDrawerBtn) els.glossaryDrawerBtn.hidden = !showBookTabs || !bookMeta.hasGlossary;
   } else {
     els.brandDocLabel.textContent = state.catalog?.siteSubtitle || "TechDocs Archive";
     els.navBookSep.hidden = true;
@@ -213,6 +222,7 @@ export function updateTopbarForBook(bookId, showBookTabs = true) {
     els.navRead.hidden = true;
     els.navUpdates.hidden = true;
     els.navGlossary.hidden = true;
+    if (els.glossaryDrawerBtn) els.glossaryDrawerBtn.hidden = true;
   }
 }
 

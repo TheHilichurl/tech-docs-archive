@@ -30,10 +30,9 @@ export async function renderSidebar(bookId) {
   let html = `
     <div class="mobile-nav-links">
       <a href="#/library" class="chapter-nav-item">${ICONS.library}<span>Tủ sách Thư viện</span></a>
-      <a href="#/terms" class="chapter-nav-item">${ICONS.cpu}<span>Từ điển Chung</span></a>
       <a href="#/book/${bookId}/overview" class="chapter-nav-item">${ICONS.book}<span>Tổng quan tài liệu</span></a>
       ${manifest.hasUpdates ? `<a href="#/book/${bookId}/updates" class="chapter-nav-item">${ICONS.shield}<span>Đối chiếu 2026</span></a>` : ""}
-      ${manifest.hasGlossary ? `<a href="#/book/${bookId}/glossary" class="chapter-nav-item">${ICONS.cpu}<span>Thuật ngữ sách</span></a>` : ""}
+      ${manifest.hasGlossary ? `<a href="#/book/${bookId}/glossary" class="chapter-nav-item">${ICONS.glossary}<span>Từ điển sách (${manifest.glossaryCount || ""})</span></a>` : ""}
     </div>
     <a href="#/library" class="sidebar-doc-switcher">
       <span>← Tủ sách (${state.catalog.totalBooks})</span>
@@ -166,7 +165,7 @@ export async function renderBookOverview(bookId) {
           <div class="hero-actions">
             <a href="${escapeHtml(continueHref)}" class="btn-primary">${escapeHtml(continueLabel)} →</a>
             ${m.hasUpdates ? `<a href="#/book/${bookId}/updates" class="btn-secondary">${ICONS.shield} Báo cáo 2026</a>` : ""}
-            ${m.hasGlossary ? `<a href="#/book/${bookId}/glossary" class="btn-secondary">${ICONS.book} Thuật ngữ sách</a>` : ""}
+            ${m.hasGlossary ? `<a href="#/book/${bookId}/glossary" class="btn-secondary">${ICONS.glossary} Từ điển sách (${m.glossaryCount || ""})</a>` : ""}
           </div>
         </div>
 
@@ -308,7 +307,8 @@ export async function renderBookUpdates(bookId) {
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
-export async function renderBookGlossary(bookId) {
+export async function renderBookGlossary(bookId, initialQuery = "") {
+  const m = await getManifest(bookId);
   await renderSidebar(bookId);
   updateActiveNav("glossary", bookId);
   els.tocPanel.innerHTML = "";
@@ -325,26 +325,26 @@ export async function renderBookGlossary(bookId) {
   els.main.innerHTML = `
     <div class="view-container">
       <header class="chapter-header">
-        <div class="chapter-eyebrow">THUẬT NGỮ SÁCH · ${g.terms.length} KHÁI NIỆM · <a href="#/terms">Xem Từ điển Chung toàn thư viện →</a></div>
-        <h1>Giải nghĩa Khái niệm Kỹ thuật Cốt lõi</h1>
-        <p class="chapter-subtitle-en">Hệ thống hóa các thuật ngữ quan trọng xuất hiện trong tài liệu này.</p>
+        <div class="chapter-eyebrow">TỪ ĐIỂN RIÊNG THEO TÀI LIỆU · ${g.terms.length} KHÁI NIỆM CHUYÊN BIỆT</div>
+        <h1>Từ điển Thuật ngữ: ${escapeHtml(m.title)}</h1>
+        <p class="chapter-subtitle-en">Các khái niệm, thanh ghi, cơ chế và thuật ngữ kỹ thuật bám sát đúng ngữ cảnh của cuốn tài liệu này — khi đang đọc chương bất kỳ, bạn cũng có thể nhấn vào thuật ngữ gạch chân, bôi đen → <strong>Tra từ</strong> hoặc nhấn phím <strong>G</strong> để tra ngay tại chỗ.</p>
       </header>
 
-      <input id="glossary-filter-input" class="glossary-search" type="search" placeholder="Lọc thuật ngữ theo tên tiếng Việt, tiếng Anh hoặc nội dung..." />
+      <input id="glossary-filter-input" class="glossary-search" type="search" value="${escapeHtml(initialQuery)}" placeholder="Lọc thuật ngữ theo tên tiếng Việt, tiếng Anh, viết tắt hoặc giải thích..." />
       <div class="filter-bar" id="glossary-cats">${catButtons}</div>
       <div class="glossary-grid" id="glossary-grid"></div>
     </div>
   `;
 
   let activeCat = "all";
-  let query = "";
+  let query = initialQuery;
   const grid = document.getElementById("glossary-grid");
 
   function paintTerms() {
     const q = query.trim().toLowerCase();
     const filtered = g.terms.filter((t) => {
       const matchCat = activeCat === "all" || t.category === activeCat;
-      const matchQ = !q || `${t.term} ${t.en} ${t.summary} ${t.deepDive}`.toLowerCase().includes(q);
+      const matchQ = !q || `${t.term} ${t.en} ${(t.matchTerms || []).join(" ")} ${t.summary} ${t.deepDive}`.toLowerCase().includes(q);
       return matchCat && matchQ;
     });
     grid.innerHTML = filtered.map((t) => {

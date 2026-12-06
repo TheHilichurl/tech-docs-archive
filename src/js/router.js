@@ -1,7 +1,8 @@
-import { els, escapeHtml, setDrawerOpen } from "./state.js";
+import { els, escapeHtml, setDrawerOpen, state } from "./state.js";
 import { hideSelectionMarkBar } from "./marks.js";
+import { closeGlossaryDrawer, hideTermPopover } from "./glossary.js";
 import { renderCatalog } from "./views/catalog.js";
-import { renderBookGlossary, renderBookOverview, renderBookUpdates, renderSharedGlossary } from "./views/book.js";
+import { renderBookGlossary, renderBookOverview, renderBookUpdates } from "./views/book.js";
 import { renderChapter } from "./views/reader.js";
 
 const LEGACY_DEFAULT_BOOK = "game-hacking-2016";
@@ -46,12 +47,20 @@ function resolveRedirect(rawHash) {
     return `#/book/${slug}/${mappedSub}${rest ? "/" + rest : ""}${qs}`;
   }
 
+  // Legacy global terms route -> active book's own dedicated glossary
+  if (parts[0] === "terms" || parts[0] === "shared-glossary") {
+    const targetBook = state.activeBookId || LEGACY_DEFAULT_BOOK;
+    return `#/book/${targetBook}/glossary${qs}`;
+  }
+
   return null;
 }
 
 export async function handleRoute() {
   setDrawerOpen(false);
   hideSelectionMarkBar();
+  hideTermPopover();
+  closeGlossaryDrawer();
 
   const redirected = resolveRedirect(location.hash);
   if (redirected) {
@@ -72,15 +81,10 @@ export async function handleRoute() {
       } else if (sub === "updates" || sub === "analysis") {
         await renderBookUpdates(bookId);
       } else if (sub === "glossary") {
-        await renderBookGlossary(bookId);
+        await renderBookGlossary(bookId, params.get("q") || "");
       } else {
         await renderBookOverview(bookId);
       }
-      return;
-    }
-
-    if (parts[0] === "terms" || parts[0] === "shared-glossary") {
-      await renderSharedGlossary(params.get("q") || "");
       return;
     }
 

@@ -36,6 +36,7 @@ def main():
         "js/main.js",
         "js/router.js",
         "js/marks.js",
+        "js/glossary.js",
         "js/search.js",
         "js/themes.js",
         "js/state.js",
@@ -113,8 +114,13 @@ def main():
             with open(gp, "r", encoding="utf-8") as f:
                 gdata = json.load(f)
             min_terms = 12 if btype == "language" else 15
-            if len(gdata.get("terms", [])) < min_terms:
-                errors.append(f"[{bid}] glossary.json has only {len(gdata.get('terms', []))} terms (min {min_terms})")
+            terms_list = gdata.get("terms", [])
+            if len(terms_list) < min_terms:
+                errors.append(f"[{bid}] glossary.json has only {len(terms_list)} terms (min {min_terms})")
+            if book_entry.get("glossaryCount", 0) != len(terms_list):
+                errors.append(f"[{bid}] catalog glossaryCount mismatch ({book_entry.get('glossaryCount')} != {len(terms_list)})")
+            if terms_list and "matchTerms" not in terms_list[0]:
+                errors.append(f"[{bid}] compiled glossary.json missing precomputed matchTerms")
 
         if not manifest.get("hasUpdates") or not os.path.exists(up):
             errors.append(f"[{bid}] Missing updates.json")

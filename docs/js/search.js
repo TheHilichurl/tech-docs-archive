@@ -1,4 +1,5 @@
 import { els, escapeHtml, fetchJson, state } from "./state.js";
+import { openGlossaryDrawer } from "./glossary.js";
 
 let searchScope = "all";
 
@@ -28,7 +29,7 @@ function syncScopePills() {
 export function runSearch(rawQuery) {
   const query = rawQuery.trim().toLowerCase();
   if (query.length < 2) {
-    els.searchResults.innerHTML = `<p class="search-hint">Nhập ít nhất 2 ký tự để tìm xuyên suốt toàn bộ sách, bài báo và từ điển chung.</p>`;
+    els.searchResults.innerHTML = `<p class="search-hint">Nhập ít nhất 2 ký tự để tìm xuyên suốt toàn bộ sách, bài báo và từ điển từng cuốn.</p>`;
     return;
   }
   if (!state.globalSearch) return;
@@ -36,7 +37,7 @@ export function runSearch(rawQuery) {
   const hits = [];
   for (const item of state.globalSearch) {
     if (searchScope === "current" && item.bookId !== state.activeBookId) continue;
-    if (searchScope === "glossary" && item.kind !== "glossary") continue;
+    if (searchScope === "glossary" && item.kind !== "glossary" && item.kind !== "book-glossary") continue;
 
     const hay = `${item.bookTitle} ${item.title} ${item.heading} ${(item.tags || []).join(" ")} ${item.text}`.toLowerCase();
     if (hay.includes(query)) {
@@ -60,13 +61,14 @@ export function runSearch(rawQuery) {
   const safeRe = new RegExp(`(${rawQuery.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi");
   els.searchResults.innerHTML = hits.map(({ item, snippet }) => {
     const highlighted = escapeHtml(snippet).replace(safeRe, "<mark>$1</mark>");
-    const href = item.kind === "glossary"
-      ? `#/terms?q=${encodeURIComponent(item.title)}`
+    const isGlossaryHit = item.kind === "book-glossary" || item.kind === "glossary";
+    const href = isGlossaryHit
+      ? `#/book/${item.bookId === "_shared" ? (state.activeBookId || "game-hacking-2016") : item.bookId}/glossary?q=${encodeURIComponent(item.title)}`
       : (item.headingId
         ? `#/book/${item.bookId}/chapter/${item.chapterId}?id=${encodeURIComponent(item.headingId)}`
         : `#/book/${item.bookId}/chapter/${item.chapterId}`);
     return `
-      <a href="${href}" class="search-hit" data-search-jump>
+      <a href="${href}" class="search-hit" data-search-jump ${isGlossaryHit ? `data-glossary-book="${escapeHtml(item.bookId)}" data-glossary-term="${escapeHtml(item.termId || "")}"` : ""}>
         <div class="search-hit-top">
           <small>${escapeHtml(item.chapterLabel)} — ${escapeHtml(item.heading)}</small>
           <span class="search-hit-book">${escapeHtml(item.bookTitle)}</span>
@@ -77,7 +79,16 @@ export function runSearch(rawQuery) {
   }).join("");
 
   els.searchResults.querySelectorAll("[data-search-jump]").forEach((a) => {
-    a.addEventListener("click", () => { els.searchModal.hidden = true; });
+    a.addEventListener("click", (e) => {
+      const gBook = a.dataset.glossaryBook;
+      const gTerm = a.dataset.glossaryTerm;
+      els.searchModal.hidden = true;
+      // When reading a chapter of the same book, open term directly in slide-over drawer without leaving reading position!
+      if (gBook && document.body.dataset.view === "chapter" && gBook === state.activeBookId) {
+        e.preventDefault();
+        openGlossaryDrawer({ bookId: gBook, termId: gTerm, scope: "book" });
+      }
+    });
   });
 }
 

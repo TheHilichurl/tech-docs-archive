@@ -6,30 +6,449 @@
     "Phòng thủ Hệ điều hành & Phần cứng 2026"
   ],
   "terms": [
-    { "id": "text-segment", "term": "Phân đoạn Mã lệnh (.text)", "en": "Text Segment", "category": "Bố cục Bộ nhớ & Ngăn xếp", "chapters": ["01"], "status2026": "valid", "summary": "Vùng bộ nhớ chỉ đọc và có quyền thực thi (R-X) chứa mã máy biên dịch của chương trình.", "deepDive": "Mọi nỗ lực ghi trực tiếp vào .text đều gây tín hiệu SIGSEGV do phần cứng MMU bảo vệ quyền trang nhớ." },
-    { "id": "data-bss", "term": "Phân đoạn Dữ liệu (.data & .bss)", "en": "Data & BSS Segments", "category": "Bố cục Bộ nhớ & Ngăn xếp", "chapters": ["01"], "status2026": "valid", "summary": ".data lưu biến tĩnh/toàn cục đã khởi tạo; .bss lưu biến tĩnh/toàn cục chưa khởi tạo (mặc định bằng 0).", "deepDive": "Phân đoạn .bss không chiếm dung lượng trên ổ đĩa mà được nhân hệ điều hành ánh xạ trang zero-fill khi nạp tiến trình." },
-    { "id": "stack-frame", "term": "Khung ngăn xếp (Stack Frame)", "en": "Stack Frame", "category": "Bố cục Bộ nhớ & Ngăn xếp", "chapters": ["01", "02"], "status2026": "evolved", "summary": "Khối bộ nhớ LIFO cấp phát cho mỗi lần gọi hàm chứa tham số, địa chỉ trả về, SFP và biến cục bộ.", "deepDive": "Trên x86 cổ điển dùng EBP làm Frame Pointer; trên x86-64 hiện đại thường tối ưu bỏ RBP và tra bảng unwind .eh_frame/.pdata." },
-    { "id": "sfp", "term": "Con trỏ Khung đã lưu (SFP)", "en": "Saved Frame Pointer", "category": "Bố cục Bộ nhớ & Ngăn xếp", "chapters": ["01", "02"], "status2026": "evolved", "summary": "Giá trị EBP/RBP của hàm gọi được đẩy lên ngăn xếp ngay ở đầu phần prologue của hàm con.", "deepDive": "Nằm kề ngay giữa vùng biến cục bộ và ô nhớ chứa Return Address (RET) trên kiến trúc x86." },
-    { "id": "return-address", "term": "Địa chỉ Trả về (RET)", "en": "Return Address", "category": "Bố cục Bộ nhớ & Ngăn xếp", "chapters": ["01", "02", "04"], "status2026": "valid", "summary": "Địa chỉ chỉ thị kế tiếp sau lệnh CALL được CPU đẩy lên ngăn xếp và bật lại vào EIP/RIP khi lệnh RET chạy.", "deepDive": "Ghi đè giá trị này là bản chất của lỗi Stack Smashing, và là lý do ra đời Stack Canary cùng Hardware Shadow Stack (Intel CET)." },
-    { "id": "prologue-epilogue", "term": "Mở đầu & Kết thúc Thủ tục (Prologue / Epilogue)", "en": "Function Prologue & Epilogue", "category": "Bố cục Bộ nhớ & Ngăn xếp", "chapters": ["01"], "status2026": "evolved", "summary": "Chuỗi lệnh thiết lập khung ngăn xếp (push ebp; mov ebp, esp; sub esp, N) và dọn dẹp (leave; ret).", "deepDive": "Trên x86-64 có thể bỏ qua thao tác khung RBP nhưng bắt buộc duy trì căn chỉnh RSP chia hết cho 16 byte trước lệnh CALL." },
-    { "id": "word-alignment", "term": "Căn chỉnh từ nhớ (Word / Stack Alignment)", "en": "Memory & Stack Alignment", "category": "Bố cục Bộ nhớ & Ngăn xếp", "chapters": ["01", "03", "04"], "status2026": "valid", "summary": "Trình biên dịch làm tròn kích thước mảng và khung ngăn xếp theo bội số 4 byte (x86) hoặc 16 byte (x86-64).", "deepDive": "Giải thích vì sao char buffer1[5] trong example1.c chiếm 8 byte thay vì 5 byte trên ngăn xếp 32-bit." },
-    { "id": "little-endian", "term": "Thứ tự Byte Little-Endian", "en": "Little-Endian Byte Order", "category": "Bố cục Bộ nhớ & Ngăn xếp", "chapters": ["01", "04"], "status2026": "valid", "summary": "Kiến trúc Intel lưu byte có trọng số thấp nhất tại địa chỉ bộ nhớ thấp nhất, trái ngược Big-Endian trên SPARC.", "deepDive": "Khi đọc bộ nhớ hoặc đối chiếu địa chỉ 32/64-bit giữa GDB và bộ đệm chuỗi, các byte luôn xuất hiện ngược chiều viết hex." },
-    { "id": "stack-overflow-vuln", "term": "Tràn bộ đệm Ngăn xếp (Stack Buffer Overflow)", "en": "Stack-Based Buffer Overflow", "category": "Cơ chế Tràn bộ đệm & Syscall", "chapters": ["01", "02", "03"], "status2026": "evolved", "summary": "Ghi dữ liệu vượt ranh giới mảng cục bộ trên Stack, làm hỏng dữ liệu liền kề và địa chỉ trả về.", "deepDive": "Gốc rễ đến từ việc ngôn ngữ C không lưu siêu dữ liệu độ dài đi kèm mảng và con trỏ." },
-    { "id": "int-0x80-syscall", "term": "Lời gọi Hệ thống Linux (`int 0x80` → `syscall`)", "en": "Linux System Call ABI", "category": "Cơ chế Tràn bộ đệm & Syscall", "chapters": ["02"], "status2026": "evolved", "summary": "Cơ chế chuyển giao đặc quyền từ Ring 3 sang nhân Ring 0 để thực thi dịch vụ hệ điều hành như execve hay exit.", "deepDive": "Linux x86 1996 dùng ngắt mềm int $0x80 (EAX=11 cho execve); Linux x86-64 dùng lệnh syscall nhanh hơn (RAX=59, tham số ở RDI/RSI/RDX)." },
-    { "id": "pic-jmp-call-pop", "term": "Định địa chỉ Độc lập Vị trí (`JMP`/`CALL`/`POP`)", "en": "Position-Independent Addressing", "category": "Cơ chế Tràn bộ đệm & Syscall", "chapters": ["02"], "status2026": "obsolete", "summary": "Thủ thuật trên x86 32-bit tận dụng việc CALL đẩy địa chỉ lệnh kế tiếp lên Stack để tìm địa chỉ dữ liệu mà không cần hardcode.", "deepDive": "Trên x86-64 hiện đại, kỹ thuật này được thay thế trực tiếp bằng chế độ đánh địa chỉ tương đối RIP-relative." },
-    { "id": "null-byte-termination", "term": "Ràng buộc Byte Kết thúc Chuỗi (`0x00`)", "en": "NUL-Byte String Termination", "category": "Cơ chế Tràn bộ đệm & Syscall", "chapters": ["02"], "status2026": "valid", "summary": "Chuỗi kiểu C kết thúc tại byte 0x00 đầu tiên, khiến các hàm như strcpy dừng sao chép ngay khi gặp byte NULL.", "deepDive": "Hiểu cơ chế NUL-termination cũng giải thích vì sao Stack Canary trên Linux luôn đặt byte 0x00 ở vị trí thấp nhất để chặn tràn và chặn rò rỉ chuỗi." },
-    { "id": "nop-sled", "term": "Đường trượt NOP (NOP Sled)", "en": "NOP Sled / NOP Slide", "category": "Cơ chế Tràn bộ đệm & Syscall", "chapters": ["03", "04"], "status2026": "obsolete", "summary": "Chuỗi chỉ thị không thao tác (0x90 trên x86) giúp mở rộng vùng đáp khi ước lượng độ lệch ngăn xếp.", "deepDive": "Hiệu quả khi đáy Stack cố định năm 1996, nhưng trở nên vô dụng trước ASLR 64-bit và bit phần cứng NX." },
-    { "id": "envp-stack-top", "term": "Vùng Biến Môi trường Đỉnh Ngăn xếp (`envp`)", "en": "Process Environment Stack Layout", "category": "Cơ chế Tràn bộ đệm & Syscall", "chapters": ["03"], "status2026": "evolved", "summary": "Khi khởi chạy tiến trình Linux, nhân đặt toàn bộ chuỗi argv và envp ngay tại phần địa chỉ cao nhất của Stack.", "deepDive": "Bố cục này vẫn tồn tại trong ABI ELF x86-64 hiện đại nhưng đã được bảo vệ bởi cả ASLR lẫn quyền trang nhớ không thực thi NX." },
-    { "id": "unsafe-c-funcs", "term": "Nhóm Hàm Chuỗi C Không Kiểm tra Biên", "en": "Unbounded C String Functions", "category": "Kiểm toán Mã nguồn C", "chapters": ["03"], "status2026": "valid", "summary": "gets, strcpy, strcat, sprintf, vsprintf và scanf(%s) không kiểm tra sức chứa mảng đích.", "deepDive": "gets() bị xóa khỏi chuẩn C11; các dự án hiện đại thay bằng fgets, snprintf, strlcpy/strlcat hoặc chuyển sang ngôn ngữ an toàn bộ nhớ." },
-    { "id": "fortify-source", "term": "Gia cố Biên dịch `_FORTIFY_SOURCE=3`", "en": "Compiler Fortification & Bounds Checking", "category": "Kiểm toán Mã nguồn C", "chapters": ["03"], "status2026": "valid", "summary": "Tính năng của GCC/Clang/glibc tự động thay các lời gọi strcpy/memcpy bằng bản kiểm tra kích thước đối tượng (__strcpy_chk).", "deepDive": "Bản _FORTIFY_SOURCE=3 (2022–2026) dùng __builtin_dynamic_object_size giúp kiểm tra cả kích thước bộ đệm cấp phát động tại thời điểm chạy." },
-    { "id": "asan-fuzzing", "term": "AddressSanitizer (ASan) & Coverage Fuzzing", "en": "Sanitizers & Fuzz Testing", "category": "Kiểm toán Mã nguồn C", "chapters": ["03"], "status2026": "valid", "summary": "Kỹ thuật chèn vùng đỏ (redzone) quanh mọi biến Stack/Heap kết hợp kiểm thử tự động hàng triệu đầu vào để bắt lỗi tràn biên.", "deepDive": "Thay thế phần lớn quy trình kiểm toán thủ công bằng grep, phát hiện cả lỗi tràn 1 byte mà không cần sập tiến trình ngẫu nhiên." },
-    { "id": "stack-canary", "term": "Giá trị Canh gác Ngăn xếp (Stack Canary)", "en": "Stack Canary / StackGuard / GS Cookie", "category": "Phòng thủ Hệ điều hành & Phần cứng 2026", "chapters": ["04"], "status2026": "valid", "summary": "Giá trị bí mật ngẫu nhiên đặt ngay trước Saved RBP/RET và kiểm chứng trước khi hàm trả về.", "deepDive": "Ngăn chặn trực tiếp mọi lỗ hổng ghi tràn tuyến tính trên ngăn xếp với chi phí hiệu năng gần như bằng 0." },
-    { "id": "nx-dep-wx", "term": "Chống Thực thi Dữ liệu (`NX` / `DEP` / `W^X`)", "en": "No-Execute Bit & Write XOR Execute", "category": "Phòng thủ Hệ điều hành & Phần cứng 2026", "chapters": ["02", "04"], "status2026": "valid", "summary": "Bit phần cứng trong Page Table cấm CPU thực thi chỉ thị từ các vùng dữ liệu có quyền ghi như Stack và Heap.", "deepDive": "Loại bỏ hoàn toàn kịch bản thực thi shellcode tiêm trực tiếp lên ngăn xếp." },
-    { "id": "aslr-pie", "term": "Ngẫu nhiên hóa Không gian Địa chỉ (`ASLR` & `PIE`)", "en": "Address Space Layout Randomization & PIE", "category": "Phòng thủ Hệ điều hành & Phần cứng 2026", "chapters": ["01", "03", "04"], "status2026": "valid", "summary": "Ngẫu nhiên hóa vị trí tải của Stack, Heap, thư viện động và phân đoạn mã chính mỗi lần chạy tiến trình.", "deepDive": "Phá vỡ hoàn toàn giả định địa chỉ cố định của năm 1996, buộc kẻ tấn công phải tìm thêm lỗ hổng rò rỉ thông tin." },
-    { "id": "rop-ret2libc", "term": "Tấn công Tái sử dụng Mã (`ret2libc` & `ROP`)", "en": "Return-Oriented Programming", "category": "Phòng thủ Hệ điều hành & Phần cứng 2026", "chapters": ["04"], "status2026": "evolved", "summary": "Kỹ thuật vượt qua NX bằng cách ghép chuỗi các đoạn mã hợp lệ có sẵn kết thúc bằng RET (gadgets).", "deepDive": "Từng là phương pháp chủ đạo suốt giai đoạn 2007–2020 trước khi bị Intel CET Shadow Stack và ARM64 PAC khóa chặt ở mức phần cứng." },
-    { "id": "relro", "term": "Khóa Bảng Tái định vị Chỉ đọc (`Full RELRO`)", "en": "Relocation Read-Only", "category": "Phòng thủ Hệ điều hành & Phần cứng 2026", "chapters": ["04"], "status2026": "valid", "summary": "Phân giải sớm toàn bộ bảng GOT khi khởi chạy rồi đánh dấu trang nhớ GOT thành chỉ đọc (R--).", "deepDive": "Ngăn chặn kẻ tấn công chiếm luồng thực thi bằng cách sửa con trỏ hàm thư viện trong GOT." },
-    { "id": "cfi-cfg-xfg", "term": "Toàn vẹn Luồng Điều khiển (`CFI` / `CFG` / `XFG`)", "en": "Control-Flow Integrity", "category": "Phòng thủ Hệ điều hành & Phần cứng 2026", "chapters": ["04"], "status2026": "valid", "summary": "Cơ chế kiểm tra tính hợp lệ của đích nhảy trước mỗi lời gọi hàm gián tiếp qua con trỏ hoặc vtable.", "deepDive": "Thu hẹp mạnh tập đích hợp lệ cho các kỹ thuật khai thác nhảy gián tiếp (JOP/COP)." },
-    { "id": "intel-cet", "term": "Intel CET (`Shadow Stack` & `IBT`)", "en": "Control-flow Enforcement Technology", "category": "Phòng thủ Hệ điều hành & Phần cứng 2026", "chapters": ["04"], "status2026": "valid", "summary": "Bảo vệ phần cứng CPU duy trì bản sao địa chỉ trả về trong Shadow Stack không thể ghi bằng MOV và yêu cầu ENDBR64 ở đích nhảy gián tiếp.", "deepDive": "Cung cấp lời giải dứt điểm ở tầng silicon cho cả Stack Smashing lẫn Return-Oriented Programming." },
-    { "id": "arm-pac-mte", "term": "ARM64 `PAC`, `BTI` & `MTE`", "en": "Pointer Authentication & Memory Tagging Extension", "category": "Phòng thủ Hệ điều hành & Phần cứng 2026", "chapters": ["04"], "status2026": "valid", "summary": "Ký mật mã lên bit cao của con trỏ (PAC) và gắn thẻ 4-bit phần cứng cho từng khối RAM 16 byte (MTE).", "deepDive": "Ngăn chặn đồng thời sửa đổi con trỏ trả về, tràn biên bộ nhớ và lỗ hổng Use-After-Free trên thiết bị ARM64 hiện đại." }
+    {
+      "id": "text-segment",
+      "term": "Phân đoạn Mã lệnh (.text)",
+      "en": "Text Segment",
+      "category": "Bố cục Bộ nhớ & Ngăn xếp",
+      "chapters": [
+        "01"
+      ],
+      "status2026": "valid",
+      "summary": "Vùng bộ nhớ chỉ đọc và có quyền thực thi (R-X) chứa mã máy biên dịch của chương trình.",
+      "deepDive": "Mọi nỗ lực ghi trực tiếp vào .text đều gây tín hiệu SIGSEGV do phần cứng MMU bảo vệ quyền trang nhớ.",
+      "matchTerms": [
+        "Phân đoạn Mã lệnh",
+        "Text Segment"
+      ]
+    },
+    {
+      "id": "data-bss",
+      "term": "Phân đoạn Dữ liệu (.data & .bss)",
+      "en": "Data & BSS Segments",
+      "category": "Bố cục Bộ nhớ & Ngăn xếp",
+      "chapters": [
+        "01"
+      ],
+      "status2026": "valid",
+      "summary": ".data lưu biến tĩnh/toàn cục đã khởi tạo; .bss lưu biến tĩnh/toàn cục chưa khởi tạo (mặc định bằng 0).",
+      "deepDive": "Phân đoạn .bss không chiếm dung lượng trên ổ đĩa mà được nhân hệ điều hành ánh xạ trang zero-fill khi nạp tiến trình.",
+      "matchTerms": [
+        "Phân đoạn Dữ liệu",
+        "BSS Segments"
+      ]
+    },
+    {
+      "id": "stack-frame",
+      "term": "Khung ngăn xếp (Stack Frame)",
+      "en": "Stack Frame",
+      "category": "Bố cục Bộ nhớ & Ngăn xếp",
+      "chapters": [
+        "01",
+        "02"
+      ],
+      "status2026": "evolved",
+      "summary": "Khối bộ nhớ LIFO cấp phát cho mỗi lần gọi hàm chứa tham số, địa chỉ trả về, SFP và biến cục bộ.",
+      "deepDive": "Trên x86 cổ điển dùng EBP làm Frame Pointer; trên x86-64 hiện đại thường tối ưu bỏ RBP và tra bảng unwind .eh_frame/.pdata.",
+      "matchTerms": [
+        "Khung ngăn xếp",
+        "Stack Frame"
+      ]
+    },
+    {
+      "id": "sfp",
+      "term": "Con trỏ Khung đã lưu (SFP)",
+      "en": "Saved Frame Pointer",
+      "category": "Bố cục Bộ nhớ & Ngăn xếp",
+      "chapters": [
+        "01",
+        "02"
+      ],
+      "status2026": "evolved",
+      "summary": "Giá trị EBP/RBP của hàm gọi được đẩy lên ngăn xếp ngay ở đầu phần prologue của hàm con.",
+      "deepDive": "Nằm kề ngay giữa vùng biến cục bộ và ô nhớ chứa Return Address (RET) trên kiến trúc x86.",
+      "matchTerms": [
+        "Con trỏ Khung đã lưu",
+        "Saved Frame Pointer",
+        "SFP"
+      ]
+    },
+    {
+      "id": "return-address",
+      "term": "Địa chỉ Trả về (RET)",
+      "en": "Return Address",
+      "category": "Bố cục Bộ nhớ & Ngăn xếp",
+      "chapters": [
+        "01",
+        "02",
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Địa chỉ chỉ thị kế tiếp sau lệnh CALL được CPU đẩy lên ngăn xếp và bật lại vào EIP/RIP khi lệnh RET chạy.",
+      "deepDive": "Ghi đè giá trị này là bản chất của lỗi Stack Smashing, và là lý do ra đời Stack Canary cùng Hardware Shadow Stack (Intel CET).",
+      "matchTerms": [
+        "Return Address",
+        "Địa chỉ Trả về",
+        "RET"
+      ]
+    },
+    {
+      "id": "prologue-epilogue",
+      "term": "Mở đầu & Kết thúc Thủ tục (Prologue / Epilogue)",
+      "en": "Function Prologue & Epilogue",
+      "category": "Bố cục Bộ nhớ & Ngăn xếp",
+      "chapters": [
+        "01"
+      ],
+      "status2026": "evolved",
+      "summary": "Chuỗi lệnh thiết lập khung ngăn xếp (push ebp; mov ebp, esp; sub esp, N) và dọn dẹp (leave; ret).",
+      "deepDive": "Trên x86-64 có thể bỏ qua thao tác khung RBP nhưng bắt buộc duy trì căn chỉnh RSP chia hết cho 16 byte trước lệnh CALL.",
+      "matchTerms": [
+        "Function Prologue",
+        "Kết thúc Thủ tục",
+        "Epilogue",
+        "Prologue",
+        "Mở đầu"
+      ]
+    },
+    {
+      "id": "word-alignment",
+      "term": "Căn chỉnh từ nhớ (Word / Stack Alignment)",
+      "en": "Memory & Stack Alignment",
+      "category": "Bố cục Bộ nhớ & Ngăn xếp",
+      "chapters": [
+        "01",
+        "03",
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Trình biên dịch làm tròn kích thước mảng và khung ngăn xếp theo bội số 4 byte (x86) hoặc 16 byte (x86-64).",
+      "deepDive": "Giải thích vì sao char buffer1[5] trong example1.c chiếm 8 byte thay vì 5 byte trên ngăn xếp 32-bit.",
+      "matchTerms": [
+        "Căn chỉnh từ nhớ",
+        "Stack Alignment"
+      ]
+    },
+    {
+      "id": "little-endian",
+      "term": "Thứ tự Byte Little-Endian",
+      "en": "Little-Endian Byte Order",
+      "category": "Bố cục Bộ nhớ & Ngăn xếp",
+      "chapters": [
+        "01",
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Kiến trúc Intel lưu byte có trọng số thấp nhất tại địa chỉ bộ nhớ thấp nhất, trái ngược Big-Endian trên SPARC.",
+      "deepDive": "Khi đọc bộ nhớ hoặc đối chiếu địa chỉ 32/64-bit giữa GDB và bộ đệm chuỗi, các byte luôn xuất hiện ngược chiều viết hex.",
+      "matchTerms": [
+        "Thứ tự Byte Little-Endian",
+        "Little-Endian Byte Order",
+        "Little-Endian"
+      ]
+    },
+    {
+      "id": "stack-overflow-vuln",
+      "term": "Tràn bộ đệm Ngăn xếp (Stack Buffer Overflow)",
+      "en": "Stack-Based Buffer Overflow",
+      "category": "Cơ chế Tràn bộ đệm & Syscall",
+      "chapters": [
+        "01",
+        "02",
+        "03"
+      ],
+      "status2026": "evolved",
+      "summary": "Ghi dữ liệu vượt ranh giới mảng cục bộ trên Stack, làm hỏng dữ liệu liền kề và địa chỉ trả về.",
+      "deepDive": "Gốc rễ đến từ việc ngôn ngữ C không lưu siêu dữ liệu độ dài đi kèm mảng và con trỏ.",
+      "matchTerms": [
+        "Stack-Based Buffer Overflow",
+        "Stack Buffer Overflow",
+        "Tràn bộ đệm Ngăn xếp"
+      ]
+    },
+    {
+      "id": "int-0x80-syscall",
+      "term": "Lời gọi Hệ thống Linux (`int 0x80` → `syscall`)",
+      "en": "Linux System Call ABI",
+      "category": "Cơ chế Tràn bộ đệm & Syscall",
+      "chapters": [
+        "02"
+      ],
+      "status2026": "evolved",
+      "summary": "Cơ chế chuyển giao đặc quyền từ Ring 3 sang nhân Ring 0 để thực thi dịch vụ hệ điều hành như execve hay exit.",
+      "deepDive": "Linux x86 1996 dùng ngắt mềm int $0x80 (EAX=11 cho execve); Linux x86-64 dùng lệnh syscall nhanh hơn (RAX=59, tham số ở RDI/RSI/RDX).",
+      "matchTerms": [
+        "Lời gọi Hệ thống Linux",
+        "`int 0x80` → `syscall`",
+        "Linux System Call ABI"
+      ]
+    },
+    {
+      "id": "pic-jmp-call-pop",
+      "term": "Định địa chỉ Độc lập Vị trí (`JMP`/`CALL`/`POP`)",
+      "en": "Position-Independent Addressing",
+      "category": "Cơ chế Tràn bộ đệm & Syscall",
+      "chapters": [
+        "02"
+      ],
+      "status2026": "obsolete",
+      "summary": "Thủ thuật trên x86 32-bit tận dụng việc CALL đẩy địa chỉ lệnh kế tiếp lên Stack để tìm địa chỉ dữ liệu mà không cần hardcode.",
+      "deepDive": "Trên x86-64 hiện đại, kỹ thuật này được thay thế trực tiếp bằng chế độ đánh địa chỉ tương đối RIP-relative.",
+      "matchTerms": [
+        "Position-Independent Addressing",
+        "`CALL`",
+        "`JMP`",
+        "`POP`"
+      ]
+    },
+    {
+      "id": "null-byte-termination",
+      "term": "Ràng buộc Byte Kết thúc Chuỗi (`0x00`)",
+      "en": "NUL-Byte String Termination",
+      "category": "Cơ chế Tràn bộ đệm & Syscall",
+      "chapters": [
+        "02"
+      ],
+      "status2026": "valid",
+      "summary": "Chuỗi kiểu C kết thúc tại byte 0x00 đầu tiên, khiến các hàm như strcpy dừng sao chép ngay khi gặp byte NULL.",
+      "deepDive": "Hiểu cơ chế NUL-termination cũng giải thích vì sao Stack Canary trên Linux luôn đặt byte 0x00 ở vị trí thấp nhất để chặn tràn và chặn rò rỉ chuỗi.",
+      "matchTerms": [
+        "Ràng buộc Byte Kết thúc Chuỗi",
+        "NUL-Byte String Termination",
+        "`0x00`"
+      ]
+    },
+    {
+      "id": "nop-sled",
+      "term": "Đường trượt NOP (NOP Sled)",
+      "en": "NOP Sled / NOP Slide",
+      "category": "Cơ chế Tràn bộ đệm & Syscall",
+      "chapters": [
+        "03",
+        "04"
+      ],
+      "status2026": "obsolete",
+      "summary": "Chuỗi chỉ thị không thao tác (0x90 trên x86) giúp mở rộng vùng đáp khi ước lượng độ lệch ngăn xếp.",
+      "deepDive": "Hiệu quả khi đáy Stack cố định năm 1996, nhưng trở nên vô dụng trước ASLR 64-bit và bit phần cứng NX.",
+      "matchTerms": [
+        "Đường trượt NOP",
+        "NOP Slide",
+        "NOP Sled"
+      ]
+    },
+    {
+      "id": "envp-stack-top",
+      "term": "Vùng Biến Môi trường Đỉnh Ngăn xếp (`envp`)",
+      "en": "Process Environment Stack Layout",
+      "category": "Cơ chế Tràn bộ đệm & Syscall",
+      "chapters": [
+        "03"
+      ],
+      "status2026": "evolved",
+      "summary": "Khi khởi chạy tiến trình Linux, nhân đặt toàn bộ chuỗi argv và envp ngay tại phần địa chỉ cao nhất của Stack.",
+      "deepDive": "Bố cục này vẫn tồn tại trong ABI ELF x86-64 hiện đại nhưng đã được bảo vệ bởi cả ASLR lẫn quyền trang nhớ không thực thi NX.",
+      "matchTerms": [
+        "Process Environment Stack Layout"
+      ]
+    },
+    {
+      "id": "unsafe-c-funcs",
+      "term": "Nhóm Hàm Chuỗi C Không Kiểm tra Biên",
+      "en": "Unbounded C String Functions",
+      "category": "Kiểm toán Mã nguồn C",
+      "chapters": [
+        "03"
+      ],
+      "status2026": "valid",
+      "summary": "gets, strcpy, strcat, sprintf, vsprintf và scanf(%s) không kiểm tra sức chứa mảng đích.",
+      "deepDive": "gets() bị xóa khỏi chuẩn C11; các dự án hiện đại thay bằng fgets, snprintf, strlcpy/strlcat hoặc chuyển sang ngôn ngữ an toàn bộ nhớ.",
+      "matchTerms": [
+        "Unbounded C String Functions"
+      ]
+    },
+    {
+      "id": "fortify-source",
+      "term": "Gia cố Biên dịch `_FORTIFY_SOURCE=3`",
+      "en": "Compiler Fortification & Bounds Checking",
+      "category": "Kiểm toán Mã nguồn C",
+      "chapters": [
+        "03"
+      ],
+      "status2026": "valid",
+      "summary": "Tính năng của GCC/Clang/glibc tự động thay các lời gọi strcpy/memcpy bằng bản kiểm tra kích thước đối tượng (__strcpy_chk).",
+      "deepDive": "Bản _FORTIFY_SOURCE=3 (2022–2026) dùng __builtin_dynamic_object_size giúp kiểm tra cả kích thước bộ đệm cấp phát động tại thời điểm chạy.",
+      "matchTerms": [
+        "Gia cố Biên dịch `_FORTIFY_SOURCE=3`",
+        "Compiler Fortification",
+        "Bounds Checking"
+      ]
+    },
+    {
+      "id": "asan-fuzzing",
+      "term": "AddressSanitizer (ASan) & Coverage Fuzzing",
+      "en": "Sanitizers & Fuzz Testing",
+      "category": "Kiểm toán Mã nguồn C",
+      "chapters": [
+        "03"
+      ],
+      "status2026": "valid",
+      "summary": "Kỹ thuật chèn vùng đỏ (redzone) quanh mọi biến Stack/Heap kết hợp kiểm thử tự động hàng triệu đầu vào để bắt lỗi tràn biên.",
+      "deepDive": "Thay thế phần lớn quy trình kiểm toán thủ công bằng grep, phát hiện cả lỗi tràn 1 byte mà không cần sập tiến trình ngẫu nhiên.",
+      "matchTerms": [
+        "AddressSanitizer",
+        "Coverage Fuzzing",
+        "Fuzz Testing",
+        "Sanitizers",
+        "ASan"
+      ]
+    },
+    {
+      "id": "stack-canary",
+      "term": "Giá trị Canh gác Ngăn xếp (Stack Canary)",
+      "en": "Stack Canary / StackGuard / GS Cookie",
+      "category": "Phòng thủ Hệ điều hành & Phần cứng 2026",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Giá trị bí mật ngẫu nhiên đặt ngay trước Saved RBP/RET và kiểm chứng trước khi hàm trả về.",
+      "deepDive": "Ngăn chặn trực tiếp mọi lỗ hổng ghi tràn tuyến tính trên ngăn xếp với chi phí hiệu năng gần như bằng 0.",
+      "matchTerms": [
+        "Giá trị Canh gác Ngăn xếp",
+        "Stack Canary",
+        "StackGuard",
+        "GS Cookie"
+      ]
+    },
+    {
+      "id": "nx-dep-wx",
+      "term": "Chống Thực thi Dữ liệu (`NX` / `DEP` / `W^X`)",
+      "en": "No-Execute Bit & Write XOR Execute",
+      "category": "Phòng thủ Hệ điều hành & Phần cứng 2026",
+      "chapters": [
+        "02",
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Bit phần cứng trong Page Table cấm CPU thực thi chỉ thị từ các vùng dữ liệu có quyền ghi như Stack và Heap.",
+      "deepDive": "Loại bỏ hoàn toàn kịch bản thực thi shellcode tiêm trực tiếp lên ngăn xếp.",
+      "matchTerms": [
+        "Chống Thực thi Dữ liệu",
+        "Write XOR Execute",
+        "No-Execute Bit",
+        "`DEP`",
+        "`NX`"
+      ]
+    },
+    {
+      "id": "aslr-pie",
+      "term": "Ngẫu nhiên hóa Không gian Địa chỉ (`ASLR` & `PIE`)",
+      "en": "Address Space Layout Randomization & PIE",
+      "category": "Phòng thủ Hệ điều hành & Phần cứng 2026",
+      "chapters": [
+        "01",
+        "03",
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Ngẫu nhiên hóa vị trí tải của Stack, Heap, thư viện động và phân đoạn mã chính mỗi lần chạy tiến trình.",
+      "deepDive": "Phá vỡ hoàn toàn giả định địa chỉ cố định của năm 1996, buộc kẻ tấn công phải tìm thêm lỗ hổng rò rỉ thông tin.",
+      "matchTerms": [
+        "Address Space Layout Randomization",
+        "`ASLR`",
+        "`PIE`",
+        "PIE"
+      ]
+    },
+    {
+      "id": "rop-ret2libc",
+      "term": "Tấn công Tái sử dụng Mã (`ret2libc` & `ROP`)",
+      "en": "Return-Oriented Programming",
+      "category": "Phòng thủ Hệ điều hành & Phần cứng 2026",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "evolved",
+      "summary": "Kỹ thuật vượt qua NX bằng cách ghép chuỗi các đoạn mã hợp lệ có sẵn kết thúc bằng RET (gadgets).",
+      "deepDive": "Từng là phương pháp chủ đạo suốt giai đoạn 2007–2020 trước khi bị Intel CET Shadow Stack và ARM64 PAC khóa chặt ở mức phần cứng.",
+      "matchTerms": [
+        "Return-Oriented Programming",
+        "Tấn công Tái sử dụng Mã",
+        "`ret2libc`",
+        "`ROP`"
+      ]
+    },
+    {
+      "id": "relro",
+      "term": "Khóa Bảng Tái định vị Chỉ đọc (`Full RELRO`)",
+      "en": "Relocation Read-Only",
+      "category": "Phòng thủ Hệ điều hành & Phần cứng 2026",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Phân giải sớm toàn bộ bảng GOT khi khởi chạy rồi đánh dấu trang nhớ GOT thành chỉ đọc (R--).",
+      "deepDive": "Ngăn chặn kẻ tấn công chiếm luồng thực thi bằng cách sửa con trỏ hàm thư viện trong GOT.",
+      "matchTerms": [
+        "Relocation Read-Only",
+        "`Full RELRO`"
+      ]
+    },
+    {
+      "id": "cfi-cfg-xfg",
+      "term": "Toàn vẹn Luồng Điều khiển (`CFI` / `CFG` / `XFG`)",
+      "en": "Control-Flow Integrity",
+      "category": "Phòng thủ Hệ điều hành & Phần cứng 2026",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Cơ chế kiểm tra tính hợp lệ của đích nhảy trước mỗi lời gọi hàm gián tiếp qua con trỏ hoặc vtable.",
+      "deepDive": "Thu hẹp mạnh tập đích hợp lệ cho các kỹ thuật khai thác nhảy gián tiếp (JOP/COP).",
+      "matchTerms": [
+        "Toàn vẹn Luồng Điều khiển",
+        "Control-Flow Integrity",
+        "`CFG`",
+        "`CFI`",
+        "`XFG`"
+      ]
+    },
+    {
+      "id": "intel-cet",
+      "term": "Intel CET (`Shadow Stack` & `IBT`)",
+      "en": "Control-flow Enforcement Technology",
+      "category": "Phòng thủ Hệ điều hành & Phần cứng 2026",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Bảo vệ phần cứng CPU duy trì bản sao địa chỉ trả về trong Shadow Stack không thể ghi bằng MOV và yêu cầu ENDBR64 ở đích nhảy gián tiếp.",
+      "deepDive": "Cung cấp lời giải dứt điểm ở tầng silicon cho cả Stack Smashing lẫn Return-Oriented Programming.",
+      "matchTerms": [
+        "Control-flow Enforcement Technology",
+        "`Shadow Stack`",
+        "Intel CET",
+        "`IBT`"
+      ]
+    },
+    {
+      "id": "arm-pac-mte",
+      "term": "ARM64 `PAC`, `BTI` & `MTE`",
+      "en": "Pointer Authentication & Memory Tagging Extension",
+      "category": "Phòng thủ Hệ điều hành & Phần cứng 2026",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Ký mật mã lên bit cao của con trỏ (PAC) và gắn thẻ 4-bit phần cứng cho từng khối RAM 16 byte (MTE).",
+      "deepDive": "Ngăn chặn đồng thời sửa đổi con trỏ trả về, tràn biên bộ nhớ và lỗ hổng Use-After-Free trên thiết bị ARM64 hiện đại.",
+      "matchTerms": [
+        "Memory Tagging Extension",
+        "Pointer Authentication",
+        "ARM64 `PAC`",
+        "`BTI`",
+        "`MTE`"
+      ]
+    }
   ]
 }
