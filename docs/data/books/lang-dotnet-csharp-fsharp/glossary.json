@@ -1,0 +1,170 @@
+{
+  "categories": [
+    { "id": "type-system", "name": "Hệ kiểu & Ngôn ngữ (C# / F#)" },
+    { "id": "memory-gc", "name": "Bộ nhớ, Span<T> & Garbage Collector" },
+    { "id": "jit-aot", "name": "CLR, RyuJIT & NativeAOT" },
+    { "id": "concurrency-ffi", "name": "Đồng thời & Giao tiếp Native (FFI)" }
+  ],
+  "terms": [
+    {
+      "id": "cts-cil",
+      "term": "CTS & CIL (ECMA-335)",
+      "en": "Common Type System & Common Intermediate Language",
+      "category": "jit-aot",
+      "chapters": ["01", "04"],
+      "status2026": "valid",
+      "summary": "Hệ kiểu thống nhất và tập lệnh trung gian dựa trên ngăn xếp (stack-based bytecode) làm nền tảng chung cho cả C# và F# trên CLR.",
+      "deepDive": "Mọi trình biên dịch .NET (Roslyn cho C#, fsc cho F#) đều hạ mã nguồn xuống cùng định dạng CIL và siêu dữ liệu chuẩn ECMA-335. Nhờ CTS định nghĩa thống nhất Value Types, Reference Types và con trỏ quản lý, mã F# và C# gọi chéo nhau trực tiếp trong cùng tiến trình mà không cần lớp cầu nối FFI."
+    },
+    {
+      "id": "reified-generics",
+      "term": "True Reified Generics",
+      "en": "Runtime-Reified Generic Types & __Canon Sharing",
+      "category": "jit-aot",
+      "chapters": ["01", "04", "06"],
+      "status2026": "valid",
+      "summary": "Cơ chế bảo toàn thông tin tham số kiểu generic tới tận runtime, cho phép chuyên biệt hóa mã máy cho Value Types mà không boxing.",
+      "deepDive": "Khác với type erasure trên JVM, CLR sinh mã máy riêng biệt cho từng kiểu giá trị (như List<int>) để lưu trữ phần tử liên tục không header, đồng thời chia sẻ một bản mã máy chung (System.__Canon + GenericDictionary) cho mọi kiểu tham chiếu nhằm tránh phình bộ nhớ mã."
+    },
+    {
+      "id": "ref-struct-span",
+      "term": "ref struct & Span<T>",
+      "en": "Stack-Only Ref Struct & Zero-Copy Interior Slice",
+      "category": "memory-gc",
+      "chapters": ["01", "02", "04"],
+      "status2026": "evolved",
+      "summary": "Cấu trúc giá trị bị ràng buộc chỉ sống trên stack, bọc một interior managed pointer + độ dài để cắt lát vùng nhớ không cấp phát heap.",
+      "deepDive": "Span<T> chiếm 16 byte trên 64-bit (ByReference<T> + int) và có thể trỏ đồng nhất vào mảng heap, vùng stackalloc hoặc bộ nhớ native. C# 13 mở rộng khả năng dùng Span<T> trong generic nhờ anti-constraint `allows ref struct` và `params ReadOnlySpan<T>`."
+    },
+    {
+      "id": "memory-t",
+      "term": "Memory<T> & IMemoryOwner<T>",
+      "en": "Heap-Safe Memory Slice Abstraction",
+      "category": "memory-gc",
+      "chapters": ["02", "05"],
+      "status2026": "valid",
+      "summary": "Kiểu bao vùng đệm an toàn để lưu trên heap và truyền qua biên giới `await`, trích xuất `.Span` khi vào đoạn xử lý đồng bộ nóng.",
+      "deepDive": "Vì Span<T> không thể tồn tại trong trường của class hay máy trạng thái async bị boxing lên heap, Memory<T> giữ tham chiếu tới đối tượng sở hữu gốc (mảng, string hoặc MemoryManager<T>) kèm offset/length, giúp kết hợp an toàn giữa async I/O và xử lý zero-copy."
+    },
+    {
+      "id": "allows-ref-struct",
+      "term": "allows ref struct (C# 13)",
+      "en": "Ref Struct Generic Anti-Constraint",
+      "category": "type-system",
+      "chapters": ["01", "02", "06"],
+      "status2026": "new",
+      "summary": "Ràng buộc mở rộng trong C# 13 cho phép tham số kiểu generic `T` chấp nhận cả các kiểu `ref struct` như `Span<T>`.",
+      "deepDive": "Trước C# 13, mọi kiểu generic ngầm định cấm `ref struct` vì mã generic có thể boxing hoặc lưu `T` lên heap. Khi khai báo `where T : allows ref struct`, trình biên dịch áp đặt quy tắc ref-safety lên `T` trong thân hàm, mở khóa delegate và API thư viện chuẩn làm việc không cấp phát với `Span<T>`."
+    },
+    {
+      "id": "discriminated-unions",
+      "term": "Discriminated Unions (F# 9)",
+      "en": "Algebraic Sum Types & Auto .Is* Properties",
+      "category": "type-system",
+      "chapters": ["01", "02"],
+      "status2026": "evolved",
+      "summary": "Kiểu hợp đại số đóng của F# cho phép biểu diễn trạng thái rời rạc an toàn tuyệt đối kèm kiểm tra phủ kín nhánh lúc biên dịch.",
+      "deepDive": "F# 9 tự động sinh thuộc tính `.Is<Case>` trên mọi DU giúp kiểm tra nhánh gọn nhẹ và tương tác mượt hơn với C#. Kết hợp `[<Struct>]`, các DU nhỏ có thể cấp phát ngay trên stack thay vì tạo đối tượng con cho từng case."
+    },
+    {
+      "id": "computation-expressions",
+      "term": "Computation Expressions & ResumableCode",
+      "en": "Extensible Monadic Syntax & Struct State Machines",
+      "category": "type-system",
+      "chapters": ["02", "05"],
+      "status2026": "evolved",
+      "summary": "Hạ tầng khử đường cú pháp tổng quát của F# (`async {}`, `task {}`, `result {}`) hỗ trợ biên dịch thành struct state machine hiệu năng cao.",
+      "deepDive": "Thay vì cứng hóa từ khóa riêng cho từng hiệu ứng điều khiển, F# ánh xạ `let!`, `do!`, `return!`, `and!` sang phương thức của builder. Cơ chế `[<ResumableCode>]` cho phép `task {}` biên dịch thành máy trạng thái tương đương hoàn toàn `async`/`await` của C#."
+    },
+    {
+      "id": "defensive-copy",
+      "term": "Defensive Copy",
+      "en": "Hidden Compiler Struct Copy on Readonly Access",
+      "category": "memory-gc",
+      "chapters": ["01", "06"],
+      "status2026": "valid",
+      "summary": "Bản sao tạm trên stack mà trình biên dịch tự động tạo ra khi gọi phương thức không-readonly trên một struct nằm trong biến `readonly` hoặc `in`.",
+      "deepDive": "Để bảo vệ bất biến của trường `readonly` hay tham số `in`, Roslyn phải chép toàn bộ struct trước khi gọi phương thức có khả năng đột biến `this`. Khai báo `readonly struct` hoặc `readonly` ở mức phương thức sẽ triệt tiêu hoàn toàn chi phí ẩn này."
+    },
+    {
+      "id": "ryujit-dynamic-pgo",
+      "term": "RyuJIT Tiered Compilation & Dynamic PGO",
+      "en": "Profile-Guided Optimization & Guarded Devirtualization",
+      "category": "jit-aot",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Chiến lược biên dịch hai tầng kết hợp thu thập hồ sơ lúc chạy giúp khử lời gọi ảo (GDV) và inline xuyên ranh giới interface.",
+      "deepDive": "Phương thức khởi chạy ở Tier 0 (QuickJIT + instrumentation), sau đó luồng nền tái biên dịch sang Tier 1 (hoặc chuyển trực tiếp qua OSR trong vòng lặp dài) bằng dữ liệu nhánh và kiểu thực tế, thường tăng thông lượng 15–40% cho mã trừu tượng."
+    },
+    {
+      "id": "loh-poh",
+      "term": "LOH & POH",
+      "en": "Large Object Heap & Pinned Object Heap",
+      "category": "memory-gc",
+      "chapters": ["04", "05", "06"],
+      "status2026": "valid",
+      "summary": "Hai phân vùng heap chuyên biệt của CLR dành cho đối tượng >= 85.000 byte (LOH) và đối tượng cố định địa chỉ dài hạn (POH).",
+      "deepDive": "LOH không nén theo mặc định để tránh chi phí sao chép khối lớn nên dễ phân mảnh nếu cấp phát/hủy liên tục. POH tách riêng mảng pin (`GC.AllocateArray(..., pinned: true)`) khỏi Gen0/Gen2 nhằm bảo vệ khả năng nén của Compacting GC."
+    },
+    {
+      "id": "datas-gc",
+      "term": "DATAS (Dynamic Adaptation To Application Sizes)",
+      "en": "Adaptive Server GC Heap Sizing",
+      "category": "memory-gc",
+      "chapters": ["04", "06"],
+      "status2026": "new",
+      "summary": "Cơ chế mặc định từ .NET 9/10 giúp Server GC tự động co giãn số lượng heap và ngân sách cấp phát theo lượng dữ liệu sống thực tế.",
+      "deepDive": "DATAS khắc phục nhược điểm truyền thống của Server GC vốn tiêu thụ quá nhiều RAM trên máy chủ hoặc container Kubernetes có nhiều vCPU nhưng lưu lượng biến động mạnh, cân bằng giữa dấu chân bộ nhớ thấp và thông lượng đỉnh."
+    },
+    {
+      "id": "write-barrier-card-table",
+      "term": "Write Barrier & Card Table",
+      "en": "Generational GC Cross-Generation Reference Tracking",
+      "category": "memory-gc",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Đoạn mã JIT chèn khi gán tham chiếu đối tượng để đánh dấu vùng nhớ Gen2 có trỏ ngược về Gen0/Gen1.",
+      "deepDive": "Nhờ Card Table ghi nhận các khối nhớ bị sửa đổi (dirty cards), chu kỳ thu gom Gen0 không phải quét toàn bộ Gen2 heap, giữ thời gian tạm dừng thu gom thế hệ trẻ ở mức dưới một mili-giây."
+    },
+    {
+      "id": "valuetask-statemachine",
+      "term": "ValueTask<T> & IAsyncStateMachine",
+      "en": "Zero-Allocation Async State Machine Struct",
+      "category": "concurrency-ffi",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Kỹ thuật biến đổi hàm async thành struct máy trạng thái kết hợp ValueTask<T> để tránh cấp phát heap khi tác vụ hoàn tất đồng bộ.",
+      "deepDive": "Chỉ khi gặp điểm `await` thực sự chờ I/O, máy trạng thái mới bị boxing lên heap. Kết hợp `IValueTaskSource<T>` tái sử dụng giúp các đường ống mạng tốc độ cao như Kestrel và System.Threading.Channels vận hành gần như không tạo rác Gen0."
+    },
+    {
+      "id": "system-threading-lock",
+      "term": "System.Threading.Lock (C# 13)",
+      "en": "Dedicated First-Class Mutual Exclusion Lock",
+      "category": "concurrency-ffi",
+      "chapters": ["05", "06"],
+      "status2026": "new",
+      "summary": "Kiểu khóa chuyên dụng mới trên .NET 9+ thay thế cơ chế `Monitor` dựa trên `SyncBlockIndex` của `System.Object`.",
+      "deepDive": "Khi dùng trong câu lệnh `lock (_gate)`, Roslyn sinh mã gọi `_gate.EnterScope()` (trả về một `ref struct` Dispose tự động), giảm chi phí đồng bộ hóa và tránh làm phình bảng SyncBlock toàn cục của runtime."
+    },
+    {
+      "id": "libraryimport-ffi",
+      "term": "[LibraryImport] Source-Generated P/Invoke",
+      "en": "Compile-Time Native Interop Marshaling",
+      "category": "concurrency-ffi",
+      "chapters": ["03", "05"],
+      "status2026": "evolved",
+      "summary": "Cơ chế sinh mã P/Invoke lúc biên dịch thay thế `[DllImport]` truyền thống, loại bỏ sinh IL stub động và tương thích NativeAOT.",
+      "deepDive": "Kết hợp `[assembly: DisableRuntimeMarshalling]`, `StringMarshalling.Utf8` (tận dụng stackalloc cho chuỗi ngắn) và `UnmanagedCallersOnly`, `[LibraryImport]` cho phép giao tiếp C ABI minh bạch, nhanh và an toàn khi cắt tỉa mã."
+    },
+    {
+      "id": "nativeaot-trimming",
+      "term": "NativeAOT (ILC) & IL Trimming",
+      "en": "Ahead-of-Time Native Compilation & Static Reachability Analysis",
+      "category": "jit-aot",
+      "chapters": ["03", "04", "06"],
+      "status2026": "evolved",
+      "summary": "Trình biên dịch tĩnh ILC chuyển trực tiếp CIL sang mã máy native độc lập sau khi cắt bỏ toàn bộ mã không chạm tới.",
+      "deepDive": "NativeAOT mang lại khởi động lạnh cỡ vài mili-giây và không cần cài sẵn .NET Runtime, nhưng cấm `Reflection.Emit`, hạn chế tạo kiểu generic động lúc chạy và đòi hỏi chú thích `[DynamicallyAccessedMembers]` hoặc dùng Roslyn Source Generators."
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "title": "Cập nhật Hệ sinh thái .NET (C# 13/14 & F# 9) — Thực tế 2026",
+  "subtitle": "Đối chiếu nền tảng .NET truyền thống với chuẩn sản xuất .NET 9 / .NET 10 LTS năm 2026: từ Zero-Allocation Span<T>, Dynamic PGO + DATAS đến NativeAOT và Source Generators.",
+  "pillars": [
+    {
+      "id": "zero-alloc-span",
+      "title": "Hệ kiểu Zero-Allocation: Span<T>, allows ref struct & params Span",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "Trong giai đoạn .NET Framework và .NET Core đời đầu, xử lý chuỗi/mảng phụ thuộc vào Substring, mảng đệm tạm và params T[] gây áp lực cấp phát Gen0 liên tục; ref struct bị cô lập khỏi hệ thống generic.",
+      "reality2026": "C# 13/14 (.NET 9–10) gỡ bỏ rào cản lớn nhất bằng anti-constraint `allows ref struct`, `params ReadOnlySpan<T>`, `InlineArray`, `SearchValues<T>` vector hóa SIMD và chuyển đổi Span hạng nhất trong suy luận kiểu.",
+      "verdict": "Lập trình zero-allocation đã chuyển từ kỹ thuật tối ưu ngách dành cho tác giả framework sang mẫu mặc định an toàn cho mọi dịch vụ hiệu năng cao."
+    },
+    {
+      "id": "fsharp-modern-interop",
+      "title": "F# 9: Discriminated Unions, ResumableCode task {} & NRT Interop",
+      "status": "evolved",
+      "statusLabel": "Cải thiện độ thực chiến",
+      "originalText": "F# từng gặp độ vênh rõ rệt khi tích hợp với hệ sinh thái C#: khối async {} không tương thích trực tiếp Task<T> ở hiệu năng đỉnh, kiểm tra case DU rườm rà và thiếu biểu diễn Nullable Reference Types.",
+      "reality2026": "F# 9 bổ sung thuộc tính `.Is*` tự động cho DU, hỗ trợ kiểu tham chiếu nullable `T | null` khớp NRT của C#, đồng thời hoàn thiện `task {}` dựa trên `[<ResumableCode>]` đạt hiệu năng ngang bằng máy trạng thái async C#.",
+      "verdict": "F# giữ trọn ưu thế mô hình hóa nghiệp vụ bằng đại số kiểu trong khi ma sát interop với C# đã giảm xuống mức thấp nhất lịch sử, dù vẫn thiếu Roslyn Source Generators."
+    },
+    {
+      "id": "ryujit-pgo-datas",
+      "title": "CoreCLR Runtime: Dynamic PGO, OSR & Server GC DATAS",
+      "status": "evolved",
+      "statusLabel": "Bước nhảy kiến trúc",
+      "originalText": "RyuJIT trước đây biên dịch tĩnh một tầng không có dữ liệu hồ sơ thực tế, còn Server GC nổi tiếng chiếm dụng RAM lớn cố định theo số lõi CPU ngay cả khi tải thấp.",
+      "reality2026": "Tiered Compilation + Dynamic PGO (với Guarded Devirtualization), OSR, mở rộng escape analysis/stack allocation và cơ chế DATAS mặc định trên .NET 9–10 giúp vừa tăng mạnh thông lượng vừa cắt giảm đáng kể RAM trong container Kubernetes.",
+      "verdict": "Với dịch vụ máy chủ dài hạn, CoreCLR hiện đại đạt hiệu năng sát ngôn ngữ biên dịch tĩnh mà không cần đánh đổi tính năng động của CLR."
+    },
+    {
+      "id": "nativeaot-sourcegen",
+      "title": "NativeAOT, Trimming & Cuộc chuyển dịch sang Source Generators",
+      "status": "evolved",
+      "statusLabel": "Đánh đổi chiến lược",
+      "originalText": "Hệ sinh thái .NET lịch sử phụ thuộc sâu vào Reflection lúc chạy, `Reflection.Emit` và IL stub động cho JSON, DI, ORM và P/Invoke.",
+      "reality2026": "Chuỗi công cụ 2026 chuẩn hóa Roslyn Incremental Source Generators (`System.Text.Json`, `[GeneratedRegex]`, `[LibraryImport]`, Interceptors) và bật sẵn `EnableAotAnalyzer`. NativeAOT đã sẵn sàng cho CLI, edge proxy, Serverless và Minimal APIs, nhưng thư viện doanh nghiệp cũ dùng reflection vẫn là nút thắt lớn.",
+      "verdict": "Áp dụng NativeAOT có chọn lọc nơi cold-start và dấu chân RAM là tối thượng; giữ CoreCLR + Dynamic PGO cho ứng dụng doanh nghiệp phức tạp cần thông lượng đỉnh hoặc plugin động."
+    },
+    {
+      "id": "ffi-concurrency-primitives",
+      "title": "Đồng thời hiện đại & FFI: Lock Type, Channels & LibraryImport",
+      "status": "valid",
+      "statusLabel": "Chuẩn hóa sản xuất",
+      "originalText": "Mã đa luồng cũ lạm dụng `lock (object)` qua Monitor SyncBlock, `BlockingCollection<T>` khóa luồng và `[DllImport]` sinh IL stub runtime chậm chạp.",
+      "reality2026": "`System.Threading.Lock` (C# 13), `Channel<T>` không khóa với `ValueTask<T>`, `[LibraryImport]` kèm `DisableRuntimeMarshalling` và `UnmanagedCallersOnly` tạo thành chuẩn nền tảng cho hệ thống độ trễ thấp và FFI xuyên biên giới C/Rust.",
+      "verdict": "Mọi codebase .NET mới trong năm 2026 nên coi `[LibraryImport]`, `Channel<T>` và `Lock` là lựa chọn mặc định thay cho các API di sản."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "chapter": "01",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "status": "evolved",
+      "statusLabel": "C# 13/14 & F# 9",
+      "note": "Cập nhật từ khóa `field` (C# 14), `allows ref struct` (C# 13), Collection Expressions, UTF-8 literals và nullable `T | null` của F# 9."
+    },
+    {
+      "chapter": "02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "status": "evolved",
+      "statusLabel": "Zero-Alloc & ADT",
+      "note": "Trọng tâm `params ReadOnlySpan<T>`, mẫu hybrid `stackalloc`/`ArrayPool`, Extension Blocks (C# 14), F# 9 `.Is*` DU và `[<ResumableCode>]`."
+    },
+    {
+      "chapter": "03",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "status": "evolved",
+      "statusLabel": "Chuẩn 2026",
+      "note": "Chuẩn hóa Central Package Management, `EnableAotAnalyzer`, tệp giải pháp `.slnx`, Microsoft.Testing.Platform và Incremental Source Generators."
+    },
+    {
+      "chapter": "04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "status": "evolved",
+      "statusLabel": "CLR & GC 2026",
+      "note": "Phản ánh kiến trúc GC Regions, DATAS mặc định trên Server GC, RyuJIT Dynamic PGO/GDV, escape analysis và pipeline NativeAOT ILC."
+    },
+    {
+      "chapter": "05",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "status": "evolved",
+      "statusLabel": "AOT-Safe FFI",
+      "note": "Tích hợp `System.Threading.Lock`, `Channel<T>` + `ValueTask<T>`, F# `MailboxProcessor` và chuyển dịch toàn diện sang `[LibraryImport]` + `UnmanagedCallersOnly`."
+    },
+    {
+      "chapter": "06",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "status": "valid",
+      "statusLabel": "Phản biện thực chiến",
+      "note": "Phân tích thẳng các vách đá LOH/GC, nợ lịch sử UTF-16/NRT/async coloring, ma sát NativeAOT với hệ sinh thái NuGet và ma trận quyết định 2026."
+    }
+  ]
+}

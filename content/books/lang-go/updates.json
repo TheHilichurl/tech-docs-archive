@@ -1,0 +1,89 @@
+{
+  "title": "Go 2026 — Bản đồ Tiến hóa Compiler, Runtime & Toolchain",
+  "subtitle": "Đánh giá các trụ cột thiết kế lõi của Go từ kỷ nguyên 1.18–1.20 tới chuẩn sản xuất Go 1.23–1.24+ năm 2026",
+  "pillars": [
+    {
+      "id": "generics-iterators",
+      "title": "Hệ kiểu, Generics & Giao thức Lặp",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "Go 1.18 ra mắt Generics sơ khai không có generic type aliases; hệ sinh thái thiếu giao thức iterator chuẩn dẫn tới phân mảnh giữa Next(), callback và channel.",
+      "reality2026": "Go 1.23 chuẩn hóa Range-over-Func (`iter.Seq`, `iter.Seq2`, `iter.Pull` chạy trên stackful coroutine nội bộ) đồng bộ khắp `slices`/`maps`; Go 1.24 hoàn thiện Generic Type Aliases, giữ nền tảng GCShape Stenciling.",
+      "verdict": "Đủ trưởng thành cho thư viện cấu trúc dữ liệu hiện đại mà vẫn giữ tốc độ biên dịch nhanh; giới hạn không có parameterized methods và không có sum types vẫn là đánh đổi có chủ đích."
+    },
+    {
+      "id": "memory-swisstable-gc",
+      "title": "Bố cục Bộ nhớ, SwissTable Map & GC",
+      "status": "evolved",
+      "statusLabel": "Đột phá hiệu năng",
+      "originalText": "Bảng băm `hmap`/`bmap` cũ dễ gặp cache miss và chi phí rehash; thiếu weak reference gây rò rỉ bộ nhớ cho bảng interning; `GOGC` đơn lẻ dễ gây OOM container.",
+      "reality2026": "Go 1.24 thay toàn bộ map bằng SwissTable (nhóm 8 khe + ctrlGroup SWAR/SIMD + extendible hashing); ra mắt `unique` & `weak.Pointer` + `runtime.AddCleanup`; `GOMEMLIMIT` trở thành chuẩn vận hành container cùng thử nghiệm Green Tea GC.",
+      "verdict": "Hiệu năng thực tế và độ an toàn bộ nhớ trong container tăng vọt, nhưng bản chất Non-Compacting GC và vách đá pointer-dense heap vẫn đòi hỏi tư duy tối ưu `noscan`."
+    },
+    {
+      "id": "gmp-concurrency",
+      "title": "Lập lịch M:N GMP & Kiểm thử Đồng thời",
+      "status": "valid",
+      "statusLabel": "Vững chắc & Cải tiến",
+      "originalText": "GMP Work-Stealing và growable stacks 2KB đã là điểm mạnh nhất của Go từ lâu, nhưng kiểm thử mã đồng thời phụ thuộc timeout vẫn hay flaky và dễ dính lỗi biến vòng lặp `for`.",
+      "reality2026": "Go 1.22 loại bỏ hoàn toàn lỗi chia sẻ biến vòng lặp `loopvar`; async preemption ổn định trên mọi nền tảng; Go 1.24 giới thiệu `testing/synctest` chạy goroutine trong bong bóng đồng hồ ảo tất định 100%.",
+      "verdict": "Vẫn là một trong những mô hình đồng thời thực dụng và dễ vận hành nhất ngành công nghiệp, dù vẫn thiếu Structured Concurrency cưỡng chế ở mức ngôn ngữ."
+    },
+    {
+      "id": "cgo-ffi-abi",
+      "title": "Giao tiếp Native (cgo), ABI & Bảo mật Chuỗi cung ứng",
+      "status": "evolved",
+      "statusLabel": "Thu hẹp phụ thuộc cgo",
+      "originalText": "Nhiều hệ thống Go buộc phải bật `CGO_ENABLED=1` (ví dụ tuân thủ FIPS/OpenSSL hoặc gọi thư viện động), kéo theo thuế stack-switch, thread explosion và mất cross-compilation.",
+      "reality2026": "Go 1.21+ bổ sung `runtime.Pinner`; Go 1.24 tích hợp sẵn mô-đun mật mã FIPS 140-3 thuần Go và `os.Root`; hệ sinh thái chuyển mạnh sang `purego` (zero-cgo FFI) và `wazero` (WebAssembly) cho mô-đun mở rộng.",
+      "verdict": "Chi phí stack-switch và thiếu stable dynamic ABI của `cgo` vẫn không đổi ở tầng kiến trúc, nhưng lý do phải lệ thuộc vào `cgo` đã giảm đi đáng kể trong thực tế."
+    },
+    {
+      "id": "toolchain-pgo",
+      "title": "Toolchain, Module & Tối ưu Hóa Biên dịch",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa toàn diện",
+      "originalText": "Phải dùng mẹo `tools.go` để ghim CLI công cụ, benchmark `b.N` dễ sai lệch do tối ưu hóa compiler, và backend `gc` thiếu thông tin thực tế khi inline.",
+      "reality2026": "Go 1.24 bổ sung chỉ thị `tool` chính thức trong `go.mod` và vòng lặp `b.Loop()`; `GOTOOLCHAIN` quản lý forward-compatibility tự động; PGO (`default.pgo`) và `govulncheck` cấp độ call-graph trở thành tiêu chuẩn CI/CD.",
+      "verdict": "Trải nghiệm kỹ nghệ phần mềm trọn gói (batteries-included toolchain) tiếp tục là lợi thế cạnh tranh lớn nhất của Go trên các kho mã quy mô tổ chức."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "chapter": "01",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "status": "evolved",
+      "summary": "Cập nhật ngữ nghĩa `loopvar` & `range N` (Go 1.22), Generic Type Aliases & SwissTable Map (Go 1.24) trên nền cú pháp 25 từ khóa ổn định."
+    },
+    {
+      "chapter": "02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "status": "evolved",
+      "summary": "Bổ sung idiom chuẩn hiện đại: Range-over-Func (`iter.Seq`/`iter.Pull`), `unique.Handle[T]`, `weak.Pointer[T]` bên cạnh implicit interfaces và cảnh báo typed-nil."
+    },
+    {
+      "chapter": "03",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "status": "evolved",
+      "summary": "Chuẩn hóa multi-error wrapping, `go.mod` `tool` directive, `b.Loop()`, `testing/synctest`, `os.Root`, FIPS 140-3 native, PGO và `govulncheck`."
+    },
+    {
+      "chapter": "04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "status": "evolved",
+      "summary": "Phản ánh kiến trúc SwissTable Map mới của Go 1.24, Escape Analysis, GCShape Stenciling, `noscan` spans và Tricolor Non-Compacting GC + `GOMEMLIMIT`."
+    },
+    {
+      "chapter": "05",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "status": "valid",
+      "summary": "Lõi GMP Work-Stealing, growable stacks 2KB, `hchan` direct copy giữ nguyên giá trị cốt lõi; cập nhật `runtime.Pinner`, chiến lược batching cgo, `purego` và `wazero`."
+    },
+    {
+      "chapter": "06",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "status": "evolved",
+      "summary": "Tổng kết thẳng thắn các đánh đổi bất biến của Go (non-compacting GC, thiếu sum types/SIMD, thuế cgo/ABI) và các đột phá mới nhất đến 2026 (Green Tea GC, json/v2)."
+    }
+  ]
+}

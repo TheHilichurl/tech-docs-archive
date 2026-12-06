@@ -1,0 +1,95 @@
+{
+  "title": "Modern JavaScript & TypeScript: Cập nhật Kiến trúc & Hệ sinh thái 2026",
+  "subtitle": "Tổng hợp 5 dịch chuyển cốt lõi về chuẩn ECMAScript, TypeScript 5.8/7, V8 JIT và chuỗi công cụ native tính đến năm 2026",
+  "pillars": [
+    {
+      "id": "native-ts-stripping",
+      "title": "Thực thi TypeScript Trực tiếp & Cờ `erasableSyntaxOnly`",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa 2025–2026",
+      "originalText": "Chạy mã TypeScript trên Node.js bắt buộc phải cấu hình bước biên dịch riêng (`tsc`, `ts-node`, `tsx`, `swc`) kèm bản đồ nguồn source map phức tạp.",
+      "reality2026": "Node.js (từ 23.6+ và nhánh 24 LTS) bật mặc định Native Type Stripping xóa chú thích kiểu trực tiếp không cần source map; đồng bộ cùng Deno, Bun và cờ `erasableSyntaxOnly` của TypeScript 5.8 loại bỏ các cú pháp sinh mã runtime như `enum` và `namespace`.",
+      "verdict": "Dự án mới nên bật `erasableSyntaxOnly: true` và `verbatimModuleSyntax: true`, dùng union/const object thay cho `enum` để tương thích tuyệt đối với mọi runtime."
+    },
+    {
+      "id": "native-toolchain-rust-go",
+      "title": "Đại di cư Toolchain sang Rust/Go (`tsgo`, Rolldown, Oxc, Biome)",
+      "status": "evolved",
+      "statusLabel": "Đang thay thế hoàn toàn",
+      "originalText": "Chuỗi công cụ truyền thống viết bằng JS (Webpack, Babel, Rollup, ESLint, Prettier, `tsc` trên Node) tiêu tốn nhiều phút trên CI và gây lệch hành vi giữa esbuild (dev) và Rollup (prod) trong Vite.",
+      "reality2026": "Microsoft chuyển lõi trình biên dịch TypeScript sang Go (`tsgo`, định hướng TS 7) nhanh hơn ~10x; Vite hợp nhất sang Rolldown + Oxc (Rust); Biome và Oxlint thay thế phần lớn tổ hợp ESLint + Prettier với tốc độ dưới 1 giây.",
+      "verdict": "Loại bỏ Babel/Webpack trên dự án mới; chuẩn bị sẵn cờ `isolatedDeclarations` và chuyển dần sang Vite/Rolldown + Biome/Oxlint + tsgo cho monorepo lớn."
+    },
+    {
+      "id": "v8-4tier-and-cage",
+      "title": "Đường ống V8 4 Tầng (Maglev/Turboshaft) & Thực tại 4GB Heap Cage",
+      "status": "evolved",
+      "statusLabel": "Tối ưu nhưng giữ giới hạn lõi",
+      "originalText": "V8 trước đây chỉ có 2–3 tầng (Ignition -> TurboFan) gây khoảng trống lớn giữa khởi động và tối ưu đỉnh; nhiều lập trình viên vẫn cho rằng tối ưu mã JS là tự động hoàn toàn.",
+      "reality2026": "Kiến trúc 4 tầng Ignition -> Sparkplug -> Maglev -> TurboFan/Turboshaft cùng MinorMS giảm mạnh thời gian làm nóng JIT, nhưng các vách đá Megamorphic IC, Deoptimization và trần 4GB Pointer Compression Cage vẫn là giới hạn vật lý bất biến của V8.",
+      "verdict": "Luôn giữ cấu trúc đối tượng đồng nhất (Monomorphic), tránh `delete`/mảng `HOLEY_*`, và đẩy dữ liệu nhị phân quy mô lớn ra ngoài Heap Cage qua `TypedArray`/Worker/Native Addon."
+    },
+    {
+      "id": "es2025-stdlib-expansion",
+      "title": "Mở rộng Thư viện Chuẩn: Iterator Helpers, `using` & `Temporal`",
+      "status": "evolved",
+      "statusLabel": "Ổn định trong ES2025/2026",
+      "originalText": "JavaScript thiếu công cụ xử lý tập hợp lười, thiếu cơ chế giải phóng tài nguyên xác định (RAII), và kẹt với đối tượng `Date` đầy lỗi từ năm 1995, buộc phụ thuộc dày đặc vào `lodash` và `moment`/`dayjs`.",
+      "reality2026": "ES2025/2026 chuẩn hóa Iterator Helpers (`.map`/`.filter`/`.take` với bộ nhớ O(1)), các phép toán `Set`, `Promise.try()`, `Error.isError()`, `using`/`await using` (Explicit Resource Management) và `Temporal` API.",
+      "verdict": "Cắt giảm triệt để micro-packages tiện ích; áp dụng `using`/`await using` cho transaction/lock/handle và dùng Iterator Helpers thay cho chuỗi biến đổi mảng trung gian tốn GC."
+    },
+    {
+      "id": "esm-cjs-convergence",
+      "title": "Hạ nhiệt Cuộc chiến ESM vs CJS nhờ `require(esm)`",
+      "status": "evolved",
+      "statusLabel": "Giải tỏa nút thắt lịch sử",
+      "originalText": "Tác giả thư viện bị ép phải build gói kép (Dual CJS/ESM) đầy rủi ro Dual-Package Hazard vì mã CommonJS không thể gọi `require()` một gói thuần ESM.",
+      "reality2026": "Node.js 22.12+ và 24 LTS cho phép `require()` nạp trực tiếp các gói ESM đồng bộ (không top-level `await`), giúp hệ sinh thái dịch chuyển an toàn về thuần ESM kết hợp `package.json` `exports` map chặt chẽ.",
+      "verdict": "Xuất bản thư viện mới ở định dạng ESM-only (`\"type\": \"module\"`), tránh top-level `await` ở entry point nếu muốn người dùng CJS có thể `require()` trực tiếp."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    }
+  ]
+}

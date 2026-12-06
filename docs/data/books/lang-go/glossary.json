@@ -1,0 +1,202 @@
+{
+  "categories": [
+    {
+      "id": "type-system",
+      "label": "Hệ kiểu, Generics & Idioms"
+    },
+    {
+      "id": "memory-gc",
+      "label": "Bộ nhớ, Layout & Garbage Collector"
+    },
+    {
+      "id": "scheduler-ffi",
+      "label": "Lập lịch GMP, Đồng thời & FFI"
+    },
+    {
+      "id": "toolchain-2026",
+      "label": "Module, Toolchain & Chuẩn 2026"
+    }
+  ],
+  "terms": [
+    {
+      "id": "escape-analysis",
+      "term": "Escape Analysis (Phân tích Thoát)",
+      "en": "Escape Analysis",
+      "category": "memory-gc",
+      "chapters": ["01", "04", "05"],
+      "status2026": "core",
+      "summary": "Pha phân tích tĩnh của trình biên dịch Go quyết định biến được cấp phát trên Stack hay đẩy lên Heap.",
+      "deepDive": "Kiểm chứng bằng `-gcflags='-m -m'`. Các tác nhân đẩy biến lên Heap gồm trả về con trỏ cục bộ, đóng gói vào interface không thể inline, closure bắt giữ biến vượt phạm vi hàm, và slice có dung lượng không xác định tại compile-time."
+    },
+    {
+      "id": "slice-header",
+      "term": "Slice 24-byte Header & 3-Index Slicing",
+      "en": "Slice Header (reflect.SliceHeader)",
+      "category": "memory-gc",
+      "chapters": ["01", "04", "06"],
+      "status2026": "core",
+      "summary": "Cấu trúc mô tả 3 word (Data, Len, Cap) trỏ tới mảng nền liên tiếp, được truyền theo giá trị.",
+      "deepDive": "Cắt slice con giữ nguyên tham chiếu tới mảng nền lớn gây memory retention leak, và `append` có thể ghi đè slice cha nếu còn dư capacity. Dùng biểu thức 3 chỉ số `s[low:high:max]` hoặc `slices.Clone` để cô lập an toàn."
+    },
+    {
+      "id": "swisstable-map",
+      "term": "SwissTable Map (Go 1.24)",
+      "en": "SwissTable Hash Map",
+      "category": "memory-gc",
+      "chapters": ["01", "04", "06"],
+      "status2026": "new-2025",
+      "summary": "Cấu trúc bảng băm mới thay thế hmap/bmap từ Go 1.24, sử dụng nhóm 8 khe kèm từ điều khiển 8-byte và extendible hashing.",
+      "deepDive": "Lưu 7 bit H2 hash của mỗi khóa trong thanh ghi `ctrlGroup` 8-byte cho phép dò tìm song song 8 khe bằng phép toán bit SWAR/SIMD, tăng mạnh CPU cache locality và loại bỏ độ trễ rehash toàn cục bằng chia nhỏ thành các sub-table tối đa 1024 phần tử."
+    },
+    {
+      "id": "typed-nil-interface",
+      "term": "Typed-Nil Interface Footgun",
+      "en": "Typed-Nil Interface",
+      "category": "type-system",
+      "chapters": ["02", "04", "06"],
+      "status2026": "caveat",
+      "summary": "Giá trị interface có cặp (tab != nil, data == nil) khiến phép kiểm tra `err != nil` trả về true dù con trỏ gốc là nil.",
+      "deepDive": "Bắt nguồn từ biểu diễn 2-word `runtime.iface` của interface. Luôn trả về hằng `nil` tường minh thay vì biến con trỏ cụ thể đang mang giá trị nil ở các hàm có kiểu trả về là `error` hoặc interface bất kỳ."
+    },
+    {
+      "id": "range-over-func",
+      "term": "Range-over-Func Iterators (iter.Seq)",
+      "en": "Range-over-Func & Push/Pull Iterators",
+      "category": "type-system",
+      "chapters": ["02", "06"],
+      "status2026": "evolved",
+      "summary": "Giao thức lặp chuẩn hóa từ Go 1.23 cho phép dùng `for range` trực tiếp trên hàm kiểu `func(yield func(V) bool)`.",
+      "deepDive": "Trình biên dịch biến đổi thân vòng `for` thành closure `yield` chạy máy trạng thái nhẹ (push iterator). Khi cần lặp đồng thời nhiều chuỗi, `iter.Pull` sử dụng stackful coroutine nội bộ `runtime.newcoro` chuyển ngữ cảnh trực tiếp không đi qua hàng đợi GMP."
+    },
+    {
+      "id": "unique-weak",
+      "term": "Gói unique & weak.Pointer",
+      "en": "Canonicalization & Weak Pointers",
+      "category": "type-system",
+      "chapters": ["02", "06"],
+      "status2026": "new-2025",
+      "summary": "Cơ chế interning giá trị `comparable` thành `unique.Handle[T]` so sánh O(1) kết hợp con trỏ yếu `weak.Pointer[T]` không cản trở GC.",
+      "deepDive": "Ra mắt trong Go 1.23 (`unique`) và Go 1.24 (`weak`, `runtime.AddCleanup`). Khi không còn strong reference nào tới giá trị canonical, GC tự động thu hồi cả đối tượng gốc lẫn mục trong bảng nội bộ mà không rò rỉ bộ nhớ."
+    },
+    {
+      "id": "gcshape-stenciling",
+      "term": "GCShape Stenciling & Dictionaries",
+      "en": "GCShape Stenciling",
+      "category": "type-system",
+      "chapters": ["04", "06"],
+      "status2026": "core",
+      "summary": "Chiến lược biên dịch Generics lai của Go: chia sẻ mã máy cho các kiểu cùng hình dạng bộ nhớ/GC và truyền thông tin kiểu qua dictionary ẩn.",
+      "deepDive": "Giữ tốc độ biên dịch nhanh và kích thước binary gọn hơn C++/Rust monomorphization, nhưng chấp nhận chi phí tra cứu gián tiếp trong dictionary khi gọi phương thức trên kiểu con trỏ và không hỗ trợ method có tham số kiểu riêng."
+    },
+    {
+      "id": "gmp-scheduler",
+      "term": "M:N GMP Work-Stealing Scheduler",
+      "en": "GMP Scheduler",
+      "category": "scheduler-ffi",
+      "chapters": ["05", "06"],
+      "status2026": "core",
+      "summary": "Bộ lập lịch không gian người dùng ánh xạ hàng trăm nghìn Goroutine (G) lên số ít OS Thread (M) qua Logical Processor (P).",
+      "deepDive": "Mỗi P sở hữu khe ưu tiên `runnext` và hàng đợi cục bộ 256 slot lock-free. Khi rảnh, P đánh cắp 50% hàng đợi của P khác (work-stealing), tách P (handoff) khi M bị blocking syscall, và nhận tín hiệu cắt ngang bất đồng bộ từ luồng `sysmon` sau 10ms."
+    },
+    {
+      "id": "growable-stack",
+      "term": "Contiguous Growable Stack (2KB → MB)",
+      "en": "Contiguous Growable Goroutine Stack",
+      "category": "scheduler-ffi",
+      "chapters": ["04", "05"],
+      "status2026": "core",
+      "summary": "Ngăn xếp liền mạch khởi đầu chỉ 2KB của mỗi goroutine, tự động nhân đôi, sao chép và điều chỉnh con trỏ nội bộ khi chạm ngưỡng.",
+      "deepDive": "Giúp tạo hàng trăm nghìn goroutine tốn rất ít RAM. Nhờ Escape Analysis đảm bảo không có con trỏ từ ngoài stack trỏ vào trong stack, runtime có thể sao chép toàn bộ frame sang vùng nhớ gấp đôi an toàn khi chạm `g.stackguard0`."
+    },
+    {
+      "id": "tricolor-gc",
+      "term": "Concurrent Tricolor Non-Compacting GC",
+      "en": "Tricolor Mark-and-Sweep GC",
+      "category": "memory-gc",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Bộ thu gom rác đồng thời ba màu không di chuyển đối tượng, dùng Hybrid Write Barrier để giữ STW dưới 100 micro giây.",
+      "deepDive": "Kết hợp Dijkstra + Yuasa write barrier loại bỏ nhu cầu quét lại stack khi STW. Đánh đổi bằng Mark Assist khi tốc độ cấp phát vượt tốc độ quét và chi phí O(live pointers) trên các heap giàu con trỏ (đang được cải tiến thêm với thử nghiệm Green Tea GC)."
+    },
+    {
+      "id": "gomemlimit",
+      "term": "GOMEMLIMIT (Soft Memory Limit)",
+      "en": "GOMEMLIMIT",
+      "category": "memory-gc",
+      "chapters": ["04", "06"],
+      "status2026": "core",
+      "summary": "Giới hạn bộ nhớ mềm cho Go runtime (từ Go 1.19), giúp điều chỉnh tần suất GC theo cgroup container nhằm tránh OOMKilled.",
+      "deepDive": "Có thể kết hợp `GOGC=off` hoặc `GOGC=100` với `GOMEMLIMIT` đặt ở 85–90% RAM container. Runtime tích hợp van giới hạn CPU GC tối đa 50% để tránh vòng xoáy tử thần (GC thrashing) khi live heap tiệm cận trần."
+    },
+    {
+      "id": "mark-assist",
+      "term": "GC Pacer & Mark Assist",
+      "en": "Mark Assist",
+      "category": "memory-gc",
+      "chapters": ["04", "06"],
+      "status2026": "caveat",
+      "summary": "Cơ chế buộc goroutine đang cấp phát bộ nhớ nhanh phải tự thực hiện một phần công việc đánh dấu GC để trả nợ cấp phát.",
+      "deepDive": "Giúp ngăn heap vượt mục tiêu GC khi ứng dụng cấp phát ồ ạt, nhưng là nguyên nhân phổ biến nhất gây gai độ trễ p99 (tail latency spikes) trên các dịch vụ mạng tải cao thay vì thời gian dừng STW."
+    },
+    {
+      "id": "hchan-direct-copy",
+      "term": "Cấu trúc hchan & Direct Copy",
+      "en": "runtime.hchan & Direct Stack Copy",
+      "category": "scheduler-ffi",
+      "chapters": ["05"],
+      "status2026": "core",
+      "summary": "Biểu diễn nội tại của channel gồm ring buffer, hàng đợi sudog `sendq`/`recvq` và khóa mutex bảo vệ.",
+      "deepDive": "Khi có goroutine đợi sẵn ở đầu bên kia, `hchan` thực hiện sao chép trực tiếp từ stack người gửi sang stack người nhận mà không đi qua buffer trung gian, giảm nửa số lần sao chép bộ nhớ."
+    },
+    {
+      "id": "cgo-stack-switch",
+      "term": "cgo Stack-Switch & runtime.Pinner",
+      "en": "cgo Overhead & Pointer Pinning",
+      "category": "scheduler-ffi",
+      "chapters": ["05", "06"],
+      "status2026": "caveat",
+      "summary": "Chi phí chuyển đổi từ goroutine stack 2KB sang OS thread stack g0 (~8MB) và tách bộ xử lý P trong mỗi lời gọi hàm C.",
+      "deepDive": "Mỗi lời gọi `cgo` tốn ~40–100 ns, không thể inline, khóa OS thread M trong lúc chạy C (gây bùng nổ thread nếu C blocking). Từ Go 1.21+, `runtime.Pinner` cho phép ghim con trỏ Go an toàn khi truyền sang C; nên gom lô (batching) hoặc dùng `purego`."
+    },
+    {
+      "id": "mvs-siv",
+      "term": "Minimal Version Selection (MVS) & SIV",
+      "en": "MVS & Semantic Import Versioning",
+      "category": "toolchain-2026",
+      "chapters": ["03", "06"],
+      "status2026": "core",
+      "summary": "Thuật toán chọn phiên bản tối thiểu tất định của Go Modules kết hợp gắn hậu tố `/v2+` vào import path cho major version.",
+      "deepDive": "Tránh bài toán giải SAT NP-complete, không cần lockfile tách rời phức tạp, và cho phép nhiều phiên bản chính (v1, v2) cùng tồn tại trong một binary mà không xung đột kiểu, nhưng tạo ma sát khi nâng cấp đường dẫn import."
+    },
+    {
+      "id": "tool-directive-synctest",
+      "term": "go.mod tool Directive, b.Loop() & synctest",
+      "en": "Go 1.24 Toolchain & Testing Primitives",
+      "category": "toolchain-2026",
+      "chapters": ["03", "06"],
+      "status2026": "new-2025",
+      "summary": "Bộ cải tiến toolchain & testing của Go 1.24: quản lý CLI công cụ trực tiếp trong go.mod, vòng lặp benchmark chính xác và bong bóng thời gian ảo kiểm thử đồng thời.",
+      "deepDive": "`tool` trong `go.mod` thay thế hack `tools.go`; `b.Loop()` loại bỏ sai số setup và dead-code elimination trong benchmark; `testing/synctest` chạy mã đồng thời với đồng hồ ảo tất định hoàn toàn không cần `time.Sleep`."
+    },
+    {
+      "id": "noscan-span",
+      "term": "Phân tách Span scan / noscan",
+      "en": "noscan Memory Span",
+      "category": "memory-gc",
+      "chapters": ["04", "06"],
+      "status2026": "core",
+      "summary": "Tối ưu của bộ cấp phát Go gom các đối tượng không chứa con trỏ vào các mspan riêng để GC bỏ qua hoàn toàn trong pha đánh dấu.",
+      "deepDive": "Kỹ thuật cốt lõi để né vách đá pointer-dense heap: chuyển đổi cấu trúc dữ liệu cache lớn sang mảng `[]byte` hoặc struct chỉ chứa số nguyên/offset giúp giảm chi phí quét GC từ O(N) về O(1)."
+    },
+    {
+      "id": "pgo-devirtualization",
+      "term": "Profile-Guided Optimization (PGO)",
+      "en": "Profile-Guided Optimization",
+      "category": "toolchain-2026",
+      "chapters": ["03", "06"],
+      "status2026": "evolved",
+      "summary": "Tối ưu hóa biên dịch dựa trên CPU profile thực tế (`default.pgo`) để mở rộng ngân sách inline và devirtualize lời gọi interface nóng.",
+      "deepDive": "Hỗ trợ chính thức từ Go 1.21 và tiếp tục mở rộng qua Go 1.23–1.24, tự động cải thiện thông lượng thực tế từ 2–14% mà không cần sửa mã nguồn ứng dụng."
+    }
+  ]
+}

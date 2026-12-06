@@ -1,0 +1,89 @@
+{
+  "title": "Bản Đồ Tiến Hóa Hệ Sinh Thái JVM (Java 21–25, Kotlin 2.x, Scala 3) Đến Năm 2026",
+  "subtitle": "Đối chiếu 5 trụ cột thay đổi mang tính bước ngoặt của trình biên dịch, HotSpot runtime và chuỗi công cụ từ thời kỳ Java 8–17 sang chuẩn sản xuất 2026",
+  "pillars": [
+    {
+      "id": "loom-no-pinning",
+      "title": "Virtual Threads không còn bị Pinning bởi synchronized & ScopedValue",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "Trong Java 8–17, mở rộng đồng thời hàng trăm nghìn kết nối bắt buộc dùng lập trình Reactive bất đồng bộ (Reactor/Netty); ngay cả ở Java 21 ban đầu, khối synchronized chứa blocking I/O vẫn gây Carrier Pinning làm nghẽn ForkJoinPool.",
+      "reality2026": "Java 24 (JEP 491) gỡ bỏ hoàn toàn pinning trên synchronized bằng cách tách quyền sở hữu monitor khỏi OS thread; Java 25 chính thức hóa ScopedValue (JEP 506), giúp mã đồng bộ tuyến tính trên Virtual Threads và Direct-Style Scala 3 đạt khả năng mở rộng ngang Reactive với stack trace hoàn chỉnh.",
+      "verdict": "Ưu tiên Virtual Threads + ScopedValue cho workload I/O-bound mới trên JVM 24–25; chỉ giữ Reactive/Kotlin Flow khi cần toán tử xử lý luồng sự kiện có backpressure phức tạp."
+    },
+    {
+      "id": "lilliput-valhalla-zgc",
+      "title": "Compact Object Headers (Lilliput) & Generational ZGC Dưới 1 ms",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "HotSpot 64-bit tốn 12–16 byte Object Header cho mỗi đối tượng nhỏ, còn thu gom rác trên heap hàng chục đến hàng trăm gigabyte thường chịu dừng STW hàng trăm mili-giây với G1GC/ParallelGC.",
+      "reality2026": "Compact Object Headers (JEP 450/519) nén header xuống 8 byte giúp giảm 10–20% RAM heap ngay lập tức; Generational ZGC trở thành chế độ chuẩn của ZGC với thời gian dừng dưới 1 ms độc lập kích thước heap, trong khi Project Valhalla tiến gần giai đoạn cung cấp Value Classes làm phẳng bộ nhớ.",
+      "verdict": "Bật Generational ZGC cho mọi dịch vụ nhạy cảm độ trễ P99 và thử nghiệm/triển khai Compact Object Headers trên JDK 25 để tiết kiệm trực tiếp chi phí RAM hạ tầng."
+    },
+    {
+      "id": "panama-replaces-jni",
+      "title": "Project Panama FFM API thay thế JNI và sun.misc.Unsafe",
+      "status": "evolved",
+      "statusLabel": "Thay thế chuẩn cũ",
+      "originalText": "Mọi tích hợp thư viện C/C++/GPU đều phải viết mã keo JNI cồng kềnh dễ gây SIGSEGV hoặc phụ thuộc vào API nội bộ nguy hiểm sun.misc.Unsafe để cấp phát bộ nhớ off-heap.",
+      "reality2026": "Foreign Function & Memory API (JEP 454) ổn định từ Java 22 cho phép gọi trực tiếp C ABI bằng thuần Java với Arena giải phóng tất định, MemorySegment kiểm tra biên và Linker.Option.critical đạt tốc độ sát trần, đồng thời JDK đang thu hồi dần các phương thức truy cập bộ nhớ của sun.misc.Unsafe.",
+      "verdict": "Mọi cầu nối native mới (AI runtime, nén dữ liệu, hệ điều hành) bắt buộc dùng FFM API + jextract thay vì viết mã JNI mới."
+    },
+    {
+      "id": "leyden-vs-graalvm",
+      "title": "Khởi động nhanh với Project Leyden AOT Cache vs GraalVM Native Image",
+      "status": "evolved",
+      "statusLabel": "Hội tụ chiến lược",
+      "originalText": "Ứng dụng JVM từng bị giằng co giữa hai cực: HotSpot JIT khởi động chậm/tốn RAM khi autoscale, hoặc GraalVM Native Image khởi động tức thì nhưng dính bẫy Closed-World Reflection và mất hiệu năng đỉnh của C2 JIT.",
+      "reality2026": "Project Leyden (JEP 483 AOT Class Loading & Linking trong Java 24, mở rộng AOT Profiling/Code Cache ở Java 25+) cắt giảm 40–65% thời gian khởi động ngay trên HotSpot chuẩn mà giữ nguyên 100% tính năng động và C2 JIT. GraalVM Native Image được định vị rõ cho CLI và Serverless scale-to-zero cực đoan.",
+      "verdict": "Dùng HotSpot + jlink + Leyden AOT Cache làm mặc định cho microservice dài hạn; chỉ chuyển sang GraalVM Native Image khi yêu cầu cold-start dưới 100 ms và RSS dưới 80 MB."
+    },
+    {
+      "id": "k2-scala3-jspecify",
+      "title": "Kotlin K2, Scala 3 Direct-Style & Chuẩn Nullability JSpecify 1.0",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa 2026",
+      "originalText": "Kotlin 1.x biên dịch chậm trên dự án lớn, Scala 2 phân mảnh vì implicit và tương thích nhị phân, còn Java có hơn nửa tá annotation @Nullable xung đột lẫn nhau.",
+      "reality2026": "Kotlin 2.x chuyển hoàn toàn sang trình biên dịch K2 (FIR) tăng tốc biên dịch gần gấp đôi; Scala 3 ổn định trên định dạng TASTy và dịch chuyển mạnh sang Direct-Style cùng given/using; toàn ngành JVM (Spring 7, Kotlin K2, NullAway, Error Prone) hội tụ về một chuẩn nullability duy nhất là JSpecify 1.0.",
+      "verdict": "Áp dụng JSpecify 1.0 + NullAway cho mã Java mới, nâng cấp toàn bộ dự án Kotlin lên K2 và sử dụng Gradle Configuration Cache + Foojay Toolchains để khóa chặt môi trường build."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "chapter": "01",
+      "title": "Cú pháp Cốt lõi Cô đọng (Core Syntax)",
+      "status2026": "evolved",
+      "note": "Java bổ sung Compact Strings, Text Blocks, Pattern Matching switch (invokedynamic typeSwitch); Kotlin 2.x dùng @JvmInline value class; Scala 3 chuẩn hóa opaque type và union types."
+    },
+    {
+      "chapter": "02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "status2026": "evolved",
+      "note": "Java 21–25 dịch chuyển sang Data-Oriented Programming (Records/Sealed/Unnamed Patterns); Kotlin hoàn thiện K2 FIR & CPS Coroutines; Scala 3 thay implicit bằng given/using & boundary Direct-Style."
+    },
+    {
+      "chapter": "03",
+      "title": "Xử lý Lỗi, Hệ thống Module & Build Toolchain (2026)",
+      "status2026": "evolved",
+      "note": "Ưu tiên Algebraic Result cho lỗi nghiệp vụ; đóng gói bằng JPMS + jlink + Strong Encapsulation; chuẩn hóa JSpecify 1.0, Gradle Configuration Cache, Maven 4/mvnd và Mill/Scala CLI."
+    },
+    {
+      "chapter": "04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime (Internals)",
+      "status2026": "evolved",
+      "note": "Project Lilliput (JEP 450/519) nén Object Header xuống 8 byte; Generational ZGC chuẩn hóa pause dưới 1 ms; C2 Tiered JIT tiếp tục làm lõi hiệu năng cùng lộ trình Project Valhalla."
+    },
+    {
+      "chapter": "05",
+      "title": "Cú pháp Đồng thời (Concurrency) & Giao tiếp Native (FFI)",
+      "status2026": "evolved",
+      "note": "JEP 491 (Java 24) loại bỏ carrier pinning cho synchronized; ScopedValue chính thức ở Java 25; Project Panama FFM API (JEP 454) thay thế hoàn toàn JNI và sun.misc.Unsafe."
+    },
+    {
+      "chapter": "06",
+      "title": "Phản biện Kỹ thuật: Điểm yếu, Đánh đổi & Cập nhật 2026",
+      "status2026": "valid",
+      "note": "Type Erasure, ngưỡng gãy 32 GiB CompressedOops, C2 megamorphic cliff và chi phí RAM/cold-start vẫn tồn tại cấu trúc nhưng đang được giảm nhẹ rõ rệt bởi Project Leyden, Lilliput và Valhalla."
+    }
+  ]
+}

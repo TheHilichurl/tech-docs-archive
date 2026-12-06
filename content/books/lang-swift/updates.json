@@ -1,0 +1,89 @@
+{
+  "title": "Kiểm toán Thực tế & Tiến hóa Swift 6 (2024 → 2026)",
+  "subtitle": "Đối chiếu cam kết kiến trúc ban đầu của Swift 6.0 với thực tế vận hành production và các bản cập nhật Swift 6.1–6.2 tính đến năm 2026.",
+  "pillars": [
+    {
+      "id": "concurrency-ergonomics",
+      "title": "An toàn Data-Race Tĩnh & Approachable Concurrency",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "Swift 6.0 (2024) bật mặc định Complete Concurrency Checking với Sendable, Actor và Region-Based Isolation (SE-0414), hứa hẹn loại bỏ hoàn toàn data-race tại thời điểm biên dịch.",
+      "reality2026": "Kinh nghiệm di trú thực tế bộc lộ ma sát công thái học lớn do hàm nonisolated async tự động nhảy sang global pool, dẫn đến lạm dụng @unchecked Sendable. Swift 6.2 (2025–2026) bổ sung Approachable Concurrency (SE-0461, SE-0466) giữ ngữ cảnh executor của bên gọi và tách tường minh @concurrent.",
+      "verdict": "Nền tảng Region-Based Isolation + sending đã chứng minh giá trị kỹ thuật vững chắc; bản điều chỉnh 6.2 giúp kiểm tra đồng thời thực sự khả dụng cho đại đa số nhóm phát triển thay vì chỉ các chuyên gia runtime."
+    },
+    {
+      "id": "ownership-no-arc",
+      "title": "Quyền sở hữu Không ARC (~Copyable, InlineArray, Span)",
+      "status": "evolved",
+      "statusLabel": "Mở rộng sâu",
+      "originalText": "Swift 5.9/6.0 giới thiệu ~Copyable và Typed Throws (SE-0413) nhằm giảm sự phụ thuộc vào cấp phát heap và ARC trong lập trình hệ thống.",
+      "reality2026": "Hệ thống ownership tiếp tục được lấp đầy các mảnh ghép còn thiếu với InlineArray<N, T> (mảng cố định trên stack) và Span<T> dựa trên kiểu ~Escapable, cho phép xử lý bộ đệm tốc độ cao an toàn bộ nhớ mà không cần chạm tới UnsafeBufferPointer hay ARC.",
+      "verdict": "Swift vẫn giữ ARC cho lớp ứng dụng, nhưng đã hình thành một tầng hệ thống không-ARC (opt-in) đủ chín muồi cho Embedded Swift, parser giao thức và thư viện mật mã."
+    },
+    {
+      "id": "toolchain-linux-cross",
+      "title": "Toolchain Độc lập Xcode, swift-testing & Static Linux SDK",
+      "status": "evolved",
+      "statusLabel": "Trưởng thành",
+      "originalText": "Toolchain Swift 6 ra mắt swift-testing thay XCTest, tích hợp swift-format và cung cấp Static Linux SDK biên dịch chéo từ macOS sang Linux musl.",
+      "reality2026": "swift-testing và swiftly đã trở thành mặc định trên CI hiện đại; Static Linux SDK giúp triển khai dịch vụ Swift gọn nhẹ trong container scratch. Tuy nhiên, chi phí biên dịch swift-syntax cho Macro chỉ mới hạ nhiệt dần nhờ prebuilt artifacts, còn gỡ lỗi LLDB và hệ sinh thái SDK trên Linux/Windows vẫn kém xa Go và Rust.",
+      "verdict": "Trải nghiệm Swift ngoài hệ sinh thái Apple đã khả thi cho production server có chọn lọc, nhưng chưa thể coi là ngang bằng về độ phủ thư viện hay tốc độ vòng lặp build với các ngôn ngữ cloud-native chủ lực."
+    },
+    {
+      "id": "typechecker-macros",
+      "title": "Bộ giải Kiểu (Constraint Solver) & Chi phí Biên dịch Macro",
+      "status": "valid",
+      "statusLabel": "Điểm nghẽn dai dẳng",
+      "originalText": "Suy luận kiểu hai chiều kết hợp nạp chồng toán tử mạnh và Swift Macros trên SwiftSyntax giúp mã nguồn cô đọng và giàu tính khai báo.",
+      "reality2026": "Ngưỡng gãy hàm mũ của Constraint Solver vẫn tái diễn trong các biểu thức dài và cây Result Builder lồng sâu; dự án nhiều macro vẫn chịu phạt thời gian biên dịch sạch nếu không kích hoạt prebuilt SwiftSyntax và tách nhỏ module kèm internal import.",
+      "verdict": "Đây là đánh đổi cố hữu từ thiết kế ngôn ngữ ưu tiên biểu cảm; kỹ sư buộc phải quản trị chủ động bằng cờ cảnh báo thời gian type-check và kiến trúc module chặt chẽ."
+    },
+    {
+      "id": "cxx-objc-interop",
+      "title": "Giao tiếp Trực tiếp C++ Hai chiều & Ranh giới ABI",
+      "status": "evolved",
+      "statusLabel": "Lợi thế khác biệt",
+      "originalText": "Swift 6 mở rộng Bidirectional C++ Interop cho phép tiêu thụ trực tiếp STL, template và ánh xạ move-only C++ sang ~Copyable không cần lớp bọc C.",
+      "reality2026": "C++ interop ngày càng ổn định trong các codebase hỗn hợp lớn (trình duyệt, engine đồ họa, audio DSP, nền tảng Apple), trong khi ABI Stability vẫn chỉ giới hạn trên hệ điều hành Darwin (chưa mở rộng sang Linux/Windows).",
+      "verdict": "Lợi thế cạnh tranh hiếm có của Swift khi hiện đại hóa hệ thống C++/Objective-C kế thừa theo từng phân hệ mà không cần viết lại toàn bộ."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "chapter": "01",
+      "title": "Cú pháp Cốt lõi Cô đọng",
+      "status": "valid",
+      "note": "Definite Initialization, Optional extra inhabitants, UTF-8 String, CoW collections và Parameter Packs ổn định và giữ nguyên vai trò nền tảng."
+    },
+    {
+      "chapter": "02",
+      "title": "Cú pháp Đặc trưng & Idioms Độc bản",
+      "status": "evolved",
+      "note": "Noncopyable generics (~Copyable), phân tách some/any và Swift Macros đã chuẩn hóa; cần lưu ý bẫy static dispatch trong protocol extension."
+    },
+    {
+      "chapter": "03",
+      "title": "Xử lý Lỗi, Module & Build Toolchain (2026)",
+      "status": "evolved",
+      "note": "Typed Throws (SE-0413), package access, internal import, swift-testing, swiftly và Static Linux SDK định hình chuẩn thực hành 2026."
+    },
+    {
+      "chapter": "04",
+      "title": "Ánh xạ Cú pháp → Bộ nhớ & Runtime",
+      "status": "valid",
+      "note": "HeapObject 16B, ARC atomic refcount + Weak Side-Table, Existential Container 40B và đường ống SIL → LLVM AOT vẫn là nền tảng bất biến."
+    },
+    {
+      "chapter": "05",
+      "title": "Đồng thời & Giao tiếp Native (FFI)",
+      "status": "evolved",
+      "note": "Region-Based Isolation + sending + Mutex + C++ interop hai chiều hoàn thiện mô hình; cần cẩn trọng với tính tái nhập của Actor."
+    },
+    {
+      "chapter": "06",
+      "title": "Phản biện Kỹ thuật & Cập nhật 2026",
+      "status": "evolved",
+      "note": "Cập nhật đầy đủ đánh đổi Swift 6.1–6.2: Approachable Concurrency, InlineArray, Span, prebuilt SwiftSyntax và ranh giới chọn công nghệ."
+    }
+  ]
+}
