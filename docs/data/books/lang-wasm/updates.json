@@ -1,0 +1,95 @@
+{
+  "title": "Đánh giá Thực tế & Tiến hóa WebAssembly (Wasm) 2026",
+  "subtitle": "Đối chiếu nền tảng WebAssembly 1.0 (MVP) với chuẩn WebAssembly 2.0/3.0, WasmGC, WASI 0.2 và Component Model trong thực chiến 2026",
+  "pillars": [
+    {
+      "id": "type-system-gc",
+      "title": "Hệ Kiểu & Ngôn ngữ Có Thu gom Rác (WasmGC)",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "WebAssembly 1.0 chỉ có 4 kiểu số cơ bản (i32, i64, f32, f64); i64 không gọi trực tiếp được từ JavaScript; các ngôn ngữ có GC buộc phải tự mang toàn bộ runtime GC vào Linear Memory.",
+      "reality2026": "WebAssembly 3.0 bổ sung v128 SIMD, Reference Types, JS-BigInt-Integration cho i64, và đặc biệt là WasmGC (struct, array, i31ref, kế thừa danh nghĩa rec/sub, br_on_cast) giúp Kotlin, Dart, Java và OCaml dùng trực tiếp GC của máy chủ với kích thước tệp giảm từ hàng MB xuống vài chục KB.",
+      "verdict": "Đã thoát khỏi định kiến 'chỉ dành cho C/C++/Rust', nhưng tạo ra sự phân tách hai miền bộ nhớ giữa Linear Memory và GC Heap cần cân nhắc khi ghép mã đa ngôn ngữ."
+    },
+    {
+      "id": "memory-sandbox-64",
+      "title": "Linear Memory, Guard Pages & Memory64",
+      "status": "valid",
+      "statusLabel": "Cốt lõi bền vững",
+      "originalText": "Bộ nhớ tuyến tính 32-bit tối đa 4 GiB, cô lập bằng kỹ thuật 4 GiB Virtual Guard Pages trên phần cứng 64-bit với chi phí kiểm tra biên bằng 0.",
+      "reality2026": "Mô hình 8 GiB virtual reservation vẫn là nền tảng hiệu năng cốt lõi của Memory32. Memory64 và Multi-Memory đã chuẩn hóa để vượt rào 4 GiB cho AI/database, nhưng đánh đổi mất guard pages miễn phí (chậm hơn 10-35%) và memory.grow vẫn chưa hỗ trợ thu nhỏ kích thước logic.",
+      "verdict": "Thiết kế sandbox bằng phần cứng MMU cực kỳ xuất sắc cho workload <= 4 GiB; cần dùng Pooling Allocator trên máy chủ multi-tenant và thận trọng trước ngưỡng gãy Memory64."
+    },
+    {
+      "id": "control-flow-eh",
+      "title": "Luồng Điều khiển, Tail Calls & Ngoại lệ (try_table)",
+      "status": "evolved",
+      "statusLabel": "Chuẩn hóa thế hệ mới",
+      "originalText": "Luồng điều khiển có cấu trúc không có goto, không hỗ trợ đệ quy đuôi (tail call) và mọi lỗi đều dừng bằng trap không thể bắt bên trong Wasm.",
+      "reality2026": "Xác thực một lượt O(n) và CFI qua call_indirect giữ nguyên giá trị nền tảng, nay được nâng cấp bởi Tail Calls (return_call), Typed Function References (call_ref) và Exception Handling hiện đại dùng bảng try_table + exnref cho chi phí happy path bằng 0.",
+      "verdict": "Hoàn thiện đầy đủ các nguyên thủy để biên dịch hiệu quả cả ngôn ngữ hàm, trình thông dịch lẫn C++/Rust unwind; cần tránh dùng chuẩn try/catch nhị phân đời cũ."
+    },
+    {
+      "id": "wasi-component-model",
+      "title": "Mô hình Module: Từ Glue Code tới WASI 0.2 & Component Model",
+      "status": "evolved",
+      "statusLabel": "Bước ngoặt kiến trúc",
+      "originalText": "Core Module chỉ import/export số nguyên và bộ nhớ thô; tích hợp đa ngôn ngữ đòi hỏi viết glue code thủ công hoặc phụ thuộc công cụ riêng từng ngôn ngữ như wasm-bindgen và Emscripten.",
+      "reality2026": "WASI 0.2 (Preview 2), ngôn ngữ giao diện WIT, Canonical ABI, công cụ ghép nối wac và phân phối qua OCI Registry (wkg) biến Wasm thành nền tảng liên kết đa ngôn ngữ shared-nothing thực thụ. WASI 0.3 đang hoàn thiện native async future/stream.",
+      "verdict": "Trụ cột quan trọng nhất của WebAssembly ngoài trình duyệt năm 2026, nhưng bắt buộc thiết kế giao diện chunky để tránh thuế sao chép bộ nhớ qua cabi_realloc."
+    },
+    {
+      "id": "concurrency-browser-limits",
+      "title": "Đồng thời, JSPI & Biên giới Trình duyệt",
+      "status": "evolved",
+      "statusLabel": "Cải thiện có điều kiện",
+      "originalText": "Chạy đơn luồng đồng bộ; muốn gọi API bất đồng bộ từ C/Rust phải dùng Asyncify làm phình tệp gấp đôi; đa luồng SharedArrayBuffer bị khóa chặt sau bảo mật Spectre.",
+      "reality2026": "JSPI xóa sổ nhu cầu dùng Asyncify khi cầu nối mã đồng bộ với Promise trình duyệt; Wasmtime chạy đa luồng ổn định trên máy chủ. Tuy nhiên, trên Web công cộng, yêu cầu header COOP/COEP cho SharedArrayBuffer và thuế chuyển mã chuỗi UTF-8/UTF-16 qua biên giới DOM vẫn là rào cản vật lý khó gỡ.",
+      "verdict": "Rất mạnh cho tác vụ CPU nặng (media, CAD, DB client-side) và serverless edge, nhưng vẫn không phải giải pháp thay thế mặc định cho ứng dụng web CRUD nặng thao tác DOM."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "",
+      "title": "",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    },
+    {
+      "ch": "",
+      "title": "",
+      "originalTopic": "",
+      "status2026": "evolved",
+      "modern2026": ""
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "categories": [
+    {
+      "id": "semantics",
+      "label": "Cú pháp & Ngữ nghĩa Quan hệ"
+    },
+    {
+      "id": "optimizer",
+      "label": "Trình tối ưu & Thực thi (CBO/SIMD)"
+    },
+    {
+      "id": "storage",
+      "label": "Lưu trữ & Bố cục Bộ nhớ"
+    },
+    {
+      "id": "concurrency",
+      "label": "Đồng thời & Giao dịch (MVCC/WAL)"
+    },
+    {
+      "id": "ecosystem",
+      "label": "Bảo mật, FFI & Toolchain 2026"
+    }
+  ],
+  "terms": [
+    {
+      "id": "three-valued-logic",
+      "term": "Logic Ba Giá trị (3VL)",
+      "en": "Three-Valued Logic (3VL)",
+      "category": "semantics",
+      "chapters": ["01", "06"],
+      "status2026": "valid",
+      "summary": "Hệ logic gồm TRUE, FALSE và UNKNOWN sinh ra do sự hiện diện của giá trị NULL trong mọi kiểu dữ liệu SQL.",
+      "deepDive": "Trong 3VL, mọi phép so sánh trực tiếp với NULL đều trả về UNKNOWN. Sự bất đối xứng giữa WHERE (chỉ giữ TRUE) và CHECK (chỉ chặn FALSE) cùng hành vi sụp đổ của NOT IN khi tập con chứa NULL là nguồn gốc của nhiều lỗi nghiệp vụ tinh vi; chuẩn hiện đại khuyến nghị dùng IS NOT DISTINCT FROM và NOT EXISTS."
+    },
+    {
+      "id": "window-frame-semantics",
+      "term": "Ngữ nghĩa Khung Cửa sổ (ROWS / RANGE / GROUPS)",
+      "en": "Window Frame Semantics",
+      "category": "semantics",
+      "chapters": ["02"],
+      "status2026": "evolved",
+      "summary": "Cơ chế xác định tập con các hàng tương đối so với hàng hiện hành bên trong mệnh đề OVER(...) của Window Functions.",
+      "deepDive": "ROWS đếm số hàng vật lý tuyệt đối, RANGE xác định theo khoảng giá trị logic (bao gồm INTERVAL thời gian), còn GROUPS đếm theo số nhóm ngang hàng (peer groups). Khi có ORDER BY mà bỏ qua khai báo khung, mặc định là RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW. ISO SQL:2023 bổ sung EXCLUDE và IGNORE NULLS cho các hàm định vị."
+    },
+    {
+      "id": "recursive-cte-fixed-point",
+      "term": "CTE Đệ quy & Điểm bất động",
+      "en": "Recursive CTE & Semi-Naive Fixed-Point Evaluation",
+      "category": "semantics",
+      "chapters": ["02"],
+      "status2026": "evolved",
+      "summary": "Cấu trúc WITH RECURSIVE cho phép duyệt cây và đồ thị bằng vòng lặp lặp điểm bất động qua bảng làm việc tạm (working table).",
+      "deepDive": "Thực thi gồm pha neo (anchor) và vòng lặp nhánh đệ quy cho tới khi bảng trung gian rỗng. Chuẩn SQL:2023 bổ sung SEARCH DEPTH/BREADTH FIRST và CYCLE detection tự động. Với CTE không đệ quy, từ khóa MATERIALIZED/NOT MATERIALIZED kiểm soát xem engine có dựng rào cản tối ưu hóa (optimization fence) hay nội tuyến truy vấn."
+    },
+    {
+      "id": "lateral-join",
+      "term": "Phép nối Tương quan LATERAL",
+      "en": "LATERAL Join",
+      "category": "semantics",
+      "chapters": ["02"],
+      "status2026": "valid",
+      "summary": "Phép nối cho phép biểu thức bảng hoặc hàm trả về tập hợp ở vế phải tham chiếu trực tiếp đến các cột của hàng hiện tại ở vế trái.",
+      "deepDive": "Hoạt động tương tự toán tử flatMap trong lập trình hàm. Idiom giá trị nhất là bài toán Top-N per Group: kết hợp LEFT JOIN LATERAL (... ORDER BY ts DESC FETCH FIRST N ROWS ONLY) giúp CBO dùng index probe lấy đúng N hàng mỗi nhóm thay vì quét và sắp xếp toàn bảng bằng ROW_NUMBER()."
+    },
+    {
+      "id": "sql-pgq",
+      "term": "Truy vấn Đồ thị Thuộc tính (SQL/PGQ)",
+      "en": "Property Graph Queries (ISO SQL:2023 Part 16)",
+      "category": "semantics",
+      "chapters": ["02", "06"],
+      "status2026": "evolved",
+      "summary": "Phần mở rộng chuẩn ISO SQL:2023 cho phép định nghĩa góc nhìn đồ thị và khớp mẫu đường đi đa bước trực tiếp trên bảng quan hệ.",
+      "deepDive": "Thông qua CREATE PROPERTY GRAPH và GRAPH_TABLE (... MATCH (a)-[e]->{1,4}(b)), kỹ sư có thể thực hiện truy vấn phát hiện chu trình hay đường đi ngắn nhất ngay trong RDBMS mà không cần đồng bộ ETL sang một Graph Database độc lập, bảo toàn trọn vẹn tính toàn vẹn ACID và chỉ mục hiện có."
+    },
+    {
+      "id": "cost-based-optimizer",
+      "term": "Bộ tối ưu hóa Dựa trên Chi phí (Selinger / Cascades)",
+      "en": "Cost-Based Query Optimizer (CBO)",
+      "category": "optimizer",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Thành phần biên dịch hạ bậc đại số quan hệ khai báo thành kế hoạch thực thi vật lý có tổng chi phí ước lượng I/O và CPU thấp nhất.",
+      "deepDive": "Hai họ kiến trúc chủ đạo là System R/Selinger (quy hoạch động bottom-up như PostgreSQL) và Volcano/Cascades (top-down memoization với tập luật biến đổi như SQL Server, CockroachDB, DuckDB). Hiệu quả của CBO phụ thuộc trực tiếp vào độ chính xác của mô hình chi phí và thống kê phân bố dữ liệu."
+    },
+    {
+      "id": "cardinality-estimation",
+      "term": "Ước lượng Lực lượng & Vách đá Sai số",
+      "en": "Cardinality Estimation & Misestimation Cliffs",
+      "category": "optimizer",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Quá trình dự đoán số lượng hàng đầu ra của từng toán tử dựa trên MCV, Histogram và thống kê đa biến.",
+      "deepDive": "Giả định độc lập cột mặc định của CBO thường nhân sai xác suất chọn lọc khi các cột tương quan chặt, dẫn tới chênh lệch nhiều bậc độ lớn giữa ước lượng và thực tế. Sai số này khiến CBO chọn Nested Loop thay vì Hash Join (hoặc làm bảng băm tràn work_mem), gây hiện tượng vách đá hiệu năng. Khắc phục bằng CREATE STATISTICS đa biến."
+    },
+    {
+      "id": "vectorized-simd-execution",
+      "term": "Thực thi Vector hóa SIMD",
+      "en": "Vectorized Column-at-a-Time SIMD Execution",
+      "category": "optimizer",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Mô hình thực thi xử lý từng lô 1.024–2.048 giá trị theo cột vừa khít L1/L2 cache để tận dụng tập lệnh vector AVX2/AVX-512/NEON.",
+      "deepDive": "Khác với mô hình Volcano (tuple-at-a-time) tốn kém chi phí gọi hàm ảo và rẽ nhánh trên từng hàng, thực thi vectorized (DuckDB, ClickHouse, Velox) tối ưu hóa băng thông bộ nhớ đệm CPU và tăng tốc các phép lọc, băm và tổng hợp phân tích lên 10–100 lần."
+    },
+    {
+      "id": "slotted-page-and-hot",
+      "term": "Trang Slotted Page & Heap-Only Tuples (HOT)",
+      "en": "Slotted Page Layout & HOT Optimization",
+      "category": "storage",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Cấu trúc trang 8KB gồm header, mảng con trỏ dòng và dữ liệu tuple căn chỉnh ngược từ cuối trang, đi kèm tối ưu cập nhật không sửa chỉ mục.",
+      "deepDive": "Mỗi tuple mang header MVCC và tuân thủ căn chỉnh bộ nhớ 64-bit (alignment). Khi lệnh UPDATE không sửa cột chỉ mục và trang còn vùng trống (fillfactor < 100), PostgreSQL kích hoạt HOT để móc chuỗi phiên bản mới ngay trong cùng trang Heap, triệt tiêu hoàn toàn write amplification trên các chỉ mục B+Tree phụ."
+    },
+    {
+      "id": "btree-vs-lsm-tree",
+      "term": "Chỉ mục B+Tree so với LSM-Tree",
+      "en": "B+Tree vs. Log-Structured Merge-Tree",
+      "category": "storage",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Hai cấu trúc chỉ mục đối lập về cân bằng đọc/ghi giữa cập nhật tại chỗ theo trang cố định và ghi nối tiếp bất biến theo tầng.",
+      "deepDive": "B+Tree (PostgreSQL, InnoDB) mang lại độ trễ đọc ổn định O(log_B N) và quét dải nhanh nhưng tốn I/O ghi ngẫu nhiên khi tách trang. LSM-Tree (RocksDB, CockroachDB) chuyển ghi ngẫu nhiên thành ghi tuần tự vào WAL + MemTable và SSTable kèm Bloom Filter, tối ưu ghi cường độ cao nhưng phải đánh đổi bằng read amplification và compaction nền."
+    },
+    {
+      "id": "columnar-storage-zonemaps",
+      "term": "Lưu trữ Hướng Cột & Zone Maps",
+      "en": "Columnar Storage (Parquet) & Min/Max Zone Maps",
+      "category": "storage",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Tổ chức lưu trữ nối tiếp các giá trị của cùng một cột nhằm đạt tỷ lệ nén siêu cao và chỉ đọc đúng cột cần thiết cho truy vấn.",
+      "deepDive": "Kết hợp mã hóa Dictionary, RLE, Bit-Packing và metadata Zone Maps lưu cặp (min, max) trên từng khối hàng (Row Group), động cơ truy vấn có thể bỏ qua toàn bộ khối đĩa không thỏa vị từ WHERE (predicate pushdown / block skipping), tạo nền tảng cho kiến trúc Lakehouse hiện đại."
+    },
+    {
+      "id": "mvcc-vacuum-bloat",
+      "term": "MVCC, Phình bảng Bloat & XID Wraparound",
+      "en": "Multi-Version Concurrency Control & Vacuum Bloat",
+      "category": "concurrency",
+      "chapters": ["05", "06"],
+      "status2026": "evolved",
+      "summary": "Cơ chế duy trì nhiều phiên bản tuple để đọc không chặn ghi, đi kèm yêu cầu thu gom phiên bản chết và đóng băng Transaction ID.",
+      "deepDive": "Trong mô hình Append-Only MVCC của PostgreSQL, các phiên bản tuple cũ nằm ngay trong bảng chính cho tới khi AUTOVACUUM thu hồi. Giao dịch mở quá lâu ghim mốc xmin gây phình kích thước bảng/chỉ mục (bloat) và đe dọa quay vòng bộ đếm XID 32-bit; PostgreSQL 17 cải thiện mạnh hiệu năng VACUUM bằng cấu trúc TidStore."
+    },
+    {
+      "id": "wal-aries-recovery",
+      "term": "Nhật ký Ghi trước WAL & Phục hồi ARIES",
+      "en": "Write-Ahead Logging (WAL) & ARIES",
+      "category": "concurrency",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Nguyên tắc bắt buộc ghi tuần tự nhật ký thay đổi xuống đĩa bền vững trước khi cập nhật trang dữ liệu chính, bảo đảm ACID sau sự cố.",
+      "deepDive": "Thuật toán ARIES phục hồi cơ sở dữ liệu qua ba pha Analysis, Redo và Undo dựa trên Log Sequence Number (LSN). Cơ chế Full-Page Writes chống lỗi rách trang (torn page) giữa kích thước trang 8KB của DB và sector 4KB của ổ đĩa vật lý."
+    },
+    {
+      "id": "write-skew-and-ssi",
+      "term": "Bất thường Write Skew & Cô lập SSI",
+      "en": "Write Skew Anomaly & Serializable Snapshot Isolation",
+      "category": "concurrency",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Lỗi tranh chấp tinh vi dưới Snapshot Isolation khi hai giao dịch đọc tập tiền điều kiện chồng lấn nhưng ghi vào hai hàng khác nhau làm vỡ bất biến chung.",
+      "deepDive": "Do không có xung đột ghi–ghi trên cùng hàng, Snapshot Isolation (REPEATABLE READ) bỏ lọt Write Skew. Serializable Snapshot Isolation (SSI) giải quyết bằng cách theo dõi đồ thị phụ thuộc đọc–ghi (rw-antidependency) không chặn và hủy một giao dịch với mã SQLSTATE 40001 khi xuất hiện chu trình nguy hiểm."
+    },
+    {
+      "id": "sqlstate-and-savepoints",
+      "term": "Mã lỗi SQLSTATE & Subtransaction SAVEPOINT",
+      "en": "SQLSTATE Diagnostics & Savepoints",
+      "category": "ecosystem",
+      "chapters": ["03"],
+      "status2026": "valid",
+      "summary": "Hệ mã chuẩn 5 ký tự phân loại lỗi giao dịch và cơ chế điểm lưu phục hồi cục bộ bên trong khối giao dịch nguyên tử.",
+      "deepDive": "Ứng dụng cần dựa vào mã SQLSTATE chuẩn (như 23505 trùng khóa, 40001/40P01 cần retry) thay vì chuỗi thông báo. Trong PostgreSQL, khối EXCEPTION mở SAVEPOINT ẩn tạo subtransaction XID; lạm dụng hàng nghìn lần trong một giao dịch sẽ làm tràn bộ đệm Subtrans SLRU và gây tắc nghẽn đồng thời."
+    },
+    {
+      "id": "row-level-security",
+      "term": "Bảo mật Mức Hàng (RLS) & SECURITY DEFINER",
+      "en": "Row-Level Security & Definer Context",
+      "category": "ecosystem",
+      "chapters": ["03"],
+      "status2026": "evolved",
+      "summary": "Cơ chế chèn vị từ lọc và kiểm tra quyền truy cập tự động cho từng hàng ở tầng động cơ cơ sở dữ liệu nhằm cô lập đa khách hàng (multi-tenant).",
+      "deepDive": "Kết hợp CREATE POLICY trên bảng và thiết lập biến phiên cục bộ theo giao dịch, RLS ngăn chặn rò rỉ dữ liệu chéo ngay cả khi mã ứng dụng quên mệnh đề WHERE. Khi kết hợp với hàm SECURITY DEFINER hoặc View, bắt buộc khóa search_path và dùng security_invoker = true để tránh lỗ hổng leo thang đặc quyền."
+    },
+    {
+      "id": "sql-first-codegen-adbc",
+      "term": "Chuỗi công cụ SQL-First (sqlc/SQLx) & ADBC Zero-Copy",
+      "en": "SQL-First Static Type-Checking & Arrow Database Connectivity",
+      "category": "ecosystem",
+      "chapters": ["03", "05"],
+      "status2026": "evolved",
+      "summary": "Mô hình biên dịch trực tiếp truy vấn SQL thuần để sinh mã an toàn kiểu tĩnh và truyền tải dữ liệu cột Apache Arrow không sao chép.",
+      "deepDive": "Các công cụ như sqlc, SQLx, Squawk và Atlas biến SQL thành mã nguồn kiểm kiểu lúc biên dịch và kiểm duyệt khóa DDL tự động trước khi triển khai. Ở tầng vận chuyển dữ liệu phân tích, ADBC thay thế ODBC/JDBC để loại bỏ nút thắt chuyển đổi định dạng hàng–cột."
+    }
+  ]
+}

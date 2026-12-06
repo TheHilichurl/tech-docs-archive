@@ -1,0 +1,83 @@
+{
+  "title": "Hệ sinh thái BEAM năm 2026: Từ Động sang Hệ kiểu Hiện đại & BeamAsm JIT",
+  "subtitle": "Đánh giá 5 trụ cột tiến hóa lớn giữa nền tảng Erlang/OTP cổ điển và thực tế sản xuất Erlang/OTP 27, Elixir 1.17+ & Gleam 1.x năm 2026",
+  "pillars": [
+    {
+      "id": "type-systems",
+      "title": "Hệ kiểu: Từ Động hoàn toàn sang Gradual Set-Theoretic & Hindley-Milner",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "Hệ sinh thái BEAM truyền thống thuần kiểu động; kiểm tra tĩnh chỉ dựa vào công cụ ngoài Dialyzer (success typing) vốn chậm xây dựng PLT và thông báo lỗi khó đọc.",
+      "reality2026": "Elixir 1.17–1.18 tích hợp hệ kiểu tập hợp tiệm tiến ngay trong trình biên dịch lõi; Gleam 1.x mang hệ kiểu tĩnh Hindley-Milner hoàn chỉnh lên BEAM; phía Erlang có ELP (Rust) và eqWAlizer thay thế dần quy trình cũ.",
+      "verdict": "Điểm trừ 'BEAM thiếu an toàn kiểu tĩnh' đã không còn chính xác vào năm 2026; đội ngũ có thể chọn mức độ kiểm tra kiểu phù hợp ngay trên cùng một runtime."
+    },
+    {
+      "id": "beamasm-jit-runtime",
+      "title": "Hiệu năng Thực thi: BeamAsm JIT & Tối ưu SSA Theo Kiểu",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "BEAM vận hành bằng vòng lặp thông dịch bytecode C, chịu thiệt thòi hiệu năng tuần tự đáng kể ngay cả ở các tác vụ xử lý logic và JSON thông thường.",
+      "reality2026": "BeamAsm JIT mặc định trên x86_64 và ARM64 trong OTP 27 kết hợp phân tích kiểu beam_ssa_type cùng module json tích hợp trong stdlib tăng tốc 30%–130% mà không hy sinh tính dự đoán soft real-time.",
+      "verdict": "Hiệu năng logic web/dịch vụ tăng rõ rệt, nhưng điểm yếu tính toán số học thuần CPU không SIMD vẫn tồn tại và cần offload qua Nx/EXLA hoặc Rustler NIFs."
+    },
+    {
+      "id": "actor-memory-isolation",
+      "title": "Mô hình Bộ nhớ Cô lập & Lập lịch 4.000 Reductions",
+      "status": "valid",
+      "statusLabel": "Bền vững tuyệt đối",
+      "originalText": "Heap cô lập ~2.5 KB mỗi tiến trình, per-process copying GC không dừng toàn cục và bộ lập lịch chiếm quyền theo số reduction được thiết kế cho tổng đài viễn thông.",
+      "reality2026": "Kiến trúc này tiếp tục là tiêu chuẩn vàng cho hệ thống kết nối đồng thời hàng triệu người dùng (WebSocket, LiveView, messaging, IoT) với độ trễ p99 phẳng tuyệt đối trên phần cứng đa lõi hiện đại.",
+      "verdict": "Cốt lõi cạnh tranh bền vững nhất của BEAM; các bẫy như Refc Binary leak hay Unbounded Mailbox vẫn đòi hỏi kỷ luật kỹ thuật cao."
+    },
+    {
+      "id": "ffi-rustler-nx",
+      "title": "Biên giới Native FFI: Rustler Dirty NIFs & Nx/EXLA",
+      "status": "evolved",
+      "statusLabel": "Tiến hóa mạnh",
+      "originalText": "Giao tiếp native chủ yếu dùng C Ports chậm qua IPC hoặc C NIFs đầy rủi ro segfault đánh sập toàn bộ máy ảo BEAM.",
+      "reality2026": "Rustler kết hợp Dirty CPU/I/O Schedulers cùng RustlerPrecompiled trở thành chuẩn mực viết mở rộng native an toàn bộ nhớ; mảng ML/số học dùng Nx + EXLA biên dịch thẳng xuống GPU/XLA.",
+      "verdict": "Bài toán mở rộng hiệu năng native đã an toàn và mượt mà hơn nhiều, song vẫn đi kèm ma sát ABI đa nền tảng (glibc vs musl)."
+    },
+    {
+      "id": "hot-swap-vs-cloud-native",
+      "title": "Triển khai Sản xuất: Hot Code Upgrades vs Container Releases & FLAME",
+      "status": "evolved",
+      "statusLabel": "Chuyển dịch mô hình",
+      "originalText": "Hot Code Swapping qua tệp .appup/.relup được xem là cách nâng cấp chuẩn để đạt độ khả dụng không gián đoạn trên máy chủ chạy lâu dài.",
+      "reality2026": "Trong hạ tầng Kubernetes 2026, mix release / rebar3 release / gleam erlang-shipment kết hợp triển khai cuốn chiếu (rolling/blue-green) và mẫu co giãn FLAME chiếm ưu thế áp đảo; hot upgrade chỉ còn dùng ở các hệ thống viễn thông và nhúng chuyên biệt.",
+      "verdict": "Khả năng thay mã nóng vẫn là kỳ quan kiến trúc của BEAM, nhưng không còn là mặc định vận hành cho phần lớn hệ thống cloud hiện đại."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "chapterId": "01",
+      "status": "evolved",
+      "summary": "OTP 27 bổ sung sigil UTF-8 ~\"...\", Elixir 1.17+ đưa hệ kiểu tập hợp vào lõi và Gleam 1.x chuẩn hóa kiểu tĩnh HM trên BEAM."
+    },
+    {
+      "chapterId": "02",
+      "status": "evolved",
+      "summary": "Erlang bật mặc định maybe (EEP-49) trong OTP 27; Gleam giới thiệu biểu thức use thay thế nhu cầu macro; bitstring matching tiếp tục là vũ khí độc bản."
+    },
+    {
+      "chapterId": "03",
+      "status": "evolved",
+      "summary": "Thư viện json lõi và EEP-48 doc trong OTP 27, ELP/Expert LSP thế hệ mới và CLI đơn nhị phân của Gleam nâng tầm toàn diện toolchain 2026."
+    },
+    {
+      "chapterId": "04",
+      "status": "valid",
+      "summary": "Bố cục Eterm 64-bit, heap cô lập ~2.5 KB, per-process GC, ETS và cạm bẫy Refc Binary giữ nguyên giá trị cốt lõi, được tăng lực bởi BeamAsm JIT."
+    },
+    {
+      "chapterId": "05",
+      "status": "valid",
+      "summary": "Lập lịch chiếm quyền 4.000 reductions, GenServer/Supervisor Trees bất biến về giá trị; mảng FFI hội tụ mạnh về Rustler kết hợp Dirty Schedulers."
+    },
+    {
+      "chapterId": "06",
+      "status": "evolved",
+      "summary": "Điểm yếu CPU thuần và bảng Atom vẫn giữ nguyên bản chất kiến trúc, nhưng được bù đắp mạnh mẽ trong 2026 bởi Nx/EXLA, Rustler và hệ kiểu mới."
+    }
+  ]
+}
