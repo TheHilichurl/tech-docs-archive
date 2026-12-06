@@ -1,0 +1,612 @@
+{
+  "categories": [
+    "Bộ nhớ & Vi xử lý",
+    "Định dạng Thực thi & C++ ABI",
+    "Injection & Hooking",
+    "Đồ họa & ESP",
+    "Mạng, Đầu vào & AI Bot",
+    "Anti-Cheat & Bảo mật Phần cứng"
+  ],
+  "terms": [
+    {
+      "id": "dma-memory",
+      "term": "Cấp phát bộ nhớ động (DMA — Dynamic Memory Allocation)",
+      "en": "Dynamic Memory Allocation",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["01", "05"],
+      "status2026": "valid",
+      "summary": "Cơ chế game xin hệ điều hành cấp phát vùng nhớ trên Heap trong lúc chạy, khiến địa chỉ biến (máu, tọa độ) thay đổi mỗi lần khởi động lại.",
+      "deepDive": "Đừng nhầm với Direct Memory Access (PCIe DMA) ở chương 12. Trong ngữ cảnh Cheat Engine chương 1, DMA chỉ việc cấp phát động trên Heap qua malloc/new khiến địa chỉ tuyệt đối không cố định, buộc phải truy vết bằng chuỗi con trỏ (pointer chain) từ địa chỉ tĩnh của module hoặc chữ ký mã (AoB)."
+    },
+    {
+      "id": "pointer-chain",
+      "term": "Chuỗi con trỏ đa cấp (Multi-level Pointer Chain)",
+      "en": "Pointer Chain",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["01", "05", "06"],
+      "status2026": "valid",
+      "summary": "Đường dẫn dereference từ địa chỉ tĩnh (Module Base + Static Offset) qua nhiều lớp offset để tới đúng trường dữ liệu trong đối tượng.",
+      "deepDive": "Ví dụ: *(*(*(game.exe + 0x1A2B3C) + 0x18) + 0x40) + 0x104. Trong kiến trúc 64-bit hiện đại, mỗi bước dereference đọc 8 byte thay vì 4 byte, và một số game cạnh tranh mã hóa con trỏ hoặc dùng Guarded Regions."
+    },
+    {
+      "id": "aob-scanning",
+      "term": "Quét chuỗi byte mẫu (AoB / Signature Scanning)",
+      "en": "Array of Bytes / Pattern Scanning",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["01", "05", "08"],
+      "status2026": "valid",
+      "summary": "Tìm vị trí hàm hoặc offset trong bộ nhớ bằng chuỗi byte mã máy kèm mặt nạ wildcard (??) bỏ qua địa chỉ thay đổi sau bản vá.",
+      "deepDive": "Thay vì hardcode địa chỉ 0x00451230 vốn bị vô hiệu hóa khi game cập nhật hoặc bật ASLR, AoB đối khớp các opcode đặc trưng và chỉ đánh dấu '??' cho các byte immediate/offset biến đổi."
+    },
+    {
+      "id": "little-endian",
+      "term": "Thứ tự byte Little-Endian",
+      "en": "Little-Endian Byte Order",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Kiến trúc x86/x64 lưu byte có trọng số thấp nhất (LSB) tại địa chỉ bộ nhớ thấp nhất.",
+      "deepDive": "Giá trị 32-bit 0x0A0B0C0D trong thanh ghi khi ghi xuống RAM tại địa chỉ a sẽ nằm theo thứ tự: a=0D, a+1=0C, a+2=0B, a+3=0A. Hiểu nhầm thứ tự này là lỗi phổ biến nhất khi đọc Memory Dump hoặc tính địa chỉ tương đối cho JMP."
+    },
+    {
+      "id": "ieee-754",
+      "term": "Số thực dấu phẩy động IEEE 754",
+      "en": "IEEE 754 Floating-Point",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "Chuẩn biểu diễn float (32-bit) và double (64-bit) gồm bit dấu, phần mũ (exponent) và phần định trị (mantissa).",
+      "deepDive": "Tọa độ 3D, góc xoay camera và thanh máu trong nhiều engine lưu dưới dạng float. Không thể đọc hex của float như số nguyên; cần bộ giải mã IEEE 754 hoặc dùng kiểu Float trong Cheat Engine/ReClass.NET."
+    },
+    {
+      "id": "eflags",
+      "term": "Thanh ghi cờ trạng thái EFLAGS / RFLAGS",
+      "en": "EFLAGS / RFLAGS Register",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["02", "04"],
+      "status2026": "valid",
+      "summary": "Thanh ghi chứa các bit cờ như ZF (Zero), CF (Carry), SF (Sign), OF (Overflow) quyết định các lệnh nhảy có điều kiện Jcc.",
+      "deepDive": "Các lệnh CMP và TEST không lưu kết quả số học mà cập nhật EFLAGS để lệnh tiếp theo như JE/JZ, JNE, JG, JL rẽ nhánh."
+    },
+    {
+      "id": "lea-vs-mov",
+      "term": "Phân biệt lệnh LEA và MOV",
+      "en": "LEA vs MOV Instruction",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["04"],
+      "status2026": "valid",
+      "summary": "MOV đọc giá trị tại địa chỉ bộ nhớ; LEA chỉ tính toán và nạp chính địa chỉ hiệu dụng (effective address) vào thanh ghi đích.",
+      "deepDive": "Trình biên dịch thường tận dụng LEA (như LEA EAX, [ECX + EDX*4 + 8]) để làm phép nhân/cộng nhanh trong 1 chu kỳ mà không đụng EFLAGS và không truy cập RAM."
+    },
+    {
+      "id": "stack-frame",
+      "term": "Khung ngăn xếp (Stack Frame)",
+      "en": "Stack Frame",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["02", "04"],
+      "status2026": "valid",
+      "summary": "Vùng nhớ trên Stack dành riêng cho một lần gọi hàm, chứa tham số, địa chỉ trả về, EBP cũ và biến cục bộ.",
+      "deepDive": "Trên x86 truyền thống dùng prologue PUSH EBP; MOV EBP, ESP; SUB ESP, N. Trên x64 hiện đại thường tối ưu bỏ khung RBP (frame pointer omission) và dùng bảng .pdata/.xdata để unwind call stack."
+    },
+    {
+      "id": "calling-conventions",
+      "term": "Quy ước gọi hàm (Calling Conventions)",
+      "en": "cdecl, stdcall, fastcall, thiscall, x64 ABI",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["04", "08"],
+      "status2026": "evolved",
+      "summary": "Quy tắc truyền tham số (qua Stack hay thanh ghi) và bên nào chịu trách nhiệm dọn Stack sau khi hàm trả về.",
+      "deepDive": "Sách 2016 tập trung vào cdecl, stdcall (Win32 API), thiscall (ECX=this) trên x86. Đến năm 2026 trên Windows x64, Microsoft hợp nhất thành duy nhất Microsoft x64 ABI: 4 tham số đầu vào RCX, RDX, R8, R9 (hoặc XMM0–3), có 32-byte Shadow Space."
+    },
+    {
+      "id": "software-vs-hw-bp",
+      "term": "Software Breakpoint (INT 3) vs Hardware Breakpoint (DR0–DR3)",
+      "en": "Software vs Hardware Breakpoints",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["02", "12"],
+      "status2026": "valid",
+      "summary": "INT 3 ghi đè byte 0xCC trực tiếp vào mã lệnh (dễ bị hash check phát hiện); Hardware Breakpoint dùng thanh ghi gỡ lỗi CPU DR0–DR3 mà không sửa RAM.",
+      "deepDive": "Trên CPU x86/x64 chỉ có tối đa 4 thanh ghi địa chỉ gỡ lỗi DR0–DR3 cùng thanh ghi điều khiển DR7. Anti-cheat có thể đọc CONTEXT của luồng hoặc xóa DRx để phát hiện/vô hiệu hóa hardware breakpoint."
+    },
+    {
+      "id": "struct-padding",
+      "term": "Căn chỉnh & Đệm cấu trúc (Struct Alignment & Padding)",
+      "en": "Data Structure Alignment & Padding",
+      "category": "Định dạng Thực thi & C++ ABI",
+      "chapters": ["04", "05"],
+      "status2026": "valid",
+      "summary": "Trình biên dịch chèn các byte trống (padding) giữa các trường để dữ liệu nằm ở địa chỉ chia hết cho kích thước của nó, tối ưu chu kỳ đọc CPU.",
+      "deepDive": "Ví dụ một biến char (1 byte) đứng trước int (4 byte) thường tạo ra 3 byte padding. Khi dựng lại struct bằng ReClass.NET, hiểu rõ padding giúp tránh lệch toàn bộ offset phía sau."
+    },
+    {
+      "id": "vftable",
+      "term": "Bảng hàm ảo (VFTable / vtable) & Con trỏ vptr",
+      "en": "Virtual Function Table",
+      "category": "Định dạng Thực thi & C++ ABI",
+      "chapters": ["04", "08"],
+      "status2026": "valid",
+      "summary": "Mảng các con trỏ hàm dùng để hiện thực tính đa hình động (virtual methods) trong C++; con trỏ vptr thường nằm ở offset 0x0 của đối tượng.",
+      "deepDive": "Là nền tảng của kỹ thuật VFTable Hooking (thay thế con trỏ trong bản sao vtable hoặc bảng gốc để chặn các hàm ảo như Direct3D EndScene hay Engine Tick)."
+    },
+    {
+      "id": "msvc-stl-layouts",
+      "term": "Cấu trúc bộ nhớ STL (std::string, vector, list, map)",
+      "en": "MSVC STL Internal Memory Layout",
+      "category": "Định dạng Thực thi & C++ ABI",
+      "chapters": ["05"],
+      "status2026": "evolved",
+      "summary": "Cách MSVC biểu diễn các container chuẩn trong RAM: SSO 16-byte cho string, 3 con trỏ cho vector, danh sách liên kết vòng cho list và cây Đỏ–Đen cho map.",
+      "deepDive": "Cơ chế cấu trúc vẫn giữ nguyên bản chất thuật toán ở 2026, nhưng kích thước trường và offset thay đổi giữa x86 và x64 (mỗi con trỏ 8 byte) và giữa các đời MSVC STL."
+    },
+    {
+      "id": "pe-iat",
+      "term": "Định dạng PE & Bảng địa chỉ nhập (IAT)",
+      "en": "Portable Executable & Import Address Table",
+      "category": "Định dạng Thực thi & C++ ABI",
+      "chapters": ["06", "08"],
+      "status2026": "valid",
+      "summary": "Cấu trúc tệp thực thi Windows (.exe/.dll) chứa DOS Header, NT Headers, Section Headers và bảng IAT ánh xạ hàm DLL bên ngoài.",
+      "deepDive": "Khi Windows Loader nạp chương trình, nó điền địa chỉ thực của hàm từ kernel32.dll, user32.dll... vào IAT. Thay thế ô nhớ trong IAT giúp đánh chặn toàn bộ lời gọi API từ module đó."
+    },
+    {
+      "id": "aslr-heaslr",
+      "term": "Ngẫu nhiên hóa Không gian Địa chỉ (ASLR & HEASLR)",
+      "en": "Address Space Layout Randomization",
+      "category": "Định dạng Thực thi & C++ ABI",
+      "chapters": ["06", "07"],
+      "status2026": "evolved",
+      "summary": "Cơ chế bảo mật của OS nạp module, stack và heap tại các địa chỉ nền ngẫu nhiên mỗi lần chạy để chống khai thác địa chỉ cố định.",
+      "deepDive": "Năm 2016 sách nêu mẹo xóa cờ IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE để tắt ASLR khi debug; năm 2026 việc sửa file PE làm hỏng chữ ký số và kích hoạt ban tức thì. Trên 64-bit còn có High-Entropy ASLR."
+    },
+    {
+      "id": "il2cpp-ue-sdk",
+      "term": "Khôi phục SDK Engine (UE Dumper-7 & Unity IL2CPP)",
+      "en": "Unreal Engine SDK Generation & IL2CPP Dumping",
+      "category": "Định dạng Thực thi & C++ ABI",
+      "chapters": ["05"],
+      "status2026": "evolved",
+      "summary": "Phương pháp hiện đại tự động trích xuất toàn bộ tên lớp, thuộc tính và offset từ siêu dữ liệu của Unreal Engine 4/5 và Unity IL2CPP.",
+      "deepDive": "Không có trong sách 2016, nhưng là kỹ năng cốt lõi năm 2026: dùng Dumper-7/UE4SS quét GObjects & FNamePool của Unreal Engine, hoặc Il2CppDumper/Cpp2IL phân tích GameAssembly.dll + global-metadata.dat."
+    },
+    {
+      "id": "process-handle",
+      "term": "Process Handle & Quyền truy cập Win32",
+      "en": "Process Handle & Access Mask",
+      "category": "Injection & Hooking",
+      "chapters": ["03", "06"],
+      "status2026": "evolved",
+      "summary": "Mã định danh trừu tượng trong bảng Handle của tiến trình do hàm OpenProcess() trả về kèm mặt nạ quyền như PROCESS_VM_READ/WRITE.",
+      "deepDive": "Năm 2026, driver Anti-Cheat dùng ObRegisterCallbacks trong nhân Windows để chặn hoặc tước quyền đọc/ghi khỏi mọi Handle mở tới tiến trình game từ user-mode."
+    },
+    {
+      "id": "memory-protection",
+      "term": "Quyền bảo vệ trang nhớ (Memory Page Protection)",
+      "en": "VirtualProtect & Page Attributes",
+      "category": "Injection & Hooking",
+      "chapters": ["06", "07", "08"],
+      "status2026": "evolved",
+      "summary": "Thuộc tính cấp trang 4KB (PAGE_READONLY, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE) do CPU MMU thực thi.",
+      "deepDive": "Trước khi vá code (.text vốn là PAGE_EXECUTE_READ), phải gọi VirtualProtect. Ngày nay, vùng nhớ RWX và việc gọi VirtualProtect lên .text là tín hiệu báo động đỏ với cả EDR lẫn Anti-Cheat."
+    },
+    {
+      "id": "code-cave",
+      "term": "Hang mã lệnh (Code Cave)",
+      "en": "Code Cave",
+      "category": "Injection & Hooking",
+      "chapters": ["07", "08"],
+      "status2026": "obsolete",
+      "summary": "Vùng nhớ trống được cấp phát (VirtualAllocEx) hoặc khoảng đệm chưa dùng trong tiến trình đích dùng để chứa shellcode thực thi.",
+      "deepDive": "Cách tiêm shellcode cổ điển này bị phát hiện dễ dàng năm 2026 vì tạo ra vùng nhớ thực thi không gắn với file PE trên đĩa (unbacked executable memory) trong cây VAD của nhân Windows."
+    },
+    {
+      "id": "thread-hijacking",
+      "term": "Chiếm quyền điều khiển luồng (Thread Hijacking)",
+      "en": "Thread Hijacking",
+      "category": "Injection & Hooking",
+      "chapters": ["07"],
+      "status2026": "obsolete",
+      "summary": "Đóng băng luồng chính bằng SuspendThread, đổi thanh ghi EIP/RIP sang code cave qua SetThreadContext rồi ResumeThread.",
+      "deepDive": "Tránh được việc tạo thread mới (CreateRemoteThread), nhưng các lời gọi OpenThread/SuspendThread/SetThreadContext vẫn bị kernel callback và kiểm tra ngữ cảnh luồng phát hiện."
+    },
+    {
+      "id": "dll-injection",
+      "term": "Tiêm thư viện động (DLL Injection & Manual Mapping)",
+      "en": "DLL Injection",
+      "category": "Injection & Hooking",
+      "chapters": ["07"],
+      "status2026": "obsolete",
+      "summary": "Kỹ thuật ép tiến trình đích gọi LoadLibrary() để nạp DLL bot vào chung không gian địa chỉ, cho phép đọc/ghi bộ nhớ trực tiếp qua con trỏ.",
+      "deepDive": "LoadLibrary bị PsSetLoadImageNotifyRoutine phát hiện tức thì. Ngay cả Manual Mapping (tự ánh xạ PE không qua LDR) cũng bị vạch trần bằng NMI stack walk và VAD scanning trong năm 2026."
+    },
+    {
+      "id": "trampoline-jump-hook",
+      "term": "Jump Hook (Detour) & Cầu nối Trampoline",
+      "en": "Inline Jump Hook & Trampoline",
+      "category": "Injection & Hooking",
+      "chapters": ["08"],
+      "status2026": "evolved",
+      "summary": "Ghi đè các byte đầu hàm bằng lệnh JMP chuyển hướng về hàm callback, sau đó chạy lại các lệnh gốc bị ghi đè trong vùng trampoline rồi nhảy về hàm cũ.",
+      "deepDive": "Trên x86 chỉ cần 5 byte (E9 + rel32); trên x64 cần 12-14 byte nếu vượt quá phạm vi ±2GB. Thư viện chuẩn hiện đại là MinHook hoặc Detours 4.x, nhưng vẫn bị kiểm tra toàn vẹn mã (CRC) nếu áp lên game có Anti-Cheat."
+    },
+    {
+      "id": "noping",
+      "term": "Vô hiệu hóa mã lệnh bằng NOP (NOPing)",
+      "en": "NOPing (0x90)",
+      "category": "Injection & Hooking",
+      "chapters": ["08", "09"],
+      "status2026": "evolved",
+      "summary": "Thay thế các lệnh assembly không mong muốn (như kiểm tra giật súng, giới hạn zoom, trừ máu) bằng chuỗi byte 0x90 (No Operation).",
+      "deepDive": "Phải bảo toàn đúng số byte của lệnh bị xóa và cân bằng stack nếu xóa lệnh đẩy/lấy stack. Rất dễ bị phát hiện bởi checksum vùng mã .text."
+    },
+    {
+      "id": "z-buffer",
+      "term": "Vùng đệm độ sâu (Z-Buffer / Depth Buffer)",
+      "en": "Z-Buffer / Depth Testing",
+      "category": "Đồ họa & ESP",
+      "chapters": ["09"],
+      "status2026": "evolved",
+      "summary": "Bộ đệm lưu khoảng cách chiều sâu Z của từng pixel so với camera để GPU quyết định vật nào che khuất vật nào.",
+      "deepDive": "Sách 2016 minh họa tắt D3DRS_ZENABLE trên Direct3D 9 để vẽ nhân vật xuyên tường. Trên DX12/Vulkan hiện đại, trạng thái độ sâu bị khóa cứng trong Pipeline State Object (PSO) và game dùng Server-side Occlusion Culling."
+    },
+    {
+      "id": "esp-hud",
+      "term": "Extrasensory Perception (ESP) & World-to-Screen",
+      "en": "ESP Overlay & W2S Projection",
+      "category": "Đồ họa & ESP",
+      "chapters": ["09"],
+      "status2026": "valid",
+      "summary": "Hiển thị thông tin ẩn (khung xương, máu, vị trí, cooldown) lên màn hình bằng cách chiếu tọa độ 3D trong game sang tọa độ 2D qua ma trận View-Projection.",
+      "deepDive": "Toán học ma trận World-to-Screen không thay đổi theo thời gian. Điểm khác biệt lớn năm 2026 là cách vẽ: thay vì hook EndScene D3D9, phần lớn dùng Present DX11/12 hoặc cửa sổ overlay trong suốt/PC phụ trộn ảnh."
+    },
+    {
+      "id": "server-occlusion",
+      "term": "Ẩn thực thể phía Máy chủ (Server-Side Fog of War / Anti-Wallhack)",
+      "en": "Server-Side Occlusion Culling",
+      "category": "Đồ họa & ESP",
+      "chapters": ["09"],
+      "status2026": "evolved",
+      "summary": "Kiến trúc mạng trong đó máy chủ tính toán tầm nhìn/PVS và không gửi gói tin vị trí kẻ địch về client nếu kẻ địch đang ở sau tường xa.",
+      "deepDive": "Đây là đòn phòng thủ kiến trúc hiệu quả nhất chống lại Maphack và Wallhack: dữ liệu không có trong RAM máy client thì không kỹ thuật đọc bộ nhớ nào có thể moi ra được."
+    },
+    {
+      "id": "fsm",
+      "term": "Máy trạng thái hữu hạn (FSM — Finite State Machine)",
+      "en": "Finite State Machine",
+      "category": "Mạng, Đầu vào & AI Bot",
+      "chapters": ["11"],
+      "status2026": "valid",
+      "summary": "Mô hình thiết kế hành vi bot gồm tập trạng thái rời rạc (Idle, Combat, Heal, Loot, Flee) và các điều kiện chuyển trạng thái rõ ràng.",
+      "deepDive": "Kết hợp với vòng lặp phản hồi của Lý thuyết điều khiển (Control Theory), FSM vẫn là nền tảng trường tồn cho cả bot game lẫn AI NPC, nay thường được mở rộng bằng Behavior Trees và GOAP."
+    },
+    {
+      "id": "astar-navmesh",
+      "term": "Tìm đường A* & Lưới điều hướng (NavMesh)",
+      "en": "A* Pathfinding & Navigation Mesh",
+      "category": "Mạng, Đầu vào & AI Bot",
+      "chapters": ["11"],
+      "status2026": "valid",
+      "summary": "Thuật toán tìm đường tối ưu kết hợp chi phí thực g(n) của Dijkstra và hàm ước lượng heuristic h(n) của Greedy Best-First.",
+      "deepDive": "Thay vì lưới ô vuông 2D như minh họa Chương 11, các bot và engine game 3D năm 2026 chạy A* trên Navigation Mesh đa giác (như thư viện Recast & Detour)."
+    },
+    {
+      "id": "sendinput-vs-hid",
+      "term": "Giả lập đầu vào SendInput() vs Thiết bị HID phần cứng",
+      "en": "SendInput Flag vs Hardware HID Spoofing",
+      "category": "Mạng, Đầu vào & AI Bot",
+      "chapters": ["10"],
+      "status2026": "evolved",
+      "summary": "SendInput() của Win32 tự động gắn cờ LLMHF_INJECTED vào gói sự kiện, khiến Anti-Cheat nhận biết thao tác không đến từ chuột/phím vật lý.",
+      "deepDive": "Vì nhược điểm này, cảnh gian lận hiện đại chuyển sang dùng vi điều khiển USB HID như Arduino hoặc KMBox để phát tín hiệu phần cứng thật, buộc Anti-Cheat phải đối chiếu descriptor USB và phân tích sinh trắc học quỹ đạo."
+    },
+    {
+      "id": "kernel-anticheat",
+      "term": "Anti-Cheat cấp nhân (Ring 0 Kernel Driver)",
+      "en": "Kernel-Mode Anti-Cheat",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["06", "07", "12"],
+      "status2026": "evolved",
+      "summary": "Trình điều khiển chạy ở đặc quyền cao nhất Ring 0 (như Vanguard, EAC, BattlEye, RICOCHET) để giám sát toàn bộ Handle, Thread, Driver và trang nhớ.",
+      "deepDive": "Khắc chế hoàn toàn các kỹ thuật user-mode năm 2016 (copy ntdll.dll, hook NtQueryVirtualMemory). Sau sự cố CrowdStrike 2024, Microsoft đẩy mạnh đưa EDR ra user-mode nhưng Anti-Cheat vẫn bám trụ ở Ring 0 kết hợp chứng thực phần cứng."
+    },
+    {
+      "id": "pcie-dma-iommu",
+      "term": "Tấn công PCIe DMA & Phòng thủ IOMMU (VT-d / AMD-Vi)",
+      "en": "PCIe DMA Cheating & IOMMU Protection",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["12"],
+      "status2026": "evolved",
+      "summary": "Dùng thẻ FPGA cắm khe PCIe đọc thẳng RAM máy chơi game sang máy tính phụ mà không chạy phần mềm trên máy chính; bị chặn bởi IOMMU & Kernel DMA Protection.",
+      "deepDive": "Xu hướng nổi bật nhất giai đoạn 2023–2026: các Anti-Cheat như Vanguard và FACEIT bắt buộc bật UEFI Secure Boot, TPM 2.0, VBS và IOMMU để cô lập không gian nhớ DMA của từng thiết bị PCIe."
+    },
+    {
+      "id": "behavioral-ml",
+      "term": "Phân tích Hành vi bằng AI phía Máy chủ (VACNet 3.0)",
+      "en": "Server-Side Behavioral Anti-Cheat",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["12"],
+      "status2026": "evolved",
+      "summary": "Mô hình học sâu chạy trên máy chủ đánh giá thống kê góc ngắm, thời gian phản xạ, vi chỉnh tâm ngắm để phát hiện bot bất chấp mọi cách ẩn bộ nhớ hay phần cứng.",
+      "deepDive": "Là lời giải duy nhất cho các AI Computer Vision bot chạy qua Capture Card + KMBox vì không chạm vào bất kỳ byte RAM nào trên máy chơi game."
+    },
+    {
+      "id": "virtualallocex",
+      "term": "Cấp phát bộ nhớ tiến trình khác (VirtualAllocEx)",
+      "en": "VirtualAllocEx API",
+      "category": "Injection & Hooking",
+      "chapters": ["07", "08"],
+      "status2026": "evolved",
+      "summary": "Hàm Win32 API cấp phát vùng trang nhớ mới trong không gian địa chỉ ảo của một tiến trình mục tiêu với cờ quyền tùy chọn.",
+      "deepDive": "Kỹ thuật kinh điển cấp phát PAGE_EXECUTE_READWRITE (RWX) để ghi shellcode hoặc đường dẫn DLL. Năm 2026, cấp phát vùng nhớ thực thi từ tiến trình ngoài bị các driver Anti-Cheat và EDR gắn cờ cảnh báo tức thì."
+    },
+    {
+      "id": "createremotethread",
+      "term": "Tạo luồng thực thi từ xa (CreateRemoteThread)",
+      "en": "CreateRemoteThread / NtCreateThreadEx",
+      "category": "Injection & Hooking",
+      "chapters": ["06", "07"],
+      "status2026": "obsolete",
+      "summary": "Hàm Win32 API tạo một luồng mới chạy bên trong tiến trình đích tại địa chỉ hàm khởi đầu được chỉ định (như LoadLibrary hoặc code cave).",
+      "deepDive": "Mọi lời gọi tạo luồng từ tiến trình ngoài đều đi qua nhân Windows và kích hoạt callback PsSetCreateThreadNotifyRoutine, giúp Anti-Cheat nhận diện ngay điểm bắt đầu của luồng tiêm vào."
+    },
+    {
+      "id": "dllmain-loader-lock",
+      "term": "Điểm vào DllMain & Khóa Bộ nạp (Loader Lock)",
+      "en": "DllMain & LdrpLoaderLock",
+      "category": "Injection & Hooking",
+      "chapters": ["07"],
+      "status2026": "valid",
+      "summary": "Hàm khởi tạo của DLL khi được nạp (DLL_PROCESS_ATTACH); chạy dưới sự bảo vệ của khóa đồng bộ hóa LdrpLoaderLock trong Windows Loader.",
+      "deepDive": "Gọi hàm nặng hoặc chờ luồng (như WaitForSingleObject hay LoadLibrary khác) trực tiếp trong DllMain dễ gây bế tắc (deadlock). Chuẩn mực an toàn là dùng CreateThread tách luồng bot riêng rồi trả về TRUE ngay."
+    },
+    {
+      "id": "obregistercallbacks",
+      "term": "Chặn mở Handle từ nhân (ObRegisterCallbacks)",
+      "en": "Kernel Object Manager Callbacks",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["03", "06", "12"],
+      "status2026": "evolved",
+      "summary": "Cơ chế chính thống của nhân Windows cho phép driver Anti-Cheat lọc và tước quyền đọc/ghi khỏi mọi Process/Thread Handle trước khi OpenProcess hoàn tất.",
+      "deepDive": "Thay vì hook SSDT vốn bị PatchGuard cấm trên Windows 64-bit, các hãng như EAC, BattlEye và Vanguard đăng ký ObRegisterCallbacks để tước PROCESS_VM_READ và PROCESS_VM_WRITE."
+    },
+    {
+      "id": "pssetloadimage",
+      "term": "Giám sát nạp ảnh thực thi (PsSetLoadImageNotifyRoutine)",
+      "en": "PsSetLoadImageNotifyRoutine",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["07", "12"],
+      "status2026": "evolved",
+      "summary": "Callback cấp nhân Windows thông báo cho driver Anti-Cheat mỗi khi bất kỳ tệp PE (.exe, .dll, .sys) nào được ánh xạ vào bộ nhớ.",
+      "deepDive": "Khi một bot tiêm DLL bằng LoadLibrary, nhân Windows lập tức báo đường dẫn và địa chỉ nền của DLL đó cho Anti-Cheat kiểm tra chữ ký số hoặc từ chối nạp."
+    },
+    {
+      "id": "nmi-stack-walk",
+      "term": "Quét ngăn xếp bằng Ngắt Không Che (NMI Stack Walk)",
+      "en": "Non-Maskable Interrupt Stack Walking",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["07", "12"],
+      "status2026": "evolved",
+      "summary": "Kỹ thuật cấp nhân gửi tín hiệu NMI làm ngưng tức thời CPU để kiểm tra địa chỉ trả về trên Stack của từng luồng.",
+      "deepDive": "Dù cheat dùng Manual Mapping né LoadLibrary, khi luồng thực thi nằm bên trong vùng code ẩn không thuộc module ký số hợp lệ, NMI Stack Walk sẽ phát hiện địa chỉ thực thi bất thường (RIP nằm ngoài các module hợp pháp)."
+    },
+    {
+      "id": "vad-tree",
+      "term": "Cây Mô tả Địa chỉ Ảo (VAD — Virtual Address Descriptor)",
+      "en": "Virtual Address Descriptor Tree",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["07", "12"],
+      "status2026": "valid",
+      "summary": "Cấu trúc cây cân bằng AVL trong nhân Windows lưu vết mọi dải địa chỉ ảo đã cấp phát cho tiến trình, quyền bảo vệ và file ánh xạ đi kèm.",
+      "deepDive": "Anti-Cheat duyệt cây VAD trong EPROCESS để phát hiện vùng nhớ có quyền thực thi nhưng không có FileObject đi kèm (unbacked executable memory) — dấu hiệu đặc trưng của Manual Mapping và Code Cave."
+    },
+    {
+      "id": "vbs-hvci",
+      "term": "Bảo mật Dựa trên Ảo hóa & Toàn vẹn Mã (VBS / HVCI)",
+      "en": "Virtualization-Based Security & HVCI",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["06", "08", "12"],
+      "status2026": "evolved",
+      "summary": "Kiến trúc Windows dùng Hyper-V Hypervisor (Ring -1) cách ly nhân hệ điều hành và ép buộc nguyên tắc W^X (không trang nào vừa ghi vừa thực thi).",
+      "deepDive": "HVCI (Memory Integrity) kiểm tra chữ ký mọi trang mã nhân trước khi cấp quyền thực thi thông qua bảng trang phần cứng SLAT/EPT, khiến việc nạp driver lậu hoặc sửa mã trong nhân gần như bất khả thi."
+    },
+    {
+      "id": "secure-boot-tpm",
+      "term": "UEFI Secure Boot & TPM 2.0",
+      "en": "UEFI Secure Boot & Trusted Platform Module 2.0",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["12"],
+      "status2026": "evolved",
+      "summary": "Chuỗi khởi động tin cậy xác minh chữ ký bootloader/driver từ firmware BIOS kết hợp chip mật mã phần cứng TPM 2.0 đo lường toàn vẹn hệ thống.",
+      "deepDive": "Từ 2023–2026, nhiều Anti-Cheat (Vanguard, FACEIT, RICOCHET) bắt buộc bật Secure Boot và TPM 2.0 để chặn Bootkit/Driver chưa ký số và tạo định danh HWID khó giả mạo."
+    },
+    {
+      "id": "intel-cet",
+      "term": "Ngăn xếp Bóng phần cứng (Intel CET / Shadow Stack)",
+      "en": "Intel Control-flow Enforcement Technology",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["04", "08"],
+      "status2026": "evolved",
+      "summary": "Tính năng bảo mật phần cứng lưu bản sao địa chỉ trả về trong một Shadow Stack được bảo vệ riêng, đối chiếu mỗi khi CPU chạy lệnh RET.",
+      "deepDive": "Nếu shellcode hoặc kỹ thuật ROP/Thread Hijacking sửa địa chỉ trả về trên Stack thông thường để chuyển hướng luồng, CPU phát hiện sai khác với Shadow Stack và ném ngoại lệ Control Protection Fault."
+    },
+    {
+      "id": "cfg-xfg",
+      "term": "Bảo vệ Luồng Điều khiển (CFG & XFG)",
+      "en": "Control Flow Guard & eXtended Flow Guard",
+      "category": "Định dạng Thực thi & C++ ABI",
+      "chapters": ["04", "08"],
+      "status2026": "evolved",
+      "summary": "Cơ chế biên dịch của MSVC chèn bước kiểm tra hợp lệ trước mọi lời gọi gián tiếp qua con trỏ hàm hoặc VFTable.",
+      "deepDive": "Khi hook bằng cách thay con trỏ trong VFTable trỏ tới hàm ngoài danh sách bitmap mục tiêu hợp lệ của tiến trình, CFG sẽ lập tức làm crash ứng dụng nhằm ngăn chặn thực thi mã lạ."
+    },
+    {
+      "id": "rip-relative",
+      "term": "Đánh địa chỉ Tương đối theo RIP (RIP-Relative Addressing)",
+      "en": "RIP-Relative Addressing (x86-64)",
+      "category": "Bộ nhớ & Vi xử lý",
+      "chapters": ["04", "08"],
+      "status2026": "valid",
+      "summary": "Chế độ địa chỉ đặc trưng của x86-64 cho phép lệnh tham chiếu dữ liệu toàn cục bằng độ lệch 32-bit có dấu tính từ con trỏ lệnh RIP kế tiếp.",
+      "deepDive": "Giúp mã máy 64-bit dễ dàng độc lập vị trí (PIC) với ASLR, nhưng lại khiến kỹ thuật Jump Hook phức tạp hơn vì không thể sao chép nguyên vẹn các byte lệnh có RIP-relative sang trampoline mà không tính lại offset."
+    },
+    {
+      "id": "sso-std-string",
+      "term": "Tối ưu Chuỗi ngắn (SSO — Small String Optimization)",
+      "en": "Small String Optimization",
+      "category": "Định dạng Thực thi & C++ ABI",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Kỹ thuật của MSVC std::string dùng một union 16 byte để lưu trực tiếp chuỗi dưới 16 ký tự ngay bên trong đối tượng thay vì cấp phát Heap.",
+      "deepDive": "Khi đọc std::string trong bộ nhớ, bạn phải kiểm tra trường _Myres (capacity): nếu _Myres < 16 thì 16 byte đầu là mảng ký tự trực tiếp; nếu _Myres >= 16 thì 4 byte (hoặc 8 byte trên x64) đầu là con trỏ trỏ ra Heap."
+    },
+    {
+      "id": "red-black-tree",
+      "term": "Cây Đỏ–Đen (Red-Black Tree) trong std::map",
+      "en": "Red-Black Tree",
+      "category": "Định dạng Thực thi & C++ ABI",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Cây tìm kiếm nhị phân tự cân bằng được MSVC dùng để cài đặt std::map và std::set nhằm đảm bảo tìm kiếm O(log n).",
+      "deepDive": "Mỗi nút chứa 3 con trỏ (_Left, _Parent, _Right), cờ màu (_Color) và cờ nút rỗng sentinel (_Isnil). Nút gốc giả _Myhead trỏ tới nút gốc thực ở _Parent, giúp duyệt toàn bộ thực thể trong game."
+    },
+    {
+      "id": "dummy-device-d3d",
+      "term": "Kỹ thuật Thiết bị Giả (Dummy Device Technique)",
+      "en": "Direct3D Dummy Device Technique",
+      "category": "Đồ họa & ESP",
+      "chapters": ["08", "09"],
+      "status2026": "evolved",
+      "summary": "Tạo tạm một đối tượng Direct3D/SwapChain riêng trong DLL vừa tiêm để lấy địa chỉ bảng hàm ảo VFTable dùng chung cho cả tiến trình.",
+      "deepDive": "Bởi mọi đối tượng triển khai cùng giao diện COM (như IDirect3DDevice9 hay IDXGISwapChain) trong một DLL đồ họa đều dùng chung một vtable tĩnh, kỹ thuật này vẫn được dùng trên DX11/DX12 để tìm địa chỉ Present()."
+    },
+    {
+      "id": "d3d9-endscene-reset",
+      "term": "IDirect3DDevice9::EndScene() & Reset()",
+      "en": "Direct3D 9 EndScene & Reset",
+      "category": "Đồ họa & ESP",
+      "chapters": ["08", "09"],
+      "status2026": "obsolete",
+      "summary": "Hai hàm ảo kinh điển (index 42 và 16 trong VFTable D3D9) từng là điểm móc chuẩn để vẽ HUD/ESP và giải phóng tài nguyên khi đổi kích thước cửa sổ.",
+      "deepDive": "Gần như toàn bộ game hiện đại đã chuyển sang DirectX 11/12 hoặc Vulkan, nên điểm móc chuẩn đã dịch sang IDXGISwapChain::Present() và ResizeBuffers()."
+    },
+    {
+      "id": "dxgi-present-imgui",
+      "term": "IDXGISwapChain::Present() & Dear ImGui",
+      "en": "DXGI SwapChain Present & Dear ImGui",
+      "category": "Đồ họa & ESP",
+      "chapters": ["08", "09"],
+      "status2026": "evolved",
+      "summary": "Hàm trình chiếu khung hình cuối cùng lên màn hình trong DirectX 10/11/12, thường được kết hợp với thư viện Dear ImGui để dựng menu và ESP hiện đại.",
+      "deepDive": "Trên DirectX 12 cần hook thêm ExecuteCommandLists để lấy Command Queue hợp lệ trước khi Present vẽ lớp phủ đồ họa lên Back Buffer."
+    },
+    {
+      "id": "npcap-vs-winpcap",
+      "term": "Bắt gói tin mạng Npcap vs WinPcap",
+      "en": "Npcap vs WinPcap Packet Capture",
+      "category": "Mạng, Đầu vào & AI Bot",
+      "chapters": ["10"],
+      "status2026": "evolved",
+      "summary": "Thư viện và driver NDIS cho phép nghe lén lưu lượng mạng thô qua card mạng trên Windows; Npcap là bản thay thế hiện đại cho WinPcap đã ngừng phát triển.",
+      "deepDive": "WinPcap dừng cập nhật từ năm 2013 và thiếu hỗ trợ NDIS 6 trên Windows 10/11. Npcap hỗ trợ loopback capture, hiệu năng cao và tương thích hoàn toàn với Wireshark 4.x."
+    },
+    {
+      "id": "plaintext-hooking",
+      "term": "Hook dữ liệu rõ (Plaintext Hooking trên TLS/RTMPS)",
+      "en": "Pre-Encryption Plaintext Hooking",
+      "category": "Mạng, Đầu vào & AI Bot",
+      "chapters": ["08", "10"],
+      "status2026": "valid",
+      "summary": "Chặn trực tiếp hàm encode() trước khi mã hóa và decode() ngay sau khi giải mã bên trong tiến trình thay vì giải mã gói tin ngoài đường truyền.",
+      "deepDive": "Dù Adobe AIR RTMPS trong Chương 8 đã lỗi thời, nguyên lý hook ngay trước hàm mã hóa (như SSL_write/SSL_read của OpenSSL/BoringSSL) vẫn là kỹ thuật chủ chốt trong phân tích giao thức TLS 1.3 và QUIC."
+    },
+    {
+      "id": "pid-controller",
+      "term": "Bộ điều khiển PID (Proportional–Integral–Derivative)",
+      "en": "PID Feedback Controller",
+      "category": "Mạng, Đầu vào & AI Bot",
+      "chapters": ["11"],
+      "status2026": "valid",
+      "summary": "Thuật toán vòng lặp phản hồi trong Lý thuyết Điều khiển tính tín hiệu điều chỉnh dựa trên sai số hiện tại (P), tích lũy quá khứ (I) và tốc độ biến thiên (D).",
+      "deepDive": "Giúp bot điều chỉnh tâm ngắm mượt mà hoặc giữ khoảng cách/máu ổn định mà không bị dao động giật cục (oscillation) như ngưỡng bật/tắt cứng."
+    },
+    {
+      "id": "dijkstra-vs-greedy",
+      "term": "Thuật toán Dijkstra vs Greedy Best-First Search",
+      "en": "Dijkstra vs Greedy Best-First Search",
+      "category": "Mạng, Đầu vào & AI Bot",
+      "chapters": ["11"],
+      "status2026": "valid",
+      "summary": "Dijkstra mở rộng đều theo chi phí thực g(n) để đảm bảo ngắn nhất nhưng chậm; Greedy chạy nhanh theo ước lượng h(n) nhưng dễ mắc kẹt trước vật cản.",
+      "deepDive": "Thuật toán A* kết hợp f(n) = g(n) + h(n) để kế thừa tính tối ưu của Dijkstra và tốc độ định hướng của Greedy Best-First."
+    },
+    {
+      "id": "behavior-tree-goap",
+      "term": "Cây Hành vi (Behavior Trees) & GOAP",
+      "en": "Behavior Trees & Goal-Oriented Action Planning",
+      "category": "Mạng, Đầu vào & AI Bot",
+      "chapters": ["11"],
+      "status2026": "evolved",
+      "summary": "Kiến trúc ra quyết định AI phân cấp thay thế cho FSM phẳng khi số lượng trạng thái và hành động phức tạp tăng cao.",
+      "deepDive": "Behavior Trees tổ chức hành vi theo nút Sequence/Selector có tính mô-đun cao, còn GOAP tự động lập kế hoạch chuỗi hành động đạt mục tiêu mà không cần nối dây chuyển trạng thái thủ công."
+    },
+    {
+      "id": "peb-beingdebugged",
+      "term": "Khối Môi trường Tiến trình (PEB) & Cờ BeingDebugged",
+      "en": "Process Environment Block (PEB)",
+      "category": "Định dạng Thực thi & C++ ABI",
+      "chapters": ["07", "12"],
+      "status2026": "valid",
+      "summary": "Cấu trúc dữ liệu vùng user-mode của mỗi tiến trình Windows chứa danh sách module đã nạp (InLoadOrderModuleList) và cờ trạng thái debugger.",
+      "deepDive": "Hàm IsDebuggerPresent() chỉ đọc byte BeingDebugged tại offset 0x02 trong PEB, nên các plugin như ScyllaHide dễ dàng vá cờ này thành 0 để qua mặt kiểm tra cơ bản."
+    },
+    {
+      "id": "signature-detection",
+      "term": "Phát hiện Dựa trên Chữ ký (Signature-Based Detection)",
+      "en": "Signature-Based Detection (SBD)",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["12"],
+      "status2026": "valid",
+      "summary": "Cơ chế Anti-Cheat quét bộ nhớ và đĩa cứng tìm các chuỗi byte hoặc chuỗi ký tự đặc trưng của phần mềm gian lận đã biết.",
+      "deepDive": "Dù hiệu quả với các bản cheat công khai, SBD luôn đối mặt với nguy cơ dương tính giả và không bắt được phần mềm viết riêng (private builds) có mã hóa/biến hình (polymorphism)."
+    },
+    {
+      "id": "ban-wave",
+      "term": "Làn sóng Khóa tài khoản (Ban Wave)",
+      "en": "Delayed Ban Wave Strategy",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["12"],
+      "status2026": "valid",
+      "summary": "Chiến lược trì hoãn việc khóa tài khoản sau khi phát hiện gian lận vài tuần để đồng loạt xử lý hàng nghìn tài khoản cùng lúc.",
+      "deepDive": "Mục đích kỹ thuật chính của Ban Wave là ngăn tác giả cheat thực hiện phép thử A/B nhanh chóng để xác định chính xác đoạn mã hoặc chữ ký nào vừa bị phát hiện."
+    },
+    {
+      "id": "byfron-hyperion",
+      "term": "Bảo vệ Làm rối & Chống giả mạo Byfron Hyperion",
+      "en": "Byfron Hyperion Anti-Tamper",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["12"],
+      "status2026": "evolved",
+      "summary": "Giải pháp chống dịch ngược và chống giả mạo user-mode kết hợp ảo hóa mã (VM obfuscation), mã hóa con trỏ và giám sát trang nhớ mật độ cao.",
+      "deepDive": "Được triển khai trên các nền tảng khổng lồ như Roblox và Fortnite, chứng minh rằng ngay cả ở user-mode, việc kết hợp ảo hóa mã mạnh và kiểm tra toàn vẹn liên tục vẫn gây khó khăn cực lớn cho công cụ debug."
+    },
+    {
+      "id": "direct-syscalls",
+      "term": "Lời gọi Hệ thống Trực tiếp (Direct Syscalls) & InstrumentationCallback",
+      "en": "Direct Syscalls & Process Instrumentation Callback",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["12"],
+      "status2026": "evolved",
+      "summary": "Thay vì gọi hàm qua ntdll.dll (dễ bị hook), bot tự thực thi lệnh SYSCALL trực tiếp với mã số SSN; bị Anti-Cheat chặn lại bằng InstrumentationCallback.",
+      "deepDive": "Khi nhân Windows trả quyền từ một syscall về user-mode, InstrumentationCallback kiểm tra xem địa chỉ trả về có nằm trong ntdll.dll/win32u.dll hợp lệ hay xuất phát từ vùng mã lạ."
+    },
+    {
+      "id": "windows-resiliency",
+      "term": "Sáng kiến Phục hồi Windows (Windows Resiliency Initiative)",
+      "en": "Windows Resiliency Initiative (Post-CrowdStrike)",
+      "category": "Anti-Cheat & Bảo mật Phần cứng",
+      "chapters": ["12"],
+      "status2026": "evolved",
+      "summary": "Lộ trình kiến trúc của Microsoft sau sự cố BSOD CrowdStrike tháng 7/2024 nhằm đưa phần mềm bảo mật doanh nghiệp (EDR/AV) ra khỏi nhân Windows.",
+      "deepDive": "Dù Microsoft tạo nền tảng user-mode mới cho hãng bảo mật doanh nghiệp, các nhà phát triển Anti-Cheat game đến năm 2026 vẫn tiếp tục dựa vào Ring 0 và chứng thực phần cứng (UEFI/TPM/IOMMU) để chống cheat kernel."
+    }
+  ]
+}
