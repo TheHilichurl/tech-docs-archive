@@ -1,9 +1,34 @@
-import { els, escapeHtml, fetchJson, state } from "./state.js";
-import { openGlossaryDrawer } from "./glossary.js";
+import { els, escapeHtml, fetchJson, getSharedGlossary, state } from "./state.js";
+import { getKnownTermIds, openGlossaryDrawer, toggleTermKnown } from "./glossary.js";
 
+let searchTab = "docs"; // "docs" | "glossary"
 let searchScope = "all";
+let glossaryCat = "all"; // category name | "all" | "known"
 
-export async function openSearch() {
+function updateSearchTabsUi() {
+  const isDocs = searchTab === "docs";
+  document.querySelectorAll("[data-search-tab]").forEach((btn) => {
+    const active = btn.dataset.searchTab === searchTab;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+
+  const scopeBar = document.getElementById("search-scope-bar");
+  const glossaryBar = document.getElementById("search-glossary-controls");
+  if (scopeBar) scopeBar.hidden = !isDocs;
+  if (glossaryBar) glossaryBar.hidden = isDocs;
+
+  if (els.searchInput) {
+    els.searchInput.placeholder = isDocs
+      ? "Tìm thuật ngữ, thanh ghi, thuật toán, chương trên toàn thư viện..."
+      : "Tra cứu từ điển khái niệm (VD: Heap, Mutex, B-Tree, KV-Cache)...";
+  }
+}
+
+export async function openSearch(initialTab = null) {
+  if (initialTab === "docs" || initialTab === "glossary") {
+    searchTab = initialTab;
+  }
   els.searchModal.hidden = false;
   const hasActiveBook = Boolean(state.activeBookId) && ["overview", "chapter", "updates", "glossary"].includes(document.body.dataset.view);
   els.searchScopeCurrent.hidden = !hasActiveBook;
@@ -12,12 +37,35 @@ export async function openSearch() {
     syncScopePills();
   }
 
+  updateSearchTabsUi();
   els.searchInput.focus();
+
+  const tasks = [];
   if (!state.globalSearch) {
-    els.searchResults.innerHTML = `<p class="search-hint">Đang nạp chỉ mục tìm kiếm toàn thư viện...</p>`;
-    state.globalSearch = await fetchJson("./data/global-search.json");
+    tasks.push(
+      fetchJson("./data/global-search.json").then((data) => {
+        state.globalSearch = data;
+      })
+    );
   }
-  runSearch(els.searchInput.value);
+  if (!state.sharedGlossary) {
+    tasks.push(getSharedGlossary().catch(() => null));
+  }
+  if (tasks.length) {
+    els.searchResults.innerHTML = `<p class="search-hint">Đang nạp chỉ mục tìm kiếm &amp; từ điển...</p>`;
+    await Promise.all(tasks);
+  }
+
+  const countBadge = document.getElementById("search-glossary-count");
+  if (countBadge && state.sharedGlossary?.terms) {
+    countBadge.textContent = String(state.sharedGlossary.terms.length);
+  }
+
+  if (searchTab === "glossary") {
+    renderGlossaryTab(els.searchInput.value);
+  } else {
+    runSearch(els.searchInput.value);
+  }
 }
 
 function syncScopePills() {
@@ -26,7 +74,107 @@ function syncScopePills() {
   });
 }
 
+function renderGlossaryTab(rawQuery) {
+  const glossaryBar = document.getElementById("search-glossary-controls");
+  const sg = state.sharedGlossary;
+  if (!sg || !Array.isArray(sg.terms)) {
+    els.searchResults.innerHTML = `<p class="search-hint">Không thể nạp Từ điển Khái niệm Chung.</p>`;
+    return;
+  }
+
+  const terms = sg.terms;
+  const knownSet = getKnownTermIds();
+  const knownInDict = terms.filter((t) => knownSet.has(String(t.id))).length;
+  const categories = sg.categories?.length
+    ? sg.categories
+    : [...new Set(terms.map((t) => t.category).filter(Boolean))];
+
+  if (glossaryBar) {
+    glossaryBar.innerHTML = [
+      `<button type="button" class="scope-pill ${glossaryCat === "all" ? "active" : ""}" data-sg-cat="all">Tất cả (${terms.length})</button>`,
+      `<button type="button" class="scope-pill ${glossaryCat === "known" ? "active" : ""}" data-sg-cat="known">Đã biết (${knownInDict})</button>`,
+      ...categories.map(
+        (cat) => `<button type="button" class="scope-pill ${glossaryCat === cat ? "active" : ""}" data-sg-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
+      ),
+    ].join("");
+
+    glossaryBar.querySelectorAll("[data-sg-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        glossaryCat = btn.dataset.sgCat;
+        renderGlossaryTab(els.searchInput.value);
+      });
+    });
+  }
+
+  const q = rawQuery.trim().toLowerCase();
+  const filtered = terms.filter((t) => {
+    const isKnown = knownSet.has(String(t.id));
+    if (glossaryCat === "known" && !isKnown) return false;
+    if (glossaryCat !== "all" && glossaryCat !== "known" && t.category !== glossaryCat) return false;
+    if (!q) return true;
+    const hay = `${t.term} ${t.en || ""} ${(t.aliases || []).join(" ")} ${t.category || ""} ${t.summary || ""} ${t.analogy || ""}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (!filtered.length) {
+    els.searchResults.innerHTML = glossaryCat === "known"
+      ? `<p class="search-hint">Bạn chưa đánh dấu khái niệm nào là đã biết. Nhấn <strong>✓ Đánh dấu đã biết</strong> khi đọc để ẩn gạch chân.</p>`
+      : `<p class="search-hint">Không tìm thấy khái niệm khớp “${escapeHtml(rawQuery)}”.</p>`;
+    return;
+  }
+
+  const visible = filtered.slice(0, 60);
+  els.searchResults.innerHTML = visible
+    .map((t) => {
+      const isKnown = knownSet.has(String(t.id));
+      const sa = t.seeAlso;
+      const saHtml = sa?.book && sa?.chapter
+        ? `<a href="#/book/${escapeHtml(sa.book)}/chapter/${escapeHtml(sa.chapter)}" class="backlink-pill" data-sg-jump>Đọc sâu: ${escapeHtml(sa.label || `${sa.book} Ch.${sa.chapter}`)} →</a>`
+        : "";
+      const backlinks = (t.backlinks || []).slice(0, 3)
+        .map((b) => `<a href="#/book/${escapeHtml(b.bookId)}/chapter/${escapeHtml(b.chapters?.[0]?.id || "01")}" class="backlink-pill" data-sg-jump>${escapeHtml(b.bookTitle.slice(0, 24))}</a>`)
+        .join(" ");
+
+      return `
+        <article class="gd-term-card" data-sg-term-id="${escapeHtml(t.id)}">
+          <div class="sg-card-head">
+            <span class="glossary-en">${escapeHtml(t.en || "")}</span>
+            <span class="mini-tag">${escapeHtml(t.category || "Khái niệm")}</span>
+          </div>
+          <h4>${escapeHtml(t.term || "")}</h4>
+          <p class="gd-term-summary">${escapeHtml(t.summary || "")}</p>
+          ${t.analogy ? `<div class="glossary-analogy"><strong>Hình dung:</strong> ${escapeHtml(t.analogy)}</div>` : ""}
+          <div class="sg-card-actions">
+            <div class="gd-term-chs">${saHtml}${backlinks}</div>
+            <button type="button" class="term-known-btn ${isKnown ? "is-known" : ""}" data-sg-known-toggle="${escapeHtml(t.id)}">
+              ${isKnown ? "↺ Bỏ đã biết" : "✓ Đánh dấu đã biết"}
+            </button>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+
+  els.searchResults.querySelectorAll("[data-sg-jump]").forEach((a) => {
+    a.addEventListener("click", () => {
+      els.searchModal.hidden = true;
+    });
+  });
+
+  els.searchResults.querySelectorAll("[data-sg-known-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      toggleTermKnown(btn.dataset.sgKnownToggle);
+      renderGlossaryTab(els.searchInput.value);
+    });
+  });
+}
+
 export function runSearch(rawQuery) {
+  if (searchTab === "glossary") {
+    renderGlossaryTab(rawQuery);
+    return;
+  }
+
   const query = rawQuery.trim().toLowerCase();
   if (query.length < 2) {
     els.searchResults.innerHTML = `<p class="search-hint">Nhập ít nhất 2 ký tự để tìm xuyên suốt toàn bộ sách, bài báo và từ điển từng cuốn.</p>`;
@@ -83,7 +231,6 @@ export function runSearch(rawQuery) {
       const gBook = a.dataset.glossaryBook;
       const gTerm = a.dataset.glossaryTerm;
       els.searchModal.hidden = true;
-      // When reading a chapter of the same book, open term directly in slide-over drawer without leaving reading position!
       if (gBook && document.body.dataset.view === "chapter" && gBook === state.activeBookId) {
         e.preventDefault();
         openGlossaryDrawer({ bookId: gBook, termId: gTerm, scope: "book" });
@@ -93,10 +240,17 @@ export function runSearch(rawQuery) {
 }
 
 export function initSearchUi() {
-  els.searchOpenBtn?.addEventListener("click", openSearch);
+  els.searchOpenBtn?.addEventListener("click", () => openSearch());
   els.searchInput?.addEventListener("input", (e) => runSearch(e.target.value));
   document.querySelectorAll("[data-close-search]").forEach((el) => {
     el.addEventListener("click", () => { els.searchModal.hidden = true; });
+  });
+  document.querySelectorAll("[data-search-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      searchTab = btn.dataset.searchTab;
+      updateSearchTabsUi();
+      runSearch(els.searchInput.value);
+    });
   });
   document.querySelectorAll("[data-search-scope]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -104,5 +258,10 @@ export function initSearchUi() {
       syncScopePills();
       runSearch(els.searchInput.value);
     });
+  });
+  window.addEventListener("td:known-terms-changed", () => {
+    if (!els.searchModal?.hidden && searchTab === "glossary") {
+      renderGlossaryTab(els.searchInput.value);
+    }
   });
 }

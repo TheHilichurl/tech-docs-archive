@@ -613,6 +613,7 @@ def build_book(book_dir, global_search, chapter_corpus):
             "chapterId": ch_id,
             "shortLabel": ch["shortLabel"],
             "chapterTitle": ch["title"],
+            "plain": plain_text,
             "plainLower": plain_text.lower(),
         })
         print(f"  [{book_id}] ch{ch_id}.json | {word_count:6d} words | {concept_cnt:2d} concepts | {modern_cnt:2d} 2026 | {fig_cnt} figs")
@@ -686,21 +687,27 @@ def build_shared_glossary(chapter_corpus, global_search):
 
     total_backlinks = 0
     for term in sg.get("terms", []):
-        keywords = [term.get("en", "")] + term.get("aliases", [])
+        case_sens = bool(term.get("caseSensitive", False))
+        # Precompute clean matchTerms for O(text) 2-Regex frontend highlighting
+        term["matchTerms"] = extract_term_match_phrases(term)
+        keywords = list(dict.fromkeys(
+            [term.get("en", "")] + list(term.get("aliases", [])) + list(term["matchTerms"])
+        ))
         patterns = []
         for kw in keywords:
             kw_s = (kw or "").strip()
-            if len(kw_s) < 2:
+            if len(kw_s) < 2 or kw_s.lower() in GLOSSARY_STOPWORDS:
                 continue
-            esc = re.escape(kw_s.lower())
-            if re.match(r"^[a-z0-9_]+$", kw_s.lower()) and len(kw_s) <= 5:
-                patterns.append(re.compile(rf"(?<![a-z0-9_]){esc}(?![a-z0-9_])"))
+            flags = 0 if case_sens else re.IGNORECASE
+            esc = re.escape(kw_s)
+            if re.match(r"^[A-Za-z0-9_+-]+$", kw_s):
+                patterns.append(re.compile(rf"(?<![A-Za-z0-9_-]){esc}(?![A-Za-z0-9_-])", flags))
             else:
-                patterns.append(re.compile(esc))
+                patterns.append(re.compile(rf"(?<!\w){esc}(?!\w)", flags))
 
         book_map = {}
         for ch in chapter_corpus:
-            txt = ch["plainLower"]
+            txt = ch["plain"] if case_sens else ch["plainLower"]
             if any(p.search(txt) for p in patterns):
                 bid = ch["bookId"]
                 if bid not in book_map:

@@ -1,5 +1,7 @@
+const CACHE_PREFIX = 'techdocs-';
 const CACHE_VERSION = '__PWA_BUILD_ID__';
-const CACHE_NAME = `techdocs-cache-${CACHE_VERSION}`;
+const CACHE_NAME = `${CACHE_PREFIX}cache-${CACHE_VERSION}`;
+const ACTIVE_CACHES = [CACHE_NAME];
 
 const APP_SHELL_ASSETS = [
   './',
@@ -15,6 +17,7 @@ const APP_SHELL_ASSETS = [
   './css/mobile-ux.css',
   './js/main.js',
   './js/pwa-init.js',
+  './data/shared-glossary.json',
 ];
 
 self.addEventListener('install', (event) => {
@@ -31,7 +34,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith(CACHE_PREFIX) && !ACTIVE_CACHES.includes(key))
+            .map((key) => caches.delete(key))
+        )
       )
       .then(() => self.clients.claim())
   );

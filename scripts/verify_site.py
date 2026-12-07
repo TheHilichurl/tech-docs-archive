@@ -116,13 +116,41 @@ def main():
                     errors.append(f"JS ES module syntax error in {full}: {err}")
     print(f"Verified {js_count} ES modules via Node --input-type=module --check")
 
-    # Verify shared glossary & backlinks
+    # Check PWA SW cache prefix safety
+    sw_path = os.path.join(DOCS_DIR, "sw.js")
+    if os.path.exists(sw_path):
+        with open(sw_path, "r", encoding="utf-8") as f:
+            sw_txt = f.read()
+        if "startsWith(CACHE_PREFIX)" not in sw_txt and "startsWith('techdocs-')" not in sw_txt:
+            errors.append("docs/sw.js must filter cache deletion strictly by techdocs- prefix")
+        if "ACTIVE_CACHES" not in sw_txt or "__PWA_BUILD_ID__" in sw_txt:
+            errors.append("docs/sw.js invalid ACTIVE_CACHES or unreplaced __PWA_BUILD_ID__")
+
+    # Verify shared glossary & backlinks & upgraded schema
     with open(os.path.join(DOCS_DIR, "data", "shared-glossary.json"), "r", encoding="utf-8") as f:
         sg = json.load(f)
-    linked_terms = sum(1 for t in sg.get("terms", []) if t.get("backlinks"))
-    print(f"Verified shared-glossary.json | {len(sg.get('terms', []))} terms | {linked_terms} with auto-backlinks")
-    if linked_terms == 0:
-        errors.append("shared-glossary.json has zero auto-generated backlinks")
+    sg_terms = sg.get("terms", [])
+    linked_terms = sum(1 for t in sg_terms if t.get("backlinks"))
+    print(f"Verified shared-glossary.json | {len(sg_terms)} terms | {linked_terms} with auto-backlinks")
+    if len(sg_terms) < 150:
+        errors.append(f"shared-glossary.json expected >= 150 terms, found {len(sg_terms)}")
+    if linked_terms < 74:
+        errors.append(f"shared-glossary.json expected >= 74 terms with auto-backlinks, found {linked_terms}")
+
+    valid_book_chapters = {}
+    for b_meta in json.load(open(os.path.join(DOCS_DIR, "data", "catalog.json"), encoding="utf-8")).get("books", []):
+        bm = json.load(open(os.path.join(DOCS_DIR, "data", "books", b_meta["id"], "manifest.json"), encoding="utf-8"))
+        valid_book_chapters[b_meta["id"]] = {c["id"] for c in bm.get("chapters", [])}
+
+    for gt in sg_terms:
+        gid = gt.get("id", "<missing>")
+        if not gt.get("term") or not gt.get("summary") or not gt.get("analogy") or not gt.get("category"):
+            errors.append(f"shared-glossary term [{gid}] missing required field (term/summary/analogy/category)")
+        if not isinstance(gt.get("caseSensitive"), bool):
+            errors.append(f"shared-glossary term [{gid}] missing boolean caseSensitive")
+        sa = gt.get("seeAlso")
+        if not isinstance(sa, dict) or sa.get("book") not in valid_book_chapters or sa.get("chapter") not in valid_book_chapters[sa.get("book")]:
+            errors.append(f"shared-glossary term [{gid}] has invalid seeAlso reference: {sa}")
 
     # Verify catalog & sync with sources.json
     with open(os.path.join(DOCS_DIR, "data", "catalog.json"), "r", encoding="utf-8") as f:
