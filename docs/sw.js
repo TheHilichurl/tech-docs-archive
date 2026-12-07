@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'techdocs-';
-const CACHE_VERSION = 'techdocs-20261208-052934';
+const CACHE_VERSION = 'techdocs-20261208-060710';
 const CACHE_NAME = `${CACHE_PREFIX}cache-${CACHE_VERSION}`;
 const ACTIVE_CACHES = [CACHE_NAME];
 
@@ -7,6 +7,8 @@ const APP_SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './icons/favicon.svg',
+  './icons/favicon-32.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './css/tokens.css',
