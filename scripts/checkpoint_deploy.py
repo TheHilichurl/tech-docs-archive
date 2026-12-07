@@ -93,9 +93,13 @@ def main():
     print("\n--- [3/4] Staging & auditing Git index ---")
     run_step(["git", "add", "-A"])
     for pat in ("*.png", "*.pdf", "raw_extract/*"):
-        chk = subprocess.check_output(["git", "ls-files", pat], text=True).strip()
-        if chk:
-            print(f"ERROR: Forbidden tracked files matching {pat}:\n{chk}")
+        chk_lines = subprocess.check_output(["git", "ls-files", pat], text=True).splitlines()
+        bad_lines = [
+            ln for ln in chk_lines
+            if ln.strip() and not (ln.strip().startswith("src/icons/") or ln.strip().startswith("docs/icons/"))
+        ]
+        if bad_lines:
+            print(f"ERROR: Forbidden tracked files matching {pat}:\n" + "\n".join(bad_lines))
             raise SystemExit(1)
 
     diff_chk = subprocess.run(["git", "diff", "--cached", "--quiet"])

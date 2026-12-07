@@ -41,6 +41,7 @@ def main():
         "js/glossary.js",
         "js/labs-engine.js",
         "js/mobile-ux.js",
+        "js/pwa-init.js",
         "js/search.js",
         "js/themes.js",
         "js/state.js",
@@ -52,6 +53,11 @@ def main():
         "data/shared-glossary.json",
         "data/global-search.json",
         "labs/manifest.json",
+        "manifest.webmanifest",
+        "sw.js",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "icons/apple-touch-icon.png",
     ]
     for rel in required:
         p = os.path.join(DOCS_DIR, rel.replace("/", os.sep))
@@ -254,17 +260,23 @@ def main():
         print(f"Verified [{bid:32s}] ({btype:8s}) | {len(chapters):2d} ch | {total_words:7,d} words | {total_concepts:2d}c/{total_modern:2d}m | {referenced_imgs:2d} webp")
 
     # Verify zero forbidden raw/heavy files inside content/ or docs/
+    allowed_icons_dir = os.path.normpath(os.path.join(DOCS_DIR, "icons"))
     for check_root in (CONTENT_DIR, DOCS_DIR):
         for root, _, files in os.walk(check_root):
+            norm_root = os.path.normpath(root)
             for fn in files:
                 low = fn.lower()
+                if low.endswith(".png") and norm_root == allowed_icons_dir:
+                    continue
                 if low.endswith((".png", ".pdf", ".jpg", ".jpeg")):
                     errors.append(f"Forbidden raw/heavy file inside {check_root}: {os.path.join(root, fn)}")
 
-    # Verify git won't commit raw_extract/ or .pdf or .png
+    # Verify git won't commit raw_extract/ or .pdf or .png (except src/icons & docs/icons)
     st = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True)
     for line in st.stdout.splitlines():
-        path_part = line[3:].strip().strip('"')
+        path_part = line[3:].strip().strip('"').replace("\\", "/")
+        if path_part.startswith(("src/icons/", "docs/icons/")):
+            continue
         if path_part.startswith("raw_extract/") or path_part.lower().endswith((".pdf", ".png")):
             errors.append(f"Git status includes ignored/heavy artifact: {line}")
 

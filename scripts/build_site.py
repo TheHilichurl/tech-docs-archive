@@ -1,3 +1,4 @@
+from datetime import datetime
 import json
 import os
 import re
@@ -721,7 +722,7 @@ def build_shared_glossary(chapter_corpus, global_search):
 
 
 def copy_frontend_sources():
-    for stale in ["styles.css", "app.js", "css", "js", "labs"]:
+    for stale in ["styles.css", "app.js", "css", "js", "labs", "icons", "manifest.webmanifest", "sw.js"]:
         p = os.path.join(DOCS_DIR, stale)
         if os.path.isdir(p):
             shutil.rmtree(p)
@@ -734,6 +735,22 @@ def copy_frontend_sources():
     src_labs = os.path.join(SRC_DIR, "labs")
     if os.path.isdir(src_labs):
         shutil.copytree(src_labs, os.path.join(DOCS_DIR, "labs"), ignore=shutil.ignore_patterns("entries", ".tmp-*"))
+
+    src_icons = os.path.join(SRC_DIR, "icons")
+    if os.path.isdir(src_icons):
+        shutil.copytree(src_icons, os.path.join(DOCS_DIR, "icons"))
+
+    src_manifest = os.path.join(SRC_DIR, "manifest.webmanifest")
+    if os.path.exists(src_manifest):
+        shutil.copy2(src_manifest, os.path.join(DOCS_DIR, "manifest.webmanifest"))
+
+    src_sw = os.path.join(SRC_DIR, "sw.js")
+    if os.path.exists(src_sw):
+        build_id = datetime.now().strftime("techdocs-%Y%m%d-%H%M%S")
+        with open(src_sw, "r", encoding="utf-8") as f:
+            sw_code = f.read().replace("__PWA_BUILD_ID__", build_id)
+        with open(os.path.join(DOCS_DIR, "sw.js"), "w", encoding="utf-8") as f:
+            f.write(sw_code)
 
 
 def main():
