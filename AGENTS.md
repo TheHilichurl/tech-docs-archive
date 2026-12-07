@@ -158,13 +158,13 @@ Không tạo lab tràn lan cho đủ số lượng. Quét các block trong `Ch.0
    }
    ```
 4. **Quy tắc chống khớp nhầm bắt buộc:**
-   - Mọi từ viết tắt `<= 4` ký tự hoặc dễ trùng từ thông thường (`OS`, `VM`, `GC`, `ABI`, `API`, `CPU`, `GPU`, `RAM`, `DMA`, `JIT`, `AST`, `SSA`, `TLB`, `WAL`, `BGP`, `TLS`, `AES`, `RSA`, `DAG`, `ELF`, `GOT`, `PLT`, `SIMD`, `MMU`, `IPC`, `RPC`, `CLI`, `FFI`, `ARC`, `COW`, `LRU`, `JWT`, `NAT`, `QUIC`, `DFA`, `NFA`, `CRDT`, `2PC`) **bắt buộc `"caseSensitive": true`**.
+   - **CHỈ đặt `"caseSensitive": true`** cho các từ viết tắt **IN HOA hoàn toàn** khớp `/^[A-Z][A-Z0-9]{1,5}$/` (như `OS`, `VM`, `GC`, `ABI`, `API`, `CPU`, `GPU`, `RAM`, `DMA`, `JIT`, `AST`, `SSA`, `TLB`, `WAL`, `BGP`, `TLS`, `AES`, `RSA`, `DAG`, `ELF`, `GOT`, `PLT`, `SIMD`, `MMU`, `IPC`, `RPC`, `CLI`, `FFI`, `ARC`, `COW`, `LRU`, `JWT`, `IRQ`, `PTE`). Toàn bộ thuật ngữ chữ thường/Title Case (như `Heap`, `Stack`, `Page`, `Lock`, `Pipe`, `Fork`, `Cache`, `Hook`, `Trap`) dùng `"caseSensitive": false`.
    - **Cấm** thêm các từ phổ thông gây tô nhầm cả đoạn văn (`data`, `code`, `file`, `type`, `class`, `list`, `node`, `key`, `value`, `state`, `loop`).
    - 100% trường `seeAlso` phải trỏ tới `book` và `chapter` có thật trong `content/books/`.
-5. **Quy chuẩn Engine hiển thị (`src/js/glossary.js` & `src/js/search.js`):**
-   - Dùng `TreeWalker` với tối đa 2 Regex gộp (`caseSensitive` / `caseInsensitive`), chỉ quét text node trong `<p>`, `<li>`, `<td>`, `<th>`, `<blockquote>`, `<dd>`; **CẤM** đụng vào `<code>`, `<pre>`, `<a>`, `<button>`, `<svg>`, `<math>`, `.katex`, `<h1>`–`<h6>` và vùng nút mở Lab.
-   - Ưu tiên khớp cụm dài trước, dùng biên từ Unicode `(?<![\p{L}\p{N}_-])...(?![\p{L}\p{N}_-])`.
-   - Hỗ trợ nút **"✓ Đánh dấu đã biết"** lưu trong `localStorage` (`techdocs_known_terms`), đồng bộ tức thì với Tab `Từ điển` trong hộp tra cứu `🔍` (giữ nguyên Tab `Tài liệu` gốc).
+5. **Quy chuẩn Engine hiển thị (`src/js/glossary.js`, `src/js/state.js` & `src/js/search.js`):**
+   - Dùng `TreeWalker` với tối đa 2 Regex gộp (`caseSensitive` / `caseInsensitive`), đánh dấu **mọi lần xuất hiện hợp lệ** trong `<p>`, `<li>`, `<td>`, `<th>`, `<blockquote>`, `<dd>` (không giới hạn 1 lần/mục H2); với `<code>` **nội dòng** không nằm trong `<pre>`, chỉ gắn `.glossary-term.glossary-code-term` khi `textContent.trim()` **khớp chính xác 100%** một khóa trong từ điển; **CẤM** tuyệt đối bên trong `<pre>`, `<a>`, `<button>`, `<svg>`, `<math>`, `.katex`, `<h1>`–`<h6>` và vùng nút mở Lab.
+   - Ưu tiên khớp cụm dài trước (`lock-free`, `copy-on-write`, `off-by-null`), dùng biên từ Unicode `(?<![\p{L}\p{N}_])...(?![\p{L}\p{N}_])` để các từ ghép có gạch nối (`on-heap`, `off-heap`) vẫn gạch chân được thuật ngữ gốc.
+   - Hỗ trợ nút **"✓ Đánh dấu đã biết"** (kèm nút **"Hoàn tác"** trên toast thông báo) lưu trong `localStorage` (`techdocs_known_terms`), đồng bộ tức thì với Tab `Từ điển` trong hộp tra cứu `🔍` (giữ nguyên Tab `Tài liệu` gốc).
 
 ---
 

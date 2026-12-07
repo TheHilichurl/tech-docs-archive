@@ -405,28 +405,31 @@ def normalize_updates(data):
 GLOSSARY_STOPWORDS = {
     "the", "and", "for", "with", "from", "into", "over", "under", "mode", "modes", "model", "models",
     "system", "systems", "data", "type", "types", "code", "file", "files", "error", "errors",
-    "thread", "threads", "memory", "process", "processes", "function", "functions", "value", "values",
-    "class", "classes", "object", "objects", "module", "modules", "state", "states", "user", "kernel",
-    "server", "client", "web", "api", "app", "test", "testing", "key", "keys", "lock", "locks", "loop",
+    "memory", "function", "functions", "value", "values",
+    "class", "classes", "object", "objects", "module", "modules", "state", "states", "user",
+    "server", "client", "web", "api", "app", "test", "testing", "key", "keys", "loop",
     "tree", "trees", "list", "lists", "map", "maps", "set", "sets", "table", "tables", "layer", "layers",
-    "level", "levels", "block", "blocks", "page", "pages", "call", "calls", "time", "base", "core",
+    "level", "levels", "block", "blocks", "call", "calls", "time", "base", "core",
     "modern", "standard", "fast", "safe", "unsafe", "static", "dynamic", "global", "local", "shared",
-    "native", "runtime", "compiler", "language", "library", "framework", "protocol", "architecture",
+    "native", "language", "library", "framework", "protocol", "architecture",
     "interface", "interfaces", "pattern", "patterns", "method", "methods", "property", "properties",
-    "variable", "variables", "pointer", "pointers", "array", "arrays", "string", "strings", "number",
-    "integer", "float", "boolean", "struct", "enum", "trait", "impl", "async", "await", "return",
+    "variable", "variables", "array", "arrays", "string", "strings", "number",
+    "integer", "float", "boolean", "struct", "enum", "impl", "async", "await", "return",
     "check", "checking", "control", "flow", "graph", "node", "nodes", "edge", "edges", "vector", "vectors",
     "matrix", "matrices", "linear", "optimization", "learning", "network", "networks", "deep",
     "security", "attack", "attacks", "defense", "vulnerability", "vulnerabilities", "service", "services",
-    "cluster", "container", "containers", "pipeline", "pipelines", "stream", "streams", "event", "events",
-    "queue", "queues", "buffer", "buffers", "cache", "register", "registers", "instruction", "instructions",
+    "stream", "streams", "event", "events",
+    "instruction", "instructions",
     "program", "execution", "virtual", "physical", "address", "addresses", "offset", "offsets",
-    "machine", "supervisor", "slice", "basis", "rank", "norm", "metric", "gram", "schmidt", "rotations",
-    "stack", "heap", "frame", "driver", "drivers", "shell", "script", "scripts", "query", "queries",
+    "machine", "supervisor", "basis", "rank", "norm", "metric", "gram", "schmidt", "rotations",
+    "frame", "script", "scripts", "query", "queries",
     "hệ", "thống", "bộ", "nhớ", "cơ", "chế", "kiểu", "dữ", "liệu", "hàm", "lớp", "đối", "tượng", "mô", "hình",
     "cấu", "trúc", "thuật", "toán", "mạng", "bảo", "mật", "tối", "ưu", "hóa", "phân", "tích", "kiến", "trúc",
     "chương", "phần", "ngôn", "ngữ", "lập", "trình", "biên", "dịch", "thực", "thi", "tiến", "luồng",
 }
+
+PURE_ACRONYM_RE = re.compile(r"^[A-Z][A-Z0-9]{1,5}$")
+MIXED_COLLIDE_CS = {"CoW", "RoPE", "OoO", "SoA", "AoS", "Smi", "L1d", "L1i", "W^X", "Drop", "Pod", "Eio", "MoE"}
 
 TRAILING_NOISE_SUFFIXES = (
     " Byte Order",
@@ -442,7 +445,7 @@ def extract_term_match_phrases(term_obj):
     out = []
     seen = set()
 
-    def add(raw_s):
+    def add(raw_s, from_alias=False):
         s = re.sub(r"\s+", " ", (raw_s or "").strip(" \t\n\r—–-:;,./()[]\"'"))
         if not s or len(s) < 2 or len(s) > 54:
             return
@@ -450,18 +453,21 @@ def extract_term_match_phrases(term_obj):
         if low in seen or low in GLOSSARY_STOPWORDS:
             return
         if " " not in s:
-            if len(s) < 3:
-                return
-            # Single word must be either an uppercase/mixed acronym/identifier, contain digits/symbols, or be a long technical noun
-            is_upper_or_mixed = bool(re.search(r"[A-Z]{2,}|[a-z][A-Z]|[0-9_.<>/#+-]", s))
-            is_long_en_tech = bool(re.match(r"^[A-Za-z]{8,}$", s))
-            if not (is_upper_or_mixed or is_long_en_tech):
-                return
+            if from_alias:
+                if len(s) == 2 and not PURE_ACRONYM_RE.match(s):
+                    return
+            else:
+                if len(s) < 3:
+                    return
+                is_upper_or_mixed = bool(re.search(r"[A-Z]{2,}|[a-z][A-Z]|[0-9_.<>/#+-]", s))
+                is_long_en_tech = bool(re.match(r"^[A-Za-z]{8,}$", s))
+                if not (is_upper_or_mixed or is_long_en_tech):
+                    return
         seen.add(low)
         out.append(s)
 
     for alias in term_obj.get("aliases", []):
-        add(alias)
+        add(alias, from_alias=True)
 
     raw_vi = term_obj.get("term", "")
     raw_en = term_obj.get("en", "")
@@ -482,7 +488,7 @@ def extract_term_match_phrases(term_obj):
                             add(part[: -len(suf)])
 
     out.sort(key=lambda x: (-len(x), x))
-    return out[:10]
+    return out[:18]
 
 
 def build_book(book_dir, global_search, chapter_corpus):
@@ -687,7 +693,6 @@ def build_shared_glossary(chapter_corpus, global_search):
 
     total_backlinks = 0
     for term in sg.get("terms", []):
-        case_sens = bool(term.get("caseSensitive", False))
         # Precompute clean matchTerms for O(text) 2-Regex frontend highlighting
         term["matchTerms"] = extract_term_match_phrases(term)
         keywords = list(dict.fromkeys(
@@ -698,17 +703,17 @@ def build_shared_glossary(chapter_corpus, global_search):
             kw_s = (kw or "").strip()
             if len(kw_s) < 2 or kw_s.lower() in GLOSSARY_STOPWORDS:
                 continue
-            flags = 0 if case_sens else re.IGNORECASE
+            kw_cs = bool(PURE_ACRONYM_RE.match(kw_s) or kw_s in MIXED_COLLIDE_CS)
+            flags = 0 if kw_cs else re.IGNORECASE
             esc = re.escape(kw_s)
             if re.match(r"^[A-Za-z0-9_+-]+$", kw_s):
-                patterns.append(re.compile(rf"(?<![A-Za-z0-9_-]){esc}(?![A-Za-z0-9_-])", flags))
+                patterns.append(re.compile(rf"(?<![A-Za-z0-9_]){esc}(?![A-Za-z0-9_])", flags))
             else:
                 patterns.append(re.compile(rf"(?<!\w){esc}(?!\w)", flags))
 
         book_map = {}
         for ch in chapter_corpus:
-            txt = ch["plain"] if case_sens else ch["plainLower"]
-            if any(p.search(txt) for p in patterns):
+            if any(p.search(ch["plain"]) for p in patterns):
                 bid = ch["bookId"]
                 if bid not in book_map:
                     book_map[bid] = {"bookId": bid, "bookTitle": ch["bookTitle"], "chapters": []}

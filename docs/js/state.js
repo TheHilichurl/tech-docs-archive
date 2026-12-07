@@ -143,11 +143,28 @@ export function formatTimeVi(ts) {
   }
 }
 
-export function showToast(msg) {
+export function showToast(msg, action = null) {
   if (!els.toastNotice) return;
+  clearTimeout(state.toastTimer);
+  if (action?.label && typeof action.onClick === "function") {
+    els.toastNotice.classList.add("has-action");
+    els.toastNotice.innerHTML = `<span>${escapeHtml(msg)}</span><button type="button" class="toast-undo-btn" data-toast-action>${escapeHtml(action.label)}</button>`;
+    els.toastNotice.querySelector("[data-toast-action]")?.addEventListener("click", () => {
+      clearTimeout(state.toastTimer);
+      els.toastNotice.hidden = true;
+      els.toastNotice.classList.remove("has-action");
+      action.onClick();
+    }, { once: true });
+    els.toastNotice.hidden = false;
+    state.toastTimer = setTimeout(() => {
+      els.toastNotice.hidden = true;
+      els.toastNotice.classList.remove("has-action");
+    }, action.durationMs || 4500);
+    return;
+  }
+  els.toastNotice.classList.remove("has-action");
   els.toastNotice.textContent = msg;
   els.toastNotice.hidden = false;
-  clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => {
     els.toastNotice.hidden = true;
   }, 2800);

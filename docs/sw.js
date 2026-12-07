@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'techdocs-';
-const CACHE_VERSION = 'techdocs-20261208-034125';
+const CACHE_VERSION = 'techdocs-20261208-041619';
 const CACHE_NAME = `${CACHE_PREFIX}cache-${CACHE_VERSION}`;
 const ACTIVE_CACHES = [CACHE_NAME];
 

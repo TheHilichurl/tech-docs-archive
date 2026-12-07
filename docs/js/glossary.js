@@ -13,8 +13,12 @@ import {
 
 const KNOWN_TERMS_KEY = "techdocs_known_terms";
 const SKIP_ANCESTOR_SELECTOR =
-  "pre, code, svg, math, a, button, h1, h2, h3, h4, h5, h6, .code-wrapper, .lab-trigger-card, .katex, .katex-display, .bm-inline-tag, .callout-header, figcaption, .glossary-term-inline, script, style";
+  "pre, code, svg, math, a, button, h1, h2, h3, h4, h5, h6, .code-wrapper, .lab-trigger-card, .katex, .katex-display, .bm-inline-tag, .callout-header, figcaption, .glossary-term-inline, .glossary-term, script, style";
+const CODE_SKIP_ANCESTOR_SELECTOR =
+  "pre, svg, math, a, button, h1, h2, h3, h4, h5, h6, .code-wrapper, .lab-trigger-card, .katex, .katex-display, .bm-inline-tag, .callout-header, figcaption, .glossary-term-inline, script, style";
 const PROSE_ANCESTOR_SELECTOR = "p, li, td, th, blockquote, dd";
+const PURE_ACRONYM_RE = /^[A-Z][A-Z0-9]{1,5}$/;
+const MIXED_COLLIDE_CS = new Set(["CoW", "RoPE", "OoO", "SoA", "AoS", "Smi", "L1d", "L1i", "W^X", "Drop", "Pod", "Eio", "MoE"]);
 
 const mobileMQ = window.matchMedia("(max-width: 768px)");
 
@@ -64,11 +68,20 @@ export function isTermKnown(termId) {
 function unwrapKnownTermInReader(termId) {
   const bodyEl = document.querySelector(".chapter-body");
   if (!bodyEl || !termId) return;
-  bodyEl.querySelectorAll(`.glossary-term-inline[data-term-id="${CSS.escape(String(termId))}"]`).forEach((span) => {
+  const escapedId = CSS.escape(String(termId));
+  bodyEl.querySelectorAll(`.glossary-term-inline[data-term-id="${escapedId}"]`).forEach((span) => {
     const parent = span.parentNode;
     if (!parent) return;
     parent.replaceChild(document.createTextNode(span.textContent || ""), span);
     parent.normalize();
+  });
+  bodyEl.querySelectorAll(`.glossary-code-term[data-term-id="${escapedId}"]`).forEach((codeEl) => {
+    codeEl.classList.remove("glossary-term", "glossary-code-term");
+    codeEl.removeAttribute("data-term-id");
+    codeEl.removeAttribute("data-term-source");
+    codeEl.removeAttribute("tabindex");
+    codeEl.removeAttribute("role");
+    codeEl.removeAttribute("title");
   });
 }
 
@@ -85,7 +98,10 @@ export function markTermKnown(termId) {
   if (isGlossaryDrawerOpen()) paintGlossaryDrawerBody();
 
   window.dispatchEvent(new CustomEvent("td:known-terms-changed", { detail: { termId: id, known: true } }));
-  showToast("Đã đánh dấu đã biết — ẩn gạch chân thuật ngữ này.");
+  showToast("Đã đánh dấu đã biết — ẩn gạch chân thuật ngữ này.", {
+    label: "Hoàn tác",
+    onClick: () => unmarkTermKnown(id),
+  });
 }
 
 export function unmarkTermKnown(termId) {
@@ -150,8 +166,8 @@ function getMatchTermsForEntry(t) {
   return [...new Set(phrases.map((x) => String(x || "").trim()).filter(Boolean))];
 }
 
-function isAcronymToken(str) {
-  return /^[A-Z0-9-]{2,5}$/.test(str);
+function isCaseSensitivePhrase(str) {
+  return PURE_ACRONYM_RE.test(str) || MIXED_COLLIDE_CS.has(str);
 }
 
 export function clearChapterGlossaryAnnotations(bodyEl) {
@@ -163,8 +179,9 @@ export function clearChapterGlossaryAnnotations(bodyEl) {
     parent.normalize();
   });
   bodyEl.querySelectorAll(".glossary-code-term").forEach((codeEl) => {
-    codeEl.classList.remove("glossary-code-term");
+    codeEl.classList.remove("glossary-term", "glossary-code-term");
     codeEl.removeAttribute("data-term-id");
+    codeEl.removeAttribute("data-term-source");
     codeEl.removeAttribute("tabindex");
     codeEl.removeAttribute("role");
     codeEl.removeAttribute("title");
@@ -180,29 +197,49 @@ function getCompiledMatchers(bookId, chId, bookTerms, sharedTerms, knownSet) {
   const csMap = new Map();
   const ciMap = new Map();
 
-  // Prioritize per-book current chapter terms, then shared foundational CS terms
+  const sharedById = new Map();
+  for (const st of sharedTerms) {
+    if (st?.id) sharedById.set(st.id, st);
+  }
+  const mergedSharedIds = new Set();
+
+  // Prioritize per-book current chapter terms, merging shared aliases/matchTerms when IDs overlap
   const sortedBookTerms = [...bookTerms]
     .sort((a, b) => {
       const aInCh = Array.isArray(a.chapters) && a.chapters.includes(chId) ? 1 : 0;
       const bInCh = Array.isArray(b.chapters) && b.chapters.includes(chId) ? 1 : 0;
       return bInCh - aInCh;
     })
-    .map((t) => ({ ...t, _source: "book" }));
+    .map((bt) => {
+      const st = bt?.id ? sharedById.get(bt.id) : null;
+      if (!st) return { ...bt, _source: "book" };
+      mergedSharedIds.add(bt.id);
+      const mergedMatchTerms = [...new Set([...(bt.matchTerms || []), ...(st.matchTerms || [])])];
+      const mergedAliases = [...new Set([...(bt.aliases || []), ...(st.aliases || [])])];
+      return {
+        ...st,
+        ...bt,
+        matchTerms: mergedMatchTerms,
+        aliases: mergedAliases,
+        analogy: bt.analogy || st.analogy,
+        seeAlso: bt.seeAlso || st.seeAlso,
+        _source: "book",
+      };
+    });
 
-  const taggedShared = sharedTerms.map((t) => ({ ...t, _source: "shared" }));
+  const taggedShared = sharedTerms
+    .filter((t) => t?.id && !mergedSharedIds.has(t.id))
+    .map((t) => ({ ...t, _source: "shared" }));
   const allCandidates = [...sortedBookTerms, ...taggedShared];
 
   for (const t of allCandidates) {
     if (!t?.id || knownSet.has(String(t.id))) continue;
-    const isCaseSensitiveEntry = Boolean(t.caseSensitive);
 
     for (const phrase of getMatchTermsForEntry(t)) {
       if (phrase.length < 2) continue;
-      if (phrase.length === 2 && !isAcronymToken(phrase)) continue;
-      if (phrase.length < 3 && !isCaseSensitiveEntry && !isAcronymToken(phrase)) continue;
+      if (phrase.length === 2 && !PURE_ACRONYM_RE.test(phrase)) continue;
 
-      const forceCaseSensitive = isCaseSensitiveEntry || isAcronymToken(phrase);
-      if (forceCaseSensitive) {
+      if (isCaseSensitivePhrase(phrase)) {
         if (!csMap.has(phrase)) csMap.set(phrase, t);
       } else {
         const low = phrase.toLowerCase();
@@ -217,10 +254,10 @@ function getCompiledMatchers(bookId, chId, bookTerms, sharedTerms, knownSet) {
   let reCS = null;
   let reCI = null;
   if (csList.length) {
-    reCS = new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${csList.map(escapeRegExp).join("|")})(?![\\p{L}\\p{N}_-])`, "gu");
+    reCS = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${csList.map(escapeRegExp).join("|")})(?![\\p{L}\\p{N}_])`, "gu");
   }
   if (ciList.length) {
-    reCI = new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${ciList.map(escapeRegExp).join("|")})(?![\\p{L}\\p{N}_-])`, "giu");
+    reCI = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${ciList.map(escapeRegExp).join("|")})(?![\\p{L}\\p{N}_])`, "giu");
   }
 
   compiledMatcherCache = { sig: cacheSig, reCS, reCI, csMap, ciMap };
@@ -250,23 +287,11 @@ export async function annotateChapterGlossary(bodyEl, bookId, chId) {
 
   const knownSet = getKnownTermIds();
   const { reCS, reCI, csMap, ciMap } = getCompiledMatchers(bookId, chId, bookTerms, sharedTerms, knownSet);
-  if (!reCS && !reCI) return;
-
-  const getSectionKey = (node) => {
-    let top = node.parentElement;
-    while (top && top.parentElement !== bodyEl) {
-      top = top.parentElement;
-    }
-    if (!top) return 0;
-    let sec = 0;
-    let cur = bodyEl.firstElementChild;
-    while (cur) {
-      if (cur.tagName === "H2") sec++;
-      if (cur === top) return sec;
-      cur = cur.nextElementSibling;
-    }
-    return sec;
-  };
+  const t0 = performance.now();
+  if (!reCS && !reCI) {
+    window.__tdLastAnnotateMs = Math.round((performance.now() - t0) * 100) / 100;
+    return;
+  }
 
   const walker = document.createTreeWalker(bodyEl, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
@@ -283,15 +308,7 @@ export async function annotateChapterGlossary(bodyEl, bookId, chId) {
   let n;
   while ((n = walker.nextNode())) textNodes.push(n);
 
-  const seenPerSection = new Map();
   for (const textNode of textNodes) {
-    const secKey = getSectionKey(textNode);
-    let seenInSec = seenPerSection.get(secKey);
-    if (!seenInSec) {
-      seenInSec = new Set();
-      seenPerSection.set(secKey, seenInSec);
-    }
-
     const text = textNode.nodeValue;
     const rawHits = [];
 
@@ -317,13 +334,11 @@ export async function annotateChapterGlossary(bodyEl, bookId, chId) {
 
     if (!rawHits.length) continue;
 
-    rawHits.sort((a, b) => a.start - b.start || b.prio - a.prio || (b.end - b.start) - (a.end - a.start));
+    rawHits.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start) || b.prio - a.prio);
     const matches = [];
     let lastEnd = -1;
     for (const hit of rawHits) {
       if (hit.start < lastEnd) continue;
-      if (seenInSec.has(hit.term.id)) continue;
-      seenInSec.add(hit.term.id);
       matches.push(hit);
       lastEnd = hit.end;
       if (hit.term._source === "book") {
@@ -340,7 +355,7 @@ export async function annotateChapterGlossary(bodyEl, bookId, chId) {
         frag.appendChild(document.createTextNode(text.slice(cursor, hit.start)));
       }
       const span = document.createElement("span");
-      span.className = "glossary-term-inline";
+      span.className = "glossary-term glossary-term-inline";
       span.dataset.termId = hit.term.id;
       span.dataset.termSource = hit.term._source;
       span.tabIndex = 0;
@@ -354,6 +369,26 @@ export async function annotateChapterGlossary(bodyEl, bookId, chId) {
     }
     textNode.parentNode?.replaceChild(frag, textNode);
   }
+
+  bodyEl.querySelectorAll("code").forEach((codeEl) => {
+    if (codeEl.children.length > 0) return;
+    if (codeEl.closest(CODE_SKIP_ANCESTOR_SELECTOR)) return;
+    if (!codeEl.closest(PROSE_ANCESTOR_SELECTOR)) return;
+    const raw = (codeEl.textContent || "").trim();
+    if (!raw || raw.length < 2 || raw.length > 54) return;
+    const matched = csMap.get(raw) || ciMap.get(raw.toLowerCase())?.term || null;
+    if (!matched || knownSet.has(String(matched.id))) return;
+    codeEl.classList.add("glossary-term", "glossary-code-term");
+    codeEl.dataset.termId = matched.id;
+    codeEl.dataset.termSource = matched._source;
+    codeEl.tabIndex = 0;
+    codeEl.setAttribute("role", "button");
+    if (matched._source === "book") {
+      drawerState.chapterTermIds.add(matched.id);
+    }
+  });
+
+  window.__tdLastAnnotateMs = Math.round((performance.now() - t0) * 100) / 100;
 }
 
 async function resolveTermById(termId, bookId, preferredSource = "") {
