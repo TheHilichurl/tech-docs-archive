@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'techdocs-20261207-080012';
+const CACHE_VERSION = 'techdocs-20261208-030316';
 const CACHE_NAME = `techdocs-cache-${CACHE_VERSION}`;
 
 const APP_SHELL_ASSETS = [

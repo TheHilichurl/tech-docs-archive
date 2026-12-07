@@ -175,9 +175,11 @@ def main():
         if not chapters:
             errors.append(f"[{bid}] Zero chapters in manifest")
 
-        # Strict Language Docs structural gate (exact 6 chapters)
-        if btype == "language" and len(chapters) != 6:
-            errors.append(f"[{bid}] Language doc must have exactly 6 chapters, found {len(chapters)}")
+        # Strict Language Docs structural gate (exact 7 chapters: ch00 Practical Syntax + ch01-ch06)
+        if btype == "language" and len(chapters) != 7:
+            errors.append(f"[{bid}] Language doc must have exactly 7 chapters (00-06), found {len(chapters)}")
+        elif btype == "language" and chapters[0].get("id") != "00":
+            errors.append(f"[{bid}] Language doc first chapter must have id '00', found {chapters[0].get('id')}")
 
         total_words = 0
         total_concepts = 0
@@ -232,7 +234,9 @@ def main():
                 if wc < 1100:
                     errors.append(f"[{bid}] ch{cid} too short ({wc} words < 1100 minimum)")
                 code_blocks = html.count('class="code-wrapper"')
-                if cid in ("01", "02", "03", "04", "05") and code_blocks < 2:
+                if cid == "00" and code_blocks < 4:
+                    errors.append(f"[{bid}] ch00 has only {code_blocks} code block(s) (min 4)")
+                elif cid in ("01", "02", "03", "04", "05") and code_blocks < 2:
                     errors.append(f"[{bid}] ch{cid} has only {code_blocks} code block(s) (min 2)")
                 if cid == "06":
                     h2_headings = [t for t in data.get("toc", []) if t.get("level") == 2]
