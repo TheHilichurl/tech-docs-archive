@@ -74,12 +74,17 @@ Trước khi sinh bất kỳ Sub-Agent nào, Orchestrator bắt buộc chạy 3 
 
 Giao cho **1 Sub-Agent độc lập cho mỗi cuốn** để tạo `content/books/<slug>/` bám sát 100% schema của `_template`.
 
-### 4.1. Cấu trúc Bắt buộc: `Ch.00` (Bước đệm) + `Ch.01..0N` (Chiều sâu)
+### 4.1. Chuẩn 3 Loại Tài liệu (`docKind`) & Cấu trúc `Ch.00` + `Ch.01..0N`
 
-| Loại tài liệu | Yêu cầu bắt buộc cho `Ch.00` | Yêu cầu cho các chương `Ch.01` – `Ch.0N` |
+- **`language` (27 cuốn `lang-*`):** `Ch.00` là *Cẩm nang Cú pháp Thực chiến* (cài toolchain tối thiểu, bảng tra cú pháp cốt lõi, quản lý gói/build, 1 bài toán 40–60 dòng chạy được ngay, bảng định hướng `Ch.01+`); `Ch.01`–`Ch.06` đi sâu mô hình kiểu, quản lý bộ nhớ, runtime/compiler, ABI/FFI, đồng thời và phản biện 2026.
+- **`adapted-book` (13 cuốn chuyển thể/gốc: `ostep`, `xv6-os`, `re4b`, `game-hacking-2016`, `phrack-49-stack-smashing`, `ctf-wiki-re-pwn`, `agner-optimizing-assembly`, `owasp-wstg`, `d2l`, `mml-book`, `llm-foundations-and-optimization`, `google-sre`, `twelve-factor-app`):** Giữ nguyên mạch chương và nội dung gốc (`CẤM` sửa `chapters/*.md` hoặc đổi `chapter.id`); dẫn đường kiến thức tiền đề qua trường `prerequisites` trong `meta.json`.
+- **`domain-guide` (mọi sách chuyên đề tự biên soạn từ đợt 12 cuốn tới trở đi):** Bắt buộc có `Ch.00` mở đầu trực quan (hành trình End-to-End, bản đồ kiến thức, 3–5 lệnh tự kiểm chứng, đủ `:::tip` và `:::note`) + `Ch.01`–`Ch.06+` phân tầng 3 lớp (tối thiểu 7 chương `00`–`06`), mỗi chương **`>= 2,500` từ** và **`>= 4` khối code/lệnh/sơ đồ**.
+
+| Loại tài liệu (`docKind`) | Yêu cầu bắt buộc cho `Ch.00` | Yêu cầu cho các chương `Ch.01` – `Ch.0N` |
 | :--- | :--- | :--- |
-| **Ngôn ngữ Lập trình (`lang-*`)** | **Cẩm nang Cú pháp Thực chiến từ số 0:** Cài toolchain tối thiểu (1–2 lệnh); bảng tra cú pháp cốt lõi (biến, kiểu, luồng điều khiển, hàm, struct/class, xử lý lỗi); quản lý gói/build; **1 bài toán thực tế hoàn chỉnh (40–60 dòng)** chạy được ngay; và bảng định hướng đọc tiếp `Ch.01+`. *(Với bộ gộp nhiều ngôn ngữ, dùng bảng đối chiếu song song + 1 ví dụ đại diện).* | Đi sâu vào mô hình kiểu, quản lý bộ nhớ, ABI/FFI, đồng thời/bất đồng bộ, runtime/VM/JIT, tối ưu hóa thực chiến và hệ sinh thái 2026. |
-| **Chuyên khảo CS / Hệ thống / Toán / AI** | **Khung Tư duy theo Mạch Nhân quả:** Không viết kiểu bảng từ điển rời rạc. Trình bày **3–4 nền móng sống còn** theo chuỗi *Tại sao tồn tại → Vận hành ra sao → Hình ảnh trực quan (Mental Model)* kèm ví dụ tối giản 10 dòng; dựng môi trường thực hành tối thiểu; và **bản đồ tiền đề** trỏ link nội bộ tới `Ch.00` của cuốn liên quan trong kho (vd: đọc OS thì xem trước `lang-c-cpp/00`). | Mỗi cuốn gồm **5–7 chương chuyên sâu**, bóc tách kiến trúc, thuật toán, giao thức, cấu trúc dữ liệu bộ nhớ/đĩa và các bẫy thực tế. |
+| **`language` (`lang-*`)** | **Cẩm nang Cú pháp Thực chiến từ số 0:** Cài toolchain tối thiểu (1–2 lệnh); bảng tra cú pháp cốt lõi (biến, kiểu, luồng điều khiển, hàm, struct/class, xử lý lỗi); quản lý gói/build; **1 bài toán thực tế hoàn chỉnh (40–60 dòng)** chạy được ngay; và bảng định hướng đọc tiếp `Ch.01+`. *(Với bộ gộp nhiều ngôn ngữ, dùng bảng đối chiếu song song + 1 ví dụ đại diện).* | Đi sâu vào mô hình kiểu, quản lý bộ nhớ, ABI/FFI, đồng thời/bất đồng bộ, runtime/VM/JIT, tối ưu hóa thực chiến và hệ sinh thái 2026. |
+| **`adapted-book` (13 cuốn nền tảng)** | Bảo toàn nguyên trạng mạch chương gốc (không tự ý chèn hay đánh số lại chương). Gắn đầy đủ `level` và `prerequisites` trong `meta.json` để điều hướng người đọc học phần đệm trước khi vào sách. | Giữ nguyên cấu trúc và `chapter.id` đã nghiệm thu; cập nhật tri thức mới qua các khối đối chiếu 2026 và `updates.json`. |
+| **`domain-guide` (Chuyên đề tự biên soạn mới)** | **Khung Nhập môn Trực quan End-to-End:** Trình bày bức tranh đầu–cuối theo mạch *Tại sao tồn tại → Vận hành ra sao → Mental Model*, bản đồ kiến thức, **3–5 lệnh tự kiểm chứng** thực hành được ngay, và bắt buộc có cả **`:::tip`** lẫn **`:::note`**. Tối thiểu `2,500` từ và `4` khối code/sơ đồ. | Tối thiểu 6 chương chuyên sâu (`01`–`06+`, tổng `>= 7` chương từ `00`), phân tầng 3 lớp rõ ràng, mỗi chương **`>= 2,500` từ** và **`>= 4` khối code/lệnh/sơ đồ**. |
 
 ### 4.2. Luật Phân tầng 3 Lớp (Progressive Disclosure) trong từng Mục lớn
 Để cùng một trang tài liệu mà người mới không bị "ngợp" còn người đi làm không thấy "nông", mỗi mục trọng tâm trong `Ch.01+` phải đi theo đúng thứ tự:
@@ -93,6 +98,23 @@ Giao cho **1 Sub-Agent độc lập cho mỗi cuốn** để tạo `content/book
 - **Cụ thể thay vì mô tả sáo rỗng:** Dùng bảng dữ liệu, sơ đồ ASCII/luồng bước, mã nguồn chạy được và số liệu thực thay cho các đoạn khen ngợi chung chung.
 - **Chống lặp nội dung xuyên kho:** Kiểm tra danh mục sách đang có trong `content/books/`. Nếu chủ đề đã được mổ xẻ sâu ở cuốn khác (vd: Slotted Page/MVCC của PostgreSQL ở `lang-sql`, vi kiến trúc x86-64 ở `agner-optimizing-assembly`), chỉ tóm tắt nguyên lý tổng quát và **tham chiếu chéo** thay vì viết lặp lại.
 - **Nghiệm thu & Checkpoint Giai đoạn 1:** Kiểm tra cú pháp JSON/Markdown của riêng `content/books/<slug>/` bằng terminal → Ghi `src/labs/entries/_books/<slug>.done.json` (`{"status":"done","slug":"<slug>","chapters":<N>}`) → Trả về Orchestrator đúng 1 dòng: `BOOK_DONE: <slug> (<N> chapters)`.
+
+### 4.4. Hệ thống `level` & `prerequisites` (Knowledge Graph) trong `meta.json`
+Để dẫn đường học tập rõ ràng mà vẫn giữ tương thích ngược 100% với bộ lọc `type` (`book`, `paper`, `article`, `language`, `domain-guide`) trên UI, mọi `meta.json` phải khai báo:
+- **`docKind`**: `"language"` | `"adapted-book"` | `"domain-guide"`.
+- **`level`**: `"beginner"` | `"intermediate"` | `"advanced"`.
+- **`prerequisites`**: mảng rỗng `[]` (không yêu cầu tiền đề) hoặc danh sách các object chuẩn:
+  ```json
+  {
+    "priority": "required | recommended",
+    "book": "<slug_tồn_tại_hoặc_null>",
+    "pendingBook": "<slug_dự_kiến_khi_book_là_null>",
+    "chapters": ["00"],
+    "label": "Tên ngắn kỹ năng / chủ đề cần nắm",
+    "reason": "1 câu giải thích rõ thiếu phần này sẽ tắc ở đâu trong sách."
+  }
+  ```
+- **Quy tắc nhất quán:** Khi `book != null` thì `book` và toàn bộ phần tử trong `chapters` phải tồn tại thật trong `content/books/`, đồ thị phụ thuộc toàn kho phải là **DAG không chu trình**; khi `book == null` bắt buộc có `pendingBook` không rỗng để UI render thẻ tĩnh *"Sắp bổ sung"* không gây link chết.
 
 ---
 
@@ -182,7 +204,10 @@ Khi toàn bộ Sub-Agent hoàn tất, Orchestrator chạy tuần tự 5 bước 
 - **Quy chuẩn UI/UX chung nếu có sửa giao diện:** Giữ phong cách tối giản, thoáng mắt, đồng bộ đủ 6 theme (mặc định Sepia ấm), Desktop dùng Modal (`880px`), Mobile (`<= 640px`) dùng Bottom Sheet (`82dvh` cho Labs, `<= 46dvh` cho Glossary Card) hỗ trợ `safe-area-inset-bottom`.
 
 ### Bước 3: Kiểm định Tĩnh (Static Quality Gate)
-- Chạy `scripts/verify_site.py`: bắt buộc pass 100% toàn bộ tài liệu trong `content/books/`, kiểm tra 0 link nội bộ gãy, 0 lỗi schema và 100% file trong `docs/labs/` vượt qua bài audit tĩnh (`BAD: 0`).
+- Chạy `scripts/verify_site.py`: bắt buộc pass 100% toàn bộ tài liệu trong `content/books/`, kiểm tra 0 link nội bộ gãy, 0 lỗi schema và 100% file trong `docs/labs/` vượt qua bài audit tĩnh (`BAD: 0`), đồng thời vượt qua đủ **3 cổng Knowledge Graph & `domain-guide`**:
+  1. **Cổng `domain-guide`:** Bắt buộc `chapters[0].id == "00"`, tối thiểu `7` chương (`00`–`06`), mỗi chương `>= 2,500` từ và `>= 4` khối `code-wrapper`, riêng `ch00` có đủ `callout-tip` và `callout-note`.
+  2. **Cổng xác thực `prerequisites`:** Mọi mục `book != null` phải trỏ tới `slug` và các `chapters` có thật trong `content/books/` (không tự phụ thuộc chính mình); mọi mục `book == null` bắt buộc có `pendingBook` không rỗng.
+  3. **DFS DAG Cycle Check:** Kiểm tra đồ thị phụ thuộc (`book != null`) trên toàn kho sách không chứa chu trình (`A -> ... -> A`).
 
 ### Bước 4: Kiểm thử Trình duyệt Thật bằng Playwright
 Chạy Playwright trực tiếp trên bản build `docs/` ở cả 2 viewport **`360x800` (Mobile)** và **`1280x800` (Desktop)**:
@@ -200,7 +225,7 @@ Chạy Playwright trực tiếp trên bản build `docs/` ở cả 2 viewport **
 
 ## 8. Mẫu Lệnh Kích hoạt Nhanh cho Người dùng
 
-Sau khi đặt file này vào gốc repo, mỗi lần muốn mở rộng thư viện bạn chỉ cần gửi 1 đoạn lệnh ngắn (khuyên dùng cấu hình Orchestrator `Carbon Medium` + Executor `Hydrogen Extra High`):
+Sau khi đặt file này vào gốc repo, mỗi lần muốn mở rộng thư viện bạn chỉ cần gửi 1 đoạn lệnh ngắn (khuyên dùng cấu hình Orchestrator `Neon High` + Executor `Hydrogen Extra High`):
 
 - **Thêm 1 hoặc nhiều tài liệu mới (Full Pipeline):**
   > Đọc `AGENTS.md` và chạy trọn gói quy trình bổ sung các tài liệu sau: `<slug-1>`, `<slug-2>`, ... (đủ `Ch.00`, cấu trúc 3 lớp, Interactive Labs xác thực terminal, trích xuất Glossary nếu đã có, kiểm định Playwright + `getBBox` và deploy live).

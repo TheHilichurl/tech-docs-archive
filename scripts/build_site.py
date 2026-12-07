@@ -624,6 +624,13 @@ def build_book(book_dir, global_search, chapter_corpus):
         })
         print(f"  [{book_id}] ch{ch_id}.json | {word_count:6d} words | {concept_cnt:2d} concepts | {modern_cnt:2d} 2026 | {fig_cnt} figs")
 
+    doc_kind = cfg.get("docKind") or (
+        "domain-guide" if book_type == "domain-guide"
+        else ("language" if book_type == "language" else "adapted-book")
+    )
+    level = cfg.get("level", "beginner" if doc_kind == "language" else "intermediate")
+    prerequisites = cfg.get("prerequisites", [])
+
     manifest = {
         "id": book_id,
         "title": cfg["title"],
@@ -633,6 +640,9 @@ def build_book(book_dir, global_search, chapter_corpus):
         "publishedYear": cfg.get("publishedYear"),
         "analysisYear": cfg.get("analysisYear", 2026),
         "type": book_type,
+        "docKind": doc_kind,
+        "level": level,
+        "prerequisites": prerequisites,
         "lang": cfg.get("lang", "en"),
         "tags": book_tags,
         "category": cfg.get("category", "Kỹ thuật"),
@@ -667,6 +677,9 @@ def build_book(book_dir, global_search, chapter_corpus):
         "publishedYear": cfg.get("publishedYear"),
         "analysisYear": cfg.get("analysisYear", 2026),
         "type": book_type,
+        "docKind": doc_kind,
+        "level": level,
+        "prerequisites": prerequisites,
         "lang": cfg.get("lang", "en"),
         "tags": book_tags,
         "category": cfg.get("category", "Kỹ thuật"),
@@ -746,7 +759,10 @@ def copy_frontend_sources():
     shutil.copytree(os.path.join(SRC_DIR, "js"), os.path.join(DOCS_DIR, "js"))
     src_labs = os.path.join(SRC_DIR, "labs")
     if os.path.isdir(src_labs):
-        shutil.copytree(src_labs, os.path.join(DOCS_DIR, "labs"), ignore=shutil.ignore_patterns("entries", ".tmp-*"))
+        shutil.copytree(src_labs, os.path.join(DOCS_DIR, "labs"), ignore=shutil.ignore_patterns("entries", "_books", ".tmp-*"))
+    for leaked in (os.path.join(DOCS_DIR, "labs", "entries"), os.path.join(DOCS_DIR, "data", "glossary-entries")):
+        if os.path.exists(leaked):
+            shutil.rmtree(leaked)
 
     src_icons = os.path.join(SRC_DIR, "icons")
     if os.path.isdir(src_icons):

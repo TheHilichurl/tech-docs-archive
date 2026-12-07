@@ -23,6 +23,13 @@ export const TYPE_LABELS = {
   paper: "Paper",
   article: "Classic Article",
   language: "Language Docs",
+  "domain-guide": "Domain Guide",
+};
+
+export const LEVEL_LABELS = {
+  beginner: "Cơ bản",
+  intermediate: "Trung cấp",
+  advanced: "Nâng cao",
 };
 
 export const ICONS = {

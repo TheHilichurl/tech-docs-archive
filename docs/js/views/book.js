@@ -1,5 +1,6 @@
 import {
   ICONS,
+  LEVEL_LABELS,
   STATUS_META,
   STORAGE_KEYS,
   TYPE_LABELS,
@@ -14,6 +15,35 @@ import {
   state,
   updateActiveNav,
 } from "../state.js";
+
+function isPrerequisiteCompleted(prereq) {
+  if (!prereq?.book) return false;
+  const readSet = new Set(state.readChapters);
+  let posMap = { ...state.readingPositions };
+  let lastReadMap = {};
+  try {
+    const rawRead = JSON.parse(localStorage.getItem(STORAGE_KEYS.readChapters) || "[]");
+    if (Array.isArray(rawRead)) rawRead.forEach((k) => readSet.add(String(k)));
+  } catch {}
+  try {
+    const rawPos = JSON.parse(localStorage.getItem(STORAGE_KEYS.positions) || "{}");
+    if (rawPos && typeof rawPos === "object") posMap = { ...posMap, ...rawPos };
+  } catch {}
+  try {
+    const rawLast = JSON.parse(localStorage.getItem("techdocs_last_read") || "{}");
+    if (rawLast && typeof rawLast === "object") lastReadMap = rawLast;
+  } catch {}
+
+  const chs = Array.isArray(prereq.chapters) && prereq.chapters.length ? prereq.chapters : ["01"];
+  return chs.every((cid) => {
+    const cStr = String(cid);
+    const k = posKey(prereq.book, cStr);
+    if (readSet.has(k)) return true;
+    if ((posMap[k]?.pct || 0) >= 80) return true;
+    const lastBook = lastReadMap[prereq.book];
+    return Boolean(lastBook && String(lastBook.chapterId) === cStr && (lastBook.pct || 0) >= 80);
+  });
+}
 
 export async function renderSidebar(bookId) {
   const manifest = await getManifest(bookId);
@@ -154,14 +184,64 @@ export async function renderBookOverview(bookId) {
     `;
   }).join("");
 
+  const prereqs = Array.isArray(m.prerequisites) ? m.prerequisites : [];
+  let prereqBoxHtml = "";
+  if (prereqs.length > 0) {
+    const cardsHtml = prereqs.map((p) => {
+      const isReq = p.priority === "required";
+      const priorityLabel = isReq ? "Bắt buộc" : "Nên biết";
+      const chList = Array.isArray(p.chapters) && p.chapters.length ? p.chapters : ["00"];
+      const chHint = chList.length === 1 ? `Ch.${chList[0]}` : `Ch.${chList.join(", ")}`;
+      if (p.book) {
+        const done = isPrerequisiteCompleted(p);
+        const statusHtml = done
+          ? `<span class="prereq-status is-done">✓ Đã qua</span>`
+          : `<span class="prereq-ch-hint">${escapeHtml(chHint)} →</span>`;
+        return `
+          <a href="#/book/${escapeHtml(p.book)}/chapter/${escapeHtml(chList[0])}" class="prereq-card is-linked ${done ? "is-done" : ""}" data-prereq-book="${escapeHtml(p.book)}">
+            <div class="prereq-card-top">
+              <span class="prereq-priority ${isReq ? "is-required" : "is-recommended"}">${priorityLabel}</span>
+              ${statusHtml}
+            </div>
+            <strong class="prereq-label">${escapeHtml(p.label || p.book)}</strong>
+            <p class="prereq-reason">${escapeHtml(p.reason || "")}</p>
+          </a>
+        `;
+      }
+      return `
+        <div class="prereq-card is-pending" data-prereq-pending="${escapeHtml(p.pendingBook || "")}">
+          <div class="prereq-card-top">
+            <span class="prereq-priority ${isReq ? "is-required" : "is-recommended"}">${priorityLabel}</span>
+            <span class="prereq-status is-pending">Sắp bổ sung</span>
+          </div>
+          <strong class="prereq-label">${escapeHtml(p.label || p.pendingBook || "")}</strong>
+          <p class="prereq-reason">${escapeHtml(p.reason || "")}</p>
+        </div>
+      `;
+    }).join("");
+
+    prereqBoxHtml = `
+      <div class="prereq-box" id="book-prereq-box">
+        <div class="prereq-head">
+          <span class="prereq-title">Trước khi đọc cuốn này</span>
+          <span class="prereq-sub">${prereqs.length} kiến thức tiền đề</span>
+        </div>
+        <div class="prereq-list">${cardsHtml}</div>
+      </div>
+    `;
+  }
+
+  const levelBadge = m.level && LEVEL_LABELS[m.level] ? ` · Cấp độ: ${LEVEL_LABELS[m.level]}` : "";
+
   els.main.innerHTML = `
     <div class="view-container">
       <section class="hero-grid">
         <div class="hero-content">
-          <div class="hero-badge"><span class="hero-badge-dot"></span>${escapeHtml(m.author)} · ${m.publishedYear || ""} → ĐỐI CHIẾU 2026</div>
+          <div class="hero-badge"><span class="hero-badge-dot"></span>${escapeHtml(m.author)} · ${m.publishedYear || ""} → ĐỐI CHIẾU 2026${escapeHtml(levelBadge)}</div>
           <h1>${escapeHtml(m.title)}</h1>
           <p class="hero-lead">${escapeHtml(m.summary)}</p>
           <div class="card-tags">${(m.tags || []).map((t) => `<span class="mini-tag">${escapeHtml(t)}</span>`).join("")}</div>
+          ${prereqBoxHtml}
           <div class="hero-actions">
             <a href="${escapeHtml(continueHref)}" class="btn-primary">${escapeHtml(continueLabel)} →</a>
             ${m.hasUpdates ? `<a href="#/book/${bookId}/updates" class="btn-secondary">${ICONS.shield} Báo cáo 2026</a>` : ""}

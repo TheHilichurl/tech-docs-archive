@@ -153,6 +153,13 @@ def main():
             errors.append(f"shared-glossary term [{gid}] has invalid seeAlso reference: {sa}")
 
     # Verify catalog & sync with sources.json
+    for leaked_name, leaked_path in (
+        ("docs/labs/entries", os.path.join(DOCS_DIR, "labs", "entries")),
+        ("docs/data/glossary-entries", os.path.join(DOCS_DIR, "data", "glossary-entries")),
+    ):
+        if os.path.exists(leaked_path):
+            errors.append(f"Build leaked internal checkpoint directory into public build: {leaked_name}")
+
     with open(os.path.join(DOCS_DIR, "data", "catalog.json"), "r", encoding="utf-8") as f:
         catalog = json.load(f)
     books = catalog.get("books", [])
@@ -167,12 +174,56 @@ def main():
             if s.get("status") == "done" and s["id"] not in compiled_ids:
                 errors.append(f"sources.json marks [{s['id']}] as done, but it is missing from catalog.json")
 
+    book_prereqs_map = {}
     for book_entry in books:
         bid = book_entry["id"]
         btype = book_entry.get("type", "book")
         bdata = os.path.join(DOCS_DIR, "data", "books", bid)
         with open(os.path.join(bdata, "manifest.json"), "r", encoding="utf-8") as f:
             manifest = json.load(f)
+
+        doc_kind = manifest.get("docKind")
+        level = manifest.get("level")
+        prereqs = manifest.get("prerequisites")
+        if doc_kind not in ("language", "adapted-book", "domain-guide"):
+            errors.append(f"[{bid}] Invalid or missing docKind: {doc_kind!r}")
+        if level not in ("beginner", "intermediate", "advanced"):
+            errors.append(f"[{bid}] Invalid or missing level: {level!r}")
+        if not isinstance(prereqs, list):
+            errors.append(f"[{bid}] prerequisites must be a JSON array, got {type(prereqs).__name__}")
+            prereqs = []
+        if book_entry.get("docKind") != doc_kind or book_entry.get("level") != level:
+            errors.append(f"[{bid}] catalog.json docKind/level mismatch with manifest.json")
+        book_prereqs_map[bid] = prereqs
+
+        for p_idx, pr in enumerate(prereqs):
+            if not isinstance(pr, dict):
+                errors.append(f"[{bid}] prerequisite[{p_idx}] must be an object")
+                continue
+            if pr.get("priority") not in ("required", "recommended"):
+                errors.append(f"[{bid}] prerequisite[{p_idx}] invalid priority: {pr.get('priority')!r}")
+            if not isinstance(pr.get("label"), str) or not pr["label"].strip():
+                errors.append(f"[{bid}] prerequisite[{p_idx}] missing label")
+            if not isinstance(pr.get("reason"), str) or not pr["reason"].strip():
+                errors.append(f"[{bid}] prerequisite[{p_idx}] missing reason")
+            pch = pr.get("chapters")
+            if not isinstance(pch, list) or not pch or not all(isinstance(x, str) and x.strip() for x in pch):
+                errors.append(f"[{bid}] prerequisite[{p_idx}] chapters must be a non-empty list of IDs")
+                pch = []
+            target_book = pr.get("book")
+            if target_book is not None:
+                if target_book == bid:
+                    errors.append(f"[{bid}] prerequisite[{p_idx}] self-dependency detected")
+                elif target_book not in valid_book_chapters:
+                    errors.append(f"[{bid}] prerequisite[{p_idx}] points to nonexistent book: {target_book!r}")
+                else:
+                    for req_cid in pch:
+                        if req_cid not in valid_book_chapters[target_book]:
+                            errors.append(f"[{bid}] prerequisite[{p_idx}] points to nonexistent chapter {target_book}/{req_cid}")
+            else:
+                pb = pr.get("pendingBook")
+                if not isinstance(pb, str) or not pb.strip():
+                    errors.append(f"[{bid}] prerequisite[{p_idx}] with book=null must specify non-empty pendingBook")
 
         # Glossary & Updates gates
         gp = os.path.join(bdata, "glossary.json")
@@ -203,11 +254,18 @@ def main():
         if not chapters:
             errors.append(f"[{bid}] Zero chapters in manifest")
 
-        # Strict Language Docs structural gate (exact 7 chapters: ch00 Practical Syntax + ch01-ch06)
+        # Strict Language Docs & Domain-Guide structural gates
         if btype == "language" and len(chapters) != 7:
             errors.append(f"[{bid}] Language doc must have exactly 7 chapters (00-06), found {len(chapters)}")
         elif btype == "language" and chapters[0].get("id") != "00":
             errors.append(f"[{bid}] Language doc first chapter must have id '00', found {chapters[0].get('id')}")
+
+        is_domain_guide = (doc_kind == "domain-guide" or btype == "domain-guide")
+        if is_domain_guide:
+            if len(chapters) < 7:
+                errors.append(f"[{bid}] domain-guide must have >= 7 chapters (00-06+), found {len(chapters)}")
+            elif chapters[0].get("id") != "00":
+                errors.append(f"[{bid}] domain-guide first chapter must have id '00', found {chapters[0].get('id')}")
 
         total_words = 0
         total_concepts = 0
@@ -273,6 +331,19 @@ def main():
                     if mc < 1:
                         errors.append(f"[{bid}] ch06 missing :::modern2026 evaluation block")
 
+            # Strict domain-guide per-chapter depth gates
+            if is_domain_guide:
+                if wc < 2500:
+                    errors.append(f"[{bid}] domain-guide ch{cid} too short ({wc} words < 2500 minimum)")
+                dg_code_blocks = html.count('class="code-wrapper"')
+                if dg_code_blocks < 4:
+                    errors.append(f"[{bid}] domain-guide ch{cid} has only {dg_code_blocks} code/diagram block(s) (min 4)")
+                if cid == "00":
+                    if "callout-tip" not in html:
+                        errors.append(f"[{bid}] domain-guide ch00 missing :::tip block")
+                    if "callout-note" not in html:
+                        errors.append(f"[{bid}] domain-guide ch00 missing :::note block")
+
         # Document-level anti-truncation gates
         if btype == "language":
             if total_words < 8500:
@@ -290,6 +361,14 @@ def main():
                 errors.append(f"[{bid}] Book/Article has only {total_modern} :::modern2026 blocks (min 4)")
 
         print(f"Verified [{bid:32s}] ({btype:8s}) | {len(chapters):2d} ch | {total_words:7,d} words | {total_concepts:2d}c/{total_modern:2d}m | {referenced_imgs:2d} webp")
+
+    # Gate 3: DFS DAG Cycle Check across Prerequisites Knowledge Graph
+    graph_errors = check_prerequisites_dag(book_prereqs_map)
+    errors.extend(graph_errors)
+    if not graph_errors:
+        with_pr = sum(1 for v in book_prereqs_map.values() if v)
+        edge_cnt = sum(1 for prs in book_prereqs_map.values() for p in prs if isinstance(p, dict) and p.get("book"))
+        print(f"Verified Prerequisites Knowledge Graph | {with_pr}/{len(book_prereqs_map)} books | {edge_cnt} linked edges | DFS DAG Cycle Check PASSED")
 
     # Verify zero forbidden raw/heavy files inside content/ or docs/
     allowed_icons_dir = os.path.normpath(os.path.join(DOCS_DIR, "icons"))
@@ -318,6 +397,36 @@ def main():
         raise SystemExit(1)
 
     print("ALL MULTI-DOC HUB QUALITY GATES PASSED SUCCESSFULLY.")
+
+
+def check_prerequisites_dag(book_prereqs_map):
+    state = {}  # 0/None=unvisited, 1=visiting, 2=visited
+    stack = []
+    cycle_errors = []
+
+    def dfs(node):
+        state[node] = 1
+        stack.append(node)
+        for pr in book_prereqs_map.get(node, []):
+            if not isinstance(pr, dict):
+                continue
+            nxt = pr.get("book")
+            if not nxt or nxt not in book_prereqs_map:
+                continue
+            st = state.get(nxt, 0)
+            if st == 1:
+                idx = stack.index(nxt)
+                cycle = " -> ".join(stack[idx:] + [nxt])
+                cycle_errors.append(f"Prerequisites DAG cycle detected: {cycle}")
+            elif st == 0:
+                dfs(nxt)
+        stack.pop()
+        state[node] = 2
+
+    for bid in sorted(book_prereqs_map):
+        if state.get(bid, 0) == 0:
+            dfs(bid)
+    return cycle_errors
 
 
 if __name__ == "__main__":

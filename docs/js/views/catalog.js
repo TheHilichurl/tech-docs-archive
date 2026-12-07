@@ -122,7 +122,11 @@ export async function renderCatalog() {
   const visibleTags = showAllTags ? [...PRIMARY_TAGS, ...dynamicTags] : PRIMARY_TAGS;
   const f = state.catalogFilter;
 
-  const typeTabsHtml = ["all", "book", "paper", "article", "language"].map((tp) => {
+  const typeOrder = ["all", "book", "paper", "article", "language"];
+  if (c.books.some((b) => b.type === "domain-guide")) {
+    typeOrder.push("domain-guide");
+  }
+  const typeTabsHtml = typeOrder.map((tp) => {
     const cnt = tp === "all" ? c.books.length : c.books.filter((b) => b.type === tp).length;
     return `<button type="button" class="type-tab ${f.type === tp ? "active" : ""}" data-type-filter="${tp}">${TYPE_LABELS[tp]} (${cnt})</button>`;
   }).join("");
