@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CIL constrained.callvirt: Generic Không Boxing vs Bẫy ValueType</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+
+.mode-summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 480 350" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thành phần</th><th>Giá trị</th><th>Ý nghĩa kỹ thuật CLR</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "CIL constrained.callvirt: Generic Không Boxing vs Bẫy ValueType",
+  "subtitle": "Cách RyuJIT triệt tiêu Heap Boxing cho Struct triển khai Interface và chia sẻ mã __Canon cho Class",
+  "modes": [
+    {
+      "id": "struct-override",
+      "label": "FastStruct (Có override — 0B Box)",
+      "badge": "0B HEAP • DIRECT CALL",
+      "tone": "ok",
+      "summary": "FastStruct override ToString(): RyuJIT xóa bỏ boxing và phát lệnh CALL tĩnh truyền trực tiếp địa chỉ Stack ref T."
+    },
+    {
+      "id": "struct-no-override",
+      "label": "PlainStruct (Không override — Box 24B)",
+      "badge": "24B BOXING • VALUE TYPE TRAP",
+      "tone": "err",
+      "summary": "PlainStruct không override ToString(): buộc gọi System.ValueType.ToString nên RyuJIT phải gọi JIT_Box cấp 24B trên Gen0."
+    },
+    {
+      "id": "class-canon",
+      "label": "UserBox (Class — Chia sẻ __Canon)",
+      "badge": "0B EXTRA • __CANON VTABLE",
+      "tone": "info",
+      "summary": "Với Reference Type, CLR sinh duy nhất 1 bản mã máy Log<__Canon>; constrained. biến thành ldind.ref giải tham chiếu từ Stack."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Roslyn phát mã CIL đồng nhất (constrained. !!T)",
+      "explanation": "Ở pha biên dịch sang CIL, Roslyn chưa biết T là struct hay class nên chỉ phát đúng một chuỗi lệnh chung cho mọi kiểu. Lệnh ldarga.s 0 đẩy địa chỉ ô biến trên Stack chứ không phát lệnh box.",
+      "byMode": {
+        "struct-override": {
+          "explanation": "Hàm void Log<T>(T value) where T : IFormattable được Roslyn biên dịch sang cặp tiền tố ldarga.s 0 và constrained. !!T ngay trước callvirt. Ô Stack 0x7FFF001000E8 chứa trực tiếp giá trị struct FastStruct { Val = 42 } (4B + 4B padding).",
+          "statusBadge": "CIL: ldarga.s 0 + constrained.",
+          "statusTone": "info",
+          "cil": "ldarga.s 0 ; constrained. !!T ; callvirt IFormattable::ToString",
+          "native": "(Chưa JIT sang mã máy x64)",
+          "jitType": "Log<FastStruct> (Chờ RyuJIT)",
+          "rcxVal": "0x7FFF001000E8",
+          "heapAlloc": 0,
+          "dispatchMode": "Pending CIL",
+          "stackVal": "FastStruct { Val = 42 }",
+          "stackSub": "Nằm tại chỗ trên Stack (8B slot)",
+          "heapBoxVisible": false,
+          "heapObjAddr": "-",
+          "heapObjSub": "Không có cấp phát Heap",
+          "table": [
+            {
+              "k": "Stack Slot (RSP+0x28)",
+              "v": "0x7FFF001000E8 = {42}",
+              "note": "Giá trị struct nằm trực tiếp trên Stack"
+            },
+            {
+              "k": "Lệnh CIL #1",
+              "v": "ldarga.s 0",
+              "note": "Đẩy con trỏ quản lý (ref !!T) trỏ tới Stack slot"
+            },
+            {
+              "k": "Lệnh CIL #2",
+              "v": "constrained. !!T",
+              "note": "Tiền tố ủy quyền quyết định Box/Call cho RyuJIT"
+            },
+            {
+              "k": "Heap Boxing hiện tại",
+              "v": "0 bytes",
+              "note": "Chưa có bất kỳ đối tượng nào trên Gen0"
+            }
+          ]
+        },
+        "struct-no-override": {
+          "explanation": "Dù gọi qua generic Log<PlainStruct>, Roslyn vẫn phát đúng chuỗi CIL ldarga.s 0 → constrained. !!T → callvirt Object::ToString vì trình biên dịch chưa thay đổi chữ ký theo từng kiểu T cụ thể.",
+          "statusBadge": "CIL: ldarga.s 0 + constrained.",
+          "statusTone": "info",
+          "cil": "ldarga.s 0 ; constrained. !!T ; callvirt Object::ToString",
+          "native": "(Chưa JIT sang mã máy x64)",
+          "jitType": "Log<PlainStruct> (Chờ RyuJIT)",
+          "rcxVal": "0x7FFF001000E8",
+          "heapAlloc": 0,
+          "dispatchMode": "Pending CIL",
+          "stackVal": "PlainStruct { Val = 42 }",
+          "stackSub": "Nằm tại chỗ trên Stack (8B slot)",
+          "heapBoxVisible": false,
+          "heapObjAddr": "-",
+          "heapObjSub": "Chưa gọi JIT_Box",
+          "table": [
+            {
+              "k": "Stack Slot (RSP+0x28)",
+              "v": "0x7FFF001000E8 = {42}",
+              "note": "Giá trị struct PlainStruct nằm trên Stack"
+            },
+            {
+              "k": "Lệnh CIL #1",
+              "v": "ldarga.s 0",
+              "note": "Đẩy địa chỉ Stack (&value) lên Evaluation Stack"
+            },
+            {
+              "k": "Lệnh CIL #2",
+              "v": "constrained. !!T",
+              "note": "Sẽ kiểm tra xem PlainStruct có override ToString không"
+            },
+            {
+              "k": "Heap Boxing hiện tại",
+              "v": "0 bytes",
+              "note": "RyuJIT sẽ quyết định ở bước sau"
+            }
+          ]
+        },
+        "class-canon": {
+          "explanation": "Với T = UserBox (một class), ô Stack 0x7FFF001000E8 không chứa payload mà giữ tham chiếu 8 byte 0x02402008 trỏ tới đối tượng UserBox có sẵn trên Heap. Lệnh ldarga.s 0 đẩy địa chỉ của chính ô con trỏ trên Stack (T**).",
+          "statusBadge": "CIL: ldarga.s 0 (Ref-to-Ref)",
+          "statusTone": "info",
+          "cil": "ldarga.s 0 ; constrained. !!T ; callvirt Object::ToString",
+          "native": "(Chờ biên dịch Log<__Canon>)",
+          "jitType": "Log<__Canon> (Shared Code)",
+          "rcxVal": "0x7FFF001000E8",
+          "heapAlloc": 0,
+          "dispatchMode": "Pending CIL",
+          "stackVal": "ref UserBox = 0x02402008",
+          "stackSub": "Ô Stack giữ con trỏ 8B (ptr-to-heap)",
+          "heapBoxVisible": true,
+          "heapObjAddr": "0x02402008",
+          "heapObjSub": "Object đã có sẵn trên Heap (24B)",
+          "table": [
+            {
+              "k": "Stack Slot (RSP+0x28)",
+              "v": "0x02402008",
+              "note": "Giá trị là địa chỉ Heap +0x00 MethodTable*"
+            },
+            {
+              "k": "ldarga.s 0 trả về",
+              "v": "0x7FFF001000E8",
+              "note": "Con trỏ trỏ vào ô Stack chứa 0x02402008 (kiểu ref UserBox)"
+            },
+            {
+              "k": "Kiểu chia sẻ CLR",
+              "v": "__Canon",
+              "note": "Mọi class đều chung kích thước con trỏ 8B trên x64"
+            },
+            {
+              "k": "Extra Boxing",
+              "v": "0 bytes",
+              "note": "Reference type không bao giờ cần boxing"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "2. RyuJIT chuyên biệt hóa & tra cứu MethodTable",
+      "explanation": "Tại runtime, CLR dùng True Reified Generics để tra MethodTable của tham số kiểu !!T thật. Quyết định tối ưu hóa hoàn toàn phụ thuộc vào việc T là struct có override, struct kế thừa ValueType, hay class.",
+      "byMode": {
+        "struct-override": {
+          "explanation": "RyuJIT sinh bản mã máy riêng cho Log<FastStruct> và kiểm tra khe ToString trong MethodTable 0x7FF912008100. Nó xác nhận FastStruct đã tự định nghĩa thân hàm riêng và nhận con trỏ this dạng ref FastStruct.",
+          "statusBadge": "Lookup: Override Found!",
+          "statusTone": "ok",
+          "cil": "constrained. FastStruct -> MethodTable Lookup",
+          "native": "RyuJIT: HasOverride(FastStruct::ToString) == TRUE",
+          "jitType": "Log<FastStruct> (Specialized)",
+          "rcxVal": "0x7FFF001000E8",
+          "heapAlloc": 0,
+          "dispatchMode": "MethodTable Override = YES",
+          "stackVal": "FastStruct { Val = 42 }",
+          "stackSub": "MethodTable = 0x7FF912008100",
+          "heapBoxVisible": false,
+          "heapObjAddr": "-",
+          "heapObjSub": "Khỏi cần cấp phát Box!",
+          "table": [
+            {
+              "k": "Bản mã JIT",
+              "v": "Log<FastStruct>",
+              "note": "Chuyên biệt hóa riêng cho Value Type FastStruct"
+            },
+            {
+              "k": "MethodTable* !!T",
+              "v": "0x7FF912008100",
+              "note": "Khe ToString trỏ trực tiếp tới FastStruct::ToString"
+            },
+            {
+              "k": "Cần Object Header?",
+              "v": "KHÔNG",
+              "note": "Thân hàm do chính FastStruct viết, chỉ cần ref FastStruct"
+            },
+            {
+              "k": "Kết quả kiểm tra",
+              "v": "Bỏ qua box",
+              "note": "Chuẩn bị hạ thành lệnh CALL tĩnh"
+            }
+          ]
+        },
+        "struct-no-override": {
+          "explanation": "RyuJIT sinh bản mã máy cho Log<PlainStruct> và tra MethodTable 0x7FF912008400, nhưng phát hiện khe ToString vẫn trỏ về lớp cha System.ValueType::ToString. Hàm lớp cha này bắt buộc đối số this phải là Object Reference đầy đủ Header 16B.",
+          "statusBadge": "Lookup: Kế thừa ValueType!",
+          "statusTone": "warn",
+          "cil": "constrained. PlainStruct -> System.ValueType::ToString",
+          "native": "RyuJIT: HasOverride == FALSE -> Must Box!",
+          "jitType": "Log<PlainStruct> (Specialized + Box)",
+          "rcxVal": "0x7FFF001000E8",
+          "heapAlloc": 0,
+          "dispatchMode": "Kế thừa System.ValueType",
+          "stackVal": "PlainStruct { Val = 42 }",
+          "stackSub": "MethodTable = 0x7FF912008400",
+          "heapBoxVisible": false,
+          "heapObjAddr": "Sắp cấp 24B",
+          "heapObjSub": "ValueType.ToString đòi hỏi Header 16B",
+          "table": [
+            {
+              "k": "Bản mã JIT",
+              "v": "Log<PlainStruct>",
+              "note": "Chuyên biệt hóa riêng nhưng không thể tránh box"
+            },
+            {
+              "k": "Hàm đích phân giải",
+              "v": "System.ValueType::ToString",
+              "note": "Đọc Reflection trên Object Header để in tên kiểu"
+            },
+            {
+              "k": "Cần Object Header?",
+              "v": "CÓ (16B)",
+              "note": "Nếu truyền thẳng stack addr 0x7FFF... sẽ đọc nhầm rác làm SyncBlock!"
+            },
+            {
+              "k": "Kết quả kiểm tra",
+              "v": "Chèn JIT_Box",
+              "note": "Bắt buộc cấp phát hộp 24B trên Gen0 Heap"
+            }
+          ]
+        },
+        "class-canon": {
+          "explanation": "Thay vì sinh hàng trăm bản mã giống hệt nhau cho từng class, CLR nạp bản mã dùng chung Log<__Canon> và nhận diện !!T là Reference Type. Tiền tố constrained. được đơn giản hóa thành một lệnh giải tham chiếu con trỏ.",
+          "statusBadge": "Lookup: __Canon Shared Code",
+          "statusTone": "info",
+          "cil": "constrained. UserBox -> ldind.ref (Dereference)",
+          "native": "RyuJIT: IsReferenceType(__Canon) == TRUE",
+          "jitType": "Log<__Canon> (Shared Native)",
+          "rcxVal": "0x02402008",
+          "heapAlloc": 0,
+          "dispatchMode": "Dereference + Vtable",
+          "stackVal": "ref UserBox = 0x02402008",
+          "stackSub": "Giải tham chiếu lấy Heap Ref",
+          "heapBoxVisible": true,
+          "heapObjAddr": "0x02402008",
+          "heapObjSub": "Sẵn có Header 16B + MT* 0x7FF912009200",
+          "table": [
+            {
+              "k": "Bản mã JIT",
+              "v": "Log<__Canon>",
+              "note": "1 bản mã máy dùng chung cho mọi class (giảm code bloat)"
+            },
+            {
+              "k": "Vai trò constrained.",
+              "v": "Biến thành ldind.ref",
+              "note": "Biến T** trên Stack thành T* trỏ thẳng Heap"
+            },
+            {
+              "k": "Cần Boxing?",
+              "v": "KHÔNG",
+              "note": "Đối tượng class đã có sẵn 16B Header trên Heap"
+            },
+            {
+              "k": "Cơ chế gọi kế tiếp",
+              "v": "Virtual / Interface Stub",
+              "note": "Đọc MethodTable* từ [RCX] để nhảy đúng hàm"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "3. Hạ mã máy x64: Call trực tiếp hay CORINFO_HELP_BOX?",
+      "explanation": "Đây là bước quyết định chi phí bộ nhớ: với struct có override, RyuJIT chỉ nạp địa chỉ Stack vào thanh ghi RCX (0B heap); ngược lại nó phải gọi hàm trợ giúp cấp phát hộp 24 byte trên Gen0.",
+      "byMode": {
+        "struct-override": {
+          "explanation": "RyuJIT loại bỏ hoàn toàn lệnh box và callvirt: nó phát lệnh LEA RCX, [RSP+0x28] để đưa thẳng địa chỉ Stack 0x7FFF001000E8 làm con trỏ this, rồi phát lệnh CALL tĩnh thẳng tới địa chỉ mã máy của FastStruct.ToString.",
+          "statusBadge": "x64: LEA RCX + Direct CALL (0B)",
+          "statusTone": "ok",
+          "cil": "constrained. + callvirt -> ELIMINATED!",
+          "native": "lea rcx, [rsp+28h] ; call FastStruct::ToString",
+          "jitType": "Log<FastStruct> (Zero-Alloc)",
+          "rcxVal": "0x7FFF001000E8",
+          "heapAlloc": 0,
+          "dispatchMode": "Static Direct CALL",
+          "stackVal": "FastStruct { Val = 42 }",
+          "stackSub": "RCX trỏ thẳng vào đây (0x7FFF...)",
+          "heapBoxVisible": false,
+          "heapObjAddr": "-",
+          "heapObjSub": "0 bytes cấp phát trên Gen0!",
+          "table": [
+            {
+              "k": "Mã máy x64",
+              "v": "lea rcx,[rsp+28h]; call ...",
+              "note": "Không có rẽ nhánh ảo, CPU dự đoán nhánh 100%"
+            },
+            {
+              "k": "Thanh ghi RCX (this)",
+              "v": "0x7FFF001000E8",
+              "note": "Interior pointer trỏ thẳng vào biến trên Stack"
+            },
+            {
+              "k": "Heap Allocation",
+              "v": "0 bytes",
+              "note": "Triệt tiêu 100% chi phí boxing & GC"
+            },
+            {
+              "k": "Khả năng Inline",
+              "v": "CÓ (Rất cao)",
+              "note": "RyuJIT có thể inline luôn thân hàm ToString vào Log"
+            }
+          ]
+        },
+        "struct-no-override": {
+          "explanation": "RyuJIT chèn lời gọi CORINFO_HELP_BOX để cấp phát 24 byte trên Gen0 Heap tại 0x02401100: ghi 8B SyncBlockIndex, 8B MethodTable*, chép 4B Val=42 (+4B pad), rồi nạp địa chỉ 0x02401108 vào RCX trước khi callvirt.",
+          "statusBadge": "x64: JIT_Box (+24B Gen0!)",
+          "statusTone": "err",
+          "cil": "box PlainStruct ; callvirt Object::ToString",
+          "native": "call CORINFO_HELP_BOX ; mov rcx, rax ; call [rax+slot]",
+          "jitType": "Log<PlainStruct> (BOXED!)",
+          "rcxVal": "0x02401108",
+          "heapAlloc": 24,
+          "dispatchMode": "JIT_Box + Virtual Call",
+          "stackVal": "PlainStruct { Val = 42 }",
+          "stackSub": "Bị COPY từ Stack lên Gen0 Heap!",
+          "heapBoxVisible": true,
+          "heapObjAddr": "0x02401108",
+          "heapObjSub": "Header @ 0x02401100: 16B Hdr + 8B Val",
+          "table": [
+            {
+              "k": "Mã máy x64",
+              "v": "call CORINFO_HELP_BOX",
+              "note": "Tốn chu kỳ cấp phát Gen0 + ghi Header + memcpy"
+            },
+            {
+              "k": "Khối Box trên Gen0",
+              "v": "0x02401100..+0x18 (24B)",
+              "note": "-0x08 Sync(8B), 0x00 MT*(8B), +0x08 Val=42(4B)+Pad(4B)"
+            },
+            {
+              "k": "Thanh ghi RCX (this)",
+              "v": "0x02401108",
+              "note": "Trỏ tới +0x00 MethodTable* của bản sao trên Heap"
+            },
+            {
+              "k": "Heap Allocation",
+              "v": "24 bytes",
+              "note": "Nếu gọi trong vòng lặp 1 triệu lần -> 24 MB rác Gen0!"
+            }
+          ]
+        },
+        "class-canon": {
+          "explanation": "RyuJIT phát MOV RCX, [RSP+0x28] để lấy ngay con trỏ Heap 0x02402008 vào thanh ghi this (RCX), sau đó thực hiện gọi ảo qua bảng MethodTable ([RCX]) hoặc VSD interface stub mà không cấp phát thêm byte nào.",
+          "statusBadge": "x64: MOV RCX + Vtable Call (0B)",
+          "statusTone": "info",
+          "cil": "ldind.ref ; callvirt Object::ToString",
+          "native": "mov rcx, [rsp+28h] ; mov rax, [rcx] ; call [rax+40h]",
+          "jitType": "Log<__Canon> (Shared Vtable)",
+          "rcxVal": "0x02402008",
+          "heapAlloc": 0,
+          "dispatchMode": "Indirect Vtable Call",
+          "stackVal": "ref UserBox = 0x02402008",
+          "stackSub": "MOV RCX đọc địa chỉ từ ô này",
+          "heapBoxVisible": true,
+          "heapObjAddr": "0x02402008",
+          "heapObjSub": "Dùng lại đối tượng sẵn có (0B mới)",
+          "table": [
+            {
+              "k": "Mã máy x64",
+              "v": "mov rcx,[rsp+28h]; call [rax+40h]",
+              "note": "2 phép giải tham chiếu con trỏ để nhảy tới hàm đích"
+            },
+            {
+              "k": "Thanh ghi RCX (this)",
+              "v": "0x02402008",
+              "note": "Chính là tham chiếu UserBox sẵn có trên Heap"
+            },
+            {
+              "k": "Extra Boxing",
+              "v": "0 bytes",
+              "note": "Không tốn bộ nhớ mới mỗi lần gọi Log"
+            },
+            {
+              "k": "Tối ưu bổ sung",
+              "v": "Dynamic PGO (GDV)",
+              "note": "Nếu 99% là UserBox, Tier 1 có thể guard-inline"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "4. Hoàn tất thực thi & So sánh chi phí tổng thể",
+      "explanation": "Hàm đích đọc dữ liệu thông qua RCX và trả về chuỗi kết quả. Ghi nhớ nguyên tắc vàng của .NET: luôn override ToString, Equals, GetHashCode trên mọi struct để không rơi vào bẫy boxing ngầm.",
+      "byMode": {
+        "struct-override": {
+          "explanation": "FastStruct.ToString đọc thẳng trường Val = 42 từ địa chỉ Stack [RCX] với độ trễ L1 Cache và 0 byte rác trên Gen0. Hiệu năng cao ngang gọi hàm thông thường dù viết bằng mã generic tổng quát.",
+          "statusBadge": "Kết quả: 0B Heap • Không Boxing",
+          "statusTone": "ok",
+          "cil": "FastStruct::ToString(ref this) -> \"42\"",
+          "native": "mov eax, [rcx] ; ... (0B Heap, Inlineable)",
+          "jitType": "Log<FastStruct> Hoàn tất",
+          "rcxVal": "0x7FFF001000E8",
+          "heapAlloc": 0,
+          "dispatchMode": "Zero-Cost Generic",
+          "stackVal": "FastStruct { Val = 42 }",
+          "stackSub": "Đọc trực tiếp từ [RCX]",
+          "heapBoxVisible": false,
+          "heapObjAddr": "-",
+          "heapObjSub": "0B rác để GC phải dọn",
+          "table": [
+            {
+              "k": "Tổng Gen0 Boxed",
+              "v": "0 bytes",
+              "note": "Tối ưu cho Dictionary<MyKey, V>, List<T>, EqualityComparer<T>"
+            },
+            {
+              "k": "Lần nhảy gián tiếp",
+              "v": "0 (Direct CALL)",
+              "note": "Không tra vtable lúc chạy"
+            },
+            {
+              "k": "Ví dụ thực tế",
+              "v": "record struct / IEquatable<T>",
+              "note": "record struct tự sinh sẵn override nên miễn nhiễm bẫy này"
+            },
+            {
+              "k": "Bài học cốt lõi",
+              "v": "Override trên struct",
+              "note": "Luôn override ToString/Equals/GetHashCode cho struct tùy biến"
+            }
+          ]
+        },
+        "struct-no-override": {
+          "explanation": "System.ValueType.ToString chạy xong và khối 24 byte tại 0x02401100 lập tức trở thành rác mồ côi trên Gen0 đợi GC thu gom. Nếu gọi Log<PlainStruct> trong hot loop, ứng dụng sẽ nghẽn vì GC Gen0 liên tục.",
+          "statusBadge": "Cảnh báo: 24B Rác Gen0 / mỗi lần gọi!",
+          "statusTone": "err",
+          "cil": "System.ValueType::ToString() -> \"PlainStruct\"",
+          "native": "24B Boxed Object trở thành rác trên Gen0",
+          "jitType": "Log<PlainStruct> Hoàn tất",
+          "rcxVal": "0x02401108",
+          "heapAlloc": 24,
+          "dispatchMode": "Boxed (Rác Gen0)",
+          "stackVal": "PlainStruct { Val = 42 }",
+          "stackSub": "Bản gốc an toàn, bản sao thành rác",
+          "heapBoxVisible": true,
+          "heapObjAddr": "0x02401108",
+          "heapObjSub": "24B rác bị bỏ lại trên Gen0!",
+          "table": [
+            {
+              "k": "Tổng Gen0 Boxed",
+              "v": "24 bytes / lần gọi",
+              "note": "1 triệu lần gọi = 24,000,000 bytes (22.9 MB) rác"
+            },
+            {
+              "k": "Nguyên nhân gốc",
+              "v": "Thiếu override ToString()",
+              "note": "Không phải lỗi của generic mà do gọi vào System.ValueType"
+            },
+            {
+              "k": "Cách sửa triệt để",
+              "v": "override ToString() hoặc record struct",
+              "note": "Chỉ 1 dòng override giúp giảm từ 24B về 0B"
+            },
+            {
+              "k": "Cảnh báo tương tự",
+              "v": "struct.GetHashCode() / Equals()",
+              "note": "Struct mặc định dùng ValueType.Equals có thể box cả trường con!"
+            }
+          ]
+        },
+        "class-canon": {
+          "explanation": "UserBox.ToString chạy qua bảng ảo và trả về kết quả với 0 byte boxing phát sinh, đồng thời giữ dung lượng mã JIT nhỏ gọn nhờ chia sẻ Log<__Canon>. Nhược điểm duy nhất là một bước đọc con trỏ gián tiếp trừ khi Dynamic PGO tối ưu GDV.",
+          "statusBadge": "Kết quả: 0B Box • Chia sẻ __Canon",
+          "statusTone": "info",
+          "cil": "UserBox::ToString() -> \"UserBox(42)\"",
+          "native": "0B extra alloc, shared Log<__Canon> body",
+          "jitType": "Log<__Canon> Hoàn tất",
+          "rcxVal": "0x02402008",
+          "heapAlloc": 0,
+          "dispatchMode": "Shared Vtable Dispatch",
+          "stackVal": "ref UserBox = 0x02402008",
+          "stackSub": "Không tạo rác mới",
+          "heapBoxVisible": true,
+          "heapObjAddr": "0x02402008",
+          "heapObjSub": "0B cấp phát thêm từ lời gọi Log",
+          "table": [
+            {
+              "k": "Extra Boxing",
+              "v": "0 bytes",
+              "note": "Class đã nằm sẵn trên Heap nên không cần box"
+            },
+            {
+              "k": "Bộ nhớ mã máy JIT",
+              "v": "1x __Canon",
+              "note": "List<string>, List<object>, List<UserBox> dùng chung 1 mã máy"
+            },
+            {
+              "k": "So sánh với Java Erasure",
+              "v": "CLR giữ Type thật",
+              "note": "typeof(T) vẫn trả chính xác UserBox dù chạy qua __Canon"
+            },
+            {
+              "k": "So sánh Struct vs Class",
+              "v": "0B copy vs 0B box",
+              "note": "Struct có override nhanh hơn nhờ gọi tĩnh & inline"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  switch (tone) {
+    case "ok": return { fill: "var(--ok-bg)", stroke: "var(--ok)", text: "var(--ok)" };
+    case "warn": return { fill: "var(--warn-bg)", stroke: "var(--warn)", text: "var(--warn)" };
+    case "err": return { fill: "var(--err-bg)", stroke: "var(--err)", text: "var(--err)" };
+    case "info": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "accent": return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+    case "hdr": return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+    case "mt": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "meta": return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--muted)" };
+    case "elem": return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--text)" };
+    default: return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+  }
+}
+
+function clipText(s, maxLen) {
+  const str = String(s || "");
+  return str.length > maxLen ? str.slice(0, maxLen - 1) + "…" : str;
+}
+
+const state = { modeIdx: 0, stepIdx: 0 };
+
+function renderShell() {
+  const mode = LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+  const steps = LAB_DATA.steps;
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const stepObj = steps[state.stepIdx];
+  const mData = stepObj.byMode[mode.id];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.tone || "info");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = mData.statusBadge;
+  stBadge.className = "badge " + (mData.statusTone || "info");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = stepObj.title;
+  document.getElementById("stepExplain").textContent = mData.explanation || stepObj.explanation;
+  document.getElementById("stepCode").textContent = mData.codeLine || "";
+
+  renderDiagram(mode, stepObj, mData);
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = (mData.table || []).map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.k)}</strong></td><td class="mono">${escHtml(r.v)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+function renderDiagram(mode, stepObj, m) {
+  const svg = document.getElementById("diagram");
+  const out = [];
+
+  // Top Pipeline Strip: CIL -> RyuJIT
+  out.push(`<rect x="8" y="8" width="220" height="72" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="16" y="25" font-size="10" font-weight="700" fill="var(--muted)">1. MÃ TRUNG GIAN CIL (ROSLYN)</text>`);
+  const cilParts = String(m.cil || "").split(";");
+  out.push(`<text x="16" y="45" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--info)">${escHtml(clipText((cilParts[0] || "").trim(), 30))}</text>`);
+  out.push(`<text x="16" y="64" font-size="10" font-family="var(--font-mono)" fill="var(--text)">${escHtml(clipText(cilParts.slice(1).join(";").trim(), 32))}</text>`);
+
+  out.push(`<path d="M 231 44 L 245 44" stroke="var(--accent)" stroke-width="2.2"/>`);
+  out.push(`<polygon points="244,40 251,44 244,48" fill="var(--accent)"/>`);
+
+  const jitTone = toneColors(m.statusTone);
+  out.push(`<rect x="252" y="8" width="220" height="72" rx="8" fill="${jitTone.fill}" stroke="${jitTone.stroke}" stroke-width="1.4"/>`);
+  out.push(`<text x="260" y="25" font-size="10" font-weight="700" fill="${jitTone.text}">2. RYUJIT: ${escHtml(clipText(m.jitType, 27))}</text>`);
+  const natParts = String(m.native || "").split(";");
+  out.push(`<text x="260" y="45" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--text)">${escHtml(clipText((natParts[0] || "").trim(), 31))}</text>`);
+  out.push(`<text x="260" y="64" font-size="10" font-family="var(--font-mono)" fill="var(--muted)">${escHtml(clipText(natParts.slice(1).join(";").trim(), 31))}</text>`);
+
+  // Left: Stack Slot + RCX
+  out.push(`<rect x="8" y="92" width="208" height="174" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="111" font-size="11" font-weight="700" fill="var(--text)">THREAD STACK (RSP+0x28)</text>`);
+  out.push(`<text x="18" y="126" font-size="9.5" font-family="var(--font-mono)" fill="var(--muted)">Địa chỉ ô: 0x7FFF001000E8</text>`);
+
+  out.push(`<rect x="16" y="135" width="192" height="58" rx="7" fill="var(--info-bg)" stroke="var(--info)" stroke-width="1.4"/>`);
+  out.push(`<text x="24" y="155" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--text)">${escHtml(clipText(m.stackVal, 26))}</text>`);
+  out.push(`<text x="24" y="176" font-size="9.5" fill="var(--muted)">${escHtml(clipText(m.stackSub, 30))}</text>`);
+
+  const rcxPointsHeap = m.rcxVal && m.rcxVal.startsWith("0x0240");
+  const rcxTone = rcxPointsHeap ? (m.heapAlloc > 0 ? toneColors("err") : toneColors("info")) : toneColors("ok");
+  out.push(`<rect x="16" y="204" width="192" height="52" rx="7" fill="${rcxTone.fill}" stroke="${rcxTone.stroke}" stroke-width="1.5"/>`);
+  out.push(`<text x="24" y="223" font-size="10.5" font-weight="700" fill="${rcxTone.text}">Thanh ghi RCX (con trỏ this)</text>`);
+  out.push(`<text x="24" y="242" font-size="11.5" font-weight="800" font-family="var(--font-mono)" fill="var(--text)">${escHtml(m.rcxVal)}</text>`);
+
+  // Right: Gen0 Managed Heap (Boxed or Empty)
+  out.push(`<rect x="246" y="92" width="226" height="174" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="256" y="111" font-size="11" font-weight="700" fill="var(--text)">GEN0 MANAGED HEAP</text>`);
+
+  if (!m.heapBoxVisible) {
+    out.push(`<rect x="256" y="124" width="206" height="132" rx="8" fill="var(--ok-bg)" stroke="var(--ok)" stroke-dasharray="5 3" stroke-width="1.5"/>`);
+    out.push(`<text x="359" y="168" font-size="16" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="var(--ok)">0 BYTES BOXING</text>`);
+    out.push(`<text x="359" y="192" font-size="10.5" font-weight="600" text-anchor="middle" fill="var(--text)">${escHtml(clipText(m.heapObjSub, 30))}</text>`);
+    out.push(`<text x="359" y="214" font-size="9.5" text-anchor="middle" fill="var(--muted)">RCX trỏ thẳng vào Stack local</text>`);
+    // Loop arrow from RCX back to Stack Value box
+    out.push(`<path d="M 16 230 C 4 230, 4 164, 15 164" fill="none" stroke="var(--ok)" stroke-width="2.2"/>`);
+    out.push(`<polygon points="12,160 18,164 12,168" fill="var(--ok)"/>`);
+  } else {
+    const isErrBox = m.heapAlloc > 0;
+    const hTone = isErrBox ? toneColors("err") : toneColors("info");
+    out.push(`<text x="462" y="111" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${hTone.text}">${isErrBox ? "BOXED 24B!" : "CLASS 24B"}</text>`);
+    // 3 rows for object layout
+    const rows = [
+      { off: "-0x08", lbl: "SyncBlockIndex (8B)", val: "0x00000000", fill: "var(--surface-alt)", stroke: "var(--border)" },
+      { off: "+0x00", lbl: "MethodTable* (this ->)", val: m.heapObjAddr, fill: hTone.fill, stroke: hTone.stroke },
+      { off: "+0x08", lbl: "Payload: Val=42 + Pad", val: "8 bytes", fill: "var(--surface)", stroke: hTone.stroke }
+    ];
+    let hy = 122;
+    rows.forEach((rw, idx) => {
+      out.push(`<rect x="256" y="${hy}" width="206" height="40" rx="6" fill="${rw.fill}" stroke="${rw.stroke}" stroke-width="${idx === 1 ? 1.8 : 1.2}"/>`);
+      out.push(`<text x="263" y="${hy + 16}" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--muted)">${rw.off}</text>`);
+      out.push(`<text x="304" y="${hy + 16}" font-size="10.5" font-weight="700" fill="var(--text)">${rw.lbl}</text>`);
+      out.push(`<text x="455" y="${hy + 32}" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${idx === 1 ? hTone.text : "var(--muted)"}">${escHtml(rw.val)}</text>`);
+      hy += 44;
+    });
+    if (rcxPointsHeap) {
+      out.push(`<path d="M 208 230 C 228 230, 228 186, 250 186" fill="none" stroke="${hTone.stroke}" stroke-width="2.4"/>`);
+      out.push(`<polygon points="249,182 256,186 249,190" fill="${hTone.stroke}"/>`);
+    }
+  }
+
+  // Bottom 3 Metric Cards
+  const allocTone = m.heapAlloc > 0 ? toneColors("err") : toneColors("ok");
+  const cards = [
+    { title: "HEAP BOXING", val: `${m.heapAlloc} bytes`, tone: allocTone },
+    { title: "CƠ CHẾ GỌI HÀM", val: clipText(m.dispatchMode, 22), tone: toneColors(m.statusTone) },
+    { title: "TỐI ƯU JIT", val: m.heapAlloc > 0 ? "Chống được bằng override" : (mode.id === "class-canon" ? "1x __Canon Code" : "Direct + Inlineable"), tone: toneColors("info") }
+  ];
+  cards.forEach((c, idx) => {
+    const cx = 8 + idx * 157;
+    out.push(`<rect x="${cx}" y="278" width="150" height="62" rx="8" fill="${c.tone.fill}" stroke="${c.tone.stroke}" stroke-width="1.3"/>`);
+    out.push(`<text x="${cx + 10}" y="297" font-size="9.5" font-weight="700" fill="var(--muted)">${c.title}</text>`);
+    out.push(`<text x="${cx + 10}" y="322" font-size="11.5" font-weight="800" font-family="var(--font-mono)" fill="${c.tone.text}">${escHtml(c.val)}</text>`);
+  });
+
+  svg.innerHTML = out.join("");
+}
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

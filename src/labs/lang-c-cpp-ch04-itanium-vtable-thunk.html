@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Đa kế thừa Itanium C++ ABI: Vtable Âm & Adjustor Thunk</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.asm-box {
+  margin: 0;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 44%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+.svg-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.svg-sans {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+
+  <section class="stage-card">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <span class="mode-badge" id="mode-badge"></span>
+    </div>
+
+    <svg class="diagram" id="diagram" viewBox="0 0 560 360" role="img" aria-label="Đa kế thừa Itanium C++ ABI: Vtable Âm & Adjustor Thunk"></svg>
+
+    <div class="controls">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box"></div>
+    <div class="pills-grid" id="pills-grid"></div>
+    <pre class="asm-box" id="asm-box" style="display:none"></pre>
+    <table class="state-table" id="state-table"></table>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Đa kế thừa Itanium C++ ABI: Vtable Âm & Adjustor Thunk",
+  "subtitle": "Theo dõi dịch chuyển B* pb = &d (+0x10), vptr phụ ở +0x10, offset_to_top = -16 và lệnh sub rdi, 0x10",
+  "objectLayout": [
+    {
+      "offset": "+0x00",
+      "addr": "0x7ff000",
+      "size": 8,
+      "name": "vptr_primary (A/D)",
+      "value": "0x404010",
+      "kind": "vptr"
+    },
+    {
+      "offset": "+0x08",
+      "addr": "0x7ff008",
+      "size": 4,
+      "name": "int A::a",
+      "value": "0x11",
+      "kind": "data"
+    },
+    {
+      "offset": "+0x0C",
+      "addr": "0x7ff00c",
+      "size": 4,
+      "name": "padding (căn 8B)",
+      "value": "4B pad",
+      "kind": "pad"
+    },
+    {
+      "offset": "+0x10",
+      "addr": "0x7ff010",
+      "size": 8,
+      "name": "vptr_secondary (B)",
+      "value": "0x404040",
+      "kind": "vptr2"
+    },
+    {
+      "offset": "+0x18",
+      "addr": "0x7ff018",
+      "size": 4,
+      "name": "int B::b",
+      "value": "0x22",
+      "kind": "data"
+    },
+    {
+      "offset": "+0x1C",
+      "addr": "0x7ff01c",
+      "size": 4,
+      "name": "int D::d",
+      "value": "0x33",
+      "kind": "data"
+    }
+  ],
+  "vtables": {
+    "primary": [
+      {
+        "rel": "-0x10",
+        "addr": "0x404000",
+        "label": "offset_to_top",
+        "value": "0"
+      },
+      {
+        "rel": "-0x08",
+        "addr": "0x404008",
+        "label": "&typeinfo(D)",
+        "value": "0x404100"
+      },
+      {
+        "rel": "+0x00",
+        "addr": "0x404010",
+        "label": "slot 0: &D::f_a",
+        "value": "0x401100"
+      },
+      {
+        "rel": "+0x08",
+        "addr": "0x404018",
+        "label": "slot 1: &D::f_b",
+        "value": "0x401140"
+      }
+    ],
+    "secondary": [
+      {
+        "rel": "-0x10",
+        "addr": "0x404030",
+        "label": "offset_to_top",
+        "value": "-16 (-0x10)"
+      },
+      {
+        "rel": "-0x08",
+        "addr": "0x404038",
+        "label": "&typeinfo(D)",
+        "value": "0x404100"
+      },
+      {
+        "rel": "+0x00",
+        "addr": "0x404040",
+        "label": "slot 0: &thunk_D::f_b",
+        "value": "0x401180"
+      }
+    ]
+  },
+  "modes": [
+    {
+      "id": "pb_call",
+      "label": "Gọi ảo pb->f_b() (Thunk)",
+      "badge": "Secondary Vptr + Thunk",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Khởi tạo D d trên Stack",
+          "explanation": "Đối tượng D chiếm 32 byte tại 0x7ff000 với hai con trỏ ẩn: vptr_primary ở +0x00 và vptr_secondary ở +0x10. Do A::a chỉ dài 4 byte, trình biên dịch chèn 4 byte padding tại +0x0C để vptr của B căn chỉnh chẵn 8 byte.",
+          "activePart": "object",
+          "activeSlot": "none",
+          "highlightFields": [
+            "+0x00",
+            "+0x10"
+          ],
+          "pointerArrow": "none",
+          "regs": {
+            "rdi (this)": "—",
+            "rax (vptr)": "—",
+            "rip": "0x401000 (main)",
+            "pb": "—"
+          },
+          "asm": "mov qword [0x7ff000], 0x404010 ; vptr_primary\nmov qword [0x7ff010], 0x404040 ; vptr_secondary",
+          "stateRows": [
+            {
+              "k": "Địa chỉ gốc &d",
+              "v": "0x7ff000 (sizeof = 32B)"
+            },
+            {
+              "k": "vptr_primary (+0x00)",
+              "v": "0x404010 -> slot 0"
+            },
+            {
+              "k": "vptr_secondary (+0x10)",
+              "v": "0x404040 -> slot 0"
+            },
+            {
+              "k": "Padding nội bộ",
+              "v": "4B tại +0x0C..+0x0F"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Gán B* pb = &d (+0x10)",
+          "explanation": "Khi ép kiểu sang lớp cha thứ hai B*, trình biên dịch tự động cộng +0x10 vào địa chỉ gốc (nếu khác nullptr) nên pb mang giá trị 0x7ff010. Thanh ghi tham số đầu rdi khi chuẩn bị gọi phương thức của B sẽ nhận 0x7ff010 thay vì 0x7ff000.",
+          "activePart": "pb_shift",
+          "activeSlot": "none",
+          "highlightFields": [
+            "+0x10"
+          ],
+          "pointerArrow": "pb_to_sub",
+          "regs": {
+            "rdi (this)": "0x7ff010 (B*)",
+            "rax (vptr)": "—",
+            "rip": "0x401018 (main)",
+            "pb": "0x7ff010 (&d + 0x10)"
+          },
+          "asm": "lea rdi, [rbp - 0x20 + 0x10] ; pb = 0x7ff010 (d != nullptr)",
+          "stateRows": [
+            {
+              "k": "Con trỏ gốc &d",
+              "v": "0x7ff000"
+            },
+            {
+              "k": "Con trỏ B* pb",
+              "v": "0x7ff010 (+0x10 byte)"
+            },
+            {
+              "k": "Thanh ghi rdi",
+              "v": "0x7ff010 (trỏ tới subobject B)"
+            },
+            {
+              "k": "Kiểm tra nullptr",
+              "v": "Nếu d == nullptr thì pb = 0x0"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Nạp vptr_secondary & Gọi slot 0",
+          "explanation": "Lời gọi pb->f_b() nạp 8 byte tại [rdi] tức 0x7ff010 vào rax, thu được địa chỉ 0x404040 của secondary vtable. Lệnh call [rax + 0x00] không nhảy thẳng vào D::f_b mà rẽ sang hàm cầu nối thunk_for_D::f_b tại 0x401180.",
+          "activePart": "sec_vtable",
+          "activeSlot": "sec:+0x00",
+          "highlightFields": [
+            "+0x10"
+          ],
+          "pointerArrow": "sec_to_thunk",
+          "regs": {
+            "rdi (this)": "0x7ff010 (B*)",
+            "rax (vptr)": "0x404040",
+            "rip": "0x401180 (thunk)",
+            "pb": "0x7ff010"
+          },
+          "asm": "mov rax, [rdi]   ; rax = 0x404040 (vptr_secondary)\ncall [rax + 0x00] ; nhảy tới 0x401180 (thunk)",
+          "stateRows": [
+            {
+              "k": "Nạp [rdi]",
+              "v": "rax = 0x404040 (vptr_secondary)"
+            },
+            {
+              "k": "Mục slot 0 (+0x00)",
+              "v": "0x401180 (&thunk_for_D::f_b)"
+            },
+            {
+              "k": "Con trỏ this hiện tại",
+              "v": "0x7ff010 (chưa khớp D*)"
+            },
+            {
+              "k": "Vùng âm vptr[-2]",
+              "v": "offset_to_top = -16 (-0x10)"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Adjustor Thunk: sub rdi, 0x10",
+          "explanation": "Hàm thunk chỉ chạy đúng 2 lệnh hợp ngữ: trừ 0x10 khỏi rdi để kéo con trỏ this từ 0x7ff010 lùi về 0x7ff000. Sau đó lệnh jmp 0x401140 nhảy đuôi trực tiếp vào thân D::f_b mà không tốn thêm khung stack.",
+          "activePart": "thunk",
+          "activeSlot": "sec:+0x00",
+          "highlightFields": [
+            "+0x00",
+            "+0x10"
+          ],
+          "pointerArrow": "thunk_adjust",
+          "regs": {
+            "rdi (this)": "0x7ff000 (D*)",
+            "rax (vptr)": "0x404040",
+            "rip": "0x401140 (D::f_b)",
+            "pb": "0x7ff010"
+          },
+          "asm": "thunk_for_D::f_b:\n  sub rdi, 0x10   ; 0x7ff010 - 0x10 = 0x7ff000\n  jmp 0x401140    ; nhảy thẳng vào D::f_b",
+          "stateRows": [
+            {
+              "k": "Trước sub rdi, 0x10",
+              "v": "rdi = 0x7ff010"
+            },
+            {
+              "k": "Sau sub rdi, 0x10",
+              "v": "rdi = 0x7ff000 (&d)"
+            },
+            {
+              "k": "Lệnh nhảy đuôi",
+              "v": "jmp 0x401140 (không push RIP)"
+            },
+            {
+              "k": "Chi phí thêm",
+              "v": "1 ALU + 1 jump (không tốn stack)"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Thực thi D::f_b(this = 0x7ff000)",
+          "explanation": "Khi vào thân D::f_b, rdi đã bằng đúng địa chỉ gốc 0x7ff000 của đối tượng D hoàn chỉnh. Nhờ vậy hàm truy xuất chuẩn xác cả A::a tại [rdi+0x08] (= 0x11) lẫn D::d tại [rdi+0x1c] (= 0x33) mà không bị lệch 16 byte.",
+          "activePart": "body",
+          "activeSlot": "pri:+0x08",
+          "highlightFields": [
+            "+0x00",
+            "+0x08",
+            "+0x18",
+            "+0x1C"
+          ],
+          "pointerArrow": "this_to_d",
+          "regs": {
+            "rdi (this)": "0x7ff000 (D*)",
+            "rax (vptr)": "0x404040",
+            "rip": "0x401148 (D::f_b)",
+            "pb": "0x7ff010"
+          },
+          "asm": "mov eax, [rdi + 0x08] ; đọc A::a = 0x11\nadd eax, [rdi + 0x1c] ; cộng D::d = 0x33 -> 0x44",
+          "stateRows": [
+            {
+              "k": "this bên trong D::f_b",
+              "v": "0x7ff000 (khớp &d)"
+            },
+            {
+              "k": "Đọc A::a [rdi+0x08]",
+              "v": "0x7ff008 -> 0x11"
+            },
+            {
+              "k": "Đọc D::d [rdi+0x1c]",
+              "v": "0x7ff01c -> 0x33"
+            },
+            {
+              "k": "Tổng kết",
+              "v": "Truy cập chuẩn, không lệch offset"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dynamic_cast",
+      "label": "pa->f_a() & dynamic_cast",
+      "badge": "Primary Vptr + vptr[-2]",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Hai con trỏ A* pa và B* pb cùng trỏ d",
+          "explanation": "Đối tượng D d nằm tại 0x7ff000, nên con trỏ A* pa trỏ ngay đầu đối tượng tại 0x7ff000. Ngược lại B* pb phải trỏ vào subobject B tại 0x7ff010, nơi đặt vptr_secondary.",
+          "activePart": "object",
+          "activeSlot": "none",
+          "highlightFields": [
+            "+0x00",
+            "+0x10"
+          ],
+          "pointerArrow": "both_ptrs",
+          "regs": {
+            "rdi": "0x7ff000 / 0x7ff010",
+            "rax (vptr)": "—",
+            "rip": "0x401000",
+            "pa / pb": "0x7ff000 / 0x7ff010"
+          },
+          "asm": "A* pa = &d; ; pa = 0x7ff000 (+0x00)\nB* pb = &d; ; pb = 0x7ff010 (+0x10)",
+          "stateRows": [
+            {
+              "k": "A* pa",
+              "v": "0x7ff000 (offset +0x00)"
+            },
+            {
+              "k": "B* pb",
+              "v": "0x7ff010 (offset +0x10)"
+            },
+            {
+              "k": "pa == pb (so sánh C++)",
+              "v": "true? Chỉ khi ép kiểu chung, địa chỉ thô lệch 16B!"
+            },
+            {
+              "k": "sizeof(D)",
+              "v": "32 byte (0x20)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Gọi pa->f_a() không cần Thunk",
+          "explanation": "Vì A là lớp cơ sở đầu tiên (primary base) ở offset +0x00, con trỏ pa = 0x7ff000 đã trùng khớp với D*. CPU nạp vptr_primary (0x404010) và gọi thẳng slot 0 (&D::f_a tại 0x401100), không cần adjustor thunk.",
+          "activePart": "pri_vtable",
+          "activeSlot": "pri:+0x00",
+          "highlightFields": [
+            "+0x00"
+          ],
+          "pointerArrow": "pri_direct",
+          "regs": {
+            "rdi (this)": "0x7ff000 (A*/D*)",
+            "rax (vptr)": "0x404010",
+            "rip": "0x401100 (D::f_a)",
+            "pa": "0x7ff000"
+          },
+          "asm": "mov rdi, pa       ; 0x7ff000\nmov rax, [rdi]    ; 0x404010 (vptr_primary)\ncall [rax + 0x00] ; gọi thẳng D::f_a (0x401100)",
+          "stateRows": [
+            {
+              "k": "vptr_primary",
+              "v": "0x404010"
+            },
+            {
+              "k": "slot 0 (+0x00)",
+              "v": "0x401100 (&D::f_a)"
+            },
+            {
+              "k": "offset_to_top (vptr[-2])",
+              "v": "0 (0x00)"
+            },
+            {
+              "k": "Cần Adjustor Thunk?",
+              "v": "Không (0 lệnh phụ)"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "dynamic_cast<void*>(pb) đọc vptr[-2]",
+          "explanation": "Khi gọi dynamic_cast<void*>(pb) để tìm địa chỉ đầu của đối tượng hoàn chỉnh từ B*, runtime không biết trước lớp thực là D. Nó nạp vptr từ [0x7ff010] được 0x404040, rồi lùi 16 byte xuống 0x404030 (vptr[-2]).",
+          "activePart": "sec_vtable",
+          "activeSlot": "sec:-0x10",
+          "highlightFields": [
+            "+0x10"
+          ],
+          "pointerArrow": "sec_meta",
+          "regs": {
+            "rdi (pb)": "0x7ff010",
+            "rax (vptr)": "0x404040",
+            "rcx (meta)": "0x404030",
+            "rip": "__dynamic_cast"
+          },
+          "asm": "mov rax, [rdi]       ; rax = 0x404040 (vptr_secondary)\nmov rdx, [rax - 0x10]; đọc vptr[-2] = offset_to_top",
+          "stateRows": [
+            {
+              "k": "Đầu vào pb",
+              "v": "0x7ff010"
+            },
+            {
+              "k": "vptr_secondary",
+              "v": "0x404040"
+            },
+            {
+              "k": "Địa chỉ vptr[-2]",
+              "v": "0x404040 - 0x10 = 0x404030"
+            },
+            {
+              "k": "Địa chỉ vptr[-1]",
+              "v": "0x404040 - 0x08 = 0x404038"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Đọc offset_to_top = -16 & typeinfo",
+          "explanation": "Tại độ lệch âm -0x10 (0x404030), runtime đọc được offset_to_top = -16 (-0x10), đồng thời đọc &typeinfo(D) tại -0x08 (0x404038). Đây là lý do Itanium ABI đặt metadata ở vùng âm ngay trước slot hàm ảo đầu tiên.",
+          "activePart": "sec_vtable",
+          "activeSlot": "sec:-0x08",
+          "highlightFields": [
+            "+0x10"
+          ],
+          "pointerArrow": "sec_meta",
+          "regs": {
+            "rdi (pb)": "0x7ff010",
+            "rdx (offset)": "-16 (-0x10)",
+            "rsi (rtti)": "0x404100",
+            "rax": "0x404040"
+          },
+          "asm": "; 0x404030: int64_t offset_to_top = -16\n; 0x404038: type_info* = 0x404100 (&typeinfo(D))",
+          "stateRows": [
+            {
+              "k": "vptr[-2] (0x404030)",
+              "v": "-16 (-0x10)"
+            },
+            {
+              "k": "vptr[-1] (0x404038)",
+              "v": "0x404100 (&typeinfo(D))"
+            },
+            {
+              "k": "Ý nghĩa dấu âm",
+              "v": "Lùi 16 byte để gặp đầu D"
+            },
+            {
+              "k": "Khác biệt MSVC ABI",
+              "v": "MSVC gói vào CompleteObjectLocator ở [-1]"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Khôi phục địa chỉ gốc 0x7ff000",
+          "explanation": "Runtime thực hiện phép cộng con trỏ byte: 0x7ff010 + (-0x10) = 0x7ff000. Địa chỉ void* thu được trùng khớp 100% với &d và pa, xác nhận danh tính duy nhất của đối tượng D trong bộ nhớ.",
+          "activePart": "body",
+          "activeSlot": "sec:-0x10",
+          "highlightFields": [
+            "+0x00",
+            "+0x10"
+          ],
+          "pointerArrow": "dyncast_back",
+          "regs": {
+            "pb (input)": "0x7ff010",
+            "rdx (offset)": "-0x10",
+            "rax (result)": "0x7ff000 (&d)",
+            "pa": "0x7ff000"
+          },
+          "asm": "lea rax, [rdi + rdx] ; 0x7ff010 + (-16) = 0x7ff000\nret                  ; trả void* == &d",
+          "stateRows": [
+            {
+              "k": "Phép tính con trỏ",
+              "v": "0x7ff010 + (-0x10) = 0x7ff000"
+            },
+            {
+              "k": "Kết quả void*",
+              "v": "0x7ff000"
+            },
+            {
+              "k": "So sánh với &d",
+              "v": "0x7ff000 == 0x7ff000 (Khớp!)"
+            },
+            {
+              "k": "Chức năng RTTI",
+              "v": "typeid(*pb) -> typeinfo(D)"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Khởi tạo D d trên Stack",
+      "explanation": "Đối tượng D chiếm 32 byte tại 0x7ff000 với hai con trỏ ẩn: vptr_primary ở +0x00 và vptr_secondary ở +0x10. Do A::a chỉ dài 4 byte, trình biên dịch chèn 4 byte padding tại +0x0C để vptr của B căn chỉnh chẵn 8 byte.",
+      "activePart": "object",
+      "activeSlot": "none",
+      "highlightFields": [
+        "+0x00",
+        "+0x10"
+      ],
+      "pointerArrow": "none",
+      "regs": {
+        "rdi (this)": "—",
+        "rax (vptr)": "—",
+        "rip": "0x401000 (main)",
+        "pb": "—"
+      },
+      "asm": "mov qword [0x7ff000], 0x404010 ; vptr_primary\nmov qword [0x7ff010], 0x404040 ; vptr_secondary",
+      "stateRows": [
+        {
+          "k": "Địa chỉ gốc &d",
+          "v": "0x7ff000 (sizeof = 32B)"
+        },
+        {
+          "k": "vptr_primary (+0x00)",
+          "v": "0x404010 -> slot 0"
+        },
+        {
+          "k": "vptr_secondary (+0x10)",
+          "v": "0x404040 -> slot 0"
+        },
+        {
+          "k": "Padding nội bộ",
+          "v": "4B tại +0x0C..+0x0F"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Gán B* pb = &d (+0x10)",
+      "explanation": "Khi ép kiểu sang lớp cha thứ hai B*, trình biên dịch tự động cộng +0x10 vào địa chỉ gốc (nếu khác nullptr) nên pb mang giá trị 0x7ff010. Thanh ghi tham số đầu rdi khi chuẩn bị gọi phương thức của B sẽ nhận 0x7ff010 thay vì 0x7ff000.",
+      "activePart": "pb_shift",
+      "activeSlot": "none",
+      "highlightFields": [
+        "+0x10"
+      ],
+      "pointerArrow": "pb_to_sub",
+      "regs": {
+        "rdi (this)": "0x7ff010 (B*)",
+        "rax (vptr)": "—",
+        "rip": "0x401018 (main)",
+        "pb": "0x7ff010 (&d + 0x10)"
+      },
+      "asm": "lea rdi, [rbp - 0x20 + 0x10] ; pb = 0x7ff010 (d != nullptr)",
+      "stateRows": [
+        {
+          "k": "Con trỏ gốc &d",
+          "v": "0x7ff000"
+        },
+        {
+          "k": "Con trỏ B* pb",
+          "v": "0x7ff010 (+0x10 byte)"
+        },
+        {
+          "k": "Thanh ghi rdi",
+          "v": "0x7ff010 (trỏ tới subobject B)"
+        },
+        {
+          "k": "Kiểm tra nullptr",
+          "v": "Nếu d == nullptr thì pb = 0x0"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Nạp vptr_secondary & Gọi slot 0",
+      "explanation": "Lời gọi pb->f_b() nạp 8 byte tại [rdi] tức 0x7ff010 vào rax, thu được địa chỉ 0x404040 của secondary vtable. Lệnh call [rax + 0x00] không nhảy thẳng vào D::f_b mà rẽ sang hàm cầu nối thunk_for_D::f_b tại 0x401180.",
+      "activePart": "sec_vtable",
+      "activeSlot": "sec:+0x00",
+      "highlightFields": [
+        "+0x10"
+      ],
+      "pointerArrow": "sec_to_thunk",
+      "regs": {
+        "rdi (this)": "0x7ff010 (B*)",
+        "rax (vptr)": "0x404040",
+        "rip": "0x401180 (thunk)",
+        "pb": "0x7ff010"
+      },
+      "asm": "mov rax, [rdi]   ; rax = 0x404040 (vptr_secondary)\ncall [rax + 0x00] ; nhảy tới 0x401180 (thunk)",
+      "stateRows": [
+        {
+          "k": "Nạp [rdi]",
+          "v": "rax = 0x404040 (vptr_secondary)"
+        },
+        {
+          "k": "Mục slot 0 (+0x00)",
+          "v": "0x401180 (&thunk_for_D::f_b)"
+        },
+        {
+          "k": "Con trỏ this hiện tại",
+          "v": "0x7ff010 (chưa khớp D*)"
+        },
+        {
+          "k": "Vùng âm vptr[-2]",
+          "v": "offset_to_top = -16 (-0x10)"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Adjustor Thunk: sub rdi, 0x10",
+      "explanation": "Hàm thunk chỉ chạy đúng 2 lệnh hợp ngữ: trừ 0x10 khỏi rdi để kéo con trỏ this từ 0x7ff010 lùi về 0x7ff000. Sau đó lệnh jmp 0x401140 nhảy đuôi trực tiếp vào thân D::f_b mà không tốn thêm khung stack.",
+      "activePart": "thunk",
+      "activeSlot": "sec:+0x00",
+      "highlightFields": [
+        "+0x00",
+        "+0x10"
+      ],
+      "pointerArrow": "thunk_adjust",
+      "regs": {
+        "rdi (this)": "0x7ff000 (D*)",
+        "rax (vptr)": "0x404040",
+        "rip": "0x401140 (D::f_b)",
+        "pb": "0x7ff010"
+      },
+      "asm": "thunk_for_D::f_b:\n  sub rdi, 0x10   ; 0x7ff010 - 0x10 = 0x7ff000\n  jmp 0x401140    ; nhảy thẳng vào D::f_b",
+      "stateRows": [
+        {
+          "k": "Trước sub rdi, 0x10",
+          "v": "rdi = 0x7ff010"
+        },
+        {
+          "k": "Sau sub rdi, 0x10",
+          "v": "rdi = 0x7ff000 (&d)"
+        },
+        {
+          "k": "Lệnh nhảy đuôi",
+          "v": "jmp 0x401140 (không push RIP)"
+        },
+        {
+          "k": "Chi phí thêm",
+          "v": "1 ALU + 1 jump (không tốn stack)"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Thực thi D::f_b(this = 0x7ff000)",
+      "explanation": "Khi vào thân D::f_b, rdi đã bằng đúng địa chỉ gốc 0x7ff000 của đối tượng D hoàn chỉnh. Nhờ vậy hàm truy xuất chuẩn xác cả A::a tại [rdi+0x08] (= 0x11) lẫn D::d tại [rdi+0x1c] (= 0x33) mà không bị lệch 16 byte.",
+      "activePart": "body",
+      "activeSlot": "pri:+0x08",
+      "highlightFields": [
+        "+0x00",
+        "+0x08",
+        "+0x18",
+        "+0x1C"
+      ],
+      "pointerArrow": "this_to_d",
+      "regs": {
+        "rdi (this)": "0x7ff000 (D*)",
+        "rax (vptr)": "0x404040",
+        "rip": "0x401148 (D::f_b)",
+        "pb": "0x7ff010"
+      },
+      "asm": "mov eax, [rdi + 0x08] ; đọc A::a = 0x11\nadd eax, [rdi + 0x1c] ; cộng D::d = 0x33 -> 0x44",
+      "stateRows": [
+        {
+          "k": "this bên trong D::f_b",
+          "v": "0x7ff000 (khớp &d)"
+        },
+        {
+          "k": "Đọc A::a [rdi+0x08]",
+          "v": "0x7ff008 -> 0x11"
+        },
+        {
+          "k": "Đọc D::d [rdi+0x1c]",
+          "v": "0x7ff01c -> 0x33"
+        },
+        {
+          "k": "Tổng kết",
+          "v": "Truy cập chuẩn, không lệch offset"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  window.addEventListener("DOMContentLoaded", function () {
+    if (window.parent && window.parent.postMessage) {
+      window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+    }
+  });
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var SVG_NS = document.getElementById("diagram").namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) {
+      el.setAttribute(k, String(attrs[k]));
+    }
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function addDefs(svg) {
+    var defs = svgEl("defs", {});
+    function mkMarker(id, color) {
+      var m = svgEl("marker", { id: id, viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse" });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mkMarker("arr-accent", "var(--accent)"));
+    defs.appendChild(mkMarker("arr-blue", "var(--blue)"));
+    defs.appendChild(mkMarker("arr-ok", "var(--ok)"));
+    defs.appendChild(mkMarker("arr-muted", "var(--muted)"));
+    svg.appendChild(defs);
+  }
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addDefs(svg);
+
+    svg.appendChild(svgEl("text", { x: 14, y: 20, fill: "var(--muted)", "font-size": 11.5, "font-weight": 700, class: "svg-sans" }, "ĐỐI TƯỢNG D d (0x7ff000, 32B)"));
+    svg.appendChild(svgEl("text", { x: 304, y: 20, fill: "var(--muted)", "font-size": 11.5, "font-weight": 700, class: "svg-sans" }, "VTABLE TRONG .data.rel.ro"));
+
+    var objX = 60, objW = 212, rowY = 30, rowH = 38, gap = 6;
+    var fieldCenters = {};
+    LAB_DATA.objectLayout.forEach(function (f, i) {
+      var y = rowY + i * (rowH + gap);
+      fieldCenters[f.offset] = y + rowH / 2;
+      var hl = st.highlightFields && st.highlightFields.indexOf(f.offset) !== -1;
+      var fill = "var(--surface)";
+      var stroke = "var(--border)";
+      var sw = 1.2;
+      if (f.kind === "pad") fill = "var(--warn-soft)";
+      if (hl) {
+        fill = f.kind === "vptr2" ? "var(--accent-soft)" : "var(--blue-soft)";
+        stroke = f.kind === "vptr2" ? "var(--accent)" : "var(--blue)";
+        sw = 2.2;
+      }
+      svg.appendChild(svgEl("rect", { x: objX, y: y, width: objW, height: rowH, rx: 6, fill: fill, stroke: stroke, "stroke-width": sw }));
+      svg.appendChild(svgEl("text", { x: objX + 7, y: y + 14.5, fill: "var(--muted)", "font-size": 10, "font-weight": 700, class: "svg-mono" }, f.offset + "  " + f.addr));
+      svg.appendChild(svgEl("text", { x: objX + 7, y: y + 30.5, fill: "var(--text)", "font-size": 10, "font-weight": 700, class: "svg-mono" }, f.name + " = " + f.value));
+    });
+
+    var showPa = mode.id === "dynamic_cast" || st.pointerArrow === "thunk_adjust" || st.pointerArrow === "this_to_d";
+    var showPb = mode.id === "pb_call" ? st.step >= 2 : true;
+    if (showPa) {
+      var paY = fieldCenters["+0x00"];
+      var paLabel = st.pointerArrow === "thunk_adjust" || st.pointerArrow === "this_to_d" ? "rdi(&D)" : "A* pa";
+      svg.appendChild(svgEl("rect", { x: 6, y: paY - 12, width: 46, height: 24, rx: 5, fill: "var(--ok-soft)", stroke: "var(--ok)", "stroke-width": 1.5 }));
+      svg.appendChild(svgEl("text", { x: 29, y: paY + 3.5, "text-anchor": "middle", fill: "var(--ok)", "font-size": 9.5, "font-weight": 700, class: "svg-mono" }, paLabel));
+      svg.appendChild(svgEl("line", { x1: 52, y1: paY, x2: 58, y2: paY, stroke: "var(--ok)", "stroke-width": 1.8, "marker-end": "url(#arr-ok)" }));
+    }
+    if (showPb) {
+      var pbY = fieldCenters["+0x10"];
+      var pbActive = st.pointerArrow === "pb_to_sub" || st.pointerArrow === "sec_to_thunk" || st.pointerArrow === "sec_meta" || st.pointerArrow === "dyncast_back";
+      var pbColor = pbActive ? "var(--accent)" : "var(--muted)";
+      svg.appendChild(svgEl("rect", { x: 6, y: pbY - 12, width: 46, height: 24, rx: 5, fill: pbActive ? "var(--accent-soft)" : "var(--surface)", stroke: pbColor, "stroke-width": 1.5 }));
+      svg.appendChild(svgEl("text", { x: 29, y: pbY + 3.5, "text-anchor": "middle", fill: pbColor, "font-size": 9.5, "font-weight": 700, class: "svg-mono" }, "B* pb"));
+      svg.appendChild(svgEl("line", { x1: 52, y1: pbY, x2: 58, y2: pbY, stroke: pbColor, "stroke-width": 1.8, "marker-end": pbActive ? "url(#arr-accent)" : "url(#arr-muted)" }));
+    }
+
+    var vtX = 304, vtW = 244, vtRowH = 26;
+    svg.appendChild(svgEl("text", { x: vtX, y: 36, fill: "var(--blue)", "font-size": 10.5, "font-weight": 700, class: "svg-sans" }, "Primary Vtable (vptr_primary -> 0x404010)"));
+    var priSlots = LAB_DATA.vtables.primary;
+    var priCenters = {};
+    priSlots.forEach(function (s, idx) {
+      var y = 42 + idx * (vtRowH + 3);
+      priCenters[s.rel] = y + vtRowH / 2;
+      var active = st.activeSlot === "pri:" + s.rel;
+      var isNeg = s.rel.indexOf("-") === 0;
+      svg.appendChild(svgEl("rect", {
+        x: vtX, y: y, width: vtW, height: vtRowH, rx: 5,
+        fill: active ? "var(--blue-soft)" : (isNeg ? "var(--bg)" : "var(--surface)"),
+        stroke: active ? "var(--blue)" : "var(--border)",
+        "stroke-dasharray": isNeg ? "3 2" : "none",
+        "stroke-width": active ? 2 : 1
+      }));
+      svg.appendChild(svgEl("text", { x: vtX + 6, y: y + 16.5, fill: "var(--muted)", "font-size": 9.5, "font-weight": 700, class: "svg-mono" }, s.rel));
+      svg.appendChild(svgEl("text", { x: vtX + 46, y: y + 16.5, fill: "var(--text)", "font-size": 9.8, "font-weight": 600, class: "svg-mono" }, s.label + ": " + s.value));
+    });
+
+    svg.appendChild(svgEl("text", { x: vtX, y: 174, fill: "var(--accent)", "font-size": 10.5, "font-weight": 700, class: "svg-sans" }, "Secondary Vtable (vptr_sec -> 0x404040)"));
+    var secSlots = LAB_DATA.vtables.secondary;
+    var secCenters = {};
+    secSlots.forEach(function (s, idx) {
+      var y = 180 + idx * (vtRowH + 3);
+      secCenters[s.rel] = y + vtRowH / 2;
+      var active = st.activeSlot === "sec:" + s.rel;
+      var isNeg = s.rel.indexOf("-") === 0;
+      svg.appendChild(svgEl("rect", {
+        x: vtX, y: y, width: vtW, height: vtRowH, rx: 5,
+        fill: active ? "var(--accent-soft)" : (isNeg ? "var(--bg)" : "var(--surface)"),
+        stroke: active ? "var(--accent)" : "var(--border)",
+        "stroke-dasharray": isNeg ? "3 2" : "none",
+        "stroke-width": active ? 2 : 1
+      }));
+      svg.appendChild(svgEl("text", { x: vtX + 6, y: y + 16.5, fill: "var(--muted)", "font-size": 9.5, "font-weight": 700, class: "svg-mono" }, s.rel));
+      svg.appendChild(svgEl("text", { x: vtX + 46, y: y + 16.5, fill: "var(--text)", "font-size": 9.8, "font-weight": 600, class: "svg-mono" }, s.label + ": " + s.value));
+    });
+
+    var priStartY = fieldCenters["+0x00"];
+    var priEndY = priCenters["+0x00"];
+    var priActive = st.pointerArrow === "pri_direct";
+    svg.appendChild(svgEl("path", {
+      d: "M 272 " + priStartY + " C 288 " + priStartY + ", 288 " + priEndY + ", 300 " + priEndY,
+      fill: "none", stroke: priActive ? "var(--blue)" : "var(--border)",
+      "stroke-width": priActive ? 2.3 : 1.3,
+      "marker-end": priActive ? "url(#arr-blue)" : "url(#arr-muted)"
+    }));
+
+    var secStartY = fieldCenters["+0x10"];
+    var secTargetRel = (st.pointerArrow === "sec_meta" || st.pointerArrow === "dyncast_back") ? "-0x10" : "+0x00";
+    var secEndY = secCenters[secTargetRel];
+    var secActive = st.pointerArrow === "sec_to_thunk" || st.pointerArrow === "thunk_adjust" || st.pointerArrow === "sec_meta" || st.pointerArrow === "dyncast_back";
+    svg.appendChild(svgEl("path", {
+      d: "M 272 " + secStartY + " C 288 " + secStartY + ", 288 " + secEndY + ", 300 " + secEndY,
+      fill: "none", stroke: secActive ? "var(--accent)" : "var(--border)",
+      "stroke-width": secActive ? 2.3 : 1.3,
+      "marker-end": secActive ? "url(#arr-accent)" : "url(#arr-muted)"
+    }));
+
+    var boxY = 286, boxH = 64;
+    var isThunkStep = st.pointerArrow === "sec_to_thunk" || st.pointerArrow === "thunk_adjust" || st.pointerArrow === "this_to_d";
+    var isDynStep = st.pointerArrow === "sec_meta" || st.pointerArrow === "dyncast_back";
+    var boxStroke = isThunkStep ? "var(--accent)" : (isDynStep ? "var(--ok)" : "var(--border)");
+    var boxFill = isThunkStep ? "var(--accent-soft)" : (isDynStep ? "var(--ok-soft)" : "var(--surface)");
+    svg.appendChild(svgEl("rect", { x: 14, y: boxY, width: 534, height: boxH, rx: 8, fill: boxFill, stroke: boxStroke, "stroke-width": 1.6 }));
+
+    if (mode.id === "pb_call") {
+      svg.appendChild(svgEl("text", { x: 24, y: boxY + 20, fill: "var(--accent)", "font-size": 10.8, "font-weight": 700, class: "svg-mono" }, "thunk_for_D::f_b (0x401180):  sub rdi, 0x10  |  jmp D::f_b (0x401140)"));
+      svg.appendChild(svgEl("text", { x: 24, y: boxY + 38, fill: "var(--text)", "font-size": 10.8, "font-weight": 600, class: "svg-mono" }, "rdi = " + (st.regs["rdi (this)"] || "—") + "  |  rax (vptr) = " + (st.regs["rax (vptr)"] || "—")));
+      svg.appendChild(svgEl("text", { x: 24, y: boxY + 55, fill: "var(--muted)", "font-size": 10, class: "svg-sans" }, "B* pb ở +0x10 (0x7ff010); thunk trừ 0x10 đưa this về &d (0x7ff000) trước khi vào D::f_b."));
+    } else {
+      svg.appendChild(svgEl("text", { x: 24, y: boxY + 20, fill: "var(--ok)", "font-size": 10.8, "font-weight": 700, class: "svg-mono" }, "dynamic_cast<void*>(pb): pb + vptr[-2] = 0x7ff010 + (-0x10) = 0x7ff000"));
+      svg.appendChild(svgEl("text", { x: 24, y: boxY + 38, fill: "var(--text)", "font-size": 10.8, "font-weight": 600, class: "svg-mono" }, "vptr[-2] = -16 (-0x10)  |  vptr[-1] = 0x404100 (&typeinfo(D))"));
+      svg.appendChild(svgEl("text", { x: 24, y: boxY + 55, fill: "var(--muted)", "font-size": 10, class: "svg-sans" }, "Itanium ABI đặt offset_to_top và RTTI ở độ lệch âm (-16, -8) ngay trước slot 0."));
+    }
+  }
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = mode.steps;
+    var st = steps[state.stepIdx];
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("step-heading").textContent = "Bước " + st.step + ": " + st.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        state.stepIdx = 0;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    for (var rk in st.regs) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = rk;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = st.regs[rk];
+      p.appendChild(pk); p.appendChild(pv);
+      pills.appendChild(p);
+    }
+
+    var asmEl = document.getElementById("asm-box");
+    asmEl.style.display = "block";
+    asmEl.textContent = st.asm;
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    st.stateRows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    var steps = LAB_DATA.modes[state.modeIdx].steps;
+    if (state.stepIdx < steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

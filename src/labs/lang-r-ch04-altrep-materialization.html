@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ALTREP: Compact Sequence (680 B) & Bẫy Materialize 4 GB</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-soft: rgba(185, 28, 28, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #171411;
+  --surface: #211C17;
+  --surface-alt: #2B241E;
+  --text: #F2ECE1;
+  --muted: #C2B6A3;
+  --accent: #D98254;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --border: #473D32;
+  --code-bg: #120F0C;
+  --code-text: #F2ECE1;
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.16);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  margin: 0 0 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-btn:hover { border-color: var(--accent); }
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-soft); color: var(--err); border-color: var(--err); }
+
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ctrl-btn:hover:not(:disabled) { border-color: var(--accent); }
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+
+.state-table th {
+  width: 42%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 36px;
+  }
+  .state-table th,
+  .state-table td {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">R Internals · Ch.04 · Block 16</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <div class="stage-meta">
+        <span class="badge" id="stage-badge"></span>
+        <span class="badge" id="mode-meta-pill"></span>
+      </div>
+      <div class="svg-wrap">
+        <svg id="lab-svg" viewBox="0 0 540 376" role="img" aria-label="Sơ đồ ALTREP compact_intseq 680 B và bẫy materialize 4 GB"></svg>
+      </div>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-pill" id="step-pill" aria-live="polite">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <div class="table-scroll">
+        <table class="state-table">
+          <tbody id="state-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "ALTREP: Compact Sequence (680 B) & Bẫy Materialize 4 GB",
+  "subtitle": "Ch.04 · Block 16 · So sánh dispatch O(1) qua vtable (bit alt=1) với cú nổ Dataptr() cấp phát 4.000.000.048 B",
+  "modes": [
+    {
+      "id": "altrep_fast",
+      "label": "ALTREP Chuẩn (sum & INTEGER_ELT)",
+      "summary": "Luồng hiện đại tuân thủ ALTREP: bit alt=1 giữ payload là (data1, data2, vtable). Hàm sum() gọi Altinteger_Sum() tính cấp số cộng O(1) và INTEGER_ELT() nội suy từng phần tử mà không bao giờ cấp phát 4 GB.",
+      "isTrap": false,
+      "snapshots": {
+        "step1": {
+          "badge": "ALT = 1 • 680 B (TIẾT KIỆM 99.99998%)",
+          "badgeKind": "ok",
+          "code": "seq_big <- 1:1e9  # compact_intseq: len=1e9, start=1, step=1",
+          "ramBytes": 680,
+          "ramLabel": "680 B (~0.66 KiB)",
+          "altBit": 1,
+          "materialized": false,
+          "data1": "REALSXP(3) [1e9, 1, 1]",
+          "data2": "R_NilValue (NULL)",
+          "vtableCall": "compact_intseq_class (Chờ lệnh)",
+          "resultVal": "Đã tạo promise-like compact vector",
+          "tableRows": [
+            [
+              "sxpinfo.alt (bit 7)",
+              "1 (ALTREP kích hoạt)"
+            ],
+            [
+              "length (+0x20)",
+              "1,000,000,000 (1e9)"
+            ],
+            [
+              "data1 (+0x30)",
+              "REALSXP(3): [1e9, 1.0, 1.0] (72 B)"
+            ],
+            [
+              "data2 (+0x38)",
+              "NULL (chưa có mảng int32_t[] thật)"
+            ],
+            [
+              "lobstr::obj_size(seq_big)",
+              "680 B (thay vì 4,000,000,048 B)"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "DISPATCH VTABLE • TÍNH TỔNG O(1)",
+          "badgeKind": "ok",
+          "code": "s <- sum(seq_big)  # Gọi vtable->Sum() -> Altinteger_Sum()",
+          "ramBytes": 680,
+          "ramLabel": "680 B (0 B cấp thêm)",
+          "altBit": 1,
+          "materialized": false,
+          "data1": "REALSXP(3) [1e9, 1, 1]",
+          "data2": "R_NilValue (NULL)",
+          "vtableCall": "vtable->Sum() => n*(a1 + an)/2",
+          "resultVal": "500,000,000,500,000,000 (~5.000000005e+17)",
+          "tableRows": [
+            [
+              "Phương thức vtable được gọi",
+              "compact_intseq_Sum(x, na_rm)"
+            ],
+            [
+              "Công thức cấp số cộng O(1)",
+              "n * (2*start + (n - 1)*step) / 2"
+            ],
+            [
+              "Giá trị toán học chính xác",
+              "500,000,000,500,000,000"
+            ],
+            [
+              "Kết quả IEEE-754 double R",
+              "500,000,000,500,000,000 (sai số làm tròn 0)"
+            ],
+            [
+              "RAM sau sum(seq_big)",
+              "680 B (~0.000 giây CPU)"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "ALTREP-AWARE C API • INTEGER_ELT()",
+          "badgeKind": "ok",
+          "code": "v <- INTEGER_ELT(seq_big, 499999999)  # Lấy phần tử thứ 500M không cần con trỏ thô",
+          "ramBytes": 680,
+          "ramLabel": "680 B (vẫn lười biếng)",
+          "altBit": 1,
+          "materialized": false,
+          "data1": "REALSXP(3) [1e9, 1, 1]",
+          "data2": "R_NilValue (NULL)",
+          "vtableCall": "vtable->Elt(x, i) => 1 + i * 1",
+          "resultVal": "500,000,000 (int32_t)",
+          "tableRows": [
+            [
+              "Hàm C được gọi",
+              "INTEGER_ELT(x, 499999999) [0-based]"
+            ],
+            [
+              "Tính toán nội suy O(1)",
+              "start + i * step = 1 + 499,999,999 = 500,000,000"
+            ],
+            [
+              "Gọi Dataptr()?",
+              "KHÔNG — tránh hoàn toàn sao chép mảng"
+            ],
+            [
+              "data2 (+0x38)",
+              "Vẫn là NULL"
+            ],
+            [
+              "RAM tiêu thụ",
+              "680 B"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "ĐỌC THEO LÔ • INTEGER_GET_REGION()",
+          "badgeKind": "ok",
+          "code": "INTEGER_GET_REGION(seq_big, i0, 4, buf)  # Đổ 4 int32 vào buffer 16 B trên stack",
+          "ramBytes": 696,
+          "ramLabel": "680 B heap + 16 B C stack",
+          "altBit": 1,
+          "materialized": false,
+          "data1": "REALSXP(3) [1e9, 1, 1]",
+          "data2": "R_NilValue (NULL)",
+          "vtableCall": "vtable->Get_region(x, idx, 4, buf)",
+          "resultVal": "[500000000, 500000001, 500000002, 500000003]",
+          "tableRows": [
+            [
+              "API đọc lát cắt chuẩn R 4.x",
+              "INTEGER_GET_REGION(x, idx, n, buf)"
+            ],
+            [
+              "Dung lượng buffer tạm",
+              "16 byte (4 * sizeof(int32_t)) trên C stack"
+            ],
+            [
+              "Mảng gốc 4 GB có bị tạo?",
+              "KHÔNG — xử lý streaming theo khối L1 cache"
+            ],
+            [
+              "Ứng dụng thực tế",
+              "vroom / Apache Arrow mmap đọc CSV hàng GB"
+            ],
+            [
+              "Rủi ro OOM",
+              "0% (an toàn tuyệt đối)"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "TỔNG KẾT HIỆU NĂNG • 680 B vs 4 GB",
+          "badgeKind": "ok",
+          "code": "# Giữ nguyên bit alt=1 xuyên suốt pipeline -> tỷ lệ nén 5,882,353 : 1",
+          "ramBytes": 680,
+          "ramLabel": "680 B vs 4,000,000,048 B",
+          "altBit": 1,
+          "materialized": false,
+          "data1": "REALSXP(3) [1e9, 1, 1]",
+          "data2": "R_NilValue (NULL)",
+          "vtableCall": "Metadata SORTED + NO_NA cũng chạy O(1)",
+          "resultVal": "Tiết kiệm 3,999,999,368 B",
+          "tableRows": [
+            [
+              "Tổng RAM ALTREP",
+              "680 B"
+            ],
+            [
+              "Tổng RAM INTSXP thường",
+              "4,000,000,048 B (~3.73 GiB)"
+            ],
+            [
+              "Tỷ lệ tiết kiệm bộ nhớ",
+              "5,882,353x nhỏ hơn"
+            ],
+            [
+              "anyNA(seq_big) / is.unsorted()",
+              "O(1) nhờ vtable No_NA / Is_sorted"
+            ],
+            [
+              "Quy tắc vàng cho gói C/C++",
+              "Dùng REAL_RO / INTEGER_ELT / GET_REGION"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "legacy_trap",
+      "label": "Bẫy Legacy C: INTEGER(x) / x + 0L (4 GB OOM!)",
+      "summary": "Khi gặp mã C cũ gọi macro INTEGER(x) lấy con trỏ thô int* hoặc phép toán seq_big + 0L, runtime buộc phải gọi Dataptr() để hiện thực hóa (materialize) đủ 1 tỷ int32_t = 4.000.000.048 B trên Heap!",
+      "isTrap": true,
+      "snapshots": {
+        "step1": {
+          "badge": "ALT = 1 • KHỞI TẠO 680 B",
+          "badgeKind": "ok",
+          "code": "seq_big <- 1:1e9  # Ban đầu chỉ chiếm 680 B với bit alt = 1",
+          "ramBytes": 680,
+          "ramLabel": "680 B (~0.66 KiB)",
+          "altBit": 1,
+          "materialized": false,
+          "data1": "REALSXP(3) [1e9, 1, 1]",
+          "data2": "R_NilValue (NULL)",
+          "vtableCall": "compact_intseq_class (Đang nén)",
+          "resultVal": "Chưa đụng tới mảng 4 GB",
+          "tableRows": [
+            [
+              "sxpinfo.alt (bit 7)",
+              "1 (ALTREP đang bảo vệ RAM)"
+            ],
+            [
+              "length (+0x20)",
+              "1,000,000,000"
+            ],
+            [
+              "data1 (+0x30)",
+              "REALSXP(3): [1e9, 1.0, 1.0]"
+            ],
+            [
+              "data2 (+0x38)",
+              "NULL"
+            ],
+            [
+              "RAM hiện tại",
+              "680 B"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "BẪY GỌI HÀM C CŨ • INTEGER(seq_big)",
+          "badgeKind": "warn",
+          "code": "int *p = INTEGER(seq_big);  // Hoặc trong R: x2 <- seq_big + 0L",
+          "ramBytes": 680,
+          "ramLabel": "Đang yêu cầu con trỏ mảng liên tục int32_t*",
+          "altBit": 1,
+          "materialized": false,
+          "data1": "REALSXP(3) [1e9, 1, 1]",
+          "data2": "Đang gọi vtable->Dataptr(x, TRUE)...",
+          "vtableCall": "vtable->Dataptr() BẮT BUỘC phải trả int*",
+          "resultVal": "Chuẩn bị malloc(4,000,000,048 B)!",
+          "tableRows": [
+            [
+              "Nguyên nhân kích hoạt",
+              "Macro INTEGER(x) đòi địa chỉ RAM vật lý liên tục"
+            ],
+            [
+              "Hành động của ALTREP",
+              "Bắt buộc gọi vtable->Dataptr(x, writeable)"
+            ],
+            [
+              "Kích thước sắp cấp phát",
+              "48 B + 1e9 * 4 B = 4,000,000,048 B"
+            ],
+            [
+              "Tình trạng data2",
+              "Sắp gán trỏ tới INTSXP khổng lồ vừa alloc"
+            ],
+            [
+              "Cảnh báo hệ thống",
+              "Tăng đột biến từ 680 B -> 3.73 GiB!"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "MATERIALIZED! • +4,000,000,048 B HEAP",
+          "badgeKind": "err",
+          "code": "data2 = allocVector(INTSXP, 1e9); for(i=0; i<1e9; i++) p[i] = 1 + i;",
+          "ramBytes": 4000000048,
+          "ramLabel": "4,000,000,048 B (~3.73 GiB / 4.00 GB)",
+          "altBit": 1,
+          "materialized": true,
+          "data1": "REALSXP(3) [1e9, 1, 1]",
+          "data2": "0x7F1000000000 -> INTSXP(1e9)",
+          "vtableCall": "Dataptr() ghi đầy 1 tỷ phần tử vào RAM",
+          "resultVal": "Trả về 0x7F1000000030 (4 GB Heap!)",
+          "tableRows": [
+            [
+              "Địa chỉ INTSXP mới (data2)",
+              "0x7F1000000000"
+            ],
+            [
+              "Con trỏ payload (+0x30)",
+              "0x7F1000000030 (int32_t[1e9])"
+            ],
+            [
+              "Dung lượng vừa cấp phát",
+              "4,000,000,048 B (0xEE6B2830 B)"
+            ],
+            [
+              "Số chu kỳ ghi tuần tự",
+              "1,000,000,000 lần ghi 4-byte (~1-3 giây)"
+            ],
+            [
+              "Mức tăng RAM thực tế",
+              "Tăng 5,882,353 lần chỉ sau 1 dòng lệnh!"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "NGUY CƠ OOM & MẤT TỐI ƯU VĨNH VIỄN",
+          "badgeKind": "err",
+          "code": ".Internal(inspect(seq_big))  # Hiện compact_intseq nhưng data2 đã giữ 4 GB!",
+          "ramBytes": 4000000048,
+          "ramLabel": "4,000,000,048 B bị ghim trong data2",
+          "altBit": 1,
+          "materialized": true,
+          "data1": "REALSXP(3) [1e9, 1, 1]",
+          "data2": "0x7F1000000000 (4 GB đã ghim!)",
+          "vtableCall": "Mọi lệnh sau đọc thẳng buffer 4 GB",
+          "resultVal": "R container 2 GB / 4 GB -> CRASH (OOM Kill)!",
+          "tableRows": [
+            [
+              "Lỗi phổ biến trên Docker/CI",
+              "Error: cannot allocate vector of size 3.7 Gb"
+            ],
+            [
+              "Trạng thái data2 sau gọi",
+              "Giữ vĩnh viễn vùng nhớ 4 GB trong suốt vòng đời x"
+            ],
+            [
+              "Khi nào R tự materialize?",
+              "x + 0L, x[idx] <- val, hoặc gói C gọi INTEGER(x)"
+            ],
+            [
+              "Bẫy đặc biệt với chuỗi",
+              "as.character(1:1e7) materialize = 10M CHARSXP trong R_StringHash!"
+            ],
+            [
+              "Cách phát hiện trong debug",
+              "Dùng .Internal(inspect(x)) xem trường mở rộng"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "CÁCH PHÒNG TRÁNH • ALTREP-SAFE API",
+          "badgeKind": "ok",
+          "code": "// Đổi INTEGER(x) -> INTEGER_ELT(x, i) hoặc INTEGER_GET_REGION() / cpp11::integers",
+          "ramBytes": 680,
+          "ramLabel": "Quay lại 680 B nếu dùng đúng API",
+          "altBit": 1,
+          "materialized": false,
+          "data1": "REALSXP(3) [1e9, 1, 1]",
+          "data2": "R_NilValue (Tránh Dataptr!)",
+          "vtableCall": "Ưu tiên INTEGER_ELT / REAL_RO / ITERATE",
+          "resultVal": "Giảm từ 3.73 GiB về 680 B!",
+          "tableRows": [
+            [
+              "Tránh tuyệt đối trong vòng lặp",
+              "INTEGER(x) / REAL(x) trên vector chưa chắc đã materialize"
+            ],
+            [
+              "Thay thế trong C chuẩn R 4.x",
+              "INTEGER_ELT(x, i) / REAL_ELT(x, i) / GET_REGION"
+            ],
+            [
+              "Thay thế trong C++ (cpp11)",
+              "cpp11::doubles / cpp11::integers (hỗ trợ ALTREP sẵn)"
+            ],
+            [
+              "Thay thế trong Rust (extendr)",
+              "Chỉ gọi as_slice() khi chấp nhận materialize"
+            ],
+            [
+              "Chênh lệch RAM",
+              "4,000,000,048 B -> 680 B"
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bố cục ALTREP (alt = 1): Thay Mảng Thô bằng Bộ ba + vtable",
+      "explanation": "Khi bit alt trong sxpinfo được bật thành 1, payload từ offset +0x30 không chứa mảng dữ liệu 4 GB mà chỉ giữ data1, data2 và con trỏ bảng hàm ảo R_altrep_class_t. Với dãy 1:1e9, toàn bộ đối tượng compact_intseq chỉ tiêu tốn khoảng 680 byte thay vì 4 tỷ byte.",
+      "snapshotKey": "step1"
+    },
+    {
+      "step": 2,
+      "title": "Điều phối Phương thức Ảo (vtable) & Bẫy Con trỏ Thô",
+      "explanation": "Hàm sum(seq_big) gọi thẳng vtable->Sum() để tính tổng bằng công thức cấp số cộng trong O(1) mà không chạm bộ nhớ heap. Trái lại, nếu mã C cũ gọi macro INTEGER(seq_big) hoặc R thực hiện phép cộng tạo vector mới, runtime bị ép gọi Dataptr().",
+      "snapshotKey": "step2"
+    },
+    {
+      "step": 3,
+      "title": "Truy xuất Lười O(1) vs Hiện thực hóa (Materialize) 4 GB",
+      "explanation": "API hiện đại như INTEGER_ELT() tính từng phần tử ngay tại chỗ từ công thức start + i * step nên giữ nguyên mức tiêu thụ 680 byte. Ngược lại, Dataptr() buộc R cấp phát đủ 4.000.000.048 byte (3,73 GiB) cho mảng int32_t[], lấp đầy 1 tỷ phần tử và ghim địa chỉ vào data2.",
+      "snapshotKey": "step3"
+    },
+    {
+      "step": 4,
+      "title": "Streaming Region Buffer vs Thảm họa OOM trên Production",
+      "explanation": "Hàm INTEGER_GET_REGION() chỉ sao chép từng lát cắt nhỏ vào buffer trên C stack để giữ dòng dữ liệu mượt mà như vroom hay Arrow. Trong khi đó, một lần materialize bất ngờ từ gói cũ chưa cập nhật có thể làm tiến trình R trên container chạm trần RAM và bị hệ điều hành OOM-kill ngay lập tức.",
+      "snapshotKey": "step4"
+    },
+    {
+      "step": 5,
+      "title": "Quy tắc Phòng thủ ALTREP trong Mã Native (C / cpp11 / Rust)",
+      "explanation": "Để bảo toàn tỷ lệ nén bộ nhớ hàng triệu lần của ALTREP, mọi gói C cần thay thế INTEGER()/REAL() bằng INTEGER_ELT()/GET_REGION() hoặc dùng thư viện hiện đại như cpp11. Việc hiểu rõ khi nào bit alt được giữ lười và khi nào data2 bị materialize giúp tránh toàn bộ các ngưỡng gãy bộ nhớ âm thầm.",
+      "snapshotKey": "step5"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  if (tone === "ok") return { fill: "var(--ok-soft)", stroke: "var(--ok)", text: "var(--ok)" };
+  if (tone === "warn") return { fill: "var(--warn-soft)", stroke: "var(--warn)", text: "var(--warn)" };
+  if (tone === "err") return { fill: "var(--err-soft)", stroke: "var(--err)", text: "var(--err)" };
+  if (tone === "accent") return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+  return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--text)" };
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+const state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+
+function renderDiagram(mode, step, snap) {
+  const svg = document.getElementById("lab-svg");
+  const isMat = !!snap.materialized;
+  const matTone = isMat ? toneColors("err") : toneColors("ok");
+
+  const defs = `
+    <defs>
+      <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok)"/>
+      </marker>
+      <marker id="arr-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--err)"/>
+      </marker>
+      <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+    </defs>
+  `;
+
+  // Top RAM Bar (x: 10..530, y: 10..74)
+  const barW = isMat ? 496 : 16;
+  const top = `
+    <rect x="10" y="10" width="520" height="64" rx="8" fill="var(--surface)" stroke="${matTone.stroke}" stroke-width="1.5"/>
+    <text x="20" y="29" font-size="10.5" font-weight="700" fill="${matTone.text}">Heap RAM: seq_big (1 : 1e9)</text>
+    <text x="520" y="29" font-size="10" font-weight="700" text-anchor="end" fill="${matTone.text}" font-family="var(--font-mono)">${esc(snap.ramLabel)}</text>
+    <rect x="20" y="38" width="500" height="16" rx="5" fill="var(--surface-alt)" stroke="var(--border)"/>
+    <rect x="22" y="40" width="${barW}" height="12" rx="4" fill="${matTone.stroke}"/>
+    <text x="22" y="67" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">680 B (ALTREP lazy)</text>
+    <text x="520" y="67" font-size="9" text-anchor="end" fill="${isMat ? "var(--err)" : "var(--muted)"}" font-family="var(--font-mono)">4,000,000,048 B (INTSXP đầy đủ ~3.73 GiB)</text>
+  `;
+
+  // Left: VECTOR_SEXPREC with alt = 1 (x: 10..254, y: 84..364)
+  const d2Tone = isMat ? toneColors("err") : toneColors("ok");
+  const left = `
+    <rect x="10" y="84" width="244" height="280" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="20" y="103" font-size="10.5" font-weight="700" fill="var(--text)">VECTOR_SEXPREC (ALTREP)</text>
+    <text x="20" y="117" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">0x5590A0100000</text>
+
+    <rect x="20" y="126" width="224" height="40" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.4"/>
+    <text x="28" y="142" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">+0x00 sxpinfo (64-bit)</text>
+    <text x="28" y="158" font-size="9.5" font-weight="700" fill="var(--ok)" font-family="var(--font-mono)">type=INTSXP(13) | bit alt = ${snap.altBit}</text>
+
+    <rect x="20" y="172" width="224" height="32" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+    <text x="28" y="192" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">+0x20 length = 1,000,000,000</text>
+
+    <rect x="20" y="210" width="224" height="44" rx="6" fill="var(--accent-soft)" stroke="var(--accent)"/>
+    <text x="28" y="226" font-size="9.5" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">+0x30 data1 (Trạng thái nén)</text>
+    <text x="28" y="244" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.data1)}</text>
+
+    <rect x="20" y="260" width="224" height="44" rx="6" fill="${d2Tone.fill}" stroke="${d2Tone.stroke}" stroke-width="1.4"/>
+    <text x="28" y="276" font-size="9.5" font-weight="700" fill="${d2Tone.text}" font-family="var(--font-mono)">+0x38 data2 (Cache hiện thực)</text>
+    <text x="28" y="294" font-size="9.2" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.data2)}</text>
+
+    <rect x="20" y="310" width="224" height="42" rx="6" fill="var(--surface-alt)" stroke="var(--accent)"/>
+    <text x="28" y="327" font-size="9.5" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">+0x40 alt_class (vtable ptr)</text>
+    <text x="28" y="343" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">-> R_altrep_class_t</text>
+  `;
+
+  // Right Top: vtable Dispatch (x: 274..530, y: 84..216)
+  const vtTone = isMat ? toneColors("warn") : toneColors("accent");
+  const rightTop = `
+    <rect x="274" y="84" width="256" height="132" rx="8" fill="var(--surface)" stroke="${vtTone.stroke}" stroke-width="1.4"/>
+    <text x="284" y="103" font-size="10.5" font-weight="700" fill="${vtTone.text}">vtable: compact_intseq_class</text>
+    <rect x="284" y="112" width="114" height="24" rx="4" fill="${snap.vtableCall.includes("Sum") ? "var(--ok-soft)" : "var(--surface-alt)"}" stroke="var(--border)"/>
+    <text x="290" y="128" font-size="9" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">Sum()</text>
+    <rect x="406" y="112" width="114" height="24" rx="4" fill="${snap.vtableCall.includes("Elt") ? "var(--ok-soft)" : "var(--surface-alt)"}" stroke="var(--border)"/>
+    <text x="412" y="128" font-size="9" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">Elt(i)</text>
+    <rect x="284" y="142" width="114" height="24" rx="4" fill="${snap.vtableCall.includes("Get_region") ? "var(--ok-soft)" : "var(--surface-alt)"}" stroke="var(--border)"/>
+    <text x="290" y="158" font-size="9" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">Get_region()</text>
+    <rect x="406" y="142" width="114" height="24" rx="4" fill="${snap.vtableCall.includes("Dataptr") ? "var(--err-soft)" : "var(--surface-alt)"}" stroke="${snap.vtableCall.includes("Dataptr") ? "var(--err)" : "var(--border)"}"/>
+    <text x="412" y="158" font-size="9" font-weight="700" fill="${snap.vtableCall.includes("Dataptr") ? "var(--err)" : "var(--text)"}" font-family="var(--font-mono)">Dataptr()!</text>
+
+    <rect x="284" y="174" width="236" height="32" rx="5" fill="var(--bg)" stroke="var(--border)"/>
+    <text x="292" y="194" font-size="9.2" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.vtableCall)}</text>
+  `;
+
+  // Right Bottom: Heap / Execution Result (x: 274..530, y: 228..364)
+  let rightBot = "";
+  if (isMat) {
+    rightBot = `
+      <rect x="274" y="228" width="256" height="136" rx="8" fill="var(--err-soft)" stroke="var(--err)" stroke-width="1.6"/>
+      <text x="284" y="248" font-size="10.5" font-weight="700" fill="var(--err)">BÙNG NỔ HEAP: INTSXP(1e9)</text>
+      <text x="284" y="264" font-size="9" fill="var(--text)" font-family="var(--font-mono)">0x7F1000000000 (4,000,000,048 B)</text>
+      <rect x="284" y="274" width="236" height="44" rx="5" fill="var(--surface)" stroke="var(--err)"/>
+      <text x="292" y="291" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">int32_t[1e9]: [1, 2, ..., 1e9]</text>
+      <text x="292" y="308" font-size="9" fill="var(--err)" font-family="var(--font-mono)">Đã ghi đầy 4 GB RAM vật lý!</text>
+      <text x="284" y="340" font-size="9.5" font-weight="700" fill="var(--err)">${esc(snap.resultVal)}</text>
+    `;
+  } else {
+    rightBot = `
+      <rect x="274" y="228" width="256" height="136" rx="8" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5"/>
+      <text x="284" y="248" font-size="10.5" font-weight="700" fill="var(--ok)">THỰC THI KHÔNG MATERIALIZE</text>
+      <rect x="284" y="260" width="236" height="44" rx="5" fill="var(--surface)" stroke="var(--ok)"/>
+      <text x="292" y="277" font-size="9" fill="var(--muted)">Kết quả / Giá trị trả về:</text>
+      <text x="292" y="294" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.resultVal)}</text>
+      <text x="284" y="326" font-size="9.5" font-weight="700" fill="var(--ok)">Heap cấp phát thêm: 0 byte</text>
+      <text x="284" y="344" font-size="9" fill="var(--muted)">data2 vẫn là NULL — an toàn tuyệt đối</text>
+    `;
+  }
+
+  const arrows = `
+    <path d="M 244 331 L 262 331 L 262 148 L 270 148" fill="none" stroke="var(--accent)" stroke-width="1.7" marker-end="url(#arr-acc)"/>
+    <path d="M 244 282 L 270 282" fill="none" stroke="${isMat ? "var(--err)" : "var(--ok)"}" stroke-width="1.8" stroke-dasharray="${isMat ? "none" : "4 3"}" marker-end="url(#${isMat ? "arr-err" : "arr-ok"})"/>
+  `;
+
+  svg.innerHTML = defs + top + left + rightTop + rightBot + arrows;
+}
+
+
+function renderCommon() {
+  const mode = getMode();
+  const step = getStep();
+  const snap = mode.snapshots[step.snapshotKey];
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.setAttribute("aria-pressed", idx === state.modeIdx ? "true" : "false");
+  });
+  document.getElementById("mode-note").textContent = mode.summary;
+
+  const b1 = document.getElementById("stage-badge");
+  b1.textContent = snap.badge;
+  b1.className = "badge " + (snap.badgeKind || "");
+
+  const b2 = document.getElementById("mode-meta-pill");
+  b2.textContent = mode.label;
+
+  document.getElementById("step-pill").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-heading").textContent = `${step.step}. ${step.title}`;
+  document.getElementById("step-text").textContent = step.explanation;
+  document.getElementById("code-strip").textContent = snap.code;
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+
+  document.getElementById("state-tbody").innerHTML = snap.tableRows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, step, snap);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" aria-pressed="${i === 0 ? "true" : "false"}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".mode-btn");
+    if (!btn) return;
+    state.modeIdx = Number(btn.dataset.idx);
+    renderCommon();
+  });
+
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderCommon(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; renderCommon(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderCommon();
+  });
+
+  renderCommon();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+
+  </script>
+</body>
+</html>

@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Heap Closure, Info Table (TNTC) & Dynamic Pointer Tagging</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.14);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.15);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-color-mode="dark"] {
+  --bg: #171411;
+  --surface: #211C17;
+  --card: #2A231D;
+  --text: #F2ECE1;
+  --muted: #C2B6A3;
+  --accent: #D98254;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --border: #473D32;
+  --code-bg: #120F0C;
+  --code-fg: #F2ECE1;
+  --ok: #5EC28E;
+  --ok-soft: rgba(94, 194, 142, 0.16);
+  --warn: #E0AF68;
+  --warn-soft: rgba(224, 175, 104, 0.16);
+  --danger: #F07178;
+  --danger-soft: rgba(240, 113, 120, 0.16);
+  --blue: #7AA2F7;
+  --blue-soft: rgba(122, 162, 247, 0.16);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.lab-kicker {
+  margin: 0 0 3px 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mode-btn {
+  flex: 1 1 155px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.mode-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+.svg-wrap {
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+}
+@media (min-width: 500px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  min-height: 42px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.explain-box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.asm-box {
+  margin: 0;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 42%;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+.svg-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.svg-sans {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+  </style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">Haskell · GHC 9.10 / 9.12 STG Runtime</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+
+  <section class="stage-card">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <span class="mode-badge" id="mode-badge"></span>
+    </div>
+
+    <div class="svg-wrap">
+      <svg id="diagram" viewBox="0 0 540 395" role="img" aria-label="Sơ đồ STG Heap Closure, Info Table cạnh Entry Code và 3-bit Pointer Tagging"></svg>
+    </div>
+
+    <div class="controls">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box"></div>
+    <div class="pills-grid" id="pills-grid"></div>
+    <pre class="asm-box" id="asm-box"></pre>
+    <div class="table-wrap">
+      <table class="state-table" id="state-table"></table>
+    </div>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Heap Closure, Info Table (TNTC) & Pointer Tagging",
+  "subtitle": "Khám phá bộ nhớ âm Info Table cạnh Entry Code, thứ tự trường con trỏ GC và giải mã 3-bit Tag (000 vs 010) trên STG 64-bit.",
+  "modes": [
+    {
+      "id": "whnf_cons",
+      "label": "WHNF (:) — Tag 010 (Nhảy thẳng)",
+      "badge": "Pointer Tagging: Tag = 010",
+      "pointer": {
+        "taggedHex": "0x42001042",
+        "baseHex": "0x42001040",
+        "tagVal": 2,
+        "tagBin": "010",
+        "untagDispHead": "+6",
+        "untagDispTail": "+14",
+        "lowByteBin": "01000010"
+      },
+      "heapObj": {
+        "title": "Heap Object: (:) CONSTR_2_0",
+        "baseHex": "0x42001040",
+        "sizeBytes": 24,
+        "words": [
+          {
+            "off": "+0x00",
+            "addr": "0x42001040",
+            "name": "InfoPtr (Hdr)",
+            "val": "0x401120",
+            "kind": "info",
+            "gc": "Meta"
+          },
+          {
+            "off": "+0x08",
+            "addr": "0x42001048",
+            "name": "head (Ptr)",
+            "val": "0x42001001 (I# 10)",
+            "kind": "ptr",
+            "gc": "GC quét"
+          },
+          {
+            "off": "+0x10",
+            "addr": "0x42001050",
+            "name": "tail (Ptr)",
+            "val": "0x40812001 ([])",
+            "kind": "ptr",
+            "gc": "GC quét"
+          }
+        ]
+      },
+      "tntc": {
+        "infoPtrHex": "0x401120",
+        "rows": [
+          {
+            "rel": "-0x10",
+            "addr": "0x401110",
+            "label": "layout.payload",
+            "val": "ptrs=2, nptrs=0",
+            "kind": "meta"
+          },
+          {
+            "rel": "-0x08",
+            "addr": "0x401118",
+            "label": "type | srt",
+            "val": "CONSTR_2_0 (2) | 0",
+            "kind": "meta"
+          },
+          {
+            "rel": "+0x00",
+            "addr": "0x401120",
+            "label": "Entry Code (:)",
+            "val": "mov rax, rbx; ret",
+            "kind": "code"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp con trỏ gắn thẻ vào RBX (R1)",
+          "explanation": "Biểu thức case xs of nhận con trỏ gắn thẻ 0x42001042 với 61 bit cao trỏ về 0x42001040 và 3 bit thấp mang tag 010. Trên Heap, đối tượng chiếm 24 byte gồm 1 word InfoPtr và 2 trường con trỏ xếp liền kề.",
+          "focus": "ptr",
+          "activeWords": [
+            "+0x00",
+            "+0x08",
+            "+0x10"
+          ],
+          "activeTntc": [],
+          "arrow": "ptr_to_heap",
+          "regs": {
+            "RBX (R1)": "0x42001042",
+            "RBX & 7": "2 (0b010)",
+            "Base Addr": "0x42001040",
+            "Nhánh CPU": "Chờ kiểm tra Tag"
+          },
+          "asm": "; xs = 10 : [] đã là WHNF (constructor #2)\nmov rbx, 0x42001042  ; 61-bit addr (0x42001040) | tag 0b010",
+          "stateRows": [
+            {
+              "k": "Con trỏ thẻ (RBX)",
+              "v": "0x42001042 (low byte 0b01000010)"
+            },
+            {
+              "k": "Kích thước Heap Object",
+              "v": "24 byte (1 word Header + 2 word Ptr)"
+            },
+            {
+              "k": "Trạng thái Entry Code",
+              "v": "0x401120 (chưa cần nhảy)"
+            },
+            {
+              "k": "Dự đoán nhánh",
+              "v": "Tránh indirect jump nếu tag != 000"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Kiểm tra 3 bit thấp: and ebx, 7 → 010",
+          "explanation": "CPU thực hiện lệnh and ebx, 7 thu được tag = 2 (0b010), khớp đúng constructor thứ 2 của kiểu danh sách (:). Vì tag khác 000, runtime khẳng định đối tượng đã đánh giá xong WHNF mà chưa cần đọc bộ nhớ Heap.",
+          "focus": "tag",
+          "activeWords": [],
+          "activeTntc": [],
+          "arrow": "tag_branch",
+          "regs": {
+            "RBX (R1)": "0x42001042",
+            "RBX & 7": "2 (0b010 = (:))",
+            "Base Addr": "0x42001040",
+            "Nhánh CPU": "Khớp nhánh (:) ngay"
+          },
+          "asm": "mov eax, ebx\nand eax, 7            ; eax = 2 (0b010 -> constructor (:))\ncmp eax, 2\nje  branch_cons       ; Rẽ nhánh trực tiếp!",
+          "stateRows": [
+            {
+              "k": "Mặt nạ 3 bit thấp",
+              "v": "0x42001042 & 0x7 = 2 (0b010)"
+            },
+            {
+              "k": "Ý nghĩa Tag 001..111",
+              "v": "001 = [], 010 = (:) — Đã là WHNF"
+            },
+            {
+              "k": "Đọc InfoPtr?",
+              "v": "KHÔNG cần đọc [0x42001040]"
+            },
+            {
+              "k": "Số chu kỳ tiết kiệm",
+              "v": "Loại bỏ 1 lần tải InfoPtr + 1 indirect jmp"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Bỏ qua Entry Code, không nhảy gián tiếp",
+          "explanation": "Nhờ Dynamic Pointer Tagging, luồng thực thi bỏ qua hoàn toàn Entry Code tại 0x401120. CPU không phải thực hiện phép nhảy gián tiếp jmp [rbx], tránh triệt để lỗi dự đoán nhánh trên pipeline hiện đại.",
+          "focus": "bypass",
+          "activeWords": [],
+          "activeTntc": [
+            "+0x00"
+          ],
+          "arrow": "bypass_entry",
+          "regs": {
+            "RBX (R1)": "0x42001042",
+            "RBX & 7": "2 (WHNF (:))",
+            "Entry Code": "0x401120 (Bỏ qua)",
+            "Pipeline": "Không Indirect Jump"
+          },
+          "asm": "; Đường chậm bị bỏ qua:\n; mov rax, [rbx]  -> không chạy\n; jmp rax         -> không chạy (0x401120)",
+          "stateRows": [
+            {
+              "k": "Entry Code tại +0x00",
+              "v": "0x401120 (Không gọi)"
+            },
+            {
+              "k": "Lợi ích vi kiến trúc",
+              "v": "0 indirect branch misprediction"
+            },
+            {
+              "k": "Địa chỉ gốc đối tượng",
+              "v": "0x42001042 & -8 = 0x42001040"
+            },
+            {
+              "k": "Quyền truy cập Payload",
+              "v": "Sẵn sàng đọc trực tiếp"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Gộp bù trừ thẻ: đọc [rbx + 6] và [rbx + 14]",
+          "explanation": "Trình sinh mã x86-64 gộp phép trừ tag (-2) vào offset thành [rbx + 6] để đọc head tại 0x42001048 và [rbx + 14] để đọc tail tại 0x42001050. Việc giải thẻ xảy ra miễn phí ngay trong chế độ đánh địa chỉ của lệnh mov.",
+          "focus": "payload",
+          "activeWords": [
+            "+0x08",
+            "+0x10"
+          ],
+          "activeTntc": [],
+          "arrow": "read_payload",
+          "regs": {
+            "head [rbx+6]": "0x42001001 (I# 10)",
+            "tail [rbx+14]": "0x40812001 ([])",
+            "Hiệu địa chỉ": "0x42001042 + 6 = 0x42001048",
+            "Lệnh giải thẻ": "0 lệnh phụ (folded)"
+          },
+          "asm": "mov r12, [rbx + 6]   ; 0x42001042 + 6  = 0x42001048 (head)\nmov r13, [rbx + 14]  ; 0x42001042 + 14 = 0x42001050 (tail)",
+          "stateRows": [
+            {
+              "k": "Phép bù trừ head",
+              "v": "0x42001042 - 2 + 8 = 0x42001048"
+            },
+            {
+              "k": "Phép bù trừ tail",
+              "v": "0x42001042 - 2 + 16 = 0x42001050"
+            },
+            {
+              "k": "Giá trị head",
+              "v": "0x42001001 (I# 10, Tag 001)"
+            },
+            {
+              "k": "Giá trị tail",
+              "v": "0x40812001 ([], Tag 001)"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "GC đọc vùng âm Info Table (-0x10) nhờ TNTC",
+          "explanation": "Khi bộ thu gom rác quét 0x42001040, nó theo InfoPtr đến 0x401120 rồi lùi 16 byte về 0x401110 để đọc cặp (ptrs=2, nptrs=0). Nhờ TABLES_NEXT_TO_CODE và quy ước xếp con trỏ lên đầu, header đối tượng chỉ tốn đúng 1 word.",
+          "focus": "tntc",
+          "activeWords": [
+            "+0x00",
+            "+0x08",
+            "+0x10"
+          ],
+          "activeTntc": [
+            "-0x10",
+            "-0x08"
+          ],
+          "arrow": "heap_to_tntc",
+          "regs": {
+            "InfoPtr (+0x00)": "0x401120",
+            "Layout (-0x10)": "0x401110",
+            "ptrs / nptrs": "ptrs = 2, nptrs = 0",
+            "Header Size": "8 byte (1 word)"
+          },
+          "asm": "; GC đọc Info Table nằm NGAY TRƯỚC Entry Code:\nmov rax, [rbx - 2]    ; rax = 0x401120\nmov ecx, [rax - 16]   ; ptrs = 2 (quét +0x08, +0x10), nptrs = 0",
+          "stateRows": [
+            {
+              "k": "InfoPtr tại +0x00",
+              "v": "0x401120"
+            },
+            {
+              "k": "Info Table [-0x10]",
+              "v": "0x401110: ptrs=2, nptrs=0"
+            },
+            {
+              "k": "Info Table [-0x08]",
+              "v": "0x401118: CONSTR_2_0"
+            },
+            {
+              "k": "Lợi ích TNTC",
+              "v": "Tiết kiệm 1 word/object (không cần 2 con trỏ)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "thunk_tntc",
+      "label": "THUNK — Tag 000 (Nhảy Entry + Payload hỗn hợp)",
+      "badge": "Tag = 000 -> TNTC Entry + ptrs/nptrs",
+      "pointer": {
+        "taggedHex": "0x42001080",
+        "baseHex": "0x42001080",
+        "tagVal": 0,
+        "tagBin": "000",
+        "untagDispHead": "+8",
+        "untagDispTail": "+16",
+        "lowByteBin": "10000000"
+      },
+      "heapObj": {
+        "title": "Heap Object: sumK THUNK_1_1",
+        "baseHex": "0x42001080",
+        "sizeBytes": 24,
+        "words": [
+          {
+            "off": "+0x00",
+            "addr": "0x42001080",
+            "name": "InfoPtr (Hdr)",
+            "val": "0x401240",
+            "kind": "info",
+            "gc": "Meta"
+          },
+          {
+            "off": "+0x08",
+            "addr": "0x42001088",
+            "name": "xs (Ptr)",
+            "val": "0x42001042 ([Int])",
+            "kind": "ptr",
+            "gc": "GC quét"
+          },
+          {
+            "off": "+0x10",
+            "addr": "0x42001090",
+            "name": "k (Int#)",
+            "val": "99# (0x63)",
+            "kind": "nonptr",
+            "gc": "GC bỏ qua"
+          }
+        ]
+      },
+      "tntc": {
+        "infoPtrHex": "0x401240",
+        "rows": [
+          {
+            "rel": "-0x10",
+            "addr": "0x401230",
+            "label": "layout.payload",
+            "val": "ptrs=1, nptrs=1",
+            "kind": "meta"
+          },
+          {
+            "rel": "-0x08",
+            "addr": "0x401238",
+            "label": "type | srt",
+            "val": "THUNK_1_1 (17) | +0x210",
+            "kind": "meta"
+          },
+          {
+            "rel": "+0x00",
+            "addr": "0x401240",
+            "label": "Entry Code (sumK)",
+            "val": "push upd_frame; eval",
+            "kind": "code"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp con trỏ Tag = 000 vào RBX",
+          "explanation": "Biểu thức lười z trỏ tới 0x42001080 có 3 bit thấp bằng 000. Theo quy ước STG, Tag 000 nghĩa là chưa xác định WHNF — đối tượng có thể là một THUNK chưa tính toán.",
+          "focus": "ptr",
+          "activeWords": [
+            "+0x00",
+            "+0x08",
+            "+0x10"
+          ],
+          "activeTntc": [],
+          "arrow": "ptr_to_heap",
+          "regs": {
+            "RBX (R1)": "0x42001080",
+            "RBX & 7": "0 (0b000 — Chưa biết)",
+            "Base Addr": "0x42001080",
+            "Nhánh CPU": "Chờ kiểm tra Tag"
+          },
+          "asm": "; z là THUNK_1_1 chứa biến tự do xs (Ptr) và k (Int# = 99)\nmov rbx, 0x42001080  ; low 3 bits = 0b000",
+          "stateRows": [
+            {
+              "k": "Con trỏ RBX",
+              "v": "0x42001080 (low byte 0b10000000)"
+            },
+            {
+              "k": "Layout Closure",
+              "v": "THUNK_1_1: 1 Ptr + 1 Non-Ptr (24 B)"
+            },
+            {
+              "k": "Payload[0] (+0x08)",
+              "v": "xs = 0x42001042 (Con trỏ)"
+            },
+            {
+              "k": "Payload[1] (+0x10)",
+              "v": "k = 99# (Số nguyên trần Int#)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Kiểm tra tag bằng 0 → rẽ vào Slow Path",
+          "explanation": "Lệnh test ebx, 7 trả về cờ Zero (ZF=1), buộc CPU rẽ vào đường chậm để đánh giá closure. Mã caller tuyệt đối không được đọc trực tiếp Payload vì vùng này đang giữ biến tự do chứ chưa phải giá trị kết quả.",
+          "focus": "tag",
+          "activeWords": [],
+          "activeTntc": [],
+          "arrow": "tag_zero",
+          "regs": {
+            "RBX (R1)": "0x42001080",
+            "RBX & 7": "0 (ZF = 1)",
+            "Đường dẫn": "Slow Path (Cần Eval)",
+            "Đọc Payload?": "Cấm (chưa là WHNF)"
+          },
+          "asm": "test ebx, 7           ; 0x42001080 & 7 == 0 -> ZF=1\njz   enter_closure    ; Phải gọi Entry Code để ép giá trị!",
+          "stateRows": [
+            {
+              "k": "Kết quả RBX & 7",
+              "v": "0 (0b000)"
+            },
+            {
+              "k": "Ý nghĩa",
+              "v": "Không phải WHNF (hoặc WHNF chưa gắn thẻ)"
+            },
+            {
+              "k": "Hành động tiếp theo",
+              "v": "Giải tham chiếu [RBX + 0x00]"
+            },
+            {
+              "k": "An toàn dữ liệu",
+              "v": "Không đọc nhầm free vars thành kết quả"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Giải tham chiếu InfoPtr & nhảy vào Entry Code",
+          "explanation": "CPU đọc 1 word tại [0x42001080] lấy InfoPtr = 0x401240 và thực hiện lệnh jmp qword ptr [rbx]. Nhờ TABLES_NEXT_TO_CODE, InfoPtr trỏ thẳng vào lệnh đầu tiên của Entry Code mà không cần bước nhảy qua trung gian.",
+          "focus": "tntc",
+          "activeWords": [
+            "+0x00"
+          ],
+          "activeTntc": [
+            "+0x00"
+          ],
+          "arrow": "heap_to_entry",
+          "regs": {
+            "InfoPtr [RBX]": "0x401240",
+            "Đích nhảy": "0x401240 (Entry Code)",
+            "Lệnh x86-64": "jmp qword ptr [rbx]",
+            "Header Overhead": "Đúng 8 byte (1 word)"
+          },
+          "asm": "enter_closure:\n  jmp qword ptr [rbx] ; Nhảy gián tiếp tới [0x42001080] = 0x401240",
+          "stateRows": [
+            {
+              "k": "Địa chỉ [RBX+0x00]",
+              "v": "0x401240"
+            },
+            {
+              "k": "Tại +0x00 từ InfoPtr",
+              "v": "Mã máy Entry Code (sumK_entry)"
+            },
+            {
+              "k": "Tại -0x10..-0x01",
+              "v": "Cấu trúc Info Table (nằm ngay phía trước)"
+            },
+            {
+              "k": "Chi phí chuyển hướng",
+              "v": "1 lần đọc RAM + 1 indirect jump"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Nạp biến tự do: Ptr ở +0x08, Int# ở +0x10",
+          "explanation": "Bên trong Entry Code, STG nạp con trỏ xs từ 0x42001088 và số nguyên trần 99# từ 0x42001090. GHC luôn ép mọi trường con trỏ đứng trước các trường nguyên thủy để tách biệt rõ hai vùng nhớ.",
+          "focus": "payload",
+          "activeWords": [
+            "+0x08",
+            "+0x10"
+          ],
+          "activeTntc": [
+            "+0x00"
+          ],
+          "arrow": "read_payload",
+          "regs": {
+            "Payload[0] (+0x08)": "xs = 0x42001042 (Ptr)",
+            "Payload[1] (+0x10)": "k = 99# (Non-Ptr)",
+            "Thứ tự trường": "Ptrs trước, Non-Ptrs sau",
+            "Chế độ GC": "Chỉ quét +0x08"
+          },
+          "asm": "; Bên trong Entry Code (0x401240):\nmov r14, [rbx + 8]    ; xs = 0x42001042 (Ptr)\nmov r15, [rbx + 16]   ; k  = 99 (Int#, không phải địa chỉ)",
+          "stateRows": [
+            {
+              "k": "Offset +0x08",
+              "v": "0x42001088 -> 0x42001042 (Con trỏ)"
+            },
+            {
+              "k": "Offset +0x10",
+              "v": "0x42001090 -> 99 (0x63, Non-Ptr)"
+            },
+            {
+              "k": "Nếu đảo thứ tự?",
+              "v": "GC phải dùng bitmap phức tạp cho mỗi closure"
+            },
+            {
+              "k": "Quy chuẩn GHC",
+              "v": "Tất cả Ptr fields luôn ở đầu Payload"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "GC lùi -0x10: quét ptrs=1, bỏ qua nptrs=1",
+          "explanation": "Nếu GC quét thunk tại 0x42001080, nó lấy InfoPtr 0x401240 rồi lùi xuống 0x401230 đọc ptrs=1 và nptrs=1. Nhờ biết trước chỉ có 1 con trỏ ở đầu, GC theo xs và tuyệt đối không chạm vào giá trị số 99# ở cuối!",
+          "focus": "tntc",
+          "activeWords": [
+            "+0x00",
+            "+0x08"
+          ],
+          "activeTntc": [
+            "-0x10",
+            "-0x08"
+          ],
+          "arrow": "heap_to_tntc",
+          "regs": {
+            "InfoPtr": "0x401240",
+            "Layout (-0x10)": "0x401230",
+            "ptrs / nptrs": "ptrs = 1, nptrs = 1",
+            "Vùng GC quét": "Chỉ +0x08 (bỏ qua +0x10)"
+          },
+          "asm": "; GC đọc âm Info Table:\n; [0x401230] -> ptrs = 1, nptrs = 1\n; Quét 1 word tại +0x08; bỏ qua 1 word tại +0x10 (0x63)!",
+          "stateRows": [
+            {
+              "k": "Đọc layout [-0x10]",
+              "v": "0x401230: ptrs=1, nptrs=1"
+            },
+            {
+              "k": "Đọc type [-0x08]",
+              "v": "0x401238: THUNK_1_1 | SRT"
+            },
+            {
+              "k": "Word +0x08 (xs)",
+              "v": "ĐƯỢC GC đánh dấu & cập nhật nếu dời"
+            },
+            {
+              "k": "Word +0x10 (99#)",
+              "v": "BỎ QUA hoàn toàn (tránh crash do 0x63!)"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Nạp con trỏ gắn thẻ vào RBX (R1)",
+      "explanation": "Biểu thức case xs of nhận con trỏ gắn thẻ 0x42001042 với 61 bit cao trỏ về 0x42001040 và 3 bit thấp mang tag 010. Trên Heap, đối tượng chiếm 24 byte gồm 1 word InfoPtr và 2 trường con trỏ xếp liền kề.",
+      "focus": "ptr",
+      "activeWords": [
+        "+0x00",
+        "+0x08",
+        "+0x10"
+      ],
+      "activeTntc": [],
+      "arrow": "ptr_to_heap",
+      "regs": {
+        "RBX (R1)": "0x42001042",
+        "RBX & 7": "2 (0b010)",
+        "Base Addr": "0x42001040",
+        "Nhánh CPU": "Chờ kiểm tra Tag"
+      },
+      "asm": "; xs = 10 : [] đã là WHNF (constructor #2)\nmov rbx, 0x42001042  ; 61-bit addr (0x42001040) | tag 0b010",
+      "stateRows": [
+        {
+          "k": "Con trỏ thẻ (RBX)",
+          "v": "0x42001042 (low byte 0b01000010)"
+        },
+        {
+          "k": "Kích thước Heap Object",
+          "v": "24 byte (1 word Header + 2 word Ptr)"
+        },
+        {
+          "k": "Trạng thái Entry Code",
+          "v": "0x401120 (chưa cần nhảy)"
+        },
+        {
+          "k": "Dự đoán nhánh",
+          "v": "Tránh indirect jump nếu tag != 000"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Kiểm tra 3 bit thấp: and ebx, 7 → 010",
+      "explanation": "CPU thực hiện lệnh and ebx, 7 thu được tag = 2 (0b010), khớp đúng constructor thứ 2 của kiểu danh sách (:). Vì tag khác 000, runtime khẳng định đối tượng đã đánh giá xong WHNF mà chưa cần đọc bộ nhớ Heap.",
+      "focus": "tag",
+      "activeWords": [],
+      "activeTntc": [],
+      "arrow": "tag_branch",
+      "regs": {
+        "RBX (R1)": "0x42001042",
+        "RBX & 7": "2 (0b010 = (:))",
+        "Base Addr": "0x42001040",
+        "Nhánh CPU": "Khớp nhánh (:) ngay"
+      },
+      "asm": "mov eax, ebx\nand eax, 7            ; eax = 2 (0b010 -> constructor (:))\ncmp eax, 2\nje  branch_cons       ; Rẽ nhánh trực tiếp!",
+      "stateRows": [
+        {
+          "k": "Mặt nạ 3 bit thấp",
+          "v": "0x42001042 & 0x7 = 2 (0b010)"
+        },
+        {
+          "k": "Ý nghĩa Tag 001..111",
+          "v": "001 = [], 010 = (:) — Đã là WHNF"
+        },
+        {
+          "k": "Đọc InfoPtr?",
+          "v": "KHÔNG cần đọc [0x42001040]"
+        },
+        {
+          "k": "Số chu kỳ tiết kiệm",
+          "v": "Loại bỏ 1 lần tải InfoPtr + 1 indirect jmp"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Bỏ qua Entry Code, không nhảy gián tiếp",
+      "explanation": "Nhờ Dynamic Pointer Tagging, luồng thực thi bỏ qua hoàn toàn Entry Code tại 0x401120. CPU không phải thực hiện phép nhảy gián tiếp jmp [rbx], tránh triệt để lỗi dự đoán nhánh trên pipeline hiện đại.",
+      "focus": "bypass",
+      "activeWords": [],
+      "activeTntc": [
+        "+0x00"
+      ],
+      "arrow": "bypass_entry",
+      "regs": {
+        "RBX (R1)": "0x42001042",
+        "RBX & 7": "2 (WHNF (:))",
+        "Entry Code": "0x401120 (Bỏ qua)",
+        "Pipeline": "Không Indirect Jump"
+      },
+      "asm": "; Đường chậm bị bỏ qua:\n; mov rax, [rbx]  -> không chạy\n; jmp rax         -> không chạy (0x401120)",
+      "stateRows": [
+        {
+          "k": "Entry Code tại +0x00",
+          "v": "0x401120 (Không gọi)"
+        },
+        {
+          "k": "Lợi ích vi kiến trúc",
+          "v": "0 indirect branch misprediction"
+        },
+        {
+          "k": "Địa chỉ gốc đối tượng",
+          "v": "0x42001042 & -8 = 0x42001040"
+        },
+        {
+          "k": "Quyền truy cập Payload",
+          "v": "Sẵn sàng đọc trực tiếp"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Gộp bù trừ thẻ: đọc [rbx + 6] và [rbx + 14]",
+      "explanation": "Trình sinh mã x86-64 gộp phép trừ tag (-2) vào offset thành [rbx + 6] để đọc head tại 0x42001048 và [rbx + 14] để đọc tail tại 0x42001050. Việc giải thẻ xảy ra miễn phí ngay trong chế độ đánh địa chỉ của lệnh mov.",
+      "focus": "payload",
+      "activeWords": [
+        "+0x08",
+        "+0x10"
+      ],
+      "activeTntc": [],
+      "arrow": "read_payload",
+      "regs": {
+        "head [rbx+6]": "0x42001001 (I# 10)",
+        "tail [rbx+14]": "0x40812001 ([])",
+        "Hiệu địa chỉ": "0x42001042 + 6 = 0x42001048",
+        "Lệnh giải thẻ": "0 lệnh phụ (folded)"
+      },
+      "asm": "mov r12, [rbx + 6]   ; 0x42001042 + 6  = 0x42001048 (head)\nmov r13, [rbx + 14]  ; 0x42001042 + 14 = 0x42001050 (tail)",
+      "stateRows": [
+        {
+          "k": "Phép bù trừ head",
+          "v": "0x42001042 - 2 + 8 = 0x42001048"
+        },
+        {
+          "k": "Phép bù trừ tail",
+          "v": "0x42001042 - 2 + 16 = 0x42001050"
+        },
+        {
+          "k": "Giá trị head",
+          "v": "0x42001001 (I# 10, Tag 001)"
+        },
+        {
+          "k": "Giá trị tail",
+          "v": "0x40812001 ([], Tag 001)"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "GC đọc vùng âm Info Table (-0x10) nhờ TNTC",
+      "explanation": "Khi bộ thu gom rác quét 0x42001040, nó theo InfoPtr đến 0x401120 rồi lùi 16 byte về 0x401110 để đọc cặp (ptrs=2, nptrs=0). Nhờ TABLES_NEXT_TO_CODE và quy ước xếp con trỏ lên đầu, header đối tượng chỉ tốn đúng 1 word.",
+      "focus": "tntc",
+      "activeWords": [
+        "+0x00",
+        "+0x08",
+        "+0x10"
+      ],
+      "activeTntc": [
+        "-0x10",
+        "-0x08"
+      ],
+      "arrow": "heap_to_tntc",
+      "regs": {
+        "InfoPtr (+0x00)": "0x401120",
+        "Layout (-0x10)": "0x401110",
+        "ptrs / nptrs": "ptrs = 2, nptrs = 0",
+        "Header Size": "8 byte (1 word)"
+      },
+      "asm": "; GC đọc Info Table nằm NGAY TRƯỚC Entry Code:\nmov rax, [rbx - 2]    ; rax = 0x401120\nmov ecx, [rax - 16]   ; ptrs = 2 (quét +0x08, +0x10), nptrs = 0",
+      "stateRows": [
+        {
+          "k": "InfoPtr tại +0x00",
+          "v": "0x401120"
+        },
+        {
+          "k": "Info Table [-0x10]",
+          "v": "0x401110: ptrs=2, nptrs=0"
+        },
+        {
+          "k": "Info Table [-0x08]",
+          "v": "0x401118: CONSTR_2_0"
+        },
+        {
+          "k": "Lợi ích TNTC",
+          "v": "Tiết kiệm 1 word/object (không cần 2 con trỏ)"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      document.documentElement.setAttribute("data-color-mode", "dark");
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--accent-soft", "rgba(217, 130, 84, 0.18)");
+    } else {
+      document.documentElement.removeAttribute("data-color-mode");
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.14)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.15)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.13)");
+    }
+  });
+  function notifyReady() {
+    window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+var state = { modeIdx: 0, stepIdx: 0 };
+  var SVG_NS = document.getElementById("diagram").namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) {
+      el.setAttribute(k, String(attrs[k]));
+    }
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function addArrowDefs(svg) {
+    var defs = svgEl("defs", {});
+    function mk(id, color) {
+      var m = svgEl("marker", { id: id, viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse" });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mk("arr-accent", "var(--accent)"));
+    defs.appendChild(mk("arr-ok", "var(--ok)"));
+    defs.appendChild(mk("arr-blue", "var(--blue)"));
+    defs.appendChild(mk("arr-warn", "var(--warn)"));
+    defs.appendChild(mk("arr-danger", "var(--danger)"));
+    defs.appendChild(mk("arr-muted", "var(--muted)"));
+    svg.appendChild(defs);
+  }
+
+function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addArrowDefs(svg);
+
+    var ptr = mode.pointer;
+    var obj = mode.heapObj;
+    var tntc = mode.tntc;
+    var isTagFocus = st.focus === "tag" || st.focus === "ptr";
+    var isTagNonZero = ptr.tagVal !== 0;
+
+    // Top 64-bit Tagged Pointer Register RBX
+    svg.appendChild(svgEl("rect", {
+      x: 12, y: 12, width: 516, height: 68, rx: 9,
+      fill: st.focus === "ptr" ? "var(--accent-soft)" : "var(--surface)",
+      stroke: st.focus === "ptr" ? "var(--accent)" : "var(--border)",
+      "stroke-width": st.focus === "ptr" ? 1.8 : 1.2
+    }));
+    svg.appendChild(svgEl("text", { x: 22, y: 30, fill: "var(--text)", "font-size": 11.5, "font-weight": 700, class: "svg-mono" },
+      "RBX (R1) = " + ptr.taggedHex + "   |   low byte: 0b" + ptr.lowByteBin));
+
+    // Bit [63..3] segment
+    svg.appendChild(svgEl("rect", {
+      x: 22, y: 39, width: 356, height: 30, rx: 6,
+      fill: "var(--card)", stroke: "var(--border)", "stroke-width": 1.2
+    }));
+    svg.appendChild(svgEl("text", { x: 30, y: 58, fill: "var(--text)", "font-size": 11, "font-weight": 600, class: "svg-mono" },
+      "[63..3] 61-bit Addr: " + ptr.baseHex + " (8B-aligned)"));
+
+    // Bit [2..0] Tag segment
+    var tagFill = isTagFocus ? (isTagNonZero ? "var(--ok-soft)" : "var(--warn-soft)") : "var(--card)";
+    var tagStroke = isTagFocus ? (isTagNonZero ? "var(--ok)" : "var(--warn)") : "var(--border)";
+    var tagTxt = isTagNonZero ? "var(--ok)" : "var(--warn)";
+    svg.appendChild(svgEl("rect", {
+      x: 386, y: 39, width: 132, height: 30, rx: 6,
+      fill: tagFill, stroke: tagStroke, "stroke-width": isTagFocus ? 2 : 1.2
+    }));
+    svg.appendChild(svgEl("text", { x: 452, y: 58, "text-anchor": "middle", fill: tagTxt, "font-size": 11, "font-weight": 700, class: "svg-mono" },
+      "[2..0] Tag: " + ptr.tagBin));
+
+    // Left Box: Heap Object
+    svg.appendChild(svgEl("rect", {
+      x: 12, y: 94, width: 244, height: 204, rx: 9,
+      fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.3
+    }));
+    svg.appendChild(svgEl("text", { x: 22, y: 113, fill: "var(--text)", "font-size": 11.5, "font-weight": 700, class: "svg-sans" },
+      obj.title));
+
+    obj.words.forEach(function (w, idx) {
+      var wy = 123 + idx * 54;
+      var active = st.activeWords.indexOf(w.off) !== -1;
+      var fill = "var(--card)";
+      var stroke = "var(--border)";
+      var badgeColor = "var(--muted)";
+      if (w.kind === "ptr") badgeColor = "var(--ok)";
+      if (w.kind === "nonptr") badgeColor = "var(--warn)";
+      if (w.kind === "info") badgeColor = "var(--blue)";
+      if (active) {
+        fill = w.kind === "nonptr" ? "var(--warn-soft)" : (w.kind === "info" ? "var(--blue-soft)" : "var(--ok-soft)");
+        stroke = w.kind === "nonptr" ? "var(--warn)" : (w.kind === "info" ? "var(--blue)" : "var(--ok)");
+      }
+      svg.appendChild(svgEl("rect", {
+        x: 22, y: wy, width: 224, height: 46, rx: 6,
+        fill: fill, stroke: stroke, "stroke-width": active ? 1.9 : 1.1
+      }));
+      svg.appendChild(svgEl("text", { x: 30, y: wy + 17, fill: "var(--text)", "font-size": 10.5, "font-weight": 700, class: "svg-mono" },
+        w.off + " " + w.name));
+      svg.appendChild(svgEl("text", { x: 238, y: wy + 17, "text-anchor": "end", fill: badgeColor, "font-size": 10, "font-weight": 700, class: "svg-sans" },
+        w.gc));
+      svg.appendChild(svgEl("text", { x: 30, y: wy + 36, fill: "var(--muted)", "font-size": 10.5, "font-weight": 600, class: "svg-mono" },
+        w.addr + " = " + w.val));
+    });
+
+    // Right Box: TABLES_NEXT_TO_CODE (TNTC)
+    svg.appendChild(svgEl("rect", {
+      x: 284, y: 94, width: 244, height: 204, rx: 9,
+      fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.3
+    }));
+    svg.appendChild(svgEl("text", { x: 294, y: 113, fill: "var(--text)", "font-size": 11.5, "font-weight": 700, class: "svg-sans" },
+      "TNTC (InfoPtr = " + tntc.infoPtrHex + ")"));
+
+    tntc.rows.forEach(function (r, idx) {
+      var ry = 123 + idx * 54;
+      var active = st.activeTntc.indexOf(r.rel) !== -1;
+      var isCode = r.kind === "code";
+      var fill = isCode ? "var(--code-bg)" : "var(--card)";
+      var stroke = "var(--border)";
+      var tColor = isCode ? "var(--code-fg)" : "var(--text)";
+      var subColor = isCode ? "var(--code-fg)" : "var(--muted)";
+      if (active) {
+        if (isCode) {
+          stroke = st.focus === "bypass" ? "var(--muted)" : "var(--accent)";
+        } else {
+          fill = "var(--blue-soft)";
+          stroke = "var(--blue)";
+        }
+      }
+      svg.appendChild(svgEl("rect", {
+        x: 294, y: ry, width: 224, height: 46, rx: 6,
+        fill: fill, stroke: stroke, "stroke-width": active ? 2 : 1.1,
+        "stroke-dasharray": (st.focus === "bypass" && isCode) ? "4 3" : "none"
+      }));
+      svg.appendChild(svgEl("text", { x: 302, y: ry + 17, fill: tColor, "font-size": 10.5, "font-weight": 700, class: "svg-mono" },
+        r.rel + " " + r.label));
+      svg.appendChild(svgEl("text", { x: 510, y: ry + 17, "text-anchor": "end", fill: subColor, "font-size": 9.8, class: "svg-mono" },
+        r.addr));
+      svg.appendChild(svgEl("text", { x: 302, y: ry + 36, fill: subColor, "font-size": 10.5, "font-weight": 600, class: "svg-mono" },
+        r.val));
+    });
+
+    // Dividing InfoPtr indicator between -0x08 and +0x00
+    svg.appendChild(svgEl("line", { x1: 290, y1: 227, x2: 522, y2: 227, stroke: "var(--accent)", "stroke-width": 1.6, "stroke-dasharray": "4 2" }));
+    svg.appendChild(svgEl("text", { x: 516, y: 224, "text-anchor": "end", fill: "var(--accent)", "font-size": 9.5, "font-weight": 700, class: "svg-mono" },
+      "◄ InfoPtr (+0x00)"));
+
+    // Dynamic pointer arrows between Heap +0x00 and TNTC
+    var heapInfoY = 146;
+    var tntcMetaY = 146;
+    var tntcEntryY = 254;
+    if (st.arrow === "heap_to_entry") {
+      svg.appendChild(svgEl("path", {
+        d: "M 246 " + heapInfoY + " C 266 " + heapInfoY + ", 268 " + tntcEntryY + ", 292 " + tntcEntryY,
+        fill: "none", stroke: "var(--accent)", "stroke-width": 2.2, "marker-end": "url(#arr-accent)"
+      }));
+    } else if (st.arrow === "heap_to_tntc") {
+      svg.appendChild(svgEl("path", {
+        d: "M 246 " + heapInfoY + " L 292 " + tntcMetaY,
+        fill: "none", stroke: "var(--blue)", "stroke-width": 2.2, "marker-end": "url(#arr-blue)"
+      }));
+    } else if (st.arrow === "bypass_entry") {
+      svg.appendChild(svgEl("path", {
+        d: "M 246 " + heapInfoY + " C 266 " + heapInfoY + ", 268 " + tntcEntryY + ", 292 " + tntcEntryY,
+        fill: "none", stroke: "var(--muted)", "stroke-width": 1.4, "stroke-dasharray": "4 3", "marker-end": "url(#arr-muted)"
+      }));
+      svg.appendChild(svgEl("text", { x: 270, y: 204, "text-anchor": "middle", fill: "var(--ok)", "font-size": 10.5, "font-weight": 700, class: "svg-mono" },
+        "SKIP"));
+    }
+
+    // Bottom Dispatch & Address Arithmetic Box
+    var bStroke = st.focus === "bypass" || st.focus === "payload" ? "var(--ok)" : (st.focus === "tntc" ? "var(--blue)" : "var(--accent)");
+    var bFill = st.focus === "bypass" || st.focus === "payload" ? "var(--ok-soft)" : (st.focus === "tntc" ? "var(--blue-soft)" : "var(--surface)");
+    svg.appendChild(svgEl("rect", {
+      x: 12, y: 310, width: 516, height: 74, rx: 9,
+      fill: bFill, stroke: bStroke, "stroke-width": 1.6
+    }));
+    if (mode.id === "whnf_cons") {
+      svg.appendChild(svgEl("text", { x: 22, y: 331, fill: "var(--ok)", "font-size": 11, "font-weight": 700, class: "svg-mono" },
+        "Fast Path: (RBX & 7) == 2 (0b010) -> Đã là WHNF (:), KHÔNG nhảy Entry Code"));
+      svg.appendChild(svgEl("text", { x: 22, y: 351, fill: "var(--text)", "font-size": 11, "font-weight": 600, class: "svg-mono" },
+        "head = [RBX + 6] = [0x42001048]  |  tail = [RBX + 14] = [0x42001050]"));
+      svg.appendChild(svgEl("text", { x: 22, y: 371, fill: "var(--muted)", "font-size": 10.5, class: "svg-sans" },
+        "TNTC: Info Table nằm ở [-0x10..-0x01] ngay trước Entry Code -> Header chỉ tốn 1 word (8B)."));
+    } else {
+      svg.appendChild(svgEl("text", { x: 22, y: 331, fill: "var(--warn)", "font-size": 11, "font-weight": 700, class: "svg-mono" },
+        "Slow Path: (RBX & 7) == 0 (0b000) -> jmp qword ptr [RBX] (0x401240)"));
+      svg.appendChild(svgEl("text", { x: 22, y: 351, fill: "var(--text)", "font-size": 11, "font-weight": 600, class: "svg-mono" },
+        "Payload THUNK_1_1: +0x08 Ptr (xs) [GC quét] | +0x10 Int# (99#) [GC bỏ qua]"));
+      svg.appendChild(svgEl("text", { x: 22, y: 371, fill: "var(--muted)", "font-size": 10.5, class: "svg-sans" },
+        "GC đọc [InfoPtr - 0x10] = (ptrs=1, nptrs=1), không bao giờ nhầm Int# 99# là con trỏ."));
+    }
+  }
+
+function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = mode.steps;
+    var st = steps[state.stepIdx];
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("step-heading").textContent = "Bước " + st.step + ": " + st.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        state.stepIdx = 0;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    for (var rk in st.regs) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span");
+      pk.className = "pill-k";
+      pk.textContent = rk;
+      var pv = document.createElement("span");
+      pv.className = "pill-v";
+      pv.textContent = st.regs[rk];
+      p.appendChild(pk);
+      p.appendChild(pv);
+      pills.appendChild(p);
+    }
+
+    var asmEl = document.getElementById("asm-box");
+    asmEl.textContent = st.asm;
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    st.stateRows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th");
+      th.textContent = r.k;
+      var td = document.createElement("td");
+      td.textContent = r.v;
+      tr.appendChild(th);
+      tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    var steps = LAB_DATA.modes[state.modeIdx].steps;
+    if (state.stepIdx < steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,1544 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KV-Cache trong Giải mã Tự hồi quy: Prefill vs Decode</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-height: 42px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 330" role="img" aria-label="KV-Cache trong Giải mã Tự hồi quy: Prefill vs Decode"></svg>
+      </div>
+      <p class="hint-note">Chú ý: Chuyển đổi giữa MHA, GQA (giảm 4× KV-Cache) và Tắt Cache để quan sát sự khác biệt con trỏ HBM và bùng nổ O(N³d).</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "KV-Cache trong Giải mã Tự hồi quy: Prefill vs Decode",
+  "subtitle": "Theo dõi con trỏ bộ đệm HBM, công thức 2×L×n_kv×d_k×S×b và bẫy tính lại O(N³d)",
+  "archSummary": "L=32 tầng | n_h=32 | d_k=128 | BF16 (2B) | Trọng số W=16.00 GiB",
+  "modes": [
+    {
+      "id": "kv-mha",
+      "label": "KV-Cache (MHA · n_kv=32)",
+      "nKv": 32,
+      "cached": true,
+      "perTokBytes": 524288,
+      "perTokLayerBufBytes": 8192,
+      "kv4096GiB": 2.0,
+      "total4096GFlops": 4399.1,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Pha Prefill (S₀ = 4 token): Tính song song & Ghi KV-Cache",
+          "explanation": "4 token prompt chạy song song qua nhân ma trận GEMM (Compute-bound), ghi K₀..K₃ và V₀..V₃ vào HBM từ 0x7F000000 (Layer 0) với tổng 2048.0 KiB trên 32 tầng. Lưu ý chỉ K và V được giữ lại vì truy vấn Q của token mới luôn thay đổi theo từng bước giải mã.",
+          "phase": "Prefill (Compute-bound GEMM)",
+          "seqLen": 4,
+          "activeTokenIdx": 3,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh"
+          ],
+          "cachedSlots": 4,
+          "recomputedTokens": 4,
+          "kRange": "0x7F000000..0x7F008000",
+          "vRange": "0x7F100000..0x7F108000",
+          "perTokBytesAllLayers": 524288,
+          "kvBytesTotal": 2097152,
+          "kvSizeLabel": "2048.0 KiB",
+          "hbmReadMib": 16384.0,
+          "stepAttnMFlops": 8.39,
+          "cumAttnMFlops": 8.39,
+          "attnScores": [
+            0.41,
+            0.135,
+            0.31,
+            0.69
+          ],
+          "attnProbs": [
+            0.2508,
+            0.1905,
+            0.2269,
+            0.3318
+          ],
+          "attnOut": [
+            0.2508,
+            0.1905,
+            0.2269,
+            0.3318
+          ],
+          "bottleneck": "Compute-bound (Tensor Core GEMM 4×d)",
+          "warning": ""
+        },
+        {
+          "step": 2,
+          "title": "Decode t=5 ('Translate'): Nối slot idx=4",
+          "explanation": "Chỉ chiếu 1 token mới 'Translate' thành q_4, k_4, v_4 rồi nối k_4, v_4 vào slot idx=4 (0x7F008000). Phép nhân vector–ma trận q_4·K₀..4ᵀ/√d_k phải đọc 16.00 GiB trọng số cộng 2560.0 KiB KV-Cache từ HBM nên bị nghẽn băng thông bộ nhớ (Memory-bandwidth-bound).",
+          "phase": "Decode (Memory-bandwidth-bound GEMV)",
+          "seqLen": 5,
+          "activeTokenIdx": 4,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate"
+          ],
+          "cachedSlots": 5,
+          "recomputedTokens": 1,
+          "kRange": "0x7F000000..0x7F00A000",
+          "vRange": "0x7F100000..0x7F10A000",
+          "perTokBytesAllLayers": 524288,
+          "kvBytesTotal": 2621440,
+          "kvSizeLabel": "2560.0 KiB",
+          "hbmReadMib": 16386.5,
+          "stepAttnMFlops": 2.62,
+          "cumAttnMFlops": 11.01,
+          "attnScores": [
+            0.66,
+            0.31,
+            0.3,
+            0.765,
+            0.86
+          ],
+          "attnProbs": [
+            0.2112,
+            0.1488,
+            0.1474,
+            0.2346,
+            0.258
+          ],
+          "attnOut": [
+            0.4176,
+            0.2004,
+            0.1474,
+            0.3636
+          ],
+          "bottleneck": "Memory-bandwidth-bound (Đọc W + KV)",
+          "warning": ""
+        },
+        {
+          "step": 3,
+          "title": "Decode t=6 ('into'): Nối slot idx=5",
+          "explanation": "Chỉ chiếu 1 token mới 'into' thành q_5, k_5, v_5 rồi nối k_5, v_5 vào slot idx=5 (0x7F00A000). Phép nhân vector–ma trận q_5·K₀..5ᵀ/√d_k phải đọc 16.00 GiB trọng số cộng 3072.0 KiB KV-Cache từ HBM nên bị nghẽn băng thông bộ nhớ (Memory-bandwidth-bound).",
+          "phase": "Decode (Memory-bandwidth-bound GEMV)",
+          "seqLen": 6,
+          "activeTokenIdx": 5,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate",
+            "into"
+          ],
+          "cachedSlots": 6,
+          "recomputedTokens": 1,
+          "kRange": "0x7F000000..0x7F00C000",
+          "vRange": "0x7F100000..0x7F10C000",
+          "perTokBytesAllLayers": 524288,
+          "kvBytesTotal": 3145728,
+          "kvSizeLabel": "3072.0 KiB",
+          "hbmReadMib": 16387.0,
+          "stepAttnMFlops": 3.15,
+          "cumAttnMFlops": 14.16,
+          "attnScores": [
+            0.3,
+            0.62,
+            0.72,
+            0.45,
+            0.565,
+            0.78
+          ],
+          "attnProbs": [
+            0.1253,
+            0.1726,
+            0.1907,
+            0.1456,
+            0.1633,
+            0.2025
+          ],
+          "attnOut": [
+            0.2762,
+            0.347,
+            0.3122,
+            0.2475
+          ],
+          "bottleneck": "Memory-bandwidth-bound (Đọc W + KV)",
+          "warning": ""
+        },
+        {
+          "step": 4,
+          "title": "Decode t=7 ('English'): Nối slot idx=6",
+          "explanation": "Chỉ chiếu 1 token mới 'English' thành q_6, k_6, v_6 rồi nối k_6, v_6 vào slot idx=6 (0x7F00C000). Phép nhân vector–ma trận q_6·K₀..6ᵀ/√d_k phải đọc 16.00 GiB trọng số cộng 3584.0 KiB KV-Cache từ HBM nên bị nghẽn băng thông bộ nhớ (Memory-bandwidth-bound).",
+          "phase": "Decode (Memory-bandwidth-bound GEMV)",
+          "seqLen": 7,
+          "activeTokenIdx": 6,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate",
+            "into",
+            "English"
+          ],
+          "cachedSlots": 7,
+          "recomputedTokens": 1,
+          "kRange": "0x7F000000..0x7F00E000",
+          "vRange": "0x7F100000..0x7F10E000",
+          "perTokBytesAllLayers": 524288,
+          "kvBytesTotal": 3670016,
+          "kvSizeLabel": "3584.0 KiB",
+          "hbmReadMib": 16387.5,
+          "stepAttnMFlops": 3.67,
+          "cumAttnMFlops": 17.83,
+          "attnScores": [
+            0.62,
+            0.26,
+            0.41,
+            0.815,
+            0.835,
+            0.395,
+            0.87
+          ],
+          "attnProbs": [
+            0.1419,
+            0.099,
+            0.115,
+            0.1725,
+            0.176,
+            0.1133,
+            0.1822
+          ],
+          "attnOut": [
+            0.3669,
+            0.2318,
+            0.2195,
+            0.4358
+          ],
+          "bottleneck": "Memory-bandwidth-bound (Đọc W + KV)",
+          "warning": ""
+        },
+        {
+          "step": 5,
+          "title": "Mở rộng S = 4.096 token: Công thức VRAM & Độ phức tạp",
+          "explanation": "Tại ngữ cảnh S = 4.096 token (n_kv = 32, L = 32, d_k = 128, b = 2 B), 1 yêu cầu tốn 2×32×32×128×4096×2 = 2.00 GiB VRAM. Mặc dù giảm chi phí tính Attention về O(N²d), dung lượng 2.00 GiB/yêu cầu là động lực ra đời của GQA, MLA và PagedAttention.",
+          "phase": "Phân tích S = 4.096 (Batch=1, BF16)",
+          "seqLen": 4096,
+          "activeTokenIdx": 6,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate",
+            "into",
+            "English"
+          ],
+          "cachedSlots": 4096,
+          "recomputedTokens": 1,
+          "kRange": "0x7F000000..+0x2000000",
+          "vRange": "0x7F100000..+0x2000000",
+          "perTokBytesAllLayers": 524288,
+          "kvBytesTotal": 2147483648,
+          "kvSizeLabel": "2.00 GiB (S=4096)",
+          "hbmReadMib": 18432.0,
+          "stepAttnMFlops": 4399100.0,
+          "cumAttnMFlops": 4399100.0,
+          "total4096GFlops": 4399.1,
+          "attnScores": [
+            0.62,
+            0.26,
+            0.41,
+            0.815,
+            0.835,
+            0.395,
+            0.87
+          ],
+          "attnProbs": [
+            0.1419,
+            0.099,
+            0.115,
+            0.1725,
+            0.176,
+            0.1133,
+            0.1822
+          ],
+          "attnOut": [
+            0.3669,
+            0.2318,
+            0.2195,
+            0.4358
+          ],
+          "bottleneck": "Dung lượng VRAM KV-Cache giới hạn Batch Size",
+          "warning": ""
+        }
+      ]
+    },
+    {
+      "id": "kv-gqa",
+      "label": "KV-Cache (GQA · n_kv=8)",
+      "nKv": 8,
+      "cached": true,
+      "perTokBytes": 131072,
+      "perTokLayerBufBytes": 2048,
+      "kv4096GiB": 0.5,
+      "total4096GFlops": 4399.1,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Pha Prefill (S₀ = 4 token): Tính song song & Ghi KV-Cache",
+          "explanation": "4 token prompt chạy song song qua nhân ma trận GEMM (Compute-bound), ghi K₀..K₃ và V₀..V₃ vào HBM từ 0x7F000000 (Layer 0) với tổng 512.0 KiB trên 32 tầng. Lưu ý chỉ K và V được giữ lại vì truy vấn Q của token mới luôn thay đổi theo từng bước giải mã.",
+          "phase": "Prefill (Compute-bound GEMM)",
+          "seqLen": 4,
+          "activeTokenIdx": 3,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh"
+          ],
+          "cachedSlots": 4,
+          "recomputedTokens": 4,
+          "kRange": "0x7F000000..0x7F002000",
+          "vRange": "0x7F100000..0x7F102000",
+          "perTokBytesAllLayers": 131072,
+          "kvBytesTotal": 524288,
+          "kvSizeLabel": "512.0 KiB",
+          "hbmReadMib": 16384.0,
+          "stepAttnMFlops": 8.39,
+          "cumAttnMFlops": 8.39,
+          "attnScores": [
+            0.41,
+            0.135,
+            0.31,
+            0.69
+          ],
+          "attnProbs": [
+            0.2508,
+            0.1905,
+            0.2269,
+            0.3318
+          ],
+          "attnOut": [
+            0.2508,
+            0.1905,
+            0.2269,
+            0.3318
+          ],
+          "bottleneck": "Compute-bound (Tensor Core GEMM 4×d)",
+          "warning": ""
+        },
+        {
+          "step": 2,
+          "title": "Decode t=5 ('Translate'): Nối slot idx=4",
+          "explanation": "Chỉ chiếu 1 token mới 'Translate' thành q_4, k_4, v_4 rồi nối k_4, v_4 vào slot idx=4 (0x7F002000). Phép nhân vector–ma trận q_4·K₀..4ᵀ/√d_k phải đọc 16.00 GiB trọng số cộng 640.0 KiB KV-Cache từ HBM nên bị nghẽn băng thông bộ nhớ (Memory-bandwidth-bound).",
+          "phase": "Decode (Memory-bandwidth-bound GEMV)",
+          "seqLen": 5,
+          "activeTokenIdx": 4,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate"
+          ],
+          "cachedSlots": 5,
+          "recomputedTokens": 1,
+          "kRange": "0x7F000000..0x7F002800",
+          "vRange": "0x7F100000..0x7F102800",
+          "perTokBytesAllLayers": 131072,
+          "kvBytesTotal": 655360,
+          "kvSizeLabel": "640.0 KiB",
+          "hbmReadMib": 16384.625,
+          "stepAttnMFlops": 2.62,
+          "cumAttnMFlops": 11.01,
+          "attnScores": [
+            0.66,
+            0.31,
+            0.3,
+            0.765,
+            0.86
+          ],
+          "attnProbs": [
+            0.2112,
+            0.1488,
+            0.1474,
+            0.2346,
+            0.258
+          ],
+          "attnOut": [
+            0.4176,
+            0.2004,
+            0.1474,
+            0.3636
+          ],
+          "bottleneck": "Memory-bandwidth-bound (Đọc W + KV)",
+          "warning": ""
+        },
+        {
+          "step": 3,
+          "title": "Decode t=6 ('into'): Nối slot idx=5",
+          "explanation": "Chỉ chiếu 1 token mới 'into' thành q_5, k_5, v_5 rồi nối k_5, v_5 vào slot idx=5 (0x7F002800). Phép nhân vector–ma trận q_5·K₀..5ᵀ/√d_k phải đọc 16.00 GiB trọng số cộng 768.0 KiB KV-Cache từ HBM nên bị nghẽn băng thông bộ nhớ (Memory-bandwidth-bound).",
+          "phase": "Decode (Memory-bandwidth-bound GEMV)",
+          "seqLen": 6,
+          "activeTokenIdx": 5,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate",
+            "into"
+          ],
+          "cachedSlots": 6,
+          "recomputedTokens": 1,
+          "kRange": "0x7F000000..0x7F003000",
+          "vRange": "0x7F100000..0x7F103000",
+          "perTokBytesAllLayers": 131072,
+          "kvBytesTotal": 786432,
+          "kvSizeLabel": "768.0 KiB",
+          "hbmReadMib": 16384.75,
+          "stepAttnMFlops": 3.15,
+          "cumAttnMFlops": 14.16,
+          "attnScores": [
+            0.3,
+            0.62,
+            0.72,
+            0.45,
+            0.565,
+            0.78
+          ],
+          "attnProbs": [
+            0.1253,
+            0.1726,
+            0.1907,
+            0.1456,
+            0.1633,
+            0.2025
+          ],
+          "attnOut": [
+            0.2762,
+            0.347,
+            0.3122,
+            0.2475
+          ],
+          "bottleneck": "Memory-bandwidth-bound (Đọc W + KV)",
+          "warning": ""
+        },
+        {
+          "step": 4,
+          "title": "Decode t=7 ('English'): Nối slot idx=6",
+          "explanation": "Chỉ chiếu 1 token mới 'English' thành q_6, k_6, v_6 rồi nối k_6, v_6 vào slot idx=6 (0x7F003000). Phép nhân vector–ma trận q_6·K₀..6ᵀ/√d_k phải đọc 16.00 GiB trọng số cộng 896.0 KiB KV-Cache từ HBM nên bị nghẽn băng thông bộ nhớ (Memory-bandwidth-bound).",
+          "phase": "Decode (Memory-bandwidth-bound GEMV)",
+          "seqLen": 7,
+          "activeTokenIdx": 6,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate",
+            "into",
+            "English"
+          ],
+          "cachedSlots": 7,
+          "recomputedTokens": 1,
+          "kRange": "0x7F000000..0x7F003800",
+          "vRange": "0x7F100000..0x7F103800",
+          "perTokBytesAllLayers": 131072,
+          "kvBytesTotal": 917504,
+          "kvSizeLabel": "896.0 KiB",
+          "hbmReadMib": 16384.875,
+          "stepAttnMFlops": 3.67,
+          "cumAttnMFlops": 17.83,
+          "attnScores": [
+            0.62,
+            0.26,
+            0.41,
+            0.815,
+            0.835,
+            0.395,
+            0.87
+          ],
+          "attnProbs": [
+            0.1419,
+            0.099,
+            0.115,
+            0.1725,
+            0.176,
+            0.1133,
+            0.1822
+          ],
+          "attnOut": [
+            0.3669,
+            0.2318,
+            0.2195,
+            0.4358
+          ],
+          "bottleneck": "Memory-bandwidth-bound (Đọc W + KV)",
+          "warning": ""
+        },
+        {
+          "step": 5,
+          "title": "Mở rộng S = 4.096 token: Công thức VRAM & Độ phức tạp",
+          "explanation": "Tại ngữ cảnh S = 4.096 token (n_kv = 8, L = 32, d_k = 128, b = 2 B), 1 yêu cầu tốn 2×32×8×128×4096×2 = 0.50 GiB VRAM. Nhờ GQA chia sẻ 4 Query trên 1 KV head, dung lượng đệm và lượng đọc HBM mỗi bước giảm đúng 4× so với MHA (2.00 GiB → 0.50 GiB).",
+          "phase": "Phân tích S = 4.096 (Batch=1, BF16)",
+          "seqLen": 4096,
+          "activeTokenIdx": 6,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate",
+            "into",
+            "English"
+          ],
+          "cachedSlots": 4096,
+          "recomputedTokens": 1,
+          "kRange": "0x7F000000..+0x800000",
+          "vRange": "0x7F100000..+0x800000",
+          "perTokBytesAllLayers": 131072,
+          "kvBytesTotal": 536870912,
+          "kvSizeLabel": "0.50 GiB (S=4096)",
+          "hbmReadMib": 16896.0,
+          "stepAttnMFlops": 4399100.0,
+          "cumAttnMFlops": 4399100.0,
+          "total4096GFlops": 4399.1,
+          "attnScores": [
+            0.62,
+            0.26,
+            0.41,
+            0.815,
+            0.835,
+            0.395,
+            0.87
+          ],
+          "attnProbs": [
+            0.1419,
+            0.099,
+            0.115,
+            0.1725,
+            0.176,
+            0.1133,
+            0.1822
+          ],
+          "attnOut": [
+            0.3669,
+            0.2318,
+            0.2195,
+            0.4358
+          ],
+          "bottleneck": "Dung lượng VRAM KV-Cache giới hạn Batch Size",
+          "warning": ""
+        }
+      ]
+    },
+    {
+      "id": "no-cache",
+      "label": "Không Cache (Naive O(N³d))",
+      "nKv": 32,
+      "cached": false,
+      "perTokBytes": 0,
+      "perTokLayerBufBytes": 0,
+      "kv4096GiB": 0.0,
+      "total4096GFlops": 12013997.4,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Pha Prefill (S₀ = 4 token): Tính song song (Không lưu Cache)",
+          "explanation": "4 token prompt chạy song song qua nhân ma trận GEMM để dự đoán token thứ 5, nhưng K₀..K₃ và V₀..V₃ bị giải phóng ngay sau bước này vì tắt KV-Cache. Mọi biểu diễn khóa/giá trị của ngữ cảnh cũ sẽ phải tính lại từ đầu ở mỗi bước kế tiếp.",
+          "phase": "Prefill (Compute-bound GEMM)",
+          "seqLen": 4,
+          "activeTokenIdx": 3,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh"
+          ],
+          "cachedSlots": 0,
+          "recomputedTokens": 4,
+          "kRange": "Không cấp phát",
+          "vRange": "Không cấp phát",
+          "perTokBytesAllLayers": 0,
+          "kvBytesTotal": 0,
+          "kvSizeLabel": "0 B (Hủy K, V)",
+          "hbmReadMib": 16384.0,
+          "stepAttnMFlops": 8.39,
+          "cumAttnMFlops": 8.39,
+          "attnScores": [
+            0.41,
+            0.135,
+            0.31,
+            0.69
+          ],
+          "attnProbs": [
+            0.2508,
+            0.1905,
+            0.2269,
+            0.3318
+          ],
+          "attnOut": [
+            0.2508,
+            0.1905,
+            0.2269,
+            0.3318
+          ],
+          "bottleneck": "Compute-bound (Tensor Core GEMM 4×d)",
+          "warning": "Cảnh báo: Hủy K₀..K₃ sẽ buộc mô hình tính lại toàn bộ chuỗi khi giải mã!"
+        },
+        {
+          "step": 2,
+          "title": "Decode t=5 ('Translate'): Tính lại cả 5 token",
+          "explanation": "Do tắt cache, tại bước t=5 ('Translate') mô hình phải chạy lại cả 5 token [0..4] qua tầng chiếu để dựng lại K₀..4, V₀..4. Ma trận điểm chú ý Q₀..4·K₀..4ᵀ phình thành 5×5 = 25 phần tử, đẩy tổng tích lũy lên 21.5 MFLOPs.",
+          "phase": "Recompute Toàn bộ (O(t²) mỗi bước)",
+          "seqLen": 5,
+          "activeTokenIdx": 4,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate"
+          ],
+          "cachedSlots": 0,
+          "recomputedTokens": 5,
+          "kRange": "Không lưu (tính lại)",
+          "vRange": "Không lưu (tính lại)",
+          "perTokBytesAllLayers": 0,
+          "kvBytesTotal": 0,
+          "kvSizeLabel": "0 B (Tính lại)",
+          "hbmReadMib": 16384.0,
+          "stepAttnMFlops": 13.11,
+          "cumAttnMFlops": 21.5,
+          "attnScores": [
+            0.66,
+            0.31,
+            0.3,
+            0.765,
+            0.86
+          ],
+          "attnProbs": [
+            0.2112,
+            0.1488,
+            0.1474,
+            0.2346,
+            0.258
+          ],
+          "attnOut": [
+            0.4176,
+            0.2004,
+            0.1474,
+            0.3636
+          ],
+          "bottleneck": "Compute + Memory lãng phí O(N³d)",
+          "warning": "Lãng phí O(N³d): Tính lại vô ích 4 vector K₀..3 và V₀..3 bất biến!"
+        },
+        {
+          "step": 3,
+          "title": "Decode t=6 ('into'): Tính lại cả 6 token",
+          "explanation": "Do tắt cache, tại bước t=6 ('into') mô hình phải chạy lại cả 6 token [0..5] qua tầng chiếu để dựng lại K₀..5, V₀..5. Ma trận điểm chú ý Q₀..5·K₀..5ᵀ phình thành 6×6 = 36 phần tử, đẩy tổng tích lũy lên 40.37 MFLOPs.",
+          "phase": "Recompute Toàn bộ (O(t²) mỗi bước)",
+          "seqLen": 6,
+          "activeTokenIdx": 5,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate",
+            "into"
+          ],
+          "cachedSlots": 0,
+          "recomputedTokens": 6,
+          "kRange": "Không lưu (tính lại)",
+          "vRange": "Không lưu (tính lại)",
+          "perTokBytesAllLayers": 0,
+          "kvBytesTotal": 0,
+          "kvSizeLabel": "0 B (Tính lại)",
+          "hbmReadMib": 16384.0,
+          "stepAttnMFlops": 18.87,
+          "cumAttnMFlops": 40.37,
+          "attnScores": [
+            0.3,
+            0.62,
+            0.72,
+            0.45,
+            0.565,
+            0.78
+          ],
+          "attnProbs": [
+            0.1253,
+            0.1726,
+            0.1907,
+            0.1456,
+            0.1633,
+            0.2025
+          ],
+          "attnOut": [
+            0.2762,
+            0.347,
+            0.3122,
+            0.2475
+          ],
+          "bottleneck": "Compute + Memory lãng phí O(N³d)",
+          "warning": "Lãng phí O(N³d): Tính lại vô ích 5 vector K₀..4 và V₀..4 bất biến!"
+        },
+        {
+          "step": 4,
+          "title": "Decode t=7 ('English'): Tính lại cả 7 token",
+          "explanation": "Do tắt cache, tại bước t=7 ('English') mô hình phải chạy lại cả 7 token [0..6] qua tầng chiếu để dựng lại K₀..6, V₀..6. Ma trận điểm chú ý Q₀..6·K₀..6ᵀ phình thành 7×7 = 49 phần tử, đẩy tổng tích lũy lên 66.06 MFLOPs.",
+          "phase": "Recompute Toàn bộ (O(t²) mỗi bước)",
+          "seqLen": 7,
+          "activeTokenIdx": 6,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate",
+            "into",
+            "English"
+          ],
+          "cachedSlots": 0,
+          "recomputedTokens": 7,
+          "kRange": "Không lưu (tính lại)",
+          "vRange": "Không lưu (tính lại)",
+          "perTokBytesAllLayers": 0,
+          "kvBytesTotal": 0,
+          "kvSizeLabel": "0 B (Tính lại)",
+          "hbmReadMib": 16384.0,
+          "stepAttnMFlops": 25.69,
+          "cumAttnMFlops": 66.06,
+          "attnScores": [
+            0.62,
+            0.26,
+            0.41,
+            0.815,
+            0.835,
+            0.395,
+            0.87
+          ],
+          "attnProbs": [
+            0.1419,
+            0.099,
+            0.115,
+            0.1725,
+            0.176,
+            0.1133,
+            0.1822
+          ],
+          "attnOut": [
+            0.3669,
+            0.2318,
+            0.2195,
+            0.4358
+          ],
+          "bottleneck": "Compute + Memory lãng phí O(N³d)",
+          "warning": "Lãng phí O(N³d): Tính lại vô ích 6 vector K₀..5 và V₀..5 bất biến!"
+        },
+        {
+          "step": 5,
+          "title": "Mở rộng S = 4.096 token: Công thức VRAM & Độ phức tạp",
+          "explanation": "Sinh 4.096 token không dùng KV-Cache khiến phép tính Attention tăng theo tổng bình phương Σt² lên 12,013,997.4 GFLOPs — gấp 2.731× so với 4,399.1 GFLOPs khi có Cache. Vì thế mọi engine LLM đều đánh đổi một phần dung lượng VRAM để triệt tiêu phép tính lặp O(N³d).",
+          "phase": "Phân tích S = 4.096 (Batch=1, BF16)",
+          "seqLen": 4096,
+          "activeTokenIdx": 6,
+          "activeTokens": [
+            "Hãy",
+            "dịch",
+            "sang",
+            "Anh",
+            "Translate",
+            "into",
+            "English"
+          ],
+          "cachedSlots": 0,
+          "recomputedTokens": 4096,
+          "kRange": "0 B (Không Cache)",
+          "vRange": "0 B (Không Cache)",
+          "perTokBytesAllLayers": 0,
+          "kvBytesTotal": 0,
+          "kvSizeLabel": "0 B (O(N³d))",
+          "hbmReadMib": 16384.0,
+          "stepAttnMFlops": 12013997400.0,
+          "cumAttnMFlops": 12013997400.0,
+          "total4096GFlops": 12013997.4,
+          "attnScores": [
+            0.62,
+            0.26,
+            0.41,
+            0.815,
+            0.835,
+            0.395,
+            0.87
+          ],
+          "attnProbs": [
+            0.1419,
+            0.099,
+            0.115,
+            0.1725,
+            0.176,
+            0.1133,
+            0.1822
+          ],
+          "attnOut": [
+            0.3669,
+            0.2318,
+            0.2195,
+            0.4358
+          ],
+          "bottleneck": "Bùng nổ FLOPs bậc 3 O(N³d)",
+          "warning": "Bùng nổ O(N³d): 12,013,997.4 GFLOPs vs 4,399.1 GFLOPs khi bật KV-Cache!"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Pha Prefill (S₀ = 4 token): Tính song song & Ghi KV-Cache",
+      "explanation": "4 token prompt chạy song song qua nhân ma trận GEMM (Compute-bound), ghi K₀..K₃ và V₀..V₃ vào HBM từ 0x7F000000 (Layer 0) với tổng 2048.0 KiB trên 32 tầng. Lưu ý chỉ K và V được giữ lại vì truy vấn Q của token mới luôn thay đổi theo từng bước giải mã.",
+      "phase": "Prefill (Compute-bound GEMM)",
+      "seqLen": 4,
+      "activeTokenIdx": 3,
+      "activeTokens": [
+        "Hãy",
+        "dịch",
+        "sang",
+        "Anh"
+      ],
+      "cachedSlots": 4,
+      "recomputedTokens": 4,
+      "kRange": "0x7F000000..0x7F008000",
+      "vRange": "0x7F100000..0x7F108000",
+      "perTokBytesAllLayers": 524288,
+      "kvBytesTotal": 2097152,
+      "kvSizeLabel": "2048.0 KiB",
+      "hbmReadMib": 16384.0,
+      "stepAttnMFlops": 8.39,
+      "cumAttnMFlops": 8.39,
+      "attnScores": [
+        0.41,
+        0.135,
+        0.31,
+        0.69
+      ],
+      "attnProbs": [
+        0.2508,
+        0.1905,
+        0.2269,
+        0.3318
+      ],
+      "attnOut": [
+        0.2508,
+        0.1905,
+        0.2269,
+        0.3318
+      ],
+      "bottleneck": "Compute-bound (Tensor Core GEMM 4×d)",
+      "warning": ""
+    },
+    {
+      "step": 2,
+      "title": "Decode t=5 ('Translate'): Nối slot idx=4",
+      "explanation": "Chỉ chiếu 1 token mới 'Translate' thành q_4, k_4, v_4 rồi nối k_4, v_4 vào slot idx=4 (0x7F008000). Phép nhân vector–ma trận q_4·K₀..4ᵀ/√d_k phải đọc 16.00 GiB trọng số cộng 2560.0 KiB KV-Cache từ HBM nên bị nghẽn băng thông bộ nhớ (Memory-bandwidth-bound).",
+      "phase": "Decode (Memory-bandwidth-bound GEMV)",
+      "seqLen": 5,
+      "activeTokenIdx": 4,
+      "activeTokens": [
+        "Hãy",
+        "dịch",
+        "sang",
+        "Anh",
+        "Translate"
+      ],
+      "cachedSlots": 5,
+      "recomputedTokens": 1,
+      "kRange": "0x7F000000..0x7F00A000",
+      "vRange": "0x7F100000..0x7F10A000",
+      "perTokBytesAllLayers": 524288,
+      "kvBytesTotal": 2621440,
+      "kvSizeLabel": "2560.0 KiB",
+      "hbmReadMib": 16386.5,
+      "stepAttnMFlops": 2.62,
+      "cumAttnMFlops": 11.01,
+      "attnScores": [
+        0.66,
+        0.31,
+        0.3,
+        0.765,
+        0.86
+      ],
+      "attnProbs": [
+        0.2112,
+        0.1488,
+        0.1474,
+        0.2346,
+        0.258
+      ],
+      "attnOut": [
+        0.4176,
+        0.2004,
+        0.1474,
+        0.3636
+      ],
+      "bottleneck": "Memory-bandwidth-bound (Đọc W + KV)",
+      "warning": ""
+    },
+    {
+      "step": 3,
+      "title": "Decode t=6 ('into'): Nối slot idx=5",
+      "explanation": "Chỉ chiếu 1 token mới 'into' thành q_5, k_5, v_5 rồi nối k_5, v_5 vào slot idx=5 (0x7F00A000). Phép nhân vector–ma trận q_5·K₀..5ᵀ/√d_k phải đọc 16.00 GiB trọng số cộng 3072.0 KiB KV-Cache từ HBM nên bị nghẽn băng thông bộ nhớ (Memory-bandwidth-bound).",
+      "phase": "Decode (Memory-bandwidth-bound GEMV)",
+      "seqLen": 6,
+      "activeTokenIdx": 5,
+      "activeTokens": [
+        "Hãy",
+        "dịch",
+        "sang",
+        "Anh",
+        "Translate",
+        "into"
+      ],
+      "cachedSlots": 6,
+      "recomputedTokens": 1,
+      "kRange": "0x7F000000..0x7F00C000",
+      "vRange": "0x7F100000..0x7F10C000",
+      "perTokBytesAllLayers": 524288,
+      "kvBytesTotal": 3145728,
+      "kvSizeLabel": "3072.0 KiB",
+      "hbmReadMib": 16387.0,
+      "stepAttnMFlops": 3.15,
+      "cumAttnMFlops": 14.16,
+      "attnScores": [
+        0.3,
+        0.62,
+        0.72,
+        0.45,
+        0.565,
+        0.78
+      ],
+      "attnProbs": [
+        0.1253,
+        0.1726,
+        0.1907,
+        0.1456,
+        0.1633,
+        0.2025
+      ],
+      "attnOut": [
+        0.2762,
+        0.347,
+        0.3122,
+        0.2475
+      ],
+      "bottleneck": "Memory-bandwidth-bound (Đọc W + KV)",
+      "warning": ""
+    },
+    {
+      "step": 4,
+      "title": "Decode t=7 ('English'): Nối slot idx=6",
+      "explanation": "Chỉ chiếu 1 token mới 'English' thành q_6, k_6, v_6 rồi nối k_6, v_6 vào slot idx=6 (0x7F00C000). Phép nhân vector–ma trận q_6·K₀..6ᵀ/√d_k phải đọc 16.00 GiB trọng số cộng 3584.0 KiB KV-Cache từ HBM nên bị nghẽn băng thông bộ nhớ (Memory-bandwidth-bound).",
+      "phase": "Decode (Memory-bandwidth-bound GEMV)",
+      "seqLen": 7,
+      "activeTokenIdx": 6,
+      "activeTokens": [
+        "Hãy",
+        "dịch",
+        "sang",
+        "Anh",
+        "Translate",
+        "into",
+        "English"
+      ],
+      "cachedSlots": 7,
+      "recomputedTokens": 1,
+      "kRange": "0x7F000000..0x7F00E000",
+      "vRange": "0x7F100000..0x7F10E000",
+      "perTokBytesAllLayers": 524288,
+      "kvBytesTotal": 3670016,
+      "kvSizeLabel": "3584.0 KiB",
+      "hbmReadMib": 16387.5,
+      "stepAttnMFlops": 3.67,
+      "cumAttnMFlops": 17.83,
+      "attnScores": [
+        0.62,
+        0.26,
+        0.41,
+        0.815,
+        0.835,
+        0.395,
+        0.87
+      ],
+      "attnProbs": [
+        0.1419,
+        0.099,
+        0.115,
+        0.1725,
+        0.176,
+        0.1133,
+        0.1822
+      ],
+      "attnOut": [
+        0.3669,
+        0.2318,
+        0.2195,
+        0.4358
+      ],
+      "bottleneck": "Memory-bandwidth-bound (Đọc W + KV)",
+      "warning": ""
+    },
+    {
+      "step": 5,
+      "title": "Mở rộng S = 4.096 token: Công thức VRAM & Độ phức tạp",
+      "explanation": "Tại ngữ cảnh S = 4.096 token (n_kv = 32, L = 32, d_k = 128, b = 2 B), 1 yêu cầu tốn 2×32×32×128×4096×2 = 2.00 GiB VRAM. Mặc dù giảm chi phí tính Attention về O(N²d), dung lượng 2.00 GiB/yêu cầu là động lực ra đời của GQA, MLA và PagedAttention.",
+      "phase": "Phân tích S = 4.096 (Batch=1, BF16)",
+      "seqLen": 4096,
+      "activeTokenIdx": 6,
+      "activeTokens": [
+        "Hãy",
+        "dịch",
+        "sang",
+        "Anh",
+        "Translate",
+        "into",
+        "English"
+      ],
+      "cachedSlots": 4096,
+      "recomputedTokens": 1,
+      "kRange": "0x7F000000..+0x2000000",
+      "vRange": "0x7F100000..+0x2000000",
+      "perTokBytesAllLayers": 524288,
+      "kvBytesTotal": 2147483648,
+      "kvSizeLabel": "2.00 GiB (S=4096)",
+      "hbmReadMib": 18432.0,
+      "stepAttnMFlops": 4399100.0,
+      "cumAttnMFlops": 4399100.0,
+      "total4096GFlops": 4399.1,
+      "attnScores": [
+        0.62,
+        0.26,
+        0.41,
+        0.815,
+        0.835,
+        0.395,
+        0.87
+      ],
+      "attnProbs": [
+        0.1419,
+        0.099,
+        0.115,
+        0.1725,
+        0.176,
+        0.1133,
+        0.1822
+      ],
+      "attnOut": [
+        0.3669,
+        0.2318,
+        0.2195,
+        0.4358
+      ],
+      "bottleneck": "Dung lượng VRAM KV-Cache giới hạn Batch Size",
+      "warning": ""
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg"] || cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--surface"] || cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--card"] || cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text"] || cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--muted"] || cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border"] || cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--ok-fg"] || cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--ok-bg"] || cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--warn-fg"] || cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--warn-bg"] || cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-mode-idx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderAll();
+  });
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const mode = currentMode();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+  renderStep(st, mode);
+}
+
+function renderStep(st, mode) {
+  const svg = [];
+  const isCached = Boolean(mode.cached);
+  const isLong = st.step === 5;
+  const topFill = isCached ? "var(--ok-bg)" : "var(--warn-bg)";
+  const topStroke = isCached ? "var(--ok-fg)" : "var(--warn-fg)";
+
+  svg.push(`<defs>
+    <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--accent)"/>
+    </marker>
+    <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--ok-fg)"/>
+    </marker>
+  </defs>`);
+
+  // Top summary banner
+  svg.push(`<rect x="10" y="8" width="400" height="28" rx="6" fill="${topFill}" stroke="${topStroke}"/>`);
+  svg.push(`<text x="210" y="26" text-anchor="middle" fill="${topStroke}" font-size="10.2" font-weight="700">${esc(st.phase)} | KV-Cache: ${esc(st.kvSizeLabel)}</text>`);
+
+  // Left box: Compute / Projection Pipeline
+  svg.push(`<rect x="10" y="44" width="174" height="114" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svg.push(`<text x="97" y="59" text-anchor="middle" fill="var(--muted)" font-size="9.8" font-weight="700">MẠNG CHIẾU Q, K, V (BƯỚC ${st.step})</text>`);
+
+  if (isLong) {
+    svg.push(`<rect x="18" y="68" width="158" height="34" rx="5" fill="${isCached ? "var(--ok-bg)" : "var(--warn-bg)"}" stroke="${topStroke}"/>`);
+    svg.push(`<text x="97" y="82" text-anchor="middle" fill="${topStroke}" font-size="9.5" font-weight="700">Tổng Attention S=4.096</text>`);
+    svg.push(`<text x="97" y="96" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">${Number(st.total4096GFlops).toLocaleString("en-US")} GFLOPs</text>`);
+    svg.push(`<rect x="18" y="108" width="158" height="40" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+    svg.push(`<text x="97" y="124" text-anchor="middle" fill="var(--muted)" font-size="9">Độ phức tạp giải mã:</text>`);
+    svg.push(`<text x="97" y="139" text-anchor="middle" fill="${topStroke}" font-family="ui-monospace,monospace" font-size="8.8" font-weight="700">${isCached ? "O(N²·d) · Tuyến tính/bước" : "O(N³·d) · Lặp Σt² (×2.731)"}</text>`);
+  } else {
+    const tokChip = st.step === 1
+      ? "Tokens [0..3] (GEMM 4×d)"
+      : (isCached ? `Token [${st.activeTokenIdx}] "${st.activeTokens[st.activeTokenIdx]}" (1×d)` : `Tính lại [0..${st.activeTokenIdx}] (${st.seqLen}×d)`);
+    svg.push(`<rect x="18" y="66" width="158" height="24" rx="5" fill="${isCached ? "var(--accent-soft)" : "var(--warn-bg)"}" stroke="${isCached ? "var(--accent)" : "var(--warn-fg)"}"/>`);
+    svg.push(`<text x="97" y="82" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9" font-weight="700">${esc(tokChip)}</text>`);
+
+    svg.push(`<rect x="18" y="96" width="158" height="24" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+    svg.push(`<text x="97" y="112" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.2">Token tính lại: ${st.recomputedTokens} | FLOPs: ${st.stepAttnMFlops}M</text>`);
+
+    svg.push(`<rect x="18" y="125" width="158" height="24" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+    svg.push(`<text x="97" y="141" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="9">Tích lũy: ${st.cumAttnMFlops} MFLOPs</text>`);
+  }
+
+  // Arrow between compute and HBM KV-Cache
+  svg.push(`<path d="M 186 98 L 208 98" stroke="${isCached ? "var(--accent)" : "var(--warn-fg)"}" stroke-width="2" marker-end="url(#arr-acc)"/>`);
+
+  // Right box: HBM KV-Cache Slots (Layer 0)
+  svg.push(`<rect x="210" y="44" width="200" height="114" rx="8" fill="var(--card)" stroke="${isCached ? "var(--accent)" : "var(--warn-fg)"}" stroke-width="1.2"/>`);
+  svg.push(`<text x="310" y="59" text-anchor="middle" fill="${isCached ? "var(--accent)" : "var(--warn-fg)"}" font-size="9.5" font-weight="700">HBM KV-CACHE (LAYER 0 · ${isCached ? `n_kv=${mode.nKv}` : "TẮT CACHE"})</text>`);
+
+  if (isLong) {
+    svg.push(`<rect x="218" y="68" width="184" height="36" rx="5" fill="${topFill}" stroke="${topStroke}"/>`);
+    svg.push(`<text x="310" y="83" text-anchor="middle" fill="${topStroke}" font-size="9.5" font-weight="700">2 × 32 × ${mode.nKv} × 128 × 4.096 × 2B</text>`);
+    svg.push(`<text x="310" y="98" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="700">${esc(st.kvSizeLabel)}</text>`);
+    svg.push(`<rect x="218" y="110" width="184" height="38" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+    svg.push(`<text x="310" y="125" text-anchor="middle" fill="var(--muted)" font-size="8.8">Dải địa chỉ K (Layer 0):</text>`);
+    svg.push(`<text x="310" y="140" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="8.8">${esc(st.kRange)}</text>`);
+  } else {
+    const allToks = ["Hãy", "dịch", "sang", "Anh", "Trans", "into", "Eng"];
+    const stride = mode.perTokLayerBufBytes || 0;
+    for (let i = 0; i < 7; i++) {
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      const sx = 217 + col * 47;
+      const sy = 66 + row * 43;
+      const active = i <= st.activeTokenIdx;
+      const isNew = st.step === 1 ? i < 4 : i === st.activeTokenIdx;
+      let fill = "var(--surface)";
+      let stroke = "var(--border)";
+      let txtColor = "var(--muted)";
+      let statusTxt = "trống";
+      if (active) {
+        if (!isCached) {
+          fill = isNew ? "var(--warn-bg)" : "var(--warn-bg)";
+          stroke = "var(--warn-fg)";
+          txtColor = "var(--warn-fg)";
+          statusTxt = isNew ? "mới" : "tính lại";
+        } else if (isNew) {
+          fill = "var(--accent-soft)";
+          stroke = "var(--accent)";
+          txtColor = "var(--accent)";
+          statusTxt = "GHI";
+        } else {
+          fill = "var(--ok-bg)";
+          stroke = "var(--ok-fg)";
+          txtColor = "var(--ok-fg)";
+          statusTxt = "HIT";
+        }
+      }
+      svg.push(`<rect x="${sx}" y="${sy}" width="44" height="38" rx="4" fill="${fill}" stroke="${stroke}"/>`);
+      svg.push(`<text x="${sx + 22}" y="${sy + 13}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="7.8" font-weight="700">${esc(allToks[i])}</text>`);
+      const offLabel = isCached ? `+0x${(i * stride).toString(16).toUpperCase()}` : "0 B";
+      svg.push(`<text x="${sx + 22}" y="${sy + 24}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="7">${offLabel}</text>`);
+      svg.push(`<text x="${sx + 22}" y="${sy + 34}" text-anchor="middle" fill="${txtColor}" font-size="7.5" font-weight="700">${statusTxt}</text>`);
+    }
+  }
+
+  // Middle box: Attention vector q_t * K_{1:t}^T / sqrt(d_k)
+  svg.push(`<rect x="10" y="166" width="400" height="92" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  const qLabel = `q_${st.activeTokenIdx} ('${st.activeTokens[st.activeTokens.length - 1]}')`;
+  svg.push(`<text x="20" y="182" fill="var(--muted)" font-size="9" font-weight="700">CHÚ Ý softmax(${esc(qLabel)} · Kᵀ / √d_k) TẠI BƯỚC ${st.step}</text>`);
+
+  const nProbs = st.attnProbs.length;
+  const barW = Math.floor(380 / nProbs);
+  for (let j = 0; j < nProbs; j++) {
+    const bx = 18 + j * barW;
+    const p = st.attnProbs[j];
+    const barH = Math.max(4, Math.round(p * 42));
+    const isSelf = j === nProbs - 1;
+    svg.push(`<rect x="${bx + 2}" y="190" width="${barW - 6}" height="46" rx="4" fill="var(--surface)" stroke="${isSelf ? "var(--accent)" : "var(--border)"}"/>`);
+    svg.push(`<rect x="${bx + 5}" y="${234 - barH}" width="${barW - 12}" height="${barH}" rx="2" fill="${isSelf ? "var(--accent)" : "var(--ok-fg)"}" opacity="0.82"/>`);
+    svg.push(`<text x="${bx + (barW - 2) / 2}" y="201" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="8.2" font-weight="700">${(p * 100).toFixed(1)}%</text>`);
+    svg.push(`<text x="${bx + (barW - 2) / 2}" y="248" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8">k${j}</text>`);
+  }
+
+  // Bottom box: HBM Bandwidth & Bottleneck
+  svg.push(`<rect x="10" y="264" width="400" height="58" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svg.push(`<text x="20" y="280" fill="var(--muted)" font-size="9.5" font-weight="700">NÚT THẮT PHẦN CỨNG &amp; BĂNG THÔNG HBM</text>`);
+  svg.push(`<rect x="18" y="286" width="384" height="28" rx="5" fill="${isCached && st.step > 1 && st.step < 5 ? "var(--accent-soft)" : "var(--surface)"}" stroke="${isCached && st.step > 1 && st.step < 5 ? "var(--accent)" : "var(--border)"}"/>`);
+  svg.push(`<text x="210" y="304" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">${esc(st.bottleneck)} | Đọc HBM: ${st.hbmReadMib} MiB</text>`);
+
+  const svgEl = document.getElementById("lab-svg");
+  svgEl.setAttribute("viewBox", "0 0 420 330");
+  svgEl.innerHTML = svg.join("");
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+
+  const alertEl = document.getElementById("alert-banner");
+  if (st.warning) {
+    alertEl.hidden = false;
+    alertEl.textContent = st.warning;
+  } else {
+    alertEl.hidden = true;
+  }
+
+  const rows = [
+    ["Pha thực thi", st.phase],
+    ["Độ dài ngữ cảnh (S)", `${st.seqLen} token (Token mới tính: ${st.recomputedTokens})`],
+    ["Dải địa chỉ K (Layer 0)", st.kRange],
+    ["Dung lượng KV-Cache (32 tầng)", `${st.kvSizeLabel} (${st.perTokBytesAllLayers} B/token)`],
+    ["Băng thông đọc HBM / bước", `${st.hbmReadMib} MiB (W=16.384 MiB + KV)`],
+    ["Attention FLOPs (Bước / Tổng)", `${st.stepAttnMFlops}M / ${st.cumAttnMFlops}M FLOPs`],
+    ["Vector đầu ra Attention", `[${st.attnOut.join(", ")}]`],
+  ];
+  document.getElementById("state-tbody").innerHTML = rows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

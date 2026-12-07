@@ -1,0 +1,1618 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Go 1.24 SwissTable Map: Hash H1/H2 & Dò SWAR 8-Byte</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #181410;
+  --surface: #211B16;
+  --card: #28211B;
+  --text: #EFE7DB;
+  --muted: #B9AA96;
+  --accent: #D98258;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --border: #483D32;
+  --code-bg: #14110E;
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">GO 1.24 INTERNALS · SWISSTABLE & SWAR PROBING</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 440 296" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Địa chỉ</th><th>Trường / Phép toán</th><th>Giá trị / Trạng thái</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Go 1.24 SwissTable Map: Hash H1/H2 & Dò SWAR 8-Byte",
+  "subtitle": "Theo dõi chia 57-bit H1 + 7-bit H2, phép bit SWAR trên ctrlGroup 8-byte và vai trò tombstone 0xFE vs 0x80.",
+  "layout": {
+    "dirBase": "0x000000c000180000",
+    "groupStride": "136B (0x88)",
+    "groupAddrs": [
+      "0x000000c000180000",
+      "0x000000c000180088",
+      "0x000000c000180110",
+      "0x000000c000180198"
+    ]
+  },
+  "modes": [
+    {
+      "id": "swar-hit",
+      "label": "Tra cứu SWAR & Đụng độ H2 (uid:42)",
+      "note": "H2 = 0x2b trùng ở cả slot[1] (dương tính giả 1/128) và slot[4] (khớp khóa uid:42).",
+      "queryKey": "uid:42",
+      "hash64": "0x003a91c4e202b72b",
+      "h1Hex": "0x752389c4056e",
+      "h2Hex": "0x2b",
+      "startGroup": 2,
+      "activeGroup": 2
+    },
+    {
+      "id": "tombstone-probe",
+      "label": "Tombstone 0xFE vs Empty 0x80 (uid:88)",
+      "note": "Group 2 đầy xen kẽ tombstone 0xFE (không có 0x80), buộc dò sang Group 3 để thấy uid:88.",
+      "queryKey": "uid:88",
+      "hash64": "0x00a5c8713b88555c",
+      "h1Hex": "0x14b90e27710aa",
+      "h2Hex": "0x5c",
+      "startGroup": 2,
+      "activeGroup": 3
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Băm 64-bit & Tách 57-bit H1 / 7-bit H2",
+      "explanation": "Hàm băm tạo khóa 64-bit rồi tách 57 bit cao (H1) định vị Group khởi đầu và 7 bit thấp (H2) khớp byte điều khiển. Vì H1 & 3 = 2, cả hai ca tra cứu đều hạ cánh xuống Group 2 trong directory[0].",
+      "byMode": {
+        "swar-hit": {
+          "title": "Băm uid:42 → H1 chọn Group 2, H2 = 0x2b",
+          "explanation": "Hàm băm sinh giá trị 64-bit rồi trích 57 bit cao H1 (H1 & 3 = 2) trỏ tới Group 2 tại +0x110. Bảy bit thấp tạo thẻ H2 = 0x2b (bit dấu luôn bằng 0) để đối chiếu trong ctrlGroup.",
+          "group": 2,
+          "groupAddr": "0x000000c000180110",
+          "ctrlU64": "0x8064802b19fe2b41",
+          "maskU64": "0x0000000000000000",
+          "phase": "hash",
+          "probeSlots": [],
+          "hitSlot": -1,
+          "slots": [
+            {
+              "idx": 0,
+              "ctrl": "0x41",
+              "kind": "full",
+              "key": "uid:10",
+              "val": "100"
+            },
+            {
+              "idx": 1,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:99",
+              "val": "990"
+            },
+            {
+              "idx": 2,
+              "ctrl": "0xFE",
+              "kind": "deleted",
+              "key": "<tombstone>",
+              "val": "-"
+            },
+            {
+              "idx": 3,
+              "ctrl": "0x19",
+              "kind": "full",
+              "key": "uid:07",
+              "val": "70"
+            },
+            {
+              "idx": 4,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:42",
+              "val": "420"
+            },
+            {
+              "idx": 5,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 6,
+              "ctrl": "0x64",
+              "kind": "full",
+              "key": "uid:55",
+              "val": "550"
+            },
+            {
+              "idx": 7,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            }
+          ],
+          "table": [
+            [
+              "hash64(\"uid:42\")",
+              "64-bit digest",
+              "0x003a91c4e202b72b"
+            ],
+            [
+              "H1 = hash >> 7",
+              "57-bit định vị Group",
+              "0x752389c4056e (H1 & 3 = 2)"
+            ],
+            [
+              "H2 = hash & 0x7f",
+              "7-bit thẻ ctrlGroup",
+              "0x2b (0b00101011)"
+            ],
+            [
+              "directory[0] -> G2",
+              "Địa chỉ Group 2",
+              "0x000000c000180110 (+0x110)"
+            ],
+            [
+              "Số slot phải đọc",
+              "Chưa đụng mảng slots",
+              "0 lần đọc key"
+            ]
+          ]
+        },
+        "tombstone-probe": {
+          "title": "Băm uid:88 → H1 chọn Group 2, H2 = 0x5c",
+          "explanation": "Khóa uid:88 có 57 bit cao H1 chia dư 4 bằng 2 nên khởi đầu tại Group 2 (+0x110) và mang thẻ H2 = 0x5c. Toàn bộ sub-table chỉ chứa tối đa 1024 slot nhờ Extendible Hashing giúp tránh rehash toàn cục.",
+          "group": 2,
+          "groupAddr": "0x000000c000180110",
+          "ctrlU64": "0x3364fe2b19fe2b41",
+          "maskU64": "0x0000000000000000",
+          "phase": "hash",
+          "probeSlots": [],
+          "hitSlot": -1,
+          "slots": [
+            {
+              "idx": 0,
+              "ctrl": "0x41",
+              "kind": "full",
+              "key": "uid:10",
+              "val": "100"
+            },
+            {
+              "idx": 1,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:99",
+              "val": "990"
+            },
+            {
+              "idx": 2,
+              "ctrl": "0xFE",
+              "kind": "deleted",
+              "key": "<tombstone>",
+              "val": "-"
+            },
+            {
+              "idx": 3,
+              "ctrl": "0x19",
+              "kind": "full",
+              "key": "uid:07",
+              "val": "70"
+            },
+            {
+              "idx": 4,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:42",
+              "val": "420"
+            },
+            {
+              "idx": 5,
+              "ctrl": "0xFE",
+              "kind": "deleted",
+              "key": "<tombstone>",
+              "val": "-"
+            },
+            {
+              "idx": 6,
+              "ctrl": "0x64",
+              "kind": "full",
+              "key": "uid:55",
+              "val": "550"
+            },
+            {
+              "idx": 7,
+              "ctrl": "0x33",
+              "kind": "full",
+              "key": "uid:71",
+              "val": "710"
+            }
+          ],
+          "table": [
+            [
+              "hash64(\"uid:88\")",
+              "64-bit digest",
+              "0x00a5c8713b88555c"
+            ],
+            [
+              "H1 = hash >> 7",
+              "57-bit định vị Group",
+              "0x14b90e27710aa (H1 & 3 = 2)"
+            ],
+            [
+              "H2 = hash & 0x7f",
+              "7-bit thẻ ctrlGroup",
+              "0x5c (0b01011100)"
+            ],
+            [
+              "directory[0] -> G2",
+              "Địa chỉ Group 2",
+              "0x000000c000180110 (+0x110)"
+            ],
+            [
+              "Số slot phải đọc",
+              "Chưa đụng mảng slots",
+              "0 lần đọc key"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Nạp ctrlGroup 8-Byte & Lọc SWAR Song song",
+      "explanation": "CPU nạp trọn 8 byte ctrlGroup vào một thanh ghi 64-bit duy nhất và nhân bản H2 để XOR song song. Phép toán bit xác định tức thì toàn bộ các khe khớp H2 mà không cần giải tham chiếu từng khóa.",
+      "byMode": {
+        "swar-hit": {
+          "title": "SWAR phát hiện khe c1 và c4 cùng khớp H2 = 0x2b",
+          "explanation": "Lệnh XOR giữa ctrlGroup và 0x2b2b2b2b2b2b2b2b biến byte khớp thành 0x00, rồi mặt nạ bit dấu trả về 0x0000008000008000. Cả khe 1 và khe 4 bật bit MSB, loại bỏ ngay 6 khe còn lại chỉ trong vài chu kỳ CPU.",
+          "group": 2,
+          "groupAddr": "0x000000c000180110",
+          "ctrlU64": "0x8064802b19fe2b41",
+          "maskU64": "0x0000008000008000",
+          "phase": "swar",
+          "probeSlots": [
+            1,
+            4
+          ],
+          "hitSlot": -1,
+          "slots": [
+            {
+              "idx": 0,
+              "ctrl": "0x41",
+              "kind": "full",
+              "key": "uid:10",
+              "val": "100"
+            },
+            {
+              "idx": 1,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:99",
+              "val": "990"
+            },
+            {
+              "idx": 2,
+              "ctrl": "0xFE",
+              "kind": "deleted",
+              "key": "<tombstone>",
+              "val": "-"
+            },
+            {
+              "idx": 3,
+              "ctrl": "0x19",
+              "kind": "full",
+              "key": "uid:07",
+              "val": "70"
+            },
+            {
+              "idx": 4,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:42",
+              "val": "420"
+            },
+            {
+              "idx": 5,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 6,
+              "ctrl": "0x64",
+              "kind": "full",
+              "key": "uid:55",
+              "val": "550"
+            },
+            {
+              "idx": 7,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            }
+          ],
+          "table": [
+            [
+              "ctrl_u64 (Group 2)",
+              "Little-endian 8B",
+              "0x8064802b19fe2b41"
+            ],
+            [
+              "Broadcast H2",
+              "0x0101010101010101 * 0x2b",
+              "0x2b2b2b2b2b2b2b2b"
+            ],
+            [
+              "matchH2 Mask",
+              "bit7=1 tại khe khớp",
+              "0x0000008000008000 -> [1, 4]"
+            ],
+            [
+              "Khe bị bỏ qua ngay",
+              "Không chạm bộ nhớ slot",
+              "slot[0,2,3,5,6,7]"
+            ],
+            [
+              "Xác suất đụng độ H2",
+              "7-bit ngẫu nhiên",
+              "1 / 128 (< 0.8%)"
+            ]
+          ]
+        },
+        "tombstone-probe": {
+          "title": "SWAR trên Group 2 trả về mặt nạ 0x0 (Không khớp H2)",
+          "explanation": "Phép XOR với 0x5c5c5c5c5c5c5c5c không tạo ra byte 0x00 nào nên matchH2 trả về toàn 0. Thay vì dừng lại, runtime phải kiểm tra xem Group 2 có tồn tại ô Empty 0x80 thực sự hay không.",
+          "group": 2,
+          "groupAddr": "0x000000c000180110",
+          "ctrlU64": "0x3364fe2b19fe2b41",
+          "maskU64": "0x0000000000000000",
+          "phase": "swar-miss",
+          "probeSlots": [],
+          "hitSlot": -1,
+          "slots": [
+            {
+              "idx": 0,
+              "ctrl": "0x41",
+              "kind": "full",
+              "key": "uid:10",
+              "val": "100"
+            },
+            {
+              "idx": 1,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:99",
+              "val": "990"
+            },
+            {
+              "idx": 2,
+              "ctrl": "0xFE",
+              "kind": "deleted",
+              "key": "<tombstone>",
+              "val": "-"
+            },
+            {
+              "idx": 3,
+              "ctrl": "0x19",
+              "kind": "full",
+              "key": "uid:07",
+              "val": "70"
+            },
+            {
+              "idx": 4,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:42",
+              "val": "420"
+            },
+            {
+              "idx": 5,
+              "ctrl": "0xFE",
+              "kind": "deleted",
+              "key": "<tombstone>",
+              "val": "-"
+            },
+            {
+              "idx": 6,
+              "ctrl": "0x64",
+              "kind": "full",
+              "key": "uid:55",
+              "val": "550"
+            },
+            {
+              "idx": 7,
+              "ctrl": "0x33",
+              "kind": "full",
+              "key": "uid:71",
+              "val": "710"
+            }
+          ],
+          "table": [
+            [
+              "ctrl_u64 (Group 2)",
+              "Little-endian 8B",
+              "0x3364fe2b19fe2b41"
+            ],
+            [
+              "Broadcast H2",
+              "0x0101010101010101 * 0x5c",
+              "0x5c5c5c5c5c5c5c5c"
+            ],
+            [
+              "matchH2 Mask",
+              "Kết quả đối chiếu",
+              "0x0000000000000000 (0 khe khớp)"
+            ],
+            [
+              "Khe 0xFE (Deleted)",
+              "c2, c5 từng bị xóa",
+              "Bit 6 = 1 (1111_1110)"
+            ],
+            [
+              "Cảnh báo dừng sớm",
+              "Chưa thấy 0x80 Empty",
+              "Chưa được phép return nil"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Đối chiếu Khóa / Kiểm tra Mặt nạ Empty 0x80",
+      "explanation": "Ở bước xác minh, runtime xử lý khe khớp H2 đầu tiên hoặc phân biệt Tombstone 0xFE với Empty 0x80. Chính bit thứ 6 giúp nhận biết ô đã xóa mà không làm đứt chuỗi dò mở.",
+      "byMode": {
+        "swar-hit": {
+          "title": "Khe slot[1] Dương tính giả H2: uid:99 != uid:42",
+          "explanation": "CPU đọc slot[1].key tại offset +0x18 để so sánh toàn phần và phát hiện khóa là uid:99 chứ không phải uid:42. Sự kiện trùng 7-bit H2 này hiếm gặp (< 1/128) và mặt nạ bit còn bit số 4 nên vòng dò tiếp tục.",
+          "group": 2,
+          "groupAddr": "0x000000c000180110",
+          "ctrlU64": "0x8064802b19fe2b41",
+          "maskU64": "0x0000008000008000",
+          "phase": "false-positive",
+          "probeSlots": [
+            1
+          ],
+          "hitSlot": -1,
+          "slots": [
+            {
+              "idx": 0,
+              "ctrl": "0x41",
+              "kind": "full",
+              "key": "uid:10",
+              "val": "100"
+            },
+            {
+              "idx": 1,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:99",
+              "val": "990"
+            },
+            {
+              "idx": 2,
+              "ctrl": "0xFE",
+              "kind": "deleted",
+              "key": "<tombstone>",
+              "val": "-"
+            },
+            {
+              "idx": 3,
+              "ctrl": "0x19",
+              "kind": "full",
+              "key": "uid:07",
+              "val": "70"
+            },
+            {
+              "idx": 4,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:42",
+              "val": "420"
+            },
+            {
+              "idx": 5,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 6,
+              "ctrl": "0x64",
+              "kind": "full",
+              "key": "uid:55",
+              "val": "550"
+            },
+            {
+              "idx": 7,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            }
+          ],
+          "table": [
+            [
+              "slot[1] Address",
+              "Group2 + 8 + 1*16",
+              "0x000000c000180128"
+            ],
+            [
+              "slot[1].ctrl",
+              "Trùng H2 nhưng khác khóa",
+              "0x2b (Dương tính giả)"
+            ],
+            [
+              "So sánh Khóa",
+              "slot[1].key == \"uid:42\"?",
+              "\"uid:99\" != \"uid:42\" (MISS)"
+            ],
+            [
+              "Mặt nạ còn lại",
+              "Xóa bit 1, giữ bit 4",
+              "0x0000008000000000"
+            ],
+            [
+              "Cache Line chạm tới",
+              "Chỉ nạp slot[1]",
+              "1 lần đọc key"
+            ]
+          ]
+        },
+        "tombstone-probe": {
+          "title": "matchEmpty() = 0 vì 0xFE không phải 0x80 → Nhảy Group 3",
+          "explanation": "Biểu thức ctrl & (~ctrl << 1) & 0x8080... cho kết quả 0x0 vì khe 2 và 5 mang giá trị 0xFE (bit 6 = 1), không phải 0x80 (bit 6 = 0). Do đó chuỗi dò chưa bị cắt ngang và tiến sang Group 3 tại +0x198.",
+          "group": 2,
+          "groupAddr": "0x000000c000180110",
+          "ctrlU64": "0x3364fe2b19fe2b41",
+          "maskU64": "0x0000000000000000",
+          "phase": "probe-next",
+          "probeSlots": [
+            2,
+            5
+          ],
+          "hitSlot": -1,
+          "slots": [
+            {
+              "idx": 0,
+              "ctrl": "0x41",
+              "kind": "full",
+              "key": "uid:10",
+              "val": "100"
+            },
+            {
+              "idx": 1,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:99",
+              "val": "990"
+            },
+            {
+              "idx": 2,
+              "ctrl": "0xFE",
+              "kind": "deleted",
+              "key": "<tombstone>",
+              "val": "-"
+            },
+            {
+              "idx": 3,
+              "ctrl": "0x19",
+              "kind": "full",
+              "key": "uid:07",
+              "val": "70"
+            },
+            {
+              "idx": 4,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:42",
+              "val": "420"
+            },
+            {
+              "idx": 5,
+              "ctrl": "0xFE",
+              "kind": "deleted",
+              "key": "<tombstone>",
+              "val": "-"
+            },
+            {
+              "idx": 6,
+              "ctrl": "0x64",
+              "kind": "full",
+              "key": "uid:55",
+              "val": "550"
+            },
+            {
+              "idx": 7,
+              "ctrl": "0x33",
+              "kind": "full",
+              "key": "uid:71",
+              "val": "710"
+            }
+          ],
+          "table": [
+            [
+              "matchEmpty(ctrl2)",
+              "ctrl & (~ctrl<<1) & MSB",
+              "0x0000000000000000 (0 ô Empty)"
+            ],
+            [
+              "Tại sao 0xFE != 0x80",
+              "0xFE=11111110, 0x80=10000000",
+              "Bit 6 phân biệt Tombstone"
+            ],
+            [
+              "Quyết định dò tiếp",
+              "(groupIdx + 1) & 3",
+              "Group 2 -> Group 3"
+            ],
+            [
+              "Địa chỉ Group 3",
+              "Group2 + 0x88",
+              "0x000000c000180198"
+            ],
+            [
+              "Hậu quả nếu thiếu 0xFE",
+              "Dừng nhầm ở c2",
+              "Mất khóa nằm ở Group 3"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Xác nhận Khớp Khóa Đích & Trả Giá trị",
+      "explanation": "Khi định vị đúng khe mang thẻ H2 trùng khớp và so sánh toàn bộ khóa thành công, runtime lấy ngay giá trị elem nằm kề trong cùng struct slot. Toàn bộ thao tác tránh được con trỏ nối đuôi lộn xộn như bmap cũ.",
+      "byMode": {
+        "swar-hit": {
+          "title": "slot[4] Khớp Toàn phần uid:42 → Trả elem = 420",
+          "explanation": "Bit thứ 4 dẫn CPU thẳng tới slot[4] tại offset +0x48 và xác nhận slot[4].key == \"uid:42\" (HIT). Runtime trả về elem = 420 ngay lập tức mà không bao giờ phải duyệt hay chạm tới dữ liệu 6 khe khác.",
+          "group": 2,
+          "groupAddr": "0x000000c000180110",
+          "ctrlU64": "0x8064802b19fe2b41",
+          "maskU64": "0x0000008000000000",
+          "phase": "hit",
+          "probeSlots": [
+            4
+          ],
+          "hitSlot": 4,
+          "slots": [
+            {
+              "idx": 0,
+              "ctrl": "0x41",
+              "kind": "full",
+              "key": "uid:10",
+              "val": "100"
+            },
+            {
+              "idx": 1,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:99",
+              "val": "990"
+            },
+            {
+              "idx": 2,
+              "ctrl": "0xFE",
+              "kind": "deleted",
+              "key": "<tombstone>",
+              "val": "-"
+            },
+            {
+              "idx": 3,
+              "ctrl": "0x19",
+              "kind": "full",
+              "key": "uid:07",
+              "val": "70"
+            },
+            {
+              "idx": 4,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:42",
+              "val": "420"
+            },
+            {
+              "idx": 5,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 6,
+              "ctrl": "0x64",
+              "kind": "full",
+              "key": "uid:55",
+              "val": "550"
+            },
+            {
+              "idx": 7,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            }
+          ],
+          "table": [
+            [
+              "slot[4] Address",
+              "Group2 + 8 + 4*16",
+              "0x000000c000180158"
+            ],
+            [
+              "So sánh Khóa",
+              "slot[4].key == \"uid:42\"",
+              "TRUE (HIT!)"
+            ],
+            [
+              "Giá trị trả về",
+              "slot[4].elem (offset +8B)",
+              "420"
+            ],
+            [
+              "Tổng lần so khóa",
+              "slot[1] + slot[4]",
+              "2 / 8 khe trong Group 2"
+            ],
+            [
+              "Băng thông tiết kiệm",
+              "Bỏ qua 6 khe không khớp",
+              "Giảm ~75% cache miss"
+            ]
+          ]
+        },
+        "tombstone-probe": {
+          "title": "SWAR tại Group 3 khớp khe slot[0] → Tìm thấy uid:88",
+          "explanation": "Tại Group 3 (+0x198), phép SWAR nhận diện ngay bit 0 khớp H2 = 0x5c và đối chiếu slot[0].key == \"uid:88\" thành công. Các khe 0x80 từ slot[1] trở đi đóng vai trò ranh giới kết thúc cho các khóa không tồn tại.",
+          "group": 3,
+          "groupAddr": "0x000000c000180198",
+          "ctrlU64": "0x808080808012805c",
+          "maskU64": "0x0000000000000080",
+          "phase": "hit",
+          "probeSlots": [
+            0
+          ],
+          "hitSlot": 0,
+          "slots": [
+            {
+              "idx": 0,
+              "ctrl": "0x5c",
+              "kind": "full",
+              "key": "uid:88",
+              "val": "880"
+            },
+            {
+              "idx": 1,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 2,
+              "ctrl": "0x12",
+              "kind": "full",
+              "key": "uid:61",
+              "val": "610"
+            },
+            {
+              "idx": 3,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 4,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 5,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 6,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 7,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            }
+          ],
+          "table": [
+            [
+              "ctrl_u64 (Group 3)",
+              "Little-endian 8B",
+              "0x808080808012805c"
+            ],
+            [
+              "matchH2(ctrl3, 0x5c)",
+              "Khớp khe duy nhất",
+              "0x0000000000000080 -> [0]"
+            ],
+            [
+              "slot[0] Address",
+              "Group3 + 8 + 0*16",
+              "0x000000c0001801a0"
+            ],
+            [
+              "So sánh Khóa",
+              "slot[0].key == \"uid:88\"",
+              "TRUE (elem = 880)"
+            ],
+            [
+              "Ranh giới dừng",
+              "slot[1] = 0x80 (Empty)",
+              "0x8080808080008000"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Toàn cảnh Kiến trúc Bảng Phẳng & Extendible Hashing",
+      "explanation": "Go 1.24 gom 8 slot thành mảng phẳng kề ctrlGroup nhằm tối đa hóa tính cục bộ CPU cache L1. Kết hợp Extendible Hashing chia nhỏ sub-table <= 1024 phần tử giúp tăng trưởng map mượt mà không gây gai độ trễ.",
+      "byMode": {
+        "swar-hit": {
+          "title": "Tổng kết: Nhanh ~30% & Không còn Con trỏ Overflow",
+          "explanation": "Thay cho hmap/bmap dùng con trỏ overflow rải rác bộ nhớ, SwissTable giữ cặp khóa-trị nằm liên tiếp cùng ctrlGroup 8-byte. Nhờ tách 57-bit H1 và lọc SWAR 7-bit H2, chi phí tra cứu ổn định ngay cả khi bảng đầy tới 87.5%.",
+          "group": 2,
+          "groupAddr": "0x000000c000180110",
+          "ctrlU64": "0x8064802b19fe2b41",
+          "maskU64": "0x0000008000008000",
+          "phase": "summary",
+          "probeSlots": [
+            4
+          ],
+          "hitSlot": 4,
+          "slots": [
+            {
+              "idx": 0,
+              "ctrl": "0x41",
+              "kind": "full",
+              "key": "uid:10",
+              "val": "100"
+            },
+            {
+              "idx": 1,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:99",
+              "val": "990"
+            },
+            {
+              "idx": 2,
+              "ctrl": "0xFE",
+              "kind": "deleted",
+              "key": "<tombstone>",
+              "val": "-"
+            },
+            {
+              "idx": 3,
+              "ctrl": "0x19",
+              "kind": "full",
+              "key": "uid:07",
+              "val": "70"
+            },
+            {
+              "idx": 4,
+              "ctrl": "0x2b",
+              "kind": "full",
+              "key": "uid:42",
+              "val": "420"
+            },
+            {
+              "idx": 5,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 6,
+              "ctrl": "0x64",
+              "kind": "full",
+              "key": "uid:55",
+              "val": "550"
+            },
+            {
+              "idx": 7,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            }
+          ],
+          "table": [
+            [
+              "Tổ chức dữ liệu",
+              "Extendible + Open Addr",
+              "directory[] -> sub-table <= 1024"
+            ],
+            [
+              "Load Factor tối đa",
+              "7 / 8 slot mỗi Group",
+              "87.5% trước khi split"
+            ],
+            [
+              "Kích thước 1 Group",
+              "ctrl(8B) + 8*slot(16B)",
+              "136 byte liên tiếp"
+            ],
+            [
+              "Chuỗi lệnh đối chiếu",
+              "SWAR 64-bit trong 1 reg",
+              "Kiểm tra 8 khe đồng thời"
+            ],
+            [
+              "Phản ứng khi đầy",
+              "Tách 1 sub-table cục bộ",
+              "Không khóa/rehash toàn map"
+            ]
+          ]
+        },
+        "tombstone-probe": {
+          "title": "Tổng kết: Quản lý Tombstone 0xFE & Tái sử dụng Khe",
+          "explanation": "Khi xóa phần tử ở bảng có khe Overflow, Go ghi 0xFE thay vì 0x80 để bảo toàn đường dò tới các Group kế tiếp. Khi số lượng 0xFE tích tụ làm giảm mật độ, thao tác tách hoặc làm mới sub-table cục bộ sẽ dọn sạch tombstone.",
+          "group": 3,
+          "groupAddr": "0x000000c000180198",
+          "ctrlU64": "0x808080808012805c",
+          "maskU64": "0x0000000000000080",
+          "phase": "summary",
+          "probeSlots": [
+            0
+          ],
+          "hitSlot": 0,
+          "slots": [
+            {
+              "idx": 0,
+              "ctrl": "0x5c",
+              "kind": "full",
+              "key": "uid:88",
+              "val": "880"
+            },
+            {
+              "idx": 1,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 2,
+              "ctrl": "0x12",
+              "kind": "full",
+              "key": "uid:61",
+              "val": "610"
+            },
+            {
+              "idx": 3,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 4,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 5,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 6,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            },
+            {
+              "idx": 7,
+              "ctrl": "0x80",
+              "kind": "empty",
+              "key": "<empty>",
+              "val": "-"
+            }
+          ],
+          "table": [
+            [
+              "Mã trạng thái 0x80",
+              "1000_0000 (Empty)",
+              "Chưa dùng, cắt chuỗi probe"
+            ],
+            [
+              "Mã trạng thái 0xFE",
+              "1111_1110 (Deleted)",
+              "Đã xóa, ép dò tiếp + cho ghi đè"
+            ],
+            [
+              "Mã trạng thái 0x00..0x7F",
+              "0bbb_bbbb (Full)",
+              "Chứa 7-bit H2 của khóa"
+            ],
+            [
+              "Chống phình Tombstone",
+              "Tách/rehash sub-table <=1024",
+              "Giới hạn độ trễ dọn rác"
+            ],
+            [
+              "Tổng số Group đã dò",
+              "G2 (0xFE) -> G3 (HIT)",
+              "2 Group liên tiếp (272B)"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function renderSvg(svg, mode, step, st) {
+  const boxFill = "var(--surface)";
+  const hiFill = "var(--accent-soft)";
+  const okFill = "var(--ok-bg)";
+  const warnFill = "var(--warn-bg)";
+  const errFill = "var(--err-bg)";
+  const strokeMain = "var(--border)";
+  const strokeAcc = "var(--accent)";
+  const strokeOk = "var(--ok-fg)";
+  const strokeErr = "var(--err-fg)";
+  const strokeWarn = "var(--warn-fg)";
+  const txt = "var(--text)";
+  const muted = "var(--muted)";
+
+  const probes = new Set(st.probeSlots || []);
+  const hitSlot = typeof st.hitSlot === "number" ? st.hitSlot : -1;
+  const groupAddrs = LAB_DATA.layout.groupAddrs || [];
+
+  const groupBoxes = [0, 1, 2, 3].map((gi) => {
+    const gx = 10 + gi * 106;
+    const isActive = st.group === gi;
+    const fill = isActive ? hiFill : boxFill;
+    const stroke = isActive ? strokeAcc : strokeMain;
+    const sw = isActive ? "1.8" : "1.1";
+    const shortAddr = "+0x" + (gi * 136).toString(16).padStart(3, "0");
+    return `
+      <rect x="${gx}" y="68" width="100" height="36" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+      <text x="${gx + 50}" y="83" text-anchor="middle" font-size="10.2" font-weight="700" fill="${isActive ? strokeAcc : txt}">Group ${gi}</text>
+      <text x="${gx + 50}" y="97" text-anchor="middle" font-size="8.8" fill="${muted}">${shortAddr}</text>
+    `;
+  }).join("");
+
+  const ctrlCells = (st.slots || []).map((sl, i) => {
+    const cx = 18 + i * 51;
+    const isHit = hitSlot === i;
+    const isProbe = probes.has(i);
+    let fill = boxFill;
+    let stroke = strokeMain;
+    let sw = "1";
+    let tcol = txt;
+    let dash = "";
+    if (isHit) {
+      fill = okFill; stroke = strokeOk; sw = "1.8"; tcol = strokeOk;
+    } else if (isProbe && st.phase === "false-positive") {
+      fill = errFill; stroke = strokeErr; sw = "1.8"; tcol = strokeErr;
+    } else if (isProbe) {
+      fill = hiFill; stroke = strokeAcc; sw = "1.7"; tcol = strokeAcc;
+    } else if (sl.kind === "deleted") {
+      fill = warnFill; stroke = strokeWarn; sw = "1.2"; tcol = strokeWarn;
+    } else if (sl.kind === "empty") {
+      dash = ' stroke-dasharray="3,2"';
+      tcol = muted;
+    }
+    return `
+      <rect x="${cx}" y="133" width="47" height="30" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}/>
+      <text x="${cx + 23.5}" y="144" text-anchor="middle" font-size="8" fill="${muted}">c${i}</text>
+      <text x="${cx + 23.5}" y="157" text-anchor="middle" font-size="9.5" font-weight="700" fill="${tcol}">${esc(sl.ctrl)}</text>
+    `;
+  }).join("");
+
+  const slotCards = (st.slots || []).map((sl, i) => {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const sx = 18 + col * 102;
+    const sy = 219 + row * 32;
+    const isHit = hitSlot === i;
+    const isProbe = probes.has(i);
+    let fill = boxFill;
+    let stroke = strokeMain;
+    let sw = "1";
+    let keyCol = txt;
+    let dash = "";
+    if (isHit) {
+      fill = okFill; stroke = strokeOk; sw = "1.8"; keyCol = strokeOk;
+    } else if (isProbe && st.phase === "false-positive") {
+      fill = errFill; stroke = strokeErr; sw = "1.8"; keyCol = strokeErr;
+    } else if (isProbe) {
+      fill = hiFill; stroke = strokeAcc; sw = "1.6"; keyCol = strokeAcc;
+    } else if (sl.kind === "deleted") {
+      fill = warnFill; stroke = strokeWarn; keyCol = strokeWarn;
+    } else if (sl.kind === "empty") {
+      dash = ' stroke-dasharray="3,2"';
+      keyCol = muted;
+    }
+    const line1 = `[${i}] ${sl.key}`;
+    const line2 = sl.kind === "full" ? `elem=${sl.val}` : (sl.kind === "deleted" ? "Deleted(0xFE)" : "Empty(0x80)");
+    return `
+      <rect x="${sx}" y="${sy}" width="98" height="28" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}/>
+      <text x="${sx + 6}" y="${sy + 11.5}" font-size="8.6" font-weight="700" fill="${keyCol}">${esc(line1.slice(0, 15))}</text>
+      <text x="${sx + 6}" y="${sy + 23}" font-size="7.9" fill="${muted}">${esc(line2)}</text>
+    `;
+  }).join("");
+
+  const maskLabel = st.phase === "probe-next" ? "emptyMask" : "matchH2";
+
+  svg.innerHTML = `
+    <rect x="10" y="8" width="420" height="52" rx="8" fill="${boxFill}" stroke="${strokeMain}" stroke-width="1.2"/>
+    <text x="18" y="24" font-size="9.8" font-weight="700" fill="${txt}">Key: "${esc(mode.queryKey)}" | hash64: ${esc(mode.hash64)}</text>
+    <rect x="18" y="32" width="260" height="21" rx="5" fill="${hiFill}" stroke="${strokeAcc}" stroke-width="1"/>
+    <text x="24" y="46" font-size="8.8" font-weight="700" fill="${strokeAcc}">H1(57b)=${esc(mode.h1Hex)} -> G${mode.startGroup}</text>
+    <rect x="284" y="32" width="138" height="21" rx="5" fill="${okFill}" stroke="${strokeOk}" stroke-width="1"/>
+    <text x="291" y="46" font-size="8.8" font-weight="700" fill="${strokeOk}">H2(7b)=${esc(mode.h2Hex)}</text>
+
+    ${groupBoxes}
+
+    <rect x="10" y="112" width="420" height="76" rx="8" fill="${boxFill}" stroke="${strokeMain}" stroke-width="1.2"/>
+    <text x="18" y="127" font-size="9.6" font-weight="700" fill="${txt}">Group ${st.group} ctrlGroup (8B @ ${esc(st.groupAddr)})</text>
+    ${ctrlCells}
+    <rect x="18" y="167" width="404" height="17" rx="4" fill="var(--code-bg)"/>
+    <text x="25" y="179" font-size="8.7" fill="var(--code-fg)">SWAR ${maskLabel}: ${esc(st.maskU64)}  |  ctrl: ${esc(st.ctrlU64)}</text>
+
+    <rect x="10" y="196" width="420" height="92" rx="8" fill="${boxFill}" stroke="${strokeMain}" stroke-width="1.2"/>
+    <text x="18" y="211" font-size="9.5" font-weight="700" fill="${txt}">slots[8] struct { key string; elem int }  (Stride 16B/slot)</text>
+    ${slotCards}
+  `;
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Julia LLVM JIT: Type Instability vs AVX2 SIMD</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-soft: rgba(185, 28, 28, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #171411;
+  --surface: #211C17;
+  --surface-alt: #2B241E;
+  --text: #F2ECE1;
+  --muted: #C2B6A3;
+  --accent: #D98254;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --border: #473D32;
+  --code-bg: #120F0C;
+  --code-text: #F2ECE1;
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.16);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  margin: 0 0 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-btn:hover { border-color: var(--accent); }
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-soft); color: var(--err); border-color: var(--err); }
+
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ctrl-btn:hover:not(:disabled) { border-color: var(--accent); }
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child td,
+.state-table tr:last-child th { border-bottom: none; }
+
+.state-table th {
+  width: 42%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar { grid-template-columns: 1fr 1fr; }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 38px;
+  }
+  .state-table th,
+  .state-table td {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">Julia LLVM JIT · Ch.04 · Block 16</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <div class="stage-meta">
+        <span class="badge" id="stage-badge"></span>
+        <span class="badge" id="mode-meta-pill"></span>
+      </div>
+      <div class="svg-wrap">
+        <svg id="lab-svg" viewBox="0 0 540 376" role="img" aria-label="Julia LLVM JIT: Type Instability vs AVX2 SIMD"></svg>
+      </div>
+      <div class="controls-bar">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-pill" id="step-pill">Bước 1/5</span>
+        <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+        <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+      </div>
+    </section>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <div class="table-scroll">
+        <table class="state-table">
+          <tbody id="state-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "LLVM JIT: Type Instability (jl_apply_generic) vs AVX2 SIMD (<4 x double>)",
+  "subtitle": "Giải phẫu vực thẳm hiệu năng 50x–100x giữa struct trường trừu tượng (UnstableScale) và chuyên biệt hóa (StableScale{Float64}).",
+  "modes": [
+    {
+      "id": "unstable",
+      "label": "UnstableScale (::AbstractFloat)",
+      "summary": "Trường factor::AbstractFloat biến struct thành hộp con trỏ: mỗi vòng lặp gọi @jl_box_float64 và @jl_apply_generic, sinh 48 B rác/phần tử.",
+      "isStable": false,
+      "factor": 2.5,
+      "factorHex": "0x4004000000000000",
+      "sumVal": 25.0,
+      "sumHex": "0x4039000000000000",
+      "bytesPer4": 192,
+      "dispatchesPer4": 8,
+      "snapshots": {
+        "step1": {
+          "badge": "KIỂU TRỪU TƯỢNG → CON TRỎ HEAP",
+          "badgeKind": "err",
+          "code": "struct UnstableScale; factor::AbstractFloat; end  # s.factor suy diễn thành AbstractFloat (đỏ)",
+          "irLines": [
+            "%s.factor :: AbstractFloat  ; ❌ Kiểu trừu tượng",
+            "sizeof(UnstableScale) = 8 B (ptr -> 0x7f2000108010)",
+            "@code_warntype: Body::Any  ; Mất ổn định kiểu!"
+          ],
+          "lanes": [
+            {
+              "label": "s.factor ptr",
+              "val": "0x7f2000108010",
+              "sub": "-> Box(2.5)",
+              "kind": "err"
+            },
+            {
+              "label": "-0x08 Tag",
+              "val": "dt_Float64|01",
+              "sub": "Heap Box 16B",
+              "kind": "warn"
+            },
+            {
+              "label": "Inferred",
+              "val": "AbstractFloat",
+              "sub": "Dynamic",
+              "kind": "err"
+            },
+            {
+              "label": "SIMD Lane",
+              "val": "Vô hiệu hóa",
+              "sub": "Scalar Boxed",
+              "kind": "dim"
+            }
+          ],
+          "allocBytes": 16,
+          "heapBoxes": 1,
+          "dispatchCalls": 0,
+          "tableRows": [
+            [
+              "Trường s.factor trong struct",
+              "8 B con trỏ jl_value_t* trỏ tới 0x7f2000108010"
+            ],
+            [
+              "Giá trị tại Box (-8B + 8B)",
+              "Tag dt_Float64 | Payload = 0x4004000000000000 (2.5)"
+            ],
+            [
+              "Kết quả @code_warntype",
+              "Biến trung gian s.factor mang kiểu AbstractFloat / Any"
+            ],
+            [
+              "Khả năng SIMD hóa",
+              "Không thể (trình biên dịch không biết kiểu phần tử)"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "CHUẨN BỊ STACK ARGS[2] CHO DISPATCH",
+          "badgeKind": "err",
+          "code": "%args = alloca [2 x ptr] ; Chuẩn bị mảng đối số boxed để gọi C runtime @jl_apply_generic",
+          "irLines": [
+            "%args = alloca [2 x {}*], align 8",
+            "store {}* %factor_ptr, {}** %args[0]",
+            "%acc = alloca {}* ; Khởi tạo acc = box(0.0)"
+          ],
+          "lanes": [
+            {
+              "label": "args[0]",
+              "val": "0x7f2000108010",
+              "sub": "box(2.5)",
+              "kind": "warn"
+            },
+            {
+              "label": "args[1]",
+              "val": "cho box(x[i])",
+              "sub": "chờ cấp phát",
+              "kind": "err"
+            },
+            {
+              "label": "acc ptr",
+              "val": "0x7f2000108030",
+              "sub": "box(0.0)",
+              "kind": "warn"
+            },
+            {
+              "label": "YMM1 Reg",
+              "val": "Không dùng",
+              "sub": "Chạy vô hướng",
+              "kind": "dim"
+            }
+          ],
+          "allocBytes": 32,
+          "heapBoxes": 2,
+          "dispatchCalls": 0,
+          "tableRows": [
+            [
+              "Khung stack chuẩn bị",
+              "%args[2] chứa 2 con trỏ {}* (jl_value_t*)"
+            ],
+            [
+              "Thanh ghi AVX2 YMM",
+              "Không được sử dụng (chỉ truyền scalar qua C ABI)"
+            ],
+            [
+              "Bộ tích lũy acc",
+              "Phải giữ ở dạng hộp Float64* trên heap"
+            ],
+            [
+              "Chi phí chuẩn bị",
+              "Cấp phát hộp khởi tạo trước khi vào vòng lặp"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "JL_BOX_FLOAT64 + JL_APPLY_GENERIC",
+          "badgeKind": "err",
+          "code": "%box = call {}* @jl_box_float64(double %x_1); %val = call {}* @jl_apply_generic(@jl_mul_func, %args, 2)",
+          "irLines": [
+            "%x_box = call {}* @jl_box_float64(double 1.0)     ; +16B Heap",
+            "%mul   = call {}* @jl_apply_generic(*, %args, 2) ; +16B Heap",
+            "%acc2  = call {}* @jl_apply_generic(+, acc, mul) ; +16B Heap"
+          ],
+          "lanes": [
+            {
+              "label": "Box x[1]=1.0",
+              "val": "0x3ff0000000000000",
+              "sub": "+16B @0x..1010",
+              "kind": "err"
+            },
+            {
+              "label": "Dispatch *",
+              "val": "jl_apply_gen",
+              "sub": "Tra bảng Method",
+              "kind": "err"
+            },
+            {
+              "label": "Box 2.5*1.0",
+              "val": "0x4004000000000000",
+              "sub": "+16B @0x..1030",
+              "kind": "err"
+            },
+            {
+              "label": "Dispatch +",
+              "val": "Box 2.5 (+16B)",
+              "sub": "3 hộp / 1 vòng!",
+              "kind": "err"
+            }
+          ],
+          "allocBytes": 48,
+          "heapBoxes": 3,
+          "dispatchCalls": 2,
+          "tableRows": [
+            [
+              "1 phần tử tốn bao nhiêu hộp?",
+              "3 hộp × 16 B = 48 B rác heap (x_i, mul, acc)"
+            ],
+            [
+              "Số lần tra bảng phương thức",
+              "2 lần gọi @jl_apply_generic (* và +) mỗi phần tử"
+            ],
+            [
+              "Kết quả phần tử x[1]=1.0",
+              "2.5 (0x4004000000000000) bị bọc lại trong Box mới"
+            ],
+            [
+              "Xử lý đồng thời",
+              "1 phần tử/vòng (không thể chạy 4 làn AVX2)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "4 PHẦN TỬ: 192 B RÁC HEAP & 8 DISPATCH",
+          "badgeKind": "err",
+          "code": "// Sau 4 phần tử xs=[1,2,3,4]: tạo 12 đối tượng Box rác (192 B) + 8 lời gọi dynamic dispatch!",
+          "irLines": [
+            "i=1..4: 4 × (jl_box_float64 + 2× jl_apply_generic)",
+            "Tổng cấp phát rác: 12 boxes × 16 B = 192 B",
+            "Kết quả unbox cuối: 25.0 (0x4039000000000000)"
+          ],
+          "lanes": [
+            {
+              "label": "i=1 (x=1.0)",
+              "val": "2.5 (48B rác)",
+              "sub": "2 dispatches",
+              "kind": "err"
+            },
+            {
+              "label": "i=2 (x=2.0)",
+              "val": "5.0 (48B rác)",
+              "sub": "2 dispatches",
+              "kind": "err"
+            },
+            {
+              "label": "i=3 (x=3.0)",
+              "val": "7.5 (48B rác)",
+              "sub": "2 dispatches",
+              "kind": "err"
+            },
+            {
+              "label": "i=4 (x=4.0)",
+              "val": "10.0 (48B rác)",
+              "sub": "Sum = 25.0",
+              "kind": "warn"
+            }
+          ],
+          "allocBytes": 192,
+          "heapBoxes": 12,
+          "dispatchCalls": 8,
+          "tableRows": [
+            [
+              "Tổng số Box tạo trong 4 vòng",
+              "12 đối tượng jl_value_t* × 16 B = 192 B"
+            ],
+            [
+              "Tổng lời gọi jl_apply_generic",
+              "8 lời gọi runtime C tra cứu MethodTable"
+            ],
+            [
+              "Giá trị tích lũy cuối cùng",
+              "25.0 (0x4039000000000000)"
+            ],
+            [
+              "Hệ quả lên GC",
+              "Đầy Pool trang 16 KB rất nhanh, kích hoạt GC liên tục"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "VỰC THẲM HIỆU NĂNG N = 1,000,000",
+          "badgeKind": "err",
+          "code": "// N=1e6: sinh 3,000,000 hộp (48,000,000 B = 45.78 MiB) + ~28.5 ms (chậm hơn ~114x)",
+          "irLines": [
+            "CodeInstance [min_world=34810, max_world=∞]",
+            "Heap Alloc (N=1M): 3,000,000 × 16 B = 48,000,000 B",
+            "Ước lượng thời gian: ~28.5 ms (~28.5 ns/phần tử)"
+          ],
+          "lanes": [
+            {
+              "label": "Rác Heap (1M)",
+              "val": "48,000,000 B",
+              "sub": "3M boxes (45.8MiB)",
+              "kind": "err"
+            },
+            {
+              "label": "Dynamic Calls",
+              "val": "2,000,000 lần",
+              "sub": "jl_apply_generic",
+              "kind": "err"
+            },
+            {
+              "label": "Áp lực GC",
+              "val": "Rất cao",
+              "sub": "Nhiều chu kỳ Young",
+              "kind": "err"
+            },
+            {
+              "label": "Thông lượng",
+              "val": "~28.5 ns/elem",
+              "sub": "Chậm ~114x",
+              "kind": "err"
+            }
+          ],
+          "allocBytes": 48000000,
+          "heapBoxes": 3000000,
+          "dispatchCalls": 2000000,
+          "tableRows": [
+            [
+              "CodeInstance World Age",
+              "[min_world=34810, max_world=∞] (đã biên dịch nhưng vẫn chậm)"
+            ],
+            [
+              "Tổng cấp phát Heap (N=1M)",
+              "48,000,000 B (45.78 MiB rác thuần túy)"
+            ],
+            [
+              "Số lời gọi dynamic dispatch",
+              "2,000,000 lần tra cứu bảng phương thức"
+            ],
+            [
+              "Cách sửa duy nhất",
+              "Tham số hóa struct StableScale{T<:AbstractFloat} factor::T"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "stable",
+      "label": "StableScale{Float64} (::T)",
+      "summary": "Tham số hóa factor::T biến struct thành isbits 8B inline: LLVM giải tuần hoàn, phát AVX2 <4 x double>, 0 byte cấp phát heap.",
+      "isStable": true,
+      "factor": 2.5,
+      "factorHex": "0x4004000000000000",
+      "sumVal": 25.0,
+      "sumHex": "0x4039000000000000",
+      "bytesPer4": 0,
+      "dispatchesPer4": 0,
+      "snapshots": {
+        "step1": {
+          "badge": "ISBITS INLINE → SUY LUẬN FLOAT64",
+          "badgeKind": "ok",
+          "code": "struct StableScale{T<:AbstractFloat}; factor::T; end  # s.factor suy diễn tĩnh là Float64!",
+          "irLines": [
+            "%s.factor :: Float64  ; ✅ Kiểu cụ thể isbits",
+            "sizeof(StableScale{Float64}) = 8 B (không có con trỏ)",
+            "@code_warntype: Body::Float64  ; Xanh hoàn toàn!"
+          ],
+          "lanes": [
+            {
+              "label": "s.factor",
+              "val": "0x4004000000000000",
+              "sub": "2.5 (inline 8B)",
+              "kind": "ok"
+            },
+            {
+              "label": "Object Tag",
+              "val": "Không có (0B)",
+              "sub": "isbitstype=true",
+              "kind": "ok"
+            },
+            {
+              "label": "Inferred",
+              "val": "Float64",
+              "sub": "Static Concrete",
+              "kind": "ok"
+            },
+            {
+              "label": "SIMD Target",
+              "val": "AVX2 256-bit",
+              "sub": "<4 x double>",
+              "kind": "ok"
+            }
+          ],
+          "allocBytes": 0,
+          "heapBoxes": 0,
+          "dispatchCalls": 0,
+          "tableRows": [
+            [
+              "Bố cục StableScale{Float64}",
+              "Lưu trực tiếp 8 B IEEE-754 = 0x4004000000000000 (2.5)"
+            ],
+            [
+              "Số lần giải tham chiếu",
+              "0 (giá trị truyền thẳng qua thanh ghi XMM0)"
+            ],
+            [
+              "Kết quả @code_warntype",
+              "Toàn bộ đồ thị SSA mang kiểu cụ thể Float64"
+            ],
+            [
+              "Khả năng SIMD hóa",
+              "LLVM Loop Vectorizer bật hoàn toàn <4 x double>"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "VBROADCASTSD YMM1 ← [2.5, 2.5, 2.5, 2.5]",
+          "badgeKind": "ok",
+          "code": "; LLVM LICM nhấc factor ra ngoài vòng lặp: vbroadcastsd ymm1, [rdi]; vxorpd ymm2, ymm2, ymm2",
+          "irLines": [
+            "%broadcast.splatinsert = insertelement <4 x double> poison, double %factor, i64 0",
+            "%broadcast.factor = shufflevector <4 x double> %broadcast.splatinsert, ...",
+            "YMM1 = [2.5, 2.5, 2.5, 2.5] ; YMM2 (acc) = [0.0, 0.0, 0.0, 0.0]"
+          ],
+          "lanes": [
+            {
+              "label": "YMM1 Lane 0",
+              "val": "2.5",
+              "sub": "0x4004000000000000",
+              "kind": "ok"
+            },
+            {
+              "label": "YMM1 Lane 1",
+              "val": "2.5",
+              "sub": "0x4004000000000000",
+              "kind": "ok"
+            },
+            {
+              "label": "YMM1 Lane 2",
+              "val": "2.5",
+              "sub": "0x4004000000000000",
+              "kind": "ok"
+            },
+            {
+              "label": "YMM1 Lane 3",
+              "val": "2.5",
+              "sub": "0x4004000000000000",
+              "kind": "ok"
+            }
+          ],
+          "allocBytes": 0,
+          "heapBoxes": 0,
+          "dispatchCalls": 0,
+          "tableRows": [
+            [
+              "Thanh ghi YMM1 (256-bit)",
+              "Nhân bản 2.5 ra cả 4 làn 64-bit (1 lần trước loop)"
+            ],
+            [
+              "Thanh ghi YMM2 (Accumulator)",
+              "Khởi tạo [0.0, 0.0, 0.0, 0.0] trên thanh ghi CPU"
+            ],
+            [
+              "Cấp phát Heap / Stack",
+              "0 B (không cần mảng %args hay box)"
+            ],
+            [
+              "Lệnh LLVM tối ưu",
+              "LICM (Loop-Invariant Code Motion) trước vector.body"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "AVX2: LOAD + FMUL <4 x DOUBLE>",
+          "badgeKind": "ok",
+          "code": "%wide.load = load <4 x double>, ptr %gep, align 8; %mul = fmul fast <4 x double> %wide.load, %broadcast.factor",
+          "irLines": [
+            "%wide.load = load <4 x double>, ptr %gep, align 8  ; YMM0 = [1, 2, 3, 4]",
+            "%mul = fmul fast <4 x double> %wide.load, %broadcast.factor",
+            "; Kết quả YMM0 = [2.5, 5.0, 7.5, 10.0] trong 1 nhịp vector!"
+          ],
+          "lanes": [
+            {
+              "label": "Lane 0 (×1.0)",
+              "val": "2.5",
+              "sub": "0x4004000000000000",
+              "kind": "ok"
+            },
+            {
+              "label": "Lane 1 (×2.0)",
+              "val": "5.0",
+              "sub": "0x4014000000000000",
+              "kind": "ok"
+            },
+            {
+              "label": "Lane 2 (×3.0)",
+              "val": "7.5",
+              "sub": "0x401e000000000000",
+              "kind": "ok"
+            },
+            {
+              "label": "Lane 3 (×4.0)",
+              "val": "10.0",
+              "sub": "0x4024000000000000",
+              "kind": "ok"
+            }
+          ],
+          "allocBytes": 0,
+          "heapBoxes": 0,
+          "dispatchCalls": 0,
+          "tableRows": [
+            [
+              "Độ rộng nạp bộ nhớ",
+              "32 B (4 × Float64) trong 1 lệnh vmovupd"
+            ],
+            [
+              "Phép nhân song song SIMD",
+              "vmulpd ymm0, ymm0, ymm1 tính cả 4 tích cùng lúc"
+            ],
+            [
+              "Số lời gọi jl_apply_generic",
+              "0 (toàn bộ * và + đã inline thành lệnh FPU)"
+            ],
+            [
+              "Cấp phát bộ nhớ Heap",
+              "0 B (không gọi jl_box_float64)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "FADD <4 x DOUBLE> + RÚT GỌN = 25.0",
+          "badgeKind": "ok",
+          "code": "%acc.next = fadd fast <4 x double> %acc, %mul; ; middle.block rút gọn 4 làn -> 25.0 (0 B heap)",
+          "irLines": [
+            "%acc.next = fadd fast <4 x double> %acc, %mul ; YMM2 = [2.5, 5.0, 7.5, 10.0]",
+            "%bin.rdx = fadd fast <4 x double> %acc.next, ... ; Rút gọn ngang",
+            "ret double 2.500000e+01 ; Trả thẳng kết quả 25.0 qua XMM0!"
+          ],
+          "lanes": [
+            {
+              "label": "YMM2[0]",
+              "val": "2.5",
+              "sub": "cộng dồn làn 0",
+              "kind": "ok"
+            },
+            {
+              "label": "YMM2[1]",
+              "val": "5.0",
+              "sub": "cộng dồn làn 1",
+              "kind": "ok"
+            },
+            {
+              "label": "YMM2[2]",
+              "val": "7.5",
+              "sub": "cộng dồn làn 2",
+              "kind": "ok"
+            },
+            {
+              "label": "YMM2[3] -> Sum",
+              "val": "10.0 -> 25.0",
+              "sub": "0x4039000000000000",
+              "kind": "ok"
+            }
+          ],
+          "allocBytes": 0,
+          "heapBoxes": 0,
+          "dispatchCalls": 0,
+          "tableRows": [
+            [
+              "Số nhịp thực thi cho 4 phần tử",
+              "1 vòng vector.body + 1 khối rút gọn ngang"
+            ],
+            [
+              "Giá trị trả về (XMM0)",
+              "25.0 (0x4039000000000000)"
+            ],
+            [
+              "Tổng byte cấp phát Heap",
+              "0 B (so với 192 B ở UnstableScale)"
+            ],
+            [
+              "Tổng dynamic dispatch",
+              "0 (chuyên biệt hóa 100% lúc JIT)"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "WORLD AGE CODEINSTANCE & N = 1,000,000",
+          "badgeKind": "ok",
+          "code": "// N=1e6: 250,000 vòng AVX2, 0 B cấp phát, ~0.25 ms (~0.25 ns/phần tử -> nhanh hơn ~114x!)",
+          "irLines": [
+            "CodeInstance [min_world=34810, max_world=∞] -> Nhảy thẳng!",
+            "Số vòng vector.body (N=1M): 1,000,000 / 4 = 250,000 vòng",
+            "Heap Alloc: 0 B | Ước lượng: ~0.25 ms (~0.25 ns/elem)"
+          ],
+          "lanes": [
+            {
+              "label": "Rác Heap (1M)",
+              "val": "0 B",
+              "sub": "0 boxes (0 GC)",
+              "kind": "ok"
+            },
+            {
+              "label": "Dynamic Calls",
+              "val": "0 lần",
+              "sub": "Native Machine Code",
+              "kind": "ok"
+            },
+            {
+              "label": "Vòng AVX2",
+              "val": "250,000 vòng",
+              "sub": "4 double / vòng",
+              "kind": "ok"
+            },
+            {
+              "label": "Thông lượng",
+              "val": "~0.25 ns/elem",
+              "sub": "Nhanh hơn ~114x",
+              "kind": "ok"
+            }
+          ],
+          "allocBytes": 0,
+          "heapBoxes": 0,
+          "dispatchCalls": 0,
+          "tableRows": [
+            [
+              "Bộ đệm CodeInstance",
+              "Lưu trong MethodInstance của StableScale{Float64}"
+            ],
+            [
+              "Khi định nghĩa hàm mới (eval)",
+              "jl_world_counter tăng; max_world thu hẹp nếu cạnh ngược đổi"
+            ],
+            [
+              "Tổng cấp phát Heap (N=1M)",
+              "0 B (kiểm chứng với @allocated == 0)"
+            ],
+            [
+              "Chênh lệch thông lượng",
+              "0.25 ms vs 28.5 ms (bước nhảy cliff 50x–100x+)"
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bố cục Struct & Suy luận Kiểu (Core.Compiler)",
+      "explanation": "Khai báo trường trừu tượng factor::AbstractFloat buộc struct chứa một con trỏ heap jl_value_t*, làm trình suy luận kiểu dừng ở AbstractFloat. Ngược lại, StableScale{T<:AbstractFloat} nhúng thẳng giá trị IEEE-754 8 byte vào thân struct giúp @code_warntype xác định chắc chắn Float64.",
+      "snapshotKey": "step1"
+    },
+    {
+      "step": 2,
+      "title": "Hạ cấp SSA IR & Chuẩn bị Khung Thực thi Vòng lặp",
+      "explanation": "Ở nhánh mất ổn định kiểu, LLVM phải cấp phát mảng đối số %args[2] trên ngăn xếp để giao tiếp với hàm C runtime jl_apply_generic. Ở nhánh ổn định kiểu, pass tối ưu LICM nhấc hằng số 2.5 ra ngoài vòng lặp và nhân bản vào cả 4 làn thanh ghi AVX2 YMM1.",
+      "snapshotKey": "step2"
+    },
+    {
+      "step": 3,
+      "title": "Thân Vòng lặp: Heap Boxing & Dispatch vs AVX2 <4 x double>",
+      "explanation": "Với UnstableScale, từng phần tử x[i] bị đóng gói lên heap bằng jl_box_float64 rồi tra cứu bảng phương thức động cho cả phép nhân lẫn phép cộng. Trong khi đó, StableScale nạp cùng lúc 32 byte (4 số Float64) vào YMM0 và nhân đồng thời bằng một lệnh vmulpd duy nhất.",
+      "snapshotKey": "step3"
+    },
+    {
+      "step": 4,
+      "title": "Tích lũy 4 Phần tử & Áp lực Sinh Rác trên Heap",
+      "explanation": "Chỉ sau 4 phần tử đầu tiên, UnstableScale đã tạo ra 12 đối tượng Box rác (192 B) cùng 8 lần gọi jl_apply_generic trong đường nóng. Phiên bản chuyên biệt hóa thực hiện fadd <4 x double> rồi rút gọn ngang về 25.0 ngay trên thanh ghi với đúng 0 byte heap.",
+      "snapshotKey": "step4"
+    },
+    {
+      "step": 5,
+      "title": "CodeInstance World Age & Ngưỡng Gãy Quy mô 1M Phần tử",
+      "explanation": "Mã máy native sau khi biên dịch được gắn khoảng hiệu lực [min_world, max_world] vào CodeInstance để đảm bảo an toàn khi mã mới nạp qua eval làm thay đổi dispatch. Ở quy mô 1 triệu phần tử, sự khác biệt giữa 48 MB rác boxing và vòng lặp AVX2 thuần tạo nên vực thẳm tốc độ hơn 100 lần.",
+      "snapshotKey": "step5"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+const state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+function renderDiagram(mode, step, snap) {
+  const svg = document.getElementById("lab-svg");
+  const isOk = mode.isStable;
+  const hdrColor = isOk ? "var(--ok)" : "var(--err)";
+
+  const top = `
+    <rect x="12" y="10" width="516" height="108" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="27" font-size="11" font-weight="700" fill="var(--text)">Đường ống Lowering &amp; LLVM IR</text>
+    <text x="518" y="27" text-anchor="end" font-size="10" font-weight="700" fill="${hdrColor}" font-family="var(--font-mono)">${isOk ? "STABLE (AVX2 SIMD)" : "UNSTABLE (DYNAMIC BOX)"}</text>
+    <rect x="20" y="34" width="500" height="76" rx="6" fill="var(--code-bg)" stroke="var(--border)"/>
+    <text x="28" y="53" font-size="9.6" fill="var(--code-text)" font-family="var(--font-mono)">${esc(snap.irLines[0] || "")}</text>
+    <text x="28" y="73" font-size="9.6" fill="var(--code-text)" font-family="var(--font-mono)">${esc(snap.irLines[1] || "")}</text>
+    <text x="28" y="93" font-size="9.6" fill="${isOk ? "#52B788" : "#F87171"}" font-weight="700" font-family="var(--font-mono)">${esc(snap.irLines[2] || "")}</text>
+  `;
+
+  const laneStyle = {
+    ok: { bg: "var(--ok-soft)", bd: "var(--ok)", tx: "var(--ok)" },
+    warn: { bg: "var(--warn-soft)", bd: "var(--warn)", tx: "var(--warn)" },
+    err: { bg: "var(--err-soft)", bd: "var(--err)", tx: "var(--err)" },
+    dim: { bg: "var(--surface-alt)", bd: "var(--border)", tx: "var(--muted)" },
+  };
+
+  let mid = `
+    <rect x="12" y="126" width="516" height="114" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="145" font-size="11" font-weight="700" fill="var(--text)">${isOk ? "4 Làn Thanh ghi AVX2 256-bit (&lt;4 x double&gt;)" : "Luồng Thực thi Tuần tự &amp; Đóng hộp Heap"}</text>
+  `;
+
+  snap.lanes.forEach((ln, i) => {
+    const lx = 20 + i * 126;
+    const st = laneStyle[ln.kind] || laneStyle.dim;
+    mid += `
+      <rect x="${lx}" y="154" width="118" height="76" rx="6" fill="${st.bg}" stroke="${st.bd}" stroke-width="1.4"/>
+      <text x="${lx + 59}" y="171" text-anchor="middle" font-size="9.2" font-weight="700" fill="var(--muted)">${esc(ln.label)}</text>
+      <text x="${lx + 59}" y="195" text-anchor="middle" font-size="10.2" font-weight="700" fill="${st.tx}" font-family="var(--font-mono)">${esc(ln.val)}</text>
+      <text x="${lx + 59}" y="216" text-anchor="middle" font-size="8.6" fill="var(--text)" font-family="var(--font-mono)">${esc(ln.sub)}</text>
+    `;
+  });
+
+  const allocStr = `${snap.allocBytes.toLocaleString("en-US")} B`;
+  const boxStr = `${snap.heapBoxes.toLocaleString("en-US")} boxes`;
+  const dispStr = `${snap.dispatchCalls.toLocaleString("en-US")} lần`;
+  const resTitle = step.step === 5 ? "Chênh lệch Quy mô 1M" : "Tổng Kết quả scale_sum";
+  const resMain = step.step === 5 ? (isOk ? "~0.25 ms" : "~28.5 ms") : "25.0";
+  const resSub = step.step === 5 ? (isOk ? "Nhanh hơn ~114x" : "Chậm ~114x") : mode.sumHex;
+
+  const bot = `
+    <rect x="12" y="248" width="516" height="116" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="267" font-size="11" font-weight="700" fill="var(--text)">Đo lường Runtime tại Bước ${step.step}</text>
+
+    <rect x="20" y="276" width="158" height="76" rx="6" fill="${snap.allocBytes > 0 ? "var(--err-soft)" : "var(--ok-soft)"}" stroke="${snap.allocBytes > 0 ? "var(--err)" : "var(--ok)"}"/>
+    <text x="99" y="294" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)">Cấp phát Heap (Rác)</text>
+    <text x="99" y="318" text-anchor="middle" font-size="13" font-weight="700" fill="${snap.allocBytes > 0 ? "var(--err)" : "var(--ok)"}" font-family="var(--font-mono)">${esc(allocStr)}</text>
+    <text x="99" y="338" text-anchor="middle" font-size="9.2" fill="var(--text)" font-family="var(--font-mono)">${esc(boxStr)}</text>
+
+    <rect x="191" y="276" width="158" height="76" rx="6" fill="${snap.dispatchCalls > 0 ? "var(--warn-soft)" : "var(--ok-soft)"}" stroke="${snap.dispatchCalls > 0 ? "var(--warn)" : "var(--ok)"}"/>
+    <text x="270" y="294" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)">Dynamic Dispatch</text>
+    <text x="270" y="318" text-anchor="middle" font-size="13" font-weight="700" fill="${snap.dispatchCalls > 0 ? "var(--warn)" : "var(--ok)"}" font-family="var(--font-mono)">${esc(dispStr)}</text>
+    <text x="270" y="338" text-anchor="middle" font-size="9.2" fill="var(--text)" font-family="var(--font-mono)">jl_apply_generic</text>
+
+    <rect x="362" y="276" width="158" height="76" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+    <text x="441" y="294" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)">${esc(resTitle)}</text>
+    <text x="441" y="318" text-anchor="middle" font-size="13" font-weight="700" fill="${isOk ? "var(--ok)" : "var(--accent)"}" font-family="var(--font-mono)">${esc(resMain)}</text>
+    <text x="441" y="338" text-anchor="middle" font-size="8.6" fill="var(--text)" font-family="var(--font-mono)">${esc(resSub)}</text>
+  `;
+
+  svg.innerHTML = top + mid + bot;
+}
+
+function renderCommon() {
+  const mode = getMode();
+  const step = getStep();
+  const snap = mode.snapshots[step.snapshotKey];
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.setAttribute("aria-pressed", idx === state.modeIdx ? "true" : "false");
+  });
+  document.getElementById("mode-note").textContent = mode.summary;
+
+  const b1 = document.getElementById("stage-badge");
+  b1.textContent = snap.badge;
+  b1.className = "badge " + (snap.badgeKind || "");
+
+  document.getElementById("mode-meta-pill").textContent = mode.label;
+  document.getElementById("step-pill").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-heading").textContent = `${step.step}. ${step.title}`;
+  document.getElementById("step-text").textContent = step.explanation;
+  document.getElementById("code-strip").textContent = snap.code;
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+
+  document.getElementById("state-tbody").innerHTML = snap.tableRows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, step, snap);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" aria-pressed="${i === 0 ? "true" : "false"}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".mode-btn");
+    if (!btn) return;
+    state.modeIdx = Number(btn.dataset.idx);
+    renderCommon();
+  });
+
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderCommon(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; renderCommon(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderCommon();
+  });
+
+  renderCommon();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+  </script>
+</body>
+</html>

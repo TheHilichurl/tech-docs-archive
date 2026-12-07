@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tiered JIT (C1 → C2), Escape Analysis &amp; Deoptimization</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.badge.accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+.mode-summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <section class="mode-bar" id="modeBar" aria-label="Chế độ tương tác"></section>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 460 326" role="img" aria-label="Minh họa trực quan JVM"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <div class="step-counter" id="stepCounter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Thông số</th>
+              <th>Giá trị / Hex</th>
+              <th>Ý nghĩa Kỹ thuật</th>
+            </tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Tiered JIT (C1 → C2), Escape Analysis & Deoptimization",
+  "subtitle": "Theo dõi pipeline Tier 0 → Tier 3 → Tier 4 C2, khử cấp phát Vec2 (32 B → 0 B) vào thanh ghi XMM, và bẫy Megamorphic / Uncommon Trap",
+  "modes": [
+    {
+      "id": "mono",
+      "label": "Monomorphic (Circle 100%)",
+      "badge": "CHA + Scalar Repl. • 0 B Heap",
+      "tone": "ok",
+      "summary": "Chỉ có 1 lớp Circle: C2 dùng CHA khử gọi ảo, inline area(), rồi xóa sạch cấp phát Vec2 vào thanh ghi xmm0/xmm1."
+    },
+    {
+      "id": "bimorphic_deopt",
+      "label": "Nạp Rectangle (Deopt → Bimorphic)",
+      "badge": "Uncommon Trap → 2-way IC",
+      "tone": "warn",
+      "summary": "Plugin nạp lớp thứ 2 Rectangle: CHA sụp đổ kích hoạt Uncommon Trap deoptimize về Interpreter, rồi C2 biên dịch lại 2 nhánh."
+    },
+    {
+      "id": "megamorphic",
+      "label": "Megamorphic (3+ lớp cài đặt)",
+      "badge": "itable gián tiếp • 3.05 MiB rác",
+      "tone": "err",
+      "summary": "Từ 3 lớp trở lên (Circle, Rectangle, Triangle) vượt TypeProfileWidth=2: C2 bỏ inlining, Escape Analysis sụp đổ -> 32 B/vòng."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Tier 0: Template Interpreter & Bộ đếm Nóng",
+      "explanation": "Lúc khởi động, bytecode chạy ở Tier 0 Interpreter và tăng invocation/backedge counter. Mọi lời gọi shape.area() tra bảng itable và mỗi new Vec2 cấp phát 32 byte trên Eden.",
+      "byMode": {
+        "mono": {
+          "explanation": "Interpreter chạy từng bytecode và đếm số lần gọi/lặp. Mỗi vòng lặp cấp phát 1 Vec2 (8B Mark + 4B Klass + 4B gap + 16B double = 32 B) trên TLAB.",
+          "statusBadge": "Tier 0 Interpreter (32 B/vòng)",
+          "statusTone": "info",
+          "codeLine": "shape.area() -> itable lookup | new Vec2(x, y) -> TLAB +32 B",
+          "tier": "Tier 0",
+          "dispatch": "itable lookup (chậm)",
+          "vec2Loc": "Heap TLAB (32 B/vòng)",
+          "heapPerIter": 32,
+          "heapTotal100k": 3200000,
+          "profile": "Chưa thu thập type profile",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "counter = 1..1,999",
+              "active": true,
+              "tone": "info"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "chờ ngưỡng 2,000",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "chờ ngưỡng 15,000",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "chưa kích hoạt",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "Tầng thực thi",
+              "v": "Tier 0 (Template Interpreter)",
+              "note": "Chạy trực tiếp bảng lệnh bytecode"
+            },
+            {
+              "k": "Gọi shape.area()",
+              "v": "itable scan gián tiếp",
+              "note": "Chưa có hồ sơ kiểu thực tế"
+            },
+            {
+              "k": "Cấp phát Vec2",
+              "v": "32 bytes / vòng trên Heap",
+              "note": "12B hdr + 4B gap + 16B (2×double)"
+            }
+          ]
+        },
+        "bimorphic_deopt": {
+          "explanation": "Ban đầu hệ thống chỉ mới nạp mỗi lớp Circle nên Tier 0 chạy giống kịch bản Monomorphic. Bộ đếm backedge tăng dần hướng tới ngưỡng kích hoạt C1.",
+          "statusBadge": "Tier 0 (Mới có Circle)",
+          "statusTone": "info",
+          "codeLine": "// Lúc T=0s: chỉ có Circle implements Shape trong JVM",
+          "tier": "Tier 0",
+          "dispatch": "itable lookup",
+          "vec2Loc": "Heap TLAB (32 B/vòng)",
+          "heapPerIter": 32,
+          "heapTotal100k": 3200000,
+          "profile": "Chỉ thấy Circle",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "counter = 1..1,999",
+              "active": true,
+              "tone": "info"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "chờ ngưỡng 2,000",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "chờ ngưỡng 15,000",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "chờ kiểm chứng CHA",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "Tầng thực thi",
+              "v": "Tier 0 (Interpreter)",
+              "note": "Đếm invocation + backedge"
+            },
+            {
+              "k": "Hệ phân cấp Shape",
+              "v": "[Circle]",
+              "note": "Plugin Rectangle chưa được nạp"
+            },
+            {
+              "k": "Cấp phát Vec2",
+              "v": "32 bytes / vòng trên Heap",
+              "note": "Cấp phát thực trên TLAB"
+            }
+          ]
+        },
+        "megamorphic": {
+          "explanation": "Ứng dụng đã nạp đủ 3 lớp Circle, Rectangle, Triangle ngay từ đầu. Ở Tier 0, vòng lặp phải nhảy qua itable tới 3 đích khác nhau và tốn 32 B/vòng cho Vec2.",
+          "statusBadge": "Tier 0 (3 lớp Shape)",
+          "statusTone": "warn",
+          "codeLine": "// 3 lớp: Circle, Rectangle, Triangle cùng implement Shape",
+          "tier": "Tier 0",
+          "dispatch": "itable lookup (3 kiểu)",
+          "vec2Loc": "Heap TLAB (32 B/vòng)",
+          "heapPerIter": 32,
+          "heapTotal100k": 3200000,
+          "profile": "Đa dạng kiểu ngay từ đầu",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "counter = 1..1,999",
+              "active": true,
+              "tone": "warn"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "chờ ngưỡng 2,000",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "chờ ngưỡng 15,000",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "N/A",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "Tầng thực thi",
+              "v": "Tier 0 (Interpreter)",
+              "note": "Đang chạy mã thông dịch"
+            },
+            {
+              "k": "Hệ phân cấp Shape",
+              "v": "[Circle, Rectangle, Triangle]",
+              "note": "3 cài đặt khác nhau tại 1 call site"
+            },
+            {
+              "k": "Cấp phát Vec2",
+              "v": "32 bytes / vòng trên Heap",
+              "note": "32 B × 100k = 3,200,000 B nếu không tối ưu"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Tier 3: C1 Client Compiler & Thu thập Hồ sơ MDO",
+      "explanation": "Vượt ngưỡng ~2.000 lượt, trình biên dịch C1 sinh mã máy nhanh và chèn bộ đếm MethodData (MDO). C1 ghi lại chính xác xác suất kiểu receiver tại vị trí gọi shape.area().",
+      "byMode": {
+        "mono": {
+          "explanation": "C1 chèn instrumentation vào call site shape.area() và ghi nhận 2.000/2.000 mẫu đều là Circle.klass (100% Monomorphic). Vec2 vẫn tạm cấp phát 32 B vì C1 không chạy Escape Analysis.",
+          "statusBadge": "Tier 3 MDO: Circle 100%",
+          "statusTone": "info",
+          "codeLine": "MDO[call_site]: { slot0: Circle (100%, cnt=2000), slot1: empty }",
+          "tier": "Tier 3 (C1)",
+          "dispatch": "MDO Profile + itable",
+          "vec2Loc": "Heap TLAB (C1 chưa có EA)",
+          "heapPerIter": 32,
+          "heapTotal100k": 3200000,
+          "profile": "Circle: 100% (Monomorphic)",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "đã vượt ngưỡng",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "Circle: 100% (2000/2000)",
+              "active": true,
+              "tone": "info"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "đang gom profiling",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "chờ C2 đặt giả định",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "MDO Receiver Profile",
+              "v": "Circle (100%)",
+              "note": "TypeProfileWidth = 2 slot"
+            },
+            {
+              "k": "Phân loại Call Site",
+              "v": "Monomorphic",
+              "note": "Đạt điều kiện vàng để C2 khử gọi ảo"
+            },
+            {
+              "k": "Cấp phát Vec2",
+              "v": "32 bytes / vòng",
+              "note": "C1 tập trung khởi động nhanh, chưa khử cấp phát"
+            }
+          ]
+        },
+        "bimorphic_deopt": {
+          "explanation": "C1 ghi nhận 100% mẫu đều là Circle.klass vì plugin Rectangle chưa được nạp. Thông tin MDO sạch sẽ này được chuyển tiếp lên hàng đợi C2.",
+          "statusBadge": "Tier 3 MDO: Circle 100%",
+          "statusTone": "info",
+          "codeLine": "MDO[call_site]: { slot0: Circle (100%), slot1: empty }",
+          "tier": "Tier 3 (C1)",
+          "dispatch": "MDO Profile + itable",
+          "vec2Loc": "Heap TLAB (32 B/vòng)",
+          "heapPerIter": 32,
+          "heapTotal100k": 3200000,
+          "profile": "Circle: 100% (trước khi nạp plugin)",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "đã vượt ngưỡng",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "Circle: 100%",
+              "active": true,
+              "tone": "info"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "chuẩn bị dùng CHA",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "sẵn sàng chèn guard",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "MDO Receiver Profile",
+              "v": "Circle (100%)",
+              "note": "Chưa từng thấy lớp con thứ 2"
+            },
+            {
+              "k": "Phân loại Call Site",
+              "v": "Monomorphic",
+              "note": "C2 tin tưởng giả định CHA"
+            },
+            {
+              "k": "Cấp phát Vec2",
+              "v": "32 bytes / vòng",
+              "note": "Chờ Tier 4 tối ưu"
+            }
+          ]
+        },
+        "megamorphic": {
+          "explanation": "MDO có đúng 2 slot (TypeProfileWidth = 2) nhưng gặp tới 3 lớp (Circle 40%, Rectangle 35%, Triangle 25%). Slot bị tràn nên C1 đánh dấu call site là MEGAMORPHIC.",
+          "statusBadge": "MDO Tràn Slot → MEGAMORPHIC",
+          "statusTone": "err",
+          "codeLine": "MDO[call_site]: slot0=Circle, slot1=Rect, overflow=Triangle -> MEGAMORPHIC!",
+          "tier": "Tier 3 (C1)",
+          "dispatch": "MDO đánh dấu Megamorphic",
+          "vec2Loc": "Heap TLAB (32 B/vòng)",
+          "heapPerIter": 32,
+          "heapTotal100k": 3200000,
+          "profile": "Circle 40% | Rect 35% | Tri 25%",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "đã vượt ngưỡng",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "3 lớp -> Tràn TypeProfileWidth=2",
+              "active": true,
+              "tone": "err"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "cảnh báo Megamorphic",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "không thể suy đoán",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "MDO Receiver Profile",
+              "v": "Circle 40% | Rect 35% | Tri 25%",
+              "note": "Vượt quá TypeProfileWidth = 2"
+            },
+            {
+              "k": "Phân loại Call Site",
+              "v": "Megamorphic",
+              "note": "Cờ MDO báo C2 không được inline"
+            },
+            {
+              "k": "Ngưỡng FreqInlineSize",
+              "v": "325 byte bytecode",
+              "note": "Không áp dụng được do đích gọi bị phân mảnh"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Tier 4: C2 Devirtualization, CHA & Inlining",
+      "explanation": "Ở ngưỡng nóng ~15.000 (Tier 4), C2 dựa vào MDO để khử gọi ảo (devirtualize) và chép thẳng thân hàm vào vòng lặp. Tuy nhiên nếu call site là Megamorphic, C2 phải bỏ cuộc.",
+      "byMode": {
+        "mono": {
+          "explanation": "CHA chứng minh Circle là lớp con duy nhất của Shape đang nạp trong JVM. C2 xóa sạch tra cứu itable và inline thẳng công thức π×r² (chỉ 18 byte <= 325B FreqInlineSize) vào vòng lặp!",
+          "statusBadge": "C2 CHA + Inlined Circle.area()",
+          "statusTone": "ok",
+          "codeLine": "// C2 CHA: 0 phép kiểm tra con trỏ, inline Circle.area() trực tiếp!",
+          "tier": "Tier 4 (C2)",
+          "dispatch": "CHA Devirtualized + Inlined",
+          "vec2Loc": "Chuẩn bị Escape Analysis",
+          "heapPerIter": 32,
+          "heapTotal100k": 3200000,
+          "profile": "CHA Dependency: Shape -> {Circle}",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "nguội",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "hoàn tất profile",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "CHA Devirt + Inline (18B <= 325B)",
+              "active": true,
+              "tone": "ok"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "đặt bẫy nếu nạp lớp mới",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "Class Hierarchy Analysis",
+              "v": "Shape -> {Circle} duy nhất",
+              "note": "Đăng ký dependency vào nmethod"
+            },
+            {
+              "k": "Inlining (FreqInlineSize=325B)",
+              "v": "Inlined (18 byte bytecode)",
+              "note": "Xóa hoàn toàn chi phí call/ret & itable"
+            },
+            {
+              "k": "Lộ trình tiếp theo",
+              "v": "C2 nhìn xuyên thân Vec2",
+              "note": "Mở khóa Escape Analysis"
+            }
+          ]
+        },
+        "bimorphic_deopt": {
+          "explanation": "Tương tự Monomorphic: C2 đăng ký phụ thuộc CHA (chỉ có Circle) và inline thẳng Circle.area() cùng Vec2 vào thân vòng lặp, đặt Uncommon Trap phòng hờ.",
+          "statusBadge": "C2 Tối ưu Suy đoán (CHA)",
+          "statusTone": "ok",
+          "codeLine": "// C2 gắn CHA dependency: nếu lớp thứ 2 implement Shape -> Deopt!",
+          "tier": "Tier 4 (C2)",
+          "dispatch": "CHA Devirt + Inline + Trap",
+          "vec2Loc": "xmm0, xmm1 (Scalar Replaced)",
+          "heapPerIter": 0,
+          "heapTotal100k": 0,
+          "profile": "Giả định: chỉ có Circle",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "nguội",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "Circle 100%",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "CHA + Scalar Repl (0 B)",
+              "active": true,
+              "tone": "ok"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "bẫy CHA đang canh gác",
+              "active": false,
+              "tone": "warn"
+            }
+          ],
+          "table": [
+            {
+              "k": "Giả định C2",
+              "v": "Speculative CHA (Circle only)",
+              "note": "Đạt 0 B cấp phát Heap"
+            },
+            {
+              "k": "Metadata phục hồi",
+              "v": "OopMap + DebugInfo đính kèm",
+              "note": "Giữ ánh xạ từ xmm0/xmm1 ngược về Vec2"
+            },
+            {
+              "k": "Trạng thái hiện tại",
+              "v": "Tốc độ đỉnh (trước khi nạp plugin)",
+              "note": "Chuẩn bị nạp Rectangle ở bước 4"
+            }
+          ]
+        },
+        "megamorphic": {
+          "explanation": "Vì MDO báo Megamorphic, C2 từ bỏ devirtualization và giữ nguyên lệnh gọi gián tiếp qua itable (indirect call). Rào chắn hàm không được mở khiến C2 không thấy được bên trong Shape.area().",
+          "statusBadge": "C2 Bỏ Inline → itable Call!",
+          "statusTone": "err",
+          "codeLine": "call [rax + itable_offset] // Indirect call; C2 mù mờ ranh giới hàm!",
+          "tier": "Tier 4 (C2)",
+          "dispatch": "Indirect itable (Megamorphic)",
+          "vec2Loc": "Có nguy cơ Escape!",
+          "heapPerIter": 32,
+          "heapTotal100k": 3200000,
+          "profile": "3+ lớp -> Không devirtualize",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "nguội",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "Megamorphic",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "Từ bỏ Inline -> itable",
+              "active": true,
+              "tone": "err"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "không có tối ưu suy đoán",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "Quyết định C2",
+              "v": "NO Inline (Megamorphic)",
+              "note": "Indirect branch qua itable mỗi vòng lặp"
+            },
+            {
+              "k": "Branch Predictor CPU",
+              "v": "Dễ đoán sai (mispredict)",
+              "note": "Mất 15–20 chu kỳ CPU mỗi lần lệch nhánh"
+            },
+            {
+              "k": "Hệ quả dây chuyền",
+              "v": "Escape Analysis sụp đổ",
+              "note": "Xem bước 4 để thấy mức tăng rác Eden"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Escape Analysis (Scalar Replacement) vs Uncommon Trap Deopt",
+      "explanation": "Đây là bước ngoặt lớn nhất của C2: xóa hoàn toàn cấp phát Heap bằng thanh ghi XMM, hoặc sụp đổ về tái dựng khung stack qua Uncommon Trap khi giả định bị phá vỡ.",
+      "byMode": {
+        "mono": {
+          "explanation": "Sau khi inline, C2 thấy Vec2 không thoát khỏi khung hàm (NoEscape). Nó thực hiện Scalar Replacement: xóa bỏ lệnh new Vec2(32B), giữ thẳng x trong xmm0 và y trong xmm1 -> 0 byte Heap!",
+          "statusBadge": "Scalar Replacement: 0 B Heap!",
+          "statusTone": "ok",
+          "codeLine": "// C2 XÓA new Vec2! v.x -> xmm0, v.y -> xmm1 (0 B TLAB!)",
+          "tier": "Tier 4 (C2)",
+          "dispatch": "Inlined + Vectorized",
+          "vec2Loc": "Thanh ghi CPU: xmm0, xmm1",
+          "heapPerIter": 0,
+          "heapTotal100k": 0,
+          "profile": "NoEscape -> Scalar Replaced",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "nguội",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "đã xong",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "EA -> Scalar Repl (xmm0,xmm1)",
+              "active": true,
+              "tone": "ok"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "ngủ yên (0 overhead)",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "Escape Analysis",
+              "v": "NoEscape -> Scalar Replacement",
+              "note": "Xóa Header 12B + 4B gap + vỏ đối tượng"
+            },
+            {
+              "k": "Vị trí x, y thực tế",
+              "v": "xmm0 (64-bit), xmm1 (64-bit)",
+              "note": "Truyền thẳng vào Math.hypot / SIMD"
+            },
+            {
+              "k": "Cấp phát mỗi vòng",
+              "v": "0 bytes (giảm 100%)",
+              "note": "Từ 32 B xuống 0 B trên Eden"
+            }
+          ]
+        },
+        "bimorphic_deopt": {
+          "explanation": "3 giờ sau, plugin nạp lớp Rectangle implements Shape -> phụ thuộc CHA gãy tức thì! Luồng dừng tại safepoint, Uncommon Trap dùng OopMap/DebugInfo tái dựng khung Vec2 và trả về Tier 0 Interpreter.",
+          "statusBadge": "UNCOMMON TRAP → Deoptimization!",
+          "statusTone": "err",
+          "codeLine": "Class.forName(\"Rectangle\") -> CHA invalid -> Deopt to Tier 0 Frame!",
+          "tier": "Deopt → Tier 0",
+          "dispatch": "Vô hiệu hóa nmethod C2",
+          "vec2Loc": "Tái dựng lại về Stack/Heap",
+          "heapPerIter": 32,
+          "heapTotal100k": 3200000,
+          "profile": "CHA dependency_failed (reason=class_check)",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "Tái dựng Frame từ DebugInfo!",
+              "active": true,
+              "tone": "warn"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "sắp profile lại",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "nmethod bị đánh dấu not entrant",
+              "active": false,
+              "tone": "err"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "KÍCH HOẠT! Unpack xmm -> Frame",
+              "active": true,
+              "tone": "err"
+            }
+          ],
+          "table": [
+            {
+              "k": "Sự kiện kích hoạt",
+              "v": "Nạp Rectangle implements Shape",
+              "note": "Vô hiệu hóa phụ thuộc CHA ngay lập tức"
+            },
+            {
+              "k": "Hành động Uncommon Trap",
+              "v": "Safepoint + Deoptimization",
+              "note": "Cấp phát lại Vec2 nếu cần từ DebugInfo + nhảy về Tier 0"
+            },
+            {
+              "k": "Trạng thái nmethod cũ",
+              "v": "not_entrant (bị loại bỏ)",
+              "note": "Chuẩn bị profile lại với 2 kiểu"
+            }
+          ]
+        },
+        "megamorphic": {
+          "explanation": "Do không inline được phương thức đa hình (và đối tượng truyền qua ranh giới gọi gián tiếp), Escape Analysis sụp đổ! C2 bắt buộc giữ nguyên lệnh cấp phát 32 B trên Heap cho mỗi vòng lặp.",
+          "statusBadge": "EA Sụp đổ → +32 B/vòng Heap!",
+          "statusTone": "err",
+          "codeLine": "// Không inline -> Escape Analysis FAIL -> giữ new Vec2() trên Eden!",
+          "tier": "Tier 4 (C2 Chậm)",
+          "dispatch": "Indirect itable (không inline)",
+          "vec2Loc": "Heap TLAB (32 B/vòng!)",
+          "heapPerIter": 32,
+          "heapTotal100k": 3200000,
+          "profile": "ArgEscape / GlobalEscape",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "nguội",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "3 lớp",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "EA FAIL -> TLAB +32 B/iter",
+              "active": true,
+              "tone": "err"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "N/A",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "Escape Analysis",
+              "v": "SỤP ĐỔ (không thấy toàn cục)",
+              "note": "Ranh giới Megamorphic chặn phân tích"
+            },
+            {
+              "k": "Cấp phát mỗi vòng",
+              "v": "32 bytes / vòng trên Eden",
+              "note": "Gồm 12B Header + 4B gap + 16B dữ liệu"
+            },
+            {
+              "k": "Tác động GC",
+              "v": "Rác Young Gen tăng vọt",
+              "note": "Kéo theo áp lực TLAB refill & Minor GC"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Trạng thái Sau 100.000 Vòng Lặp & Thông lượng Đỉnh",
+      "explanation": "Tổng hợp 100.000 vòng lặp phơi bày khoảng cách hiệu năng khắc nghiệt giữa các trạng thái JIT. Monomorphic và Bimorphic giữ 0 B cấp phát Heap, trong khi Megamorphic xả 3,20 MB rác Eden.",
+      "byMode": {
+        "mono": {
+          "explanation": "Sau 100.000 vòng lặp, Monomorphic chỉ tốn 0 B trên Heap và đạt thông lượng đỉnh nhờ vòng lặp SIMD không cấp phát. Đây là lý do C2 đánh bại nhiều mã AOT chưa có PGO trên các trừu tượng OOP sạch.",
+          "statusBadge": "100k vòng: 0 B Heap • Đỉnh SIMD",
+          "statusTone": "ok",
+          "codeLine": "100,000 iters: 0 B Eden alloc | 0 itable calls | xmm0/xmm1 only",
+          "tier": "Tier 4 (C2 Peak)",
+          "dispatch": "CHA Devirt (0 branch)",
+          "vec2Loc": "xmm0, xmm1 (0 B Heap)",
+          "heapPerIter": 0,
+          "heapTotal100k": 0,
+          "profile": "Circle 100% ổn định",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "0% thời gian",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "0% thời gian",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "0 B / 100k iters (Peak)",
+              "active": true,
+              "tone": "ok"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "0 lần kích hoạt",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "Tổng cấp phát Heap (100k)",
+              "v": "0 bytes (0 B)",
+              "note": "Scalar Replacement triệt tiêu 100% Vec2"
+            },
+            {
+              "k": "Số lần tra itable",
+              "v": "0 lần",
+              "note": "CHA khử gọi ảo hoàn toàn"
+            },
+            {
+              "k": "Tỉ lệ GC Minor Pause",
+              "v": "0 ms cho vòng lặp này",
+              "note": "Không tạo bất kỳ rác Eden nào"
+            }
+          ]
+        },
+        "bimorphic_deopt": {
+          "explanation": "Sau Deoptimization, C1 profile lại Circle (60%) + Rectangle (40%) rồi C2 biên dịch thành Bimorphic Inline Cache (if klass == Circle ... else if klass == Rect ...). Cả 2 nhánh đều được inline và Vec2 phục hồi mức 0 B Heap!",
+          "statusBadge": "Biên dịch lại → Bimorphic 0 B!",
+          "statusTone": "ok",
+          "codeLine": "if (k==Circle) ... else if (k==Rect) ... else trap(); // EA phục hồi: 0 B!",
+          "tier": "Tier 4 (Bimorphic)",
+          "dispatch": "2-way Guarded Inline (IC)",
+          "vec2Loc": "xmm0, xmm1 (Phục hồi 0 B!)",
+          "heapPerIter": 0,
+          "heapTotal100k": 0,
+          "profile": "Circle 60% | Rectangle 40%",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "đã chuyển lại C1->C2",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "Circle 60% | Rect 40%",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "Bimorphic IC -> 0 B Heap!",
+              "active": true,
+              "tone": "ok"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "chỉ nhảy nếu thêm lớp thứ 3",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "Chế độ C2 mới",
+              "v": "Bimorphic Inline Cache (2 nhánh)",
+              "note": "Vẫn nằm trong TypeProfileWidth = 2"
+            },
+            {
+              "k": "Tổng cấp phát Heap (100k)",
+              "v": "0 bytes (sau khi ổn định)",
+              "note": "Phục hồi hoàn toàn Scalar Replacement"
+            },
+            {
+              "k": "Chi phí phát sinh",
+              "v": "1 lần Deopt (~vài chục µs)",
+              "note": "Ổn định lại ngay sau khi C2 tái biên dịch"
+            }
+          ]
+        },
+        "megamorphic": {
+          "explanation": "Với 3 lớp trở lên, 100.000 vòng lặp xả thẳng 3.200.000 bytes (3,05 MiB) rác Vec2 vào Eden và chịu 100.000 lần nhảy gián tiếp itable. Đây là ngưỡng gãy kinh điển khi thêm lớp Mock hoặc triển khai thứ 3 ở production!",
+          "statusBadge": "Ngưỡng gãy: 3.200.000 B Rác!",
+          "statusTone": "err",
+          "codeLine": "100,000 iters × 32 B = 3,200,000 B (3.05 MiB) rác Eden + 100k itable!",
+          "tier": "Tier 4 (Megamorphic)",
+          "dispatch": "100,000 × Indirect itable",
+          "vec2Loc": "Heap Eden (3.05 MiB rác!)",
+          "heapPerIter": 32,
+          "heapTotal100k": 3200000,
+          "profile": "3+ lớp -> Vô hiệu hóa EA",
+          "nodes": [
+            {
+              "id": "T0",
+              "label": "Tier 0 Interpreter",
+              "sub": "0% thời gian",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T3",
+              "label": "Tier 3 C1 + MDO",
+              "sub": "Megamorphic",
+              "active": false,
+              "tone": "meta"
+            },
+            {
+              "id": "T4",
+              "label": "Tier 4 C2 Server",
+              "sub": "3,200,000 B rác Eden!",
+              "active": true,
+              "tone": "err"
+            },
+            {
+              "id": "TRAP",
+              "label": "Uncommon Trap",
+              "sub": "không có tối ưu hóa",
+              "active": false,
+              "tone": "meta"
+            }
+          ],
+          "table": [
+            {
+              "k": "Tổng cấp phát Heap (100k)",
+              "v": "3,200,000 B (~3.05 MiB)",
+              "note": "Gấp ∞ lần so với 0 B của Monomorphic/Bimorphic"
+            },
+            {
+              "k": "Số lần tra itable",
+              "v": "100,000 lần",
+              "note": "Tắt hoàn toàn devirtualization & inlining"
+            },
+            {
+              "k": "Cách khắc phục",
+              "v": "Tách call site / sealed switch",
+              "note": "Hoặc dùng Value Classes (Valhalla)"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  switch (tone) {
+    case "ok": return { fill: "var(--ok-bg)", stroke: "var(--ok)", text: "var(--ok)" };
+    case "warn": return { fill: "var(--warn-bg)", stroke: "var(--warn)", text: "var(--warn)" };
+    case "err": return { fill: "var(--err-bg)", stroke: "var(--err)", text: "var(--err)" };
+    case "info": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "accent": return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+    case "meta": return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+    default: return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--text)" };
+  }
+}
+
+function clipText(s, maxLen) {
+  const str = String(s || "");
+  return str.length > maxLen ? str.slice(0, maxLen - 1) + "…" : str;
+}
+
+const state = { modeIdx: 0, stepIdx: 0 };
+
+function renderShell() {
+  const mode = LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+  const steps = LAB_DATA.steps;
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const stepObj = steps[state.stepIdx];
+  const mData = stepObj.byMode[mode.id];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.tone || "info");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = mData.statusBadge;
+  stBadge.className = "badge " + (mData.statusTone || "info");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = stepObj.title;
+  document.getElementById("stepExplain").textContent = mData.explanation || stepObj.explanation;
+  document.getElementById("stepCode").textContent = mData.codeLine || "";
+
+  renderDiagram(mode, stepObj, mData);
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = (mData.table || []).map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.k)}</strong></td><td class="mono">${escHtml(r.v)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+
+function renderDiagram(mode, stepObj, m) {
+  const svg = document.getElementById("diagram");
+  const out = [];
+
+  out.push(`<rect x="8" y="8" width="444" height="34" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="29" font-size="11.5" font-weight="700" fill="var(--text)">PIPELINE HOTSPOT JIT &amp; VEC2</text>`);
+  out.push(`<text x="442" y="29" font-size="11" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--accent)">${escHtml(clipText(m.tier, 22))}</text>`);
+
+  const coords = {
+    T0: { x: 12, y: 50, w: 204, h: 60 },
+    T3: { x: 244, y: 50, w: 204, h: 60 },
+    T4: { x: 244, y: 128, w: 204, h: 60 },
+    TRAP: { x: 12, y: 128, w: 204, h: 60 }
+  };
+
+  // Flow arrows between pipeline nodes
+  out.push(`<line x1="216" y1="80" x2="240" y2="80" stroke="var(--muted)" stroke-width="2"/>`);
+  out.push(`<polygon points="237,76 244,80 237,84" fill="var(--muted)"/>`);
+  out.push(`<line x1="346" y1="110" x2="346" y2="124" stroke="var(--muted)" stroke-width="2"/>`);
+  out.push(`<polygon points="342,121 346,128 350,121" fill="var(--muted)"/>`);
+
+  const trapNode = (m.nodes || []).find((n) => n.id === "TRAP");
+  const trapStroke = trapNode && trapNode.active ? "var(--err)" : "var(--border)";
+  out.push(`<line x1="244" y1="158" x2="220" y2="158" stroke="${trapStroke}" stroke-width="2" stroke-dasharray="4 3"/>`);
+  out.push(`<polygon points="223,154 216,158 223,162" fill="${trapStroke}"/>`);
+  out.push(`<line x1="114" y1="128" x2="114" y2="114" stroke="${trapStroke}" stroke-width="2" stroke-dasharray="4 3"/>`);
+  out.push(`<polygon points="110,117 114,110 118,117" fill="${trapStroke}"/>`);
+
+  (m.nodes || []).forEach((n) => {
+    const pos = coords[n.id];
+    if (!pos) return;
+    const tc = toneColors(n.tone);
+    const sw = n.active ? "2.2" : "1.1";
+    out.push(`<rect x="${pos.x}" y="${pos.y}" width="${pos.w}" height="${pos.h}" rx="8" fill="${tc.fill}" stroke="${tc.stroke}" stroke-width="${sw}"/>`);
+    out.push(`<text x="${pos.x + 12}" y="${pos.y + 23}" font-size="11.5" font-weight="700" fill="${n.active ? tc.text : "var(--text)"}">${escHtml(clipText(n.label, 24))}</text>`);
+    out.push(`<text x="${pos.x + 12}" y="${pos.y + 44}" font-size="10" font-family="var(--font-mono)" fill="var(--muted)">${escHtml(clipText(n.sub, 29))}</text>`);
+  });
+
+  // Bottom telemetry panels
+  out.push(`<rect x="8" y="198" width="218" height="120" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="218" font-size="10" font-weight="700" fill="var(--muted)">CALL SITE DISPATCH</text>`);
+  out.push(`<text x="18" y="238" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--text)">${escHtml(clipText(m.dispatch, 26))}</text>`);
+  out.push(`<text x="18" y="268" font-size="10" font-weight="700" fill="var(--muted)">MDO PROFILE / CHA</text>`);
+  out.push(`<text x="18" y="288" font-size="10.5" font-weight="600" font-family="var(--font-mono)" fill="var(--accent)">${escHtml(clipText(m.profile, 28))}</text>`);
+
+  const heapTone = m.heapPerIter === 0 ? "var(--ok)" : "var(--err)";
+  const heapFill = m.heapPerIter === 0 ? "var(--ok-bg)" : "var(--err-bg)";
+  out.push(`<rect x="234" y="198" width="218" height="120" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="244" y="218" font-size="10" font-weight="700" fill="var(--muted)">VỊ TRÍ Vec2(x, y)</text>`);
+  out.push(`<text x="244" y="238" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="${heapTone}">${escHtml(clipText(m.vec2Loc, 26))}</text>`);
+  out.push(`<text x="244" y="266" font-size="10" font-weight="700" fill="var(--muted)">RÁC HEAP (100.000 VÒNG)</text>`);
+  out.push(`<rect x="244" y="275" width="196" height="28" rx="6" fill="${heapFill}" stroke="${heapTone}" stroke-width="1.2"/>`);
+  const totStr = `${m.heapPerIter} B/vòng • ${Number(m.heapTotal100k).toLocaleString("en-US")} B`;
+  out.push(`<text x="342" y="293" font-size="10.5" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="${heapTone}">${escHtml(totStr)}</text>`);
+
+  svg.innerHTML = out.join("");
+}
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

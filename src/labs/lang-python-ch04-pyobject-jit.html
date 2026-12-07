@@ -1,0 +1,1734 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bố cục PyObject (16B vs 32B) &amp; Đường ống Thực thi Tier-1 / Tier-2 JIT</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #181410;
+  --surface: #211B16;
+  --card: #28211B;
+  --text: #EFE7DB;
+  --muted: #B9AA96;
+  --accent: #D98258;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --border: #483D32;
+  --code-bg: #14110E;
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">CPYTHON 3.13/3.14 INTERNALS · PYOBJECT LAYOUT & TIER-1/2 JIT</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 420 326" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Offset</th><th>Trường / Cơ chế</th><th>Giá trị / Trạng thái</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Bố cục PyObject (16B vs 32B) & Đường ống Thực thi Tier-1 / Tier-2 JIT",
+  "subtitle": "So sánh byte header 64-bit (GIL vs Free-Threaded 3.14t) và theo dõi quá trình Quickening PEP 659 → Uops → Copy-and-Patch JIT / Deopt.",
+  "calc": {
+    "x": 3.0,
+    "a": 2.5,
+    "y": 1.0,
+    "mul": 7.5,
+    "res": 8.5,
+    "hexX": "0x4008000000000000",
+    "hexA": "0x4004000000000000",
+    "hexY": "0x3ff0000000000000",
+    "hexMul": "0x401e000000000000",
+    "hexRes": "0x4021000000000000"
+  },
+  "modes": [
+    {
+      "id": "gil-jit",
+      "label": "GIL 3.14 (16B Header + Tier-2 JIT)",
+      "note": "Bản GIL dùng PyObject 16B (+16B PyGC_Head tiền tố cho container), PyFloatObject 24B và biên dịch Tier-2 Copy-and-Patch JIT.",
+      "arch": "CPython 3.14 GIL (64-bit)",
+      "headerBytes": 16,
+      "gcBytes": 16,
+      "floatBytes": 24
+    },
+    {
+      "id": "nogil-32b",
+      "label": "Free-Threaded 3.14t (32B Header)",
+      "note": "Bản No-GIL mở rộng PyObject lên 32B (ob_tid, ob_mutex, ob_ref_local/shared), PyFloatObject 40B, chạy Tier-1 Tail-Call ổn định.",
+      "arch": "CPython 3.14t Free-Threaded (64-bit)",
+      "headerBytes": 32,
+      "gcBytes": 0,
+      "floatBytes": 40
+    },
+    {
+      "id": "side-exit",
+      "label": "Vi phạm Guard → Side-Exit Deopt",
+      "note": "Khi p.x đột ngột nhận chuỗi \"2.5\" thay vì float, lệnh _GUARD_TYPE thất bại và thoát cạnh về lại Tier-1 Interpreter.",
+      "arch": "CPython 3.14 Tier-2 Deoptimization",
+      "headerBytes": 16,
+      "gcBytes": 16,
+      "floatBytes": 24
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấp phát PyObject & Ánh xạ Byte Offset trên Heap",
+      "explanation": "Mọi giá trị Python đều là đối tượng trên heap với tiền tố PyObject (hoặc PyGC_Head 16B phía trước nếu là container bản GIL). Kích thước header quyết định trực tiếp độ phình bộ nhớ và chi phí cache L1.",
+      "byMode": {
+        "gil-jit": {
+          "title": "Bước 1: PyObject 16B (+16B PyGC_Head) & PyFloatObject 24B",
+          "explanation": "Trong bản GIL 64-bit, PyObject chiếm 16 byte (+0x00 ob_refcnt, +0x08 ob_type) và PyFloatObject chiếm 24 byte kèm ob_fval tại +0x10. Các container như Point/list ghép thêm 16B PyGC_Head tại [-0x10..-0x01].",
+          "layoutType": "gil",
+          "pipeStage": 0,
+          "opText": "p.x = 3.0 -> PyFloatObject @ 0x7f10a0004120 (24B)",
+          "warmup": "0 / 832",
+          "fields": [
+            {
+              "off": "-0x10",
+              "sz": "8B",
+              "name": "gc_next",
+              "val": "0x7f10a0004080",
+              "cls": "gc"
+            },
+            {
+              "off": "-0x08",
+              "sz": "8B",
+              "name": "gc_prev",
+              "val": "0x7f10a0003f00",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_refcnt",
+              "val": "0x0000000000000002",
+              "cls": "core"
+            },
+            {
+              "off": "+0x08",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyFloat_Type*",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "ob_fval",
+              "val": "0x4008000000000000",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "PyGC_Head (container)",
+              "[-0x10..-0x01] (16B)",
+              "gc_next + gc_prev (chỉ container GIL)"
+            ],
+            [
+              "PyObject.ob_refcnt",
+              "+0x00 (8B)",
+              "0x2 (hoặc _Py_IMMORTAL_REFCNT)"
+            ],
+            [
+              "PyObject.ob_type",
+              "+0x08 (8B)",
+              "Trỏ tới PyTypeObject (float / Point)"
+            ],
+            [
+              "PyFloatObject tổng",
+              "16B + 8B = 24B",
+              "ob_fval = 3.0 (0x4008000000000000)"
+            ]
+          ]
+        },
+        "nogil-32b": {
+          "title": "Bước 1: PyObject 32B Free-Threaded (Không có PyGC_Head)",
+          "explanation": "Bản 3.13t/3.14t bỏ PyGC_Head tiền tố (duyệt thẳng qua mimalloc) nhưng mở rộng PyObject lên 32 byte để nhúng ob_tid, ob_mutex và hai bộ đếm refcount. Một PyFloatObject nay tốn 32B + 8B = 40 byte.",
+          "layoutType": "nogil",
+          "pipeStage": 0,
+          "opText": "p.x = 3.0 -> PyFloatObject @ 0x7f10a0004120 (40B)",
+          "warmup": "0 / 832",
+          "fields": [
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_tid",
+              "val": "0x7f1000001001",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x08",
+              "sz": "2B",
+              "name": "ob_flags",
+              "val": "0x0000",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0A",
+              "sz": "1B",
+              "name": "ob_mutex",
+              "val": "0x00 (free)",
+              "cls": "warn"
+            },
+            {
+              "off": "+0x0B",
+              "sz": "1B",
+              "name": "ob_gc_bits",
+              "val": "0x00",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4B",
+              "name": "ob_ref_local",
+              "val": "2",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "ob_ref_shared",
+              "val": "0x0000000000000000",
+              "cls": "warn"
+            },
+            {
+              "off": "+0x18",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyFloat_Type*",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "+0x00 ob_tid (8B)",
+              "0x7f1000001001",
+              "Thread ID sở hữu đối tượng"
+            ],
+            [
+              "+0x08..+0x0B (4B)",
+              "flags|mutex|gc_bits",
+              "2B ob_flags + 1B ob_mutex + 1B ob_gc_bits"
+            ],
+            [
+              "+0x0C / +0x10 (4B+8B)",
+              "ref_local=2, shared=0",
+              "Biased RC tách non-atomic và atomic"
+            ],
+            [
+              "+0x18 ob_type / +0x20",
+              "32B header + 8B fval",
+              "Tổng PyFloatObject = 40B (tăng 67%)"
+            ]
+          ]
+        },
+        "side-exit": {
+          "title": "Bước 1: PyObject 16B trước khi Bất ngờ Đổi Kiểu",
+          "explanation": "Lúc khởi động ấm, các đối tượng đầu vào p.x (3.0) và a (2.5) đều có ob_type trỏ tới PyFloat_Type trong bố cục 16B GIL. Giá trị ob_fval nằm ở offset +0x10 sẽ bị hiểu sai hoàn toàn nếu thực tế là PyUnicodeObject.",
+          "layoutType": "gil",
+          "pipeStage": 0,
+          "opText": "p.x = 3.0 (float) -> Chuẩn bị biên dịch giả định float",
+          "warmup": "0 / 832",
+          "fields": [
+            {
+              "off": "-0x10",
+              "sz": "8B",
+              "name": "gc_next",
+              "val": "0x7f10a0004080",
+              "cls": "gc"
+            },
+            {
+              "off": "-0x08",
+              "sz": "8B",
+              "name": "gc_prev",
+              "val": "0x7f10a0003f00",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_refcnt",
+              "val": "0x0000000000000002",
+              "cls": "core"
+            },
+            {
+              "off": "+0x08",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyFloat_Type*",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "ob_fval",
+              "val": "0x4008000000000000",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "ob_type (+0x08)",
+              "PyFloat_Type*",
+              "Giả định kiểu khi khởi chạy warmup"
+            ],
+            [
+              "ob_fval (+0x10)",
+              "0x4008000000000000",
+              "IEEE-754 double 3.0"
+            ],
+            [
+              "Khung thực thi",
+              "_PyInterpreterFrame",
+              "Cấp phát liền khối trên VM stack"
+            ],
+            [
+              "Rủi ro động",
+              "Type thay đổi runtime",
+              "Mọi JIT cho Python bắt buộc gắn Guard"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "PEG Parser (PEP 617) → Bytecode 2B & Ô Inline Cache",
+      "explanation": "Mã nguồn p.x * a + p.y đi qua PEG Parser tạo AST, tối ưu CFG và sinh bytecode gồm các đơn vị 2 byte. Ngay sau mỗi lệnh đa hình như LOAD_ATTR hay BINARY_OP là các ô CACHE rỗng chờ dữ liệu kiểu thực tế.",
+      "byMode": {
+        "gil-jit": {
+          "title": "Bước 2: Bytecode lạnh với 9 ô CACHE sau LOAD_ATTR",
+          "explanation": "Lệnh LOAD_ATTR 0 (x) đi kèm 9 đơn vị CACHE (tổng 20 byte) chứa version=0, keys_version=0 và counter=0. Lệnh BINARY_OP 5 (*) mang 1 ô CACHE cũng đang ở trạng thái lạnh (counter=0).",
+          "layoutType": "gil",
+          "pipeStage": 1,
+          "opText": "LOAD_ATTR 0 (x) + 9 CACHE | BINARY_OP 5 (*) + 1 CACHE",
+          "warmup": "counter: 0",
+          "fields": [
+            {
+              "off": "-0x10",
+              "sz": "8B",
+              "name": "gc_next",
+              "val": "0x7f10a0004080",
+              "cls": "gc"
+            },
+            {
+              "off": "-0x08",
+              "sz": "8B",
+              "name": "gc_prev",
+              "val": "0x7f10a0003f00",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_refcnt",
+              "val": "0x0000000000000002",
+              "cls": "core"
+            },
+            {
+              "off": "+0x08",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "Point_Type*",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "inline_vals",
+              "val": "x@0, y@8",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "Parser -> Bytecode",
+              "PEG -> AST -> CFG",
+              "Đơn vị mã 2-byte (.pyc)"
+            ],
+            [
+              "LOAD_ATTR 0 (x)",
+              "2B opcode + 18B CACHE",
+              "counter=0, version=0, keys_version=0"
+            ],
+            [
+              "BINARY_OP 5 (*)",
+              "2B opcode + 2B CACHE",
+              "counter=0 (chưa biết kiểu toán hạng)"
+            ],
+            [
+              "VM Frame",
+              "_PyInterpreterFrame",
+              "Không cấp phát PyFrameObject trên heap"
+            ]
+          ]
+        },
+        "nogil-32b": {
+          "title": "Bước 2: Bytecode lạnh trên 3.14t với Inline Cache riêng",
+          "explanation": "Pipeline biên dịch PEG → AST → Bytecode ở bản 3.14t giữ nguyên cấu trúc các đơn vị 2 byte và ô CACHE. Khác biệt nằm ở đối tượng Point header 32B khiến phần giá trị inline dời sang offset sau +0x20.",
+          "layoutType": "nogil",
+          "pipeStage": 1,
+          "opText": "LOAD_ATTR 0 (x) + 9 CACHE | BINARY_OP 5 (*) + 1 CACHE",
+          "warmup": "counter: 0",
+          "fields": [
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_tid",
+              "val": "0x7f1000001001",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x08",
+              "sz": "2B",
+              "name": "ob_flags",
+              "val": "0x0000",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0A",
+              "sz": "1B",
+              "name": "ob_mutex",
+              "val": "0x00",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0B",
+              "sz": "1B",
+              "name": "ob_gc_bits",
+              "val": "0x00",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4B",
+              "name": "ob_ref_local",
+              "val": "2",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "ob_ref_shared",
+              "val": "0x0000000000000000",
+              "cls": "core"
+            },
+            {
+              "off": "+0x18",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "Point_Type*",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "Code units",
+              "2 byte / đơn vị",
+              "Bytecode tương đồng giữa GIL và 3.14t"
+            ],
+            [
+              "LOAD_ATTR 0 (x)",
+              "9 ô CACHE (18B)",
+              "Chờ ngưỡng warmup để chuyên biệt hóa"
+            ],
+            [
+              "Inline values",
+              "Offset sau +0x20",
+              "Dịch xuống +16B so với bản GIL"
+            ],
+            [
+              "Tail-Call VM",
+              "3.14 Clang/MSVC",
+              "Giảm branch misprediction của CPU"
+            ]
+          ]
+        },
+        "side-exit": {
+          "title": "Bước 2: Ghi nhận Kiểu Khởi tạo trong Ô Cache Lạnh",
+          "explanation": "Các lần gọi đầu tiên vẫn dùng opcode tổng quát LOAD_ATTR và BINARY_OP có chi phí tra từ điển và điều phối số học đầy đủ. Bộ đếm warmup trong ô CACHE đếm ngược để chuẩn bị ghi nhận kiểu float.",
+          "layoutType": "gil",
+          "pipeStage": 1,
+          "opText": "LOAD_ATTR 0 (x) -> BINARY_OP 5 (*) -> BINARY_OP 0 (+)",
+          "warmup": "counter: 0",
+          "fields": [
+            {
+              "off": "-0x10",
+              "sz": "8B",
+              "name": "gc_next",
+              "val": "0x7f10a0004080",
+              "cls": "gc"
+            },
+            {
+              "off": "-0x08",
+              "sz": "8B",
+              "name": "gc_prev",
+              "val": "0x7f10a0003f00",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_refcnt",
+              "val": "0x0000000000000002",
+              "cls": "core"
+            },
+            {
+              "off": "+0x08",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "Point_Type*",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "inline_vals",
+              "val": "x=3.0, y=1.0",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "Opcode lạnh",
+              "LOAD_ATTR + BINARY_OP",
+              "Gọi _PyObject_GenericGetAttr & PyNumber_Multiply"
+            ],
+            [
+              "Chi phí",
+              "Tra dict + kiểm tra slot",
+              "Chưa có tối ưu hóa kiểu"
+            ],
+            [
+              "Warmup",
+              "Đếm ngược ngưỡng PEP 659",
+              "Chuẩn bị ghi đè opcode tại chỗ"
+            ],
+            [
+              "Kiểu quan sát",
+              "p: Point, x/a/y: float",
+              "Đầu vào đồng nhất ở giai đoạn đầu"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Tier 1: PEP 659 Adaptive Quickening tại chỗ",
+      "explanation": "Khi vòng lặp làm nóng vượt ngưỡng warmup, Tier 1 tự vá opcode trực tiếp ngay trong bộ nhớ bytecode (quickening). LOAD_ATTR biến thành LOAD_ATTR_INSTANCE_VALUE đọc thẳng offset, còn BINARY_OP thành BINARY_OP_MULTIPLY_FLOAT.",
+      "byMode": {
+        "gil-jit": {
+          "title": "Bước 3: Quickening -> LOAD_ATTR_INSTANCE_VALUE & BINARY_OP_MULTIPLY_FLOAT",
+          "explanation": "Sau warmup, bytecode đổi thành LOAD_ATTR_INSTANCE_VALUE (đọc trực tiếp giá trị tại index=0 bỏ qua tra băm dict) với counter=832. Tiếp đó BINARY_OP_MULTIPLY_FLOAT và BINARY_OP_ADD_FLOAT tính 3.0 * 2.5 + 1.0 = 8.5.",
+          "layoutType": "gil",
+          "pipeStage": 2,
+          "opText": "LOAD_ATTR_INSTANCE_VALUE -> BINARY_OP_MULTIPLY_FLOAT",
+          "warmup": "counter: 832",
+          "fields": [
+            {
+              "off": "-0x10",
+              "sz": "8B",
+              "name": "gc_next",
+              "val": "0x7f10a0004080",
+              "cls": "gc"
+            },
+            {
+              "off": "-0x08",
+              "sz": "8B",
+              "name": "gc_prev",
+              "val": "0x7f10a0003f00",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_refcnt",
+              "val": "0x0000000000000003",
+              "cls": "core"
+            },
+            {
+              "off": "+0x08",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyFloat_Type*",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "ob_fval",
+              "val": "0x4021000000000000",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "LOAD_ATTR_INSTANCE_VALUE",
+              "version=6030144, idx=0",
+              "Đọc thẳng p.x không băm chuỗi \"x\""
+            ],
+            [
+              "BINARY_OP_MULTIPLY_FLOAT",
+              "counter=832",
+              "3.0 * 2.5 = 7.5 (0x401e000000000000)"
+            ],
+            [
+              "BINARY_OP_ADD_FLOAT",
+              "counter=832",
+              "7.5 + 1.0 = 8.5 (0x4021000000000000)"
+            ],
+            [
+              "Cơ chế Tier 1",
+              "Quickening in-place",
+              "Vẫn tự động fallback nếu counter tụt về 0"
+            ]
+          ]
+        },
+        "nogil-32b": {
+          "title": "Bước 3: Quickening An toàn Đa luồng trong 3.14t",
+          "explanation": "Ở bản 3.14t, việc ghi đè opcode và đọc ô CACHE phải tuân thủ đồng bộ an toàn luồng khi nhiều thread cùng thực thi một PyCodeObject. Nhờ Tail-Call Interpreter, luồng nhanh vẫn giữ LOAD_ATTR_INSTANCE_VALUE đọc offset trực tiếp.",
+          "layoutType": "nogil",
+          "pipeStage": 2,
+          "opText": "LOAD_ATTR_INSTANCE_VALUE (3.14t) -> BINARY_OP_MULTIPLY_FLOAT",
+          "warmup": "counter: 832",
+          "fields": [
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_tid",
+              "val": "0x7f1000001001",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x08",
+              "sz": "2B",
+              "name": "ob_flags",
+              "val": "0x0000",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0A",
+              "sz": "1B",
+              "name": "ob_mutex",
+              "val": "0x00",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0B",
+              "sz": "1B",
+              "name": "ob_gc_bits",
+              "val": "0x00",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4B",
+              "name": "ob_ref_local",
+              "val": "3",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "ob_ref_shared",
+              "val": "0x0000000000000000",
+              "cls": "core"
+            },
+            {
+              "off": "+0x18",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyFloat_Type*",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "Quickening 3.14t",
+              "Atomic inline cache",
+              "Đọc version/keys_version an toàn đa luồng"
+            ],
+            [
+              "LOAD_ATTR_INSTANCE_VALUE",
+              "Inline offset đọc thẳng",
+              "Bỏ qua lookup từ điển đối tượng"
+            ],
+            [
+              "BINARY_OP_MULTIPLY_FLOAT",
+              "ob_fval tại +0x28",
+              "3.0 * 2.5 = 7.5"
+            ],
+            [
+              "Biased Refcount",
+              "tid == ob_tid",
+              "Tăng ob_ref_local non-atomic ngay tại lõi"
+            ]
+          ]
+        },
+        "side-exit": {
+          "title": "Bước 3: Quickening Chuyên biệt Hóa Kiểu Float thành công",
+          "explanation": "Sau warmup, bytecode đã được chuyên biệt hóa thành LOAD_ATTR_INSTANCE_VALUE và BINARY_OP_MULTIPLY_FLOAT với counter=832. Mọi lệnh đều đặt giả định toán hạng là PyFloatObject trước khi đẩy lên Tier 2.",
+          "layoutType": "gil",
+          "pipeStage": 2,
+          "opText": "Quickened: BINARY_OP_MULTIPLY_FLOAT (counter=832)",
+          "warmup": "counter: 832",
+          "fields": [
+            {
+              "off": "-0x10",
+              "sz": "8B",
+              "name": "gc_next",
+              "val": "0x7f10a0004080",
+              "cls": "gc"
+            },
+            {
+              "off": "-0x08",
+              "sz": "8B",
+              "name": "gc_prev",
+              "val": "0x7f10a0003f00",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_refcnt",
+              "val": "0x0000000000000003",
+              "cls": "core"
+            },
+            {
+              "off": "+0x08",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyFloat_Type*",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "ob_fval",
+              "val": "0x401e000000000000",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "Trạng thái Tier 1",
+              "Đã quicken hoàn toàn",
+              "counter=832, version=6030144"
+            ],
+            [
+              "Giả định nhúng",
+              "ob_type == &PyFloat_Type",
+              "Kiểm tra con trỏ ở đầu mỗi op"
+            ],
+            [
+              "Kết quả ấm",
+              "7.5 + 1.0 = 8.5",
+              "Chạy liên tục vượt ngưỡng nóng Tier 2"
+            ],
+            [
+              "Kích hoạt tiếp",
+              "Chiếu vết (Trace)",
+              "Bắt đầu hạ tầng sang Tier 2 uops"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Tier 2: Chiếu vết Micro-op (uop) & Guard Elimination",
+      "explanation": "Khi đường chạy tiếp tục nóng, Tier 2 chiếu vết bytecode thành chuỗi micro-ops (uops) tuyến tính. Bộ tối ưu hóa loại bỏ các lệnh kiểm tra kiểu trùng lặp và truyền hằng số dọc theo trace.",
+      "byMode": {
+        "gil-jit": {
+          "title": "Bước 4: Tối ưu Chuỗi Uops & Triệt tiêu Kiểm tra Dư thừa",
+          "explanation": "Chuỗi bytecode biến thành dãy uops: _GUARD_TYPE_VERSION, _LOAD_ATTR_INSTANCE_VALUE, _GUARD_BOTH_FLOAT và _BINARY_OP_MULTIPLY_FLOAT_UNBOXED. Sau khi đã kiểm chứng x là float một lần, các guard trùng phía sau bị xóa bỏ.",
+          "layoutType": "gil",
+          "pipeStage": 3,
+          "opText": "Tier-2 Uops: _GUARD_BOTH_FLOAT -> _MUL_FLOAT (đã xóa guard lặp)",
+          "warmup": "Trace hot!",
+          "fields": [
+            {
+              "off": "-0x10",
+              "sz": "8B",
+              "name": "gc_next",
+              "val": "0x7f10a0004080",
+              "cls": "gc"
+            },
+            {
+              "off": "-0x08",
+              "sz": "8B",
+              "name": "gc_prev",
+              "val": "0x7f10a0003f00",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_refcnt",
+              "val": "unboxed",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x08",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyFloat (guarded)",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "xmm0_f64",
+              "val": "0x401e000000000000",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "Trace Projection",
+              "Tuyến tính hóa vòng lặp",
+              "Bỏ vòng lặp dispatch switch lớn"
+            ],
+            [
+              "Guard Elimination",
+              "Xóa _GUARD_FLOAT lặp",
+              "Giảm số nhánh rẽ kiểm tra ob_type"
+            ],
+            [
+              "Unboxed Float",
+              "Đọc +0x10 vào xmm0",
+              "Tính mulsd/addsd trực tiếp trên double"
+            ],
+            [
+              "Đích cuối",
+              "PEP 744 JIT Stencil",
+              "Chuẩn bị vá địa chỉ mã máy"
+            ]
+          ]
+        },
+        "nogil-32b": {
+          "title": "Bước 4: Tail-Call Interpreter giữ Đường thực thi Gọn trên 3.14t",
+          "explanation": "Trên Python 3.14, mỗi opcode chạy như một hàm C độc lập kết thúc bằng tail-call (musttail trên Clang/MSVC) thay vì vòng lặp switch khổng lồ. Cách này giúp CPU dự đoán nhánh chính xác hơn dù 3.14t chưa bật Tier-2 JIT mặc định.",
+          "layoutType": "nogil",
+          "pipeStage": 3,
+          "opText": "Tail-Call Dispatch: _LOAD_ATTR -> _BINARY_OP_MULTIPLY_FLOAT",
+          "warmup": "Tail-Call VM",
+          "fields": [
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_tid",
+              "val": "0x7f1000001001",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x08",
+              "sz": "2B",
+              "name": "ob_flags",
+              "val": "0x0000",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0A",
+              "sz": "1B",
+              "name": "ob_mutex",
+              "val": "0x00",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0B",
+              "sz": "1B",
+              "name": "ob_gc_bits",
+              "val": "0x00",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4B",
+              "name": "ob_ref_local",
+              "val": "3",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "ob_ref_shared",
+              "val": "0x0000000000000000",
+              "cls": "core"
+            },
+            {
+              "off": "+0x18",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyFloat_Type*",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "Tail-Call Interpreter",
+              "Python 3.14 (PEP/Clang)",
+              "Mỗi handler nhảy thẳng handler kế tiếp"
+            ],
+            [
+              "Branch Predictor",
+              "Giảm BTB aliasing",
+              "Tốc độ cải thiện không cần JIT phức tạp"
+            ],
+            [
+              "An toàn 3.14t",
+              "Không đua ghi mã JIT",
+              "Tất cả luồng chạy song song ổn định"
+            ],
+            [
+              "Giá trị kết quả",
+              "7.5 + 1.0 = 8.5",
+              "ob_fval tại +0x28 = 0x4021000000000000"
+            ]
+          ]
+        },
+        "side-exit": {
+          "title": "Bước 4: Kiểm tra _GUARD_BOTH_FLOAT trên Trace Tier 2",
+          "explanation": "Trước khi nhân hai số thực, trace Tier 2 thực thi uop _GUARD_BOTH_FLOAT để so sánh p.x->ob_type với &PyFloat_Type. Đột nhiên vòng lặp truyền vào p.x = \"2.5\" có ob_type là &PyUnicode_Type!",
+          "layoutType": "gil",
+          "pipeStage": 3,
+          "opText": "FAIL: p.x->ob_type (PyUnicode) != &PyFloat_Type!",
+          "warmup": "GUARD FAIL!",
+          "fields": [
+            {
+              "off": "-0x10",
+              "sz": "8B",
+              "name": "gc_next",
+              "val": "0x7f10a0004080",
+              "cls": "gc"
+            },
+            {
+              "off": "-0x08",
+              "sz": "8B",
+              "name": "gc_prev",
+              "val": "0x7f10a0003f00",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_refcnt",
+              "val": "0x0000000000000001",
+              "cls": "core"
+            },
+            {
+              "off": "+0x08",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyUnicode_Type!",
+              "cls": "err"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "length",
+              "val": "3 (\"2.5\")",
+              "cls": "err"
+            }
+          ],
+          "table": [
+            [
+              "Đầu vào mới",
+              "p.x = \"2.5\"",
+              "ob_type (+0x08) là PyUnicode_Type*"
+            ],
+            [
+              "Lệnh bảo vệ",
+              "_GUARD_BOTH_FLOAT",
+              "So sánh con trỏ kiểu thất bại ngay"
+            ],
+            [
+              "Nguy cơ tránh được",
+              "Không đọc nhầm +0x10",
+              "Tránh hiểu nhầm ASCII thành double"
+            ],
+            [
+              "Phản ứng",
+              "Kích hoạt SIDE_EXIT",
+              "Rời mã máy Tier 2 ngay lập tức"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Copy-and-Patch JIT (PEP 744) vs Side-Exit Deopt",
+      "explanation": "Ở nhánh thành công, PEP 744 sao chép và vá (patch) các stencil mã máy biên dịch sẵn bằng LLVM lúc build CPython để chạy native. Khi guard thất bại, stub side-exit khôi phục trạng thái khung để quay lại Tier 1 an toàn.",
+      "byMode": {
+        "gil-jit": {
+          "title": "Bước 5: Vá Stencil Copy-and-Patch JIT (PEP 744)",
+          "explanation": "CPython không chạy bộ biên dịch LLVM lúc runtime mà chỉ memcpy các khối mã máy (stencil) tạo sẵn lúc build và vá địa chỉ/hằng số vào lỗ trống. Kết quả 8.5 (0x4021000000000000) được đóng gói vào PyFloatObject trả về.",
+          "layoutType": "gil",
+          "pipeStage": 4,
+          "opText": "Copy-and-Patch x86-64 Stencil -> 8.5 (0x4021000000000000)",
+          "warmup": "JIT Active (+5-15%)",
+          "fields": [
+            {
+              "off": "-0x10",
+              "sz": "8B",
+              "name": "gc_next",
+              "val": "0x7f10a0004080",
+              "cls": "gc"
+            },
+            {
+              "off": "-0x08",
+              "sz": "8B",
+              "name": "gc_prev",
+              "val": "0x7f10a0003f00",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_refcnt",
+              "val": "0x0000000000000001",
+              "cls": "core"
+            },
+            {
+              "off": "+0x08",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyFloat_Type*",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "ob_fval",
+              "val": "0x4021000000000000",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "Copy-and-Patch (PEP 744)",
+              "PYTHON_JIT=1",
+              "Sao chép stencil LLVM & vá con trỏ"
+            ],
+            [
+              "Không chạy LLVM runtime",
+              "Khởi động cực nhanh",
+              "Tăng tốc ~5–15% trên 3.13/3.14"
+            ],
+            [
+              "Kết quả phép tính",
+              "3.0 * 2.5 + 1.0 = 8.5",
+              "ob_fval = 0x4021000000000000"
+            ],
+            [
+              "Cơ chế an toàn",
+              "Vẫn giữ guard đầu trace",
+              "Hỗ trợ side-exit bất cứ lúc nào"
+            ]
+          ]
+        },
+        "nogil-32b": {
+          "title": "Bước 5: Hoàn tất trên 3.14t — Đánh đổi RAM lấy Song song Đa lõi",
+          "explanation": "Bản Free-Threaded 3.14t đánh đổi kích thước PyObject gấp đôi (32B thay vì 16B) để đạt khả năng mở rộng đa lõi thực sự không cần GIL. Các luồng khác nhau có thể thực thi cùng hàm saxpy song song trên nhiều lõi CPU.",
+          "layoutType": "nogil",
+          "pipeStage": 4,
+          "opText": "3.14t Multi-Core Exec -> 8.5 (40B PyFloatObject)",
+          "warmup": "No-GIL Parallel",
+          "fields": [
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_tid",
+              "val": "0x7f1000001001",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x08",
+              "sz": "2B",
+              "name": "ob_flags",
+              "val": "0x0000",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0A",
+              "sz": "1B",
+              "name": "ob_mutex",
+              "val": "0x00",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0B",
+              "sz": "1B",
+              "name": "ob_gc_bits",
+              "val": "0x00",
+              "cls": "core"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4B",
+              "name": "ob_ref_local",
+              "val": "1",
+              "cls": "core"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "ob_ref_shared",
+              "val": "0x0000000000000000",
+              "cls": "core"
+            },
+            {
+              "off": "+0x18",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyFloat_Type*",
+              "cls": "payload"
+            }
+          ],
+          "table": [
+            [
+              "Chênh lệch Header",
+              "32B (3.14t) vs 16B (GIL)",
+              "Tốn thêm 16B trên mọi PyObject"
+            ],
+            [
+              "Chênh lệch Float",
+              "40B vs 24B",
+              "Container GIL cộng thêm 16B PyGC_Head"
+            ],
+            [
+              "Hiệu năng đơn luồng",
+              "Chậm hơn ~5–8% trên 3.14t",
+              "Bù lại mở rộng tuyến tính đa lõi CPU"
+            ],
+            [
+              "Kết quả cuối",
+              "PyFloat(8.5)",
+              "ob_fval tại +0x28 = 0x4021000000000000"
+            ]
+          ]
+        },
+        "side-exit": {
+          "title": "Bước 5: Side-Exit Deoptimization quay về Khung Tier 1",
+          "explanation": "Stub thoát cạnh ghi trả con trỏ ngăn xếp và instruction pointer về lại lệnh BINARY_OP tổng quát trong _PyInterpreterFrame của Tier 1. Tier 1 gọi sq_repeat trên chuỗi và ném TypeError(\"can't multiply sequence by non-int of type 'float'\") chuẩn xác.",
+          "layoutType": "gil",
+          "pipeStage": 5,
+          "opText": "DEOPT SIDE-EXIT -> Tier 1 BINARY_OP -> TypeError chính xác",
+          "warmup": "Deoptimized -> T1",
+          "fields": [
+            {
+              "off": "-0x10",
+              "sz": "8B",
+              "name": "gc_next",
+              "val": "0x7f10a0004080",
+              "cls": "gc"
+            },
+            {
+              "off": "-0x08",
+              "sz": "8B",
+              "name": "gc_prev",
+              "val": "0x7f10a0003f00",
+              "cls": "gc"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8B",
+              "name": "ob_refcnt",
+              "val": "0x0000000000000001",
+              "cls": "core"
+            },
+            {
+              "off": "+0x08",
+              "sz": "8B",
+              "name": "ob_type",
+              "val": "PyUnicode_Type*",
+              "cls": "err"
+            },
+            {
+              "off": "+0x10",
+              "sz": "8B",
+              "name": "tier1_ip",
+              "val": "BINARY_OP_fallback",
+              "cls": "warn"
+            }
+          ],
+          "table": [
+            [
+              "Side-Exit Stub",
+              "Khôi phục _PyInterpreterFrame",
+              "Tái tạo trạng thái VM stack cho Tier 1"
+            ],
+            [
+              "De-specialization",
+              "Hạ cấp về BINARY_OP",
+              "Gọi phép toán tổng quát đa hình"
+            ],
+            [
+              "Độ đúng ngữ nghĩa",
+              "TypeError(\"can't multiply...\")",
+              "Hoàn toàn khớp thông dịch chuẩn Python"
+            ],
+            [
+              "Nguyên lý cốt lõi",
+              "Tối ưu suy đoán + Guard",
+              "Nhanh ở ca phổ biến, an toàn ở ca ngoại lệ"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+
+function renderSvg(svgEl, mode, step, st) {
+  const isNoGil = st.layoutType === "nogil";
+  const isDeopt = mode.id === "side-exit" && step.step >= 4;
+
+  let memSvg = "";
+  if (!isNoGil) {
+    const flds = st.fields || [];
+    memSvg = flds.map((f, i) => {
+      const y = 34 + i * 24;
+      let fill = "var(--card)";
+      let stroke = "var(--border)";
+      let valCol = "var(--text)";
+      if (f.cls === "gc") { fill = "var(--surface)"; stroke = "var(--muted)"; }
+      else if (f.cls === "payload") { fill = "var(--ok-bg)"; stroke = "var(--ok-fg)"; valCol = "var(--ok-fg)"; }
+      else if (f.cls === "warn") { fill = "var(--warn-bg)"; stroke = "var(--warn-fg)"; valCol = "var(--warn-fg)"; }
+      else if (f.cls === "err") { fill = "var(--err-bg)"; stroke = "var(--err-fg)"; valCol = "var(--err-fg)"; }
+      return `
+        <rect x="8" y="${y}" width="404" height="21" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="1.1"/>
+        <text x="15" y="${y + 14}" font-size="8.8" font-weight="700" fill="var(--muted)">${esc(f.off)} (${esc(f.sz)})</text>
+        <text x="92" y="${y + 14}" font-size="9" font-weight="700" fill="var(--text)">${esc(f.name)}</text>
+        <text x="404" y="${y + 14}" text-anchor="end" font-size="8.8" font-weight="700" fill="${valCol}">${esc(f.val)}</text>
+      `;
+    }).join("");
+  } else {
+    const f = st.fields || [];
+    const byName = Object.fromEntries(f.map((item) => [item.name, item]));
+    const tid = byName.ob_tid || { val: "0x7f1000001001" };
+    const flg = byName.ob_flags || { val: "0x0000" };
+    const mtx = byName.ob_mutex || { val: "0x00" };
+    const gcb = byName.ob_gc_bits || { val: "0x00" };
+    const loc = byName.ob_ref_local || { val: "2" };
+    const shr = byName.ob_ref_shared || { val: "0x0" };
+    const typ = byName.ob_type || { val: "PyFloat_Type*" };
+
+    memSvg = `
+      <rect x="8" y="34" width="404" height="21" rx="5" fill="var(--surface)" stroke="var(--border)" stroke-width="1.1"/>
+      <text x="15" y="48" font-size="8.8" font-weight="700" fill="var(--muted)">+0x00 (8B)</text>
+      <text x="88" y="48" font-size="9" font-weight="700" fill="var(--text)">ob_tid (Owner Thread)</text>
+      <text x="404" y="48" text-anchor="end" font-size="8.8" font-weight="700" fill="var(--accent)">${esc(tid.val)}</text>
+
+      <rect x="8" y="58" width="104" height="24" rx="5" fill="var(--card)" stroke="var(--border)" stroke-width="1.1"/>
+      <text x="13" y="73" font-size="8.2" fill="var(--text)">+0x08 flags:${esc(flg.val)}</text>
+
+      <rect x="115" y="58" width="76" height="24" rx="5" fill="var(--warn-bg)" stroke="var(--warn-fg)" stroke-width="1.1"/>
+      <text x="120" y="73" font-size="8.2" font-weight="700" fill="var(--warn-fg)">+0x0A mtx</text>
+
+      <rect x="194" y="58" width="72" height="24" rx="5" fill="var(--card)" stroke="var(--border)" stroke-width="1.1"/>
+      <text x="199" y="73" font-size="8.2" fill="var(--text)">+0x0B gc</text>
+
+      <rect x="269" y="58" width="143" height="24" rx="5" fill="var(--ok-bg)" stroke="var(--ok-fg)" stroke-width="1.1"/>
+      <text x="275" y="73" font-size="8.3" font-weight="700" fill="var(--ok-fg)">+0x0C ref_local=${esc(loc.val)}</text>
+
+      <rect x="8" y="85" width="404" height="21" rx="5" fill="var(--warn-bg)" stroke="var(--warn-fg)" stroke-width="1.1"/>
+      <text x="15" y="99" font-size="8.8" font-weight="700" fill="var(--muted)">+0x10 (8B)</text>
+      <text x="88" y="99" font-size="9" font-weight="700" fill="var(--text)">ob_ref_shared (atomic+flags)</text>
+      <text x="404" y="99" text-anchor="end" font-size="8.5" font-weight="700" fill="var(--warn-fg)">${esc(shr.val)}</text>
+
+      <rect x="8" y="109" width="404" height="21" rx="5" fill="var(--ok-bg)" stroke="var(--ok-fg)" stroke-width="1.1"/>
+      <text x="15" y="123" font-size="8.8" font-weight="700" fill="var(--muted)">+0x18 (8B)</text>
+      <text x="88" y="123" font-size="9" font-weight="700" fill="var(--text)">ob_type (PyTypeObject*)</text>
+      <text x="404" y="123" text-anchor="end" font-size="8.8" font-weight="700" fill="var(--ok-fg)">${esc(typ.val)}</text>
+
+      <rect x="8" y="133" width="404" height="20" rx="5" fill="var(--surface)" stroke="var(--border)" stroke-dasharray="3 2" stroke-width="1"/>
+      <text x="210" y="146" text-anchor="middle" font-size="8.4" fill="var(--muted)">+0x20 ob_fval (8B) → Tổng PyFloatObject = 40B (No PyGC_Head)</text>
+    `;
+  }
+
+  const pipeNames = [
+    ["1. PEG/AST", "PEP 617"],
+    ["2. Bytecode", "2B + Cache"],
+    ["3. Tier 1 VM", "PEP 659"],
+    ["4. Tier 2", mode.id === "nogil-32b" ? "Tail-Call" : "Uop / JIT"]
+  ];
+
+  const pipeBoxes = pipeNames.map((p, i) => {
+    const px = 8 + i * 104;
+    const isAct = st.pipeStage === i || (st.pipeStage === 4 && i === 3);
+    const isErr = isDeopt && i === 3;
+    const isDeoptTarget = st.pipeStage === 5 && i === 2;
+    let fill = "var(--surface)";
+    let stroke = "var(--border)";
+    let col = "var(--text)";
+    if (isErr) { fill = "var(--err-bg)"; stroke = "var(--err-fg)"; col = "var(--err-fg)"; }
+    else if (isDeoptTarget) { fill = "var(--warn-bg)"; stroke = "var(--warn-fg)"; col = "var(--warn-fg)"; }
+    else if (isAct) { fill = "var(--accent-soft)"; stroke = "var(--accent)"; col = "var(--accent)"; }
+    const arrow = i < 3 ? `<path d="M ${px + 94} 207 L ${px + 102} 207" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr2)"/>` : "";
+    return `
+      <rect x="${px}" y="182" width="92" height="50" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${isAct || isErr || isDeoptTarget ? 1.8 : 1.1}"/>
+      <text x="${px + 46}" y="203" text-anchor="middle" font-size="9" font-weight="700" fill="${col}">${esc(p[0])}</text>
+      <text x="${px + 46}" y="220" text-anchor="middle" font-size="8.2" fill="var(--muted)">${esc(p[1])}</text>
+      ${arrow}
+    `;
+  }).join("");
+
+  const footerFill = isDeopt ? "var(--err-bg)" : "var(--surface)";
+  const footerStroke = isDeopt ? "var(--err-fg)" : "var(--border)";
+  const footerTxt = isDeopt ? "SIDE-EXIT DEOPT: Guard _CHECK_FLOAT thất bại → quay về Tier 1 _PyInterpreterFrame!" : (mode.id === "nogil-32b" ? "3.14t: PyObject 32B + Tail-Call VM an toàn đa luồng không GIL" : "PEP 744: Stencil mã máy vá sẵn + hỗ trợ Side-Exit khi guard sai");
+
+  svgEl.innerHTML = `
+    <defs>
+      <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)"/>
+      </marker>
+    </defs>
+
+    <text x="8" y="23" font-size="10" font-weight="700" fill="var(--accent)">[A] ${esc(mode.arch)} · Header ${mode.headerBytes}B</text>
+    <text x="412" y="23" text-anchor="end" font-size="9" font-weight="700" fill="var(--muted)">PyFloat: ${mode.floatBytes}B</text>
+
+    ${memSvg}
+
+    <text x="8" y="174" font-size="10" font-weight="700" fill="var(--accent)">[B] Đường ống Thực thi CPython 3.13/3.14</text>
+    <text x="412" y="174" text-anchor="end" font-size="9" font-weight="700" fill="${isDeopt ? "var(--err-fg)" : "var(--ok-fg)"}">${esc(st.warmup)}</text>
+
+    ${pipeBoxes}
+
+    <rect x="8" y="242" width="404" height="32" rx="7" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1"/>
+    <text x="210" y="261" text-anchor="middle" font-size="8.6" font-weight="700" fill="var(--code-fg)">${esc(st.opText)}</text>
+
+    <rect x="8" y="282" width="404" height="34" rx="7" fill="${footerFill}" stroke="${footerStroke}" stroke-width="1.2"/>
+    <text x="210" y="302" text-anchor="middle" font-size="8.3" font-weight="700" fill="${isDeopt ? "var(--err-fg)" : "var(--text)"}">${esc(footerTxt)}</text>
+  `;
+}
+
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+
+  </script>
+</body>
+</html>

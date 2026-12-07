@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bố cục Bộ nhớ: CPython Object vs Mojo List & String SSO</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+  --info-fg: #24578A;
+  --info-bg: rgba(36, 87, 138, 0.13);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head, .stage-card, .step-info, .state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.stage-card { padding: 10px; }
+.state-card { padding: 10px 12px; }
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 140px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 278" role="img" aria-label="Bố cục Bộ nhớ: CPython Object vs Mojo List & String SSO"></svg>
+      </div>
+      <p class="hint-note">Chuyển chế độ để đối chiếu số bước nhảy con trỏ (pointer hops) và ngưỡng tràn 23B của String SSO.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Bố cục Bộ nhớ: CPython Object vs Mojo List & String SSO",
+  "subtitle": "Đối chiếu số lần nhảy con trỏ (pointer hops), vùng đệm 64B và bit cờ SSO 24-byte trên Stack",
+  "modes": [
+    {
+      "id": "mojo-list",
+      "label": "Mojo List[Float64] (1 Hop)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Cấp phát Struct List[Float64] (24B trực tiếp trên Stack)",
+          "explanation": "Khác với Python, Mojo đặt toàn bộ bộ điều khiển của List gồm con trỏ data (8B), len (8B) và capacity (8B) nằm gọn trong 24 byte trên Stack tại 0x7FFD_0100. Chưa hề tồn tại PyObject header hay bộ đếm tham chiếu nào.",
+          "kind": "list-mojo",
+          "stackAddr": "0x7FFD_0100",
+          "stackBytes": 24,
+          "heapBytes": 0,
+          "totalBytes": 24,
+          "pointerHops": 0,
+          "cacheLines": 1,
+          "highlightHop": 0,
+          "stackSlots": [
+            {
+              "off": "+0x00 (8B)",
+              "name": "data",
+              "val": "0x0000_0000",
+              "active": true
+            },
+            {
+              "off": "+0x08 (8B)",
+              "name": "len",
+              "val": "0",
+              "active": false
+            },
+            {
+              "off": "+0x10 (8B)",
+              "name": "capacity",
+              "val": "0",
+              "active": false
+            }
+          ],
+          "heapNodes": [],
+          "accessFormula": "Chưa cấp phát Heap (24B Stack)"
+        },
+        {
+          "step": 2,
+          "title": "Nạp 3 phần tử Float64 → 1 vùng Heap liên tiếp căn lề 64B",
+          "explanation": "Khi khởi tạo [1.0, 2.0, 3.0], Mojo cấp phát duy nhất một mảng phẳng 32 byte (capacity=4) căn lề 64 byte tại 0x6000_1000. Cả 3 số Float64 (24 byte) nằm sát cạnh nhau bên trong đúng 1 cache line.",
+          "kind": "list-mojo",
+          "stackAddr": "0x7FFD_0100",
+          "stackBytes": 24,
+          "heapBytes": 32,
+          "totalBytes": 56,
+          "pointerHops": 1,
+          "cacheLines": 1,
+          "highlightHop": 1,
+          "stackSlots": [
+            {
+              "off": "+0x00 (8B)",
+              "name": "data",
+              "val": "0x6000_1000",
+              "active": true
+            },
+            {
+              "off": "+0x08 (8B)",
+              "name": "len",
+              "val": "3",
+              "active": true
+            },
+            {
+              "off": "+0x10 (8B)",
+              "name": "capacity",
+              "val": "4",
+              "active": false
+            }
+          ],
+          "heapNodes": [
+            {
+              "addr": "0x6000_1000",
+              "label": "Contiguous Heap Buffer (32B, 64B-aligned)",
+              "cells": [
+                {
+                  "off": "+0x00",
+                  "val": "1.0 (8B)",
+                  "hit": false
+                },
+                {
+                  "off": "+0x08",
+                  "val": "2.0 (8B)",
+                  "hit": false
+                },
+                {
+                  "off": "+0x10",
+                  "val": "3.0 (8B)",
+                  "hit": false
+                },
+                {
+                  "off": "+0x18",
+                  "val": "<trống>",
+                  "hit": false
+                }
+              ]
+            }
+          ],
+          "accessFormula": "56 B tổng (Stack 24B + Heap 32B) | 1 Cache Line"
+        },
+        {
+          "step": 3,
+          "title": "Đọc arr[2] → Chỉ đúng 1 lần nhảy con trỏ (0x6000_1010)",
+          "explanation": "Để lấy phần tử arr[2], CPU chỉ đọc con trỏ data cộng thẳng độ dời 2 * 8 = 16 byte để chạm địa chỉ 0x6000_1010 (giá trị 3.0). Phần tử [0] và [1] cũng tự động nằm sẵn trong bộ nhớ đệm L1 sau 1 lần nạp.",
+          "kind": "list-mojo",
+          "stackAddr": "0x7FFD_0100",
+          "stackBytes": 24,
+          "heapBytes": 32,
+          "totalBytes": 56,
+          "pointerHops": 1,
+          "cacheLines": 1,
+          "highlightHop": 2,
+          "stackSlots": [
+            {
+              "off": "+0x00 (8B)",
+              "name": "data",
+              "val": "0x6000_1000",
+              "active": true
+            },
+            {
+              "off": "+0x08 (8B)",
+              "name": "len",
+              "val": "3",
+              "active": false
+            },
+            {
+              "off": "+0x10 (8B)",
+              "name": "capacity",
+              "val": "4",
+              "active": false
+            }
+          ],
+          "heapNodes": [
+            {
+              "addr": "0x6000_1000",
+              "label": "Contiguous Heap Buffer (1 Cache Line 64B)",
+              "cells": [
+                {
+                  "off": "+0x00",
+                  "val": "1.0",
+                  "hit": false
+                },
+                {
+                  "off": "+0x08",
+                  "val": "2.0",
+                  "hit": false
+                },
+                {
+                  "off": "+0x10",
+                  "val": "3.0",
+                  "hit": true
+                },
+                {
+                  "off": "+0x18",
+                  "val": "<trống>",
+                  "hit": false
+                }
+              ]
+            }
+          ],
+          "accessFormula": "*(0x6000_1000 + 2*8) = *(0x6000_1010) -> 3.0 (1 Hop)"
+        },
+        {
+          "step": 4,
+          "title": "append(4.0) → Ghi thẳng vào +0x18 với 0 cấp phát mới",
+          "explanation": "Do capacity = 4 vẫn còn 1 chỗ trống ở offset +0x18, lệnh append(4.0) ghi thẳng 8 byte vào 0x6000_1018 và tăng len lên 4. Không có đối tượng Float nào được cấp phát rời trên Heap như CPython.",
+          "kind": "list-mojo",
+          "stackAddr": "0x7FFD_0100",
+          "stackBytes": 24,
+          "heapBytes": 32,
+          "totalBytes": 56,
+          "pointerHops": 1,
+          "cacheLines": 1,
+          "highlightHop": 3,
+          "stackSlots": [
+            {
+              "off": "+0x00 (8B)",
+              "name": "data",
+              "val": "0x6000_1000",
+              "active": false
+            },
+            {
+              "off": "+0x08 (8B)",
+              "name": "len",
+              "val": "4",
+              "active": true
+            },
+            {
+              "off": "+0x10 (8B)",
+              "name": "capacity",
+              "val": "4",
+              "active": false
+            }
+          ],
+          "heapNodes": [
+            {
+              "addr": "0x6000_1000",
+              "label": "Contiguous Heap Buffer (Đầy 4/4 trong 32B)",
+              "cells": [
+                {
+                  "off": "+0x00",
+                  "val": "1.0",
+                  "hit": false
+                },
+                {
+                  "off": "+0x08",
+                  "val": "2.0",
+                  "hit": false
+                },
+                {
+                  "off": "+0x10",
+                  "val": "3.0",
+                  "hit": false
+                },
+                {
+                  "off": "+0x18",
+                  "val": "4.0",
+                  "hit": true
+                }
+              ]
+            }
+          ],
+          "accessFormula": "Ghi tại 0x6000_1018 | 0 Heap alloc mới | 56 B tổng"
+        }
+      ]
+    },
+    {
+      "id": "cpython-list",
+      "label": "CPython list[float] (4 Hops)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Stack chỉ giữ 1 con trỏ 8B trỏ tới PyListObject (56B)",
+          "explanation": "Trong CPython, biến danh sách trên Stack chỉ là con trỏ PyObject* (8B tại 0x7FFD_0200). Nó dẫn tới cấu trúc PyListObject 56B trên Heap chứa ob_refcnt, ob_type, ob_size và con trỏ ob_item.",
+          "kind": "list-cpython",
+          "stackAddr": "0x7FFD_0200",
+          "stackBytes": 8,
+          "heapBytes": 56,
+          "totalBytes": 64,
+          "pointerHops": 1,
+          "cacheLines": 2,
+          "highlightHop": 1,
+          "stackSlots": [
+            {
+              "off": "+0x00 (8B)",
+              "name": "list_ptr",
+              "val": "0x7F80_0100",
+              "active": true
+            }
+          ],
+          "heapNodes": [
+            {
+              "addr": "0x7F80_0100",
+              "label": "PyListObject (56B Heap)",
+              "cells": [
+                {
+                  "off": "+0x00",
+                  "val": "refcnt=1",
+                  "hit": true
+                },
+                {
+                  "off": "+0x08",
+                  "val": "*list_type",
+                  "hit": false
+                },
+                {
+                  "off": "+0x10",
+                  "val": "size=3",
+                  "hit": false
+                },
+                {
+                  "off": "+0x18",
+                  "val": "ob_item*",
+                  "hit": true
+                }
+              ]
+            }
+          ],
+          "accessFormula": "Hop 1: Stack -> PyListObject (0x7F80_0100)"
+        },
+        {
+          "step": 2,
+          "title": "ob_item (24B) trỏ tới 3 PyFloatObject rải rác (72B)",
+          "explanation": "Mỗi phần tử float không nằm trong ob_item mà là một khối PyFloatObject 24B riêng biệt (gồm 16B header + 8B số thực) nằm rải rác trên Heap. Tổng bộ nhớ cho 3 số thực đã lên tới 160 byte (gấp 2.86 lần Mojo).",
+          "kind": "list-cpython",
+          "stackAddr": "0x7FFD_0200",
+          "stackBytes": 8,
+          "heapBytes": 152,
+          "totalBytes": 160,
+          "pointerHops": 2,
+          "cacheLines": 4,
+          "highlightHop": 2,
+          "stackSlots": [
+            {
+              "off": "+0x00 (8B)",
+              "name": "list_ptr",
+              "val": "0x7F80_0100",
+              "active": false
+            }
+          ],
+          "heapNodes": [
+            {
+              "addr": "0x7F80_0440",
+              "label": "ob_item Array (24B: 3x PyObject*)",
+              "cells": [
+                {
+                  "off": "[0]",
+                  "val": "0x7F80_1080",
+                  "hit": false
+                },
+                {
+                  "off": "[1]",
+                  "val": "0x7F80_29A0",
+                  "hit": false
+                },
+                {
+                  "off": "[2]",
+                  "val": "0x7F80_4120",
+                  "hit": true
+                }
+              ]
+            },
+            {
+              "addr": "Heap rời",
+              "label": "3x PyFloatObject (24B x 3 = 72B)",
+              "cells": [
+                {
+                  "off": "1080",
+                  "val": "16B hdr | 1.0",
+                  "hit": false
+                },
+                {
+                  "off": "29A0",
+                  "val": "16B hdr | 2.0",
+                  "hit": false
+                },
+                {
+                  "off": "4120",
+                  "val": "16B hdr | 3.0",
+                  "hit": true
+                }
+              ]
+            }
+          ],
+          "accessFormula": "8B + 56B + 24B + 3*24B = 160 B (2.86x so với Mojo 56 B)"
+        },
+        {
+          "step": 3,
+          "title": "Đọc arr[2] → 4 lần nhảy con trỏ & 4 Cache Miss",
+          "explanation": "Để lấy giá trị 3.0, CPU phải đi qua 4 bước nhảy: Stack -> PyListObject -> ob_item[2] -> PyFloatObject (0x7F80_4120) -> trường ob_fval (+0x10). Bốn địa chỉ cách xa nhau gây sụt giảm tốc độ bộ nhớ đệm L1/L2 nghiêm trọng.",
+          "kind": "list-cpython",
+          "stackAddr": "0x7FFD_0200",
+          "stackBytes": 8,
+          "heapBytes": 152,
+          "totalBytes": 160,
+          "pointerHops": 4,
+          "cacheLines": 4,
+          "highlightHop": 4,
+          "stackSlots": [
+            {
+              "off": "+0x00 (8B)",
+              "name": "list_ptr",
+              "val": "0x7F80_0100",
+              "active": true
+            }
+          ],
+          "heapNodes": [
+            {
+              "addr": "0x7F80_0440",
+              "label": "Hop 2->3: PyListObject -> ob_item[2]",
+              "cells": [
+                {
+                  "off": "[0]",
+                  "val": "0x...1080",
+                  "hit": false
+                },
+                {
+                  "off": "[1]",
+                  "val": "0x...29A0",
+                  "hit": false
+                },
+                {
+                  "off": "[2]",
+                  "val": "0x7F80_4120",
+                  "hit": true
+                }
+              ]
+            },
+            {
+              "addr": "0x7F80_4120",
+              "label": "Hop 4: PyFloatObject[2] (24B)",
+              "cells": [
+                {
+                  "off": "+0x00",
+                  "val": "refcnt=1",
+                  "hit": false
+                },
+                {
+                  "off": "+0x08",
+                  "val": "*float_type",
+                  "hit": false
+                },
+                {
+                  "off": "+0x10",
+                  "val": "ob_fval=3.0",
+                  "hit": true
+                }
+              ]
+            }
+          ],
+          "accessFormula": "4 Pointer Hops: Stack -> 0100 -> 0440 -> 4120+0x10 (4 Cache Lines!)"
+        },
+        {
+          "step": 4,
+          "title": "append(4.0) → Phải cấp phát PyFloatObject mới (24B)",
+          "explanation": "Vì mọi số thực trong Python đều bất biến và được đóng hộp (boxed), phép append(4.0) buộc phải malloc thêm một PyFloatObject 24B tại 0x7F80_5800. Nếu hết chỗ, mảng ob_item cũng phải cấp phát lại từ 24B lên 32B.",
+          "kind": "list-cpython",
+          "stackAddr": "0x7FFD_0200",
+          "stackBytes": 8,
+          "heapBytes": 184,
+          "totalBytes": 192,
+          "pointerHops": 4,
+          "cacheLines": 5,
+          "highlightHop": 4,
+          "stackSlots": [
+            {
+              "off": "+0x00 (8B)",
+              "name": "list_ptr",
+              "val": "0x7F80_0100",
+              "active": true
+            }
+          ],
+          "heapNodes": [
+            {
+              "addr": "0x7F80_0460",
+              "label": "ob_item Realloc (32B)",
+              "cells": [
+                {
+                  "off": "[0..2]",
+                  "val": "3 ptrs cũ",
+                  "hit": false
+                },
+                {
+                  "off": "[3]",
+                  "val": "0x7F80_5800",
+                  "hit": true
+                }
+              ]
+            },
+            {
+              "addr": "0x7F80_5800",
+              "label": "PyFloatObject Mới (24B Heap)",
+              "cells": [
+                {
+                  "off": "+0x00",
+                  "val": "refcnt=1",
+                  "hit": true
+                },
+                {
+                  "off": "+0x10",
+                  "val": "ob_fval=4.0",
+                  "hit": true
+                }
+              ]
+            }
+          ],
+          "accessFormula": "Tổng phình lên 192 B (Cấp phát thêm 24B PyFloat + ob_item)"
+        }
+      ]
+    },
+    {
+      "id": "mojo-string-sso",
+      "label": "Mojo String SSO (24B Stack)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Khởi tạo String(\"Mojo MLIR Engine\") — 16B Inline SSO",
+          "explanation": "Chuỗi dài 16 byte (<= 23 byte) được lưu thẳng vào 16 byte đầu của chính struct String 24B trên Stack. Byte cuối (+0x17) mang giá trị 0x10 (bit cao nhất = 0), báo hiệu chế độ Inline với 0 byte Heap.",
+          "kind": "sso",
+          "ssoMode": "INLINE (bit7 = 0)",
+          "strText": "Mojo MLIR Engine",
+          "strLen": 16,
+          "byte23Hex": "0x10 (0001_0000b)",
+          "stackAddr": "0x7FFD_0300",
+          "stackBytes": 24,
+          "heapBytes": 0,
+          "totalBytes": 24,
+          "inlinePreview": "4D 6F 6A 6F ... 6E 65 | 00..00 | [0x10]",
+          "heapAddr": "None (0 malloc)",
+          "accessFormula": "Inline SSO: byte[23] & 0x80 == 0 -> len = 16, Heap = 0 B"
+        },
+        {
+          "step": 2,
+          "title": "Nối \" 2026\" → 21B vẫn vừa vặn trong Stack SSO",
+          "explanation": "Độ dài tăng từ 16 lên 21 byte nhưng vẫn nhỏ hơn ngưỡng tối đa 23 byte của SSO. Mojo chỉ ghi thêm 5 byte ASCII vào vùng Stack [16..20] và cập nhật byte cuối thành 0x15 mà không chạm tới Heap.",
+          "kind": "sso",
+          "ssoMode": "INLINE (bit7 = 0)",
+          "strText": "Mojo MLIR Engine 2026",
+          "strLen": 21,
+          "byte23Hex": "0x15 (0001_0101b)",
+          "stackAddr": "0x7FFD_0300",
+          "stackBytes": 24,
+          "heapBytes": 0,
+          "totalBytes": 24,
+          "inlinePreview": "\"Mojo MLIR Engine 2026\" [0..20] | 00 00 | [0x15]",
+          "heapAddr": "None (0 malloc)",
+          "accessFormula": "Inline SSO: 21 <= 23 B -> byte[23] = 0x15 (bit7 = 0), Heap = 0 B"
+        },
+        {
+          "step": 3,
+          "title": "Nối \" GPU!\" (26B > 23B) → Tràn SSO, chuyển sang Heap!",
+          "explanation": "Vượt ngưỡng 23 byte lên 26 byte, Mojo buộc phải malloc bộ đệm 32B trên Heap (0x6000_2000) và sao chép toàn bộ 26 ký tự ra đó. Lúc này 24B Stack đổi cấu trúc thành [ptr (8B) | len=26 (8B) | cap+flag (8B)] với bit cao byte 23 bật lên 1 (0x80).",
+          "kind": "sso",
+          "ssoMode": "HEAP SPILL (bit7 = 1)",
+          "strText": "Mojo MLIR Engine 2026 GPU!",
+          "strLen": 26,
+          "byte23Hex": "0x80 (1000_0000b)",
+          "stackAddr": "0x7FFD_0300",
+          "stackBytes": 24,
+          "heapBytes": 32,
+          "totalBytes": 56,
+          "inlinePreview": "ptr=0x6000_2000 | len=26 | cap=32 | [flag=0x80]",
+          "heapAddr": "0x6000_2000 (32B cap)",
+          "accessFormula": "Heap Mode: byte[23] & 0x80 != 0 -> Giải mã ptr 0x6000_2000, cap=32"
+        },
+        {
+          "step": 4,
+          "title": "StringSlice s[0:4] (Zero-Copy) & ASAP __del__()",
+          "explanation": "Tạo lát cắt s[0:4] chỉ sinh ra StringSlice 16B (ptr=0x6000_2000, len=4) trỏ mượn vào cùng bộ đệm gốc mà không cấp phát lại. Khi hết lần dùng cuối, ASAP gọi s.__del__() kiểm tra bit7 == 1 để giải phóng đúng 0x6000_2000.",
+          "kind": "sso",
+          "ssoMode": "SLICE VIEW + ASAP FREE",
+          "strText": "Mojo",
+          "strLen": 4,
+          "byte23Hex": "0x80 -> free(0x6000_2000)",
+          "stackAddr": "0x7FFD_0320 (Slice 16B)",
+          "stackBytes": 40,
+          "heapBytes": 32,
+          "totalBytes": 72,
+          "inlinePreview": "StringSlice: ptr=0x6000_2000, len=4 (Origin mượn từ s)",
+          "heapAddr": "0x6000_2000 (Đã thu hồi khi hết Origin)",
+          "accessFormula": "Slice 0 byte copy; __del__() kiểm tra (byte[23] & 0x80) trước khi free()"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấp phát Struct List[Float64] (24B trực tiếp trên Stack)",
+      "explanation": "Khác với Python, Mojo đặt toàn bộ bộ điều khiển của List gồm con trỏ data (8B), len (8B) và capacity (8B) nằm gọn trong 24 byte trên Stack tại 0x7FFD_0100. Chưa hề tồn tại PyObject header hay bộ đếm tham chiếu nào.",
+      "kind": "list-mojo",
+      "stackAddr": "0x7FFD_0100",
+      "stackBytes": 24,
+      "heapBytes": 0,
+      "totalBytes": 24,
+      "pointerHops": 0,
+      "cacheLines": 1,
+      "highlightHop": 0,
+      "stackSlots": [
+        {
+          "off": "+0x00 (8B)",
+          "name": "data",
+          "val": "0x0000_0000",
+          "active": true
+        },
+        {
+          "off": "+0x08 (8B)",
+          "name": "len",
+          "val": "0",
+          "active": false
+        },
+        {
+          "off": "+0x10 (8B)",
+          "name": "capacity",
+          "val": "0",
+          "active": false
+        }
+      ],
+      "heapNodes": [],
+      "accessFormula": "Chưa cấp phát Heap (24B Stack)"
+    },
+    {
+      "step": 2,
+      "title": "Nạp 3 phần tử Float64 → 1 vùng Heap liên tiếp căn lề 64B",
+      "explanation": "Khi khởi tạo [1.0, 2.0, 3.0], Mojo cấp phát duy nhất một mảng phẳng 32 byte (capacity=4) căn lề 64 byte tại 0x6000_1000. Cả 3 số Float64 (24 byte) nằm sát cạnh nhau bên trong đúng 1 cache line.",
+      "kind": "list-mojo",
+      "stackAddr": "0x7FFD_0100",
+      "stackBytes": 24,
+      "heapBytes": 32,
+      "totalBytes": 56,
+      "pointerHops": 1,
+      "cacheLines": 1,
+      "highlightHop": 1,
+      "stackSlots": [
+        {
+          "off": "+0x00 (8B)",
+          "name": "data",
+          "val": "0x6000_1000",
+          "active": true
+        },
+        {
+          "off": "+0x08 (8B)",
+          "name": "len",
+          "val": "3",
+          "active": true
+        },
+        {
+          "off": "+0x10 (8B)",
+          "name": "capacity",
+          "val": "4",
+          "active": false
+        }
+      ],
+      "heapNodes": [
+        {
+          "addr": "0x6000_1000",
+          "label": "Contiguous Heap Buffer (32B, 64B-aligned)",
+          "cells": [
+            {
+              "off": "+0x00",
+              "val": "1.0 (8B)",
+              "hit": false
+            },
+            {
+              "off": "+0x08",
+              "val": "2.0 (8B)",
+              "hit": false
+            },
+            {
+              "off": "+0x10",
+              "val": "3.0 (8B)",
+              "hit": false
+            },
+            {
+              "off": "+0x18",
+              "val": "<trống>",
+              "hit": false
+            }
+          ]
+        }
+      ],
+      "accessFormula": "56 B tổng (Stack 24B + Heap 32B) | 1 Cache Line"
+    },
+    {
+      "step": 3,
+      "title": "Đọc arr[2] → Chỉ đúng 1 lần nhảy con trỏ (0x6000_1010)",
+      "explanation": "Để lấy phần tử arr[2], CPU chỉ đọc con trỏ data cộng thẳng độ dời 2 * 8 = 16 byte để chạm địa chỉ 0x6000_1010 (giá trị 3.0). Phần tử [0] và [1] cũng tự động nằm sẵn trong bộ nhớ đệm L1 sau 1 lần nạp.",
+      "kind": "list-mojo",
+      "stackAddr": "0x7FFD_0100",
+      "stackBytes": 24,
+      "heapBytes": 32,
+      "totalBytes": 56,
+      "pointerHops": 1,
+      "cacheLines": 1,
+      "highlightHop": 2,
+      "stackSlots": [
+        {
+          "off": "+0x00 (8B)",
+          "name": "data",
+          "val": "0x6000_1000",
+          "active": true
+        },
+        {
+          "off": "+0x08 (8B)",
+          "name": "len",
+          "val": "3",
+          "active": false
+        },
+        {
+          "off": "+0x10 (8B)",
+          "name": "capacity",
+          "val": "4",
+          "active": false
+        }
+      ],
+      "heapNodes": [
+        {
+          "addr": "0x6000_1000",
+          "label": "Contiguous Heap Buffer (1 Cache Line 64B)",
+          "cells": [
+            {
+              "off": "+0x00",
+              "val": "1.0",
+              "hit": false
+            },
+            {
+              "off": "+0x08",
+              "val": "2.0",
+              "hit": false
+            },
+            {
+              "off": "+0x10",
+              "val": "3.0",
+              "hit": true
+            },
+            {
+              "off": "+0x18",
+              "val": "<trống>",
+              "hit": false
+            }
+          ]
+        }
+      ],
+      "accessFormula": "*(0x6000_1000 + 2*8) = *(0x6000_1010) -> 3.0 (1 Hop)"
+    },
+    {
+      "step": 4,
+      "title": "append(4.0) → Ghi thẳng vào +0x18 với 0 cấp phát mới",
+      "explanation": "Do capacity = 4 vẫn còn 1 chỗ trống ở offset +0x18, lệnh append(4.0) ghi thẳng 8 byte vào 0x6000_1018 và tăng len lên 4. Không có đối tượng Float nào được cấp phát rời trên Heap như CPython.",
+      "kind": "list-mojo",
+      "stackAddr": "0x7FFD_0100",
+      "stackBytes": 24,
+      "heapBytes": 32,
+      "totalBytes": 56,
+      "pointerHops": 1,
+      "cacheLines": 1,
+      "highlightHop": 3,
+      "stackSlots": [
+        {
+          "off": "+0x00 (8B)",
+          "name": "data",
+          "val": "0x6000_1000",
+          "active": false
+        },
+        {
+          "off": "+0x08 (8B)",
+          "name": "len",
+          "val": "4",
+          "active": true
+        },
+        {
+          "off": "+0x10 (8B)",
+          "name": "capacity",
+          "val": "4",
+          "active": false
+        }
+      ],
+      "heapNodes": [
+        {
+          "addr": "0x6000_1000",
+          "label": "Contiguous Heap Buffer (Đầy 4/4 trong 32B)",
+          "cells": [
+            {
+              "off": "+0x00",
+              "val": "1.0",
+              "hit": false
+            },
+            {
+              "off": "+0x08",
+              "val": "2.0",
+              "hit": false
+            },
+            {
+              "off": "+0x10",
+              "val": "3.0",
+              "hit": false
+            },
+            {
+              "off": "+0x18",
+              "val": "4.0",
+              "hit": true
+            }
+          ]
+        }
+      ],
+      "accessFormula": "Ghi tại 0x6000_1018 | 0 Heap alloc mới | 56 B tổng"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || cv["--bg"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || cv["--surface"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard || tokens.card);
+  setVar("--text", cv["--text-primary"] || cv["--text"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || cv["--muted"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || cv["--border"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-midx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.midx);
+      state.stepIdx = 0;
+      if ("selectedIdx" in state) state.selectedIdx = null;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    if ("selectedIdx" in state) state.selectedIdx = null;
+    renderAll();
+  });
+}
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+};
+
+function renderStep(st) {
+  const svgParts = [];
+  svgParts.push(`<defs><marker id="arr-acc" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="var(--accent)"/></marker></defs>`);
+
+  if (st.kind === "sso") {
+    // 1. 24-byte Stack Struct String
+    svgParts.push(`<rect x="10" y="8" width="400" height="130" rx="9" fill="var(--card)" stroke="var(--border)"/>`);
+    svgParts.push(`<text x="18" y="24" fill="var(--muted)" font-size="10" font-weight="700">STACK 24 BYTES @ ${esc(st.stackAddr)} — ${esc(st.ssoMode)}</text>`);
+
+    const isHeap = st.strLen > 23 || st.ssoMode.includes("SLICE");
+    const bit7Color = isHeap ? "var(--warn-fg)" : "var(--ok-fg)";
+    const bit7Bg = isHeap ? "var(--warn-bg)" : "var(--ok-bg)";
+
+    if (!isHeap) {
+      // Inline 24B layout: 3 words (0..7, 8..15, 16..22 + byte23 flag)
+      const txt = st.strText || "";
+      const rowLabels = [
+        ["+0x00..07", txt.slice(0, 8) || "(trống)"],
+        ["+0x08..0F", txt.slice(8, 16) || "(00..00)"],
+      ];
+      rowLabels.forEach(([off, seg], r) => {
+        const y = 32 + r * 32;
+        svgParts.push(`<rect x="18" y="${y}" width="384" height="26" rx="5" fill="var(--ok-bg)" stroke="var(--ok-fg)"/>`);
+        svgParts.push(`<text x="26" y="${y + 17}" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="9.5">${off}</text>`);
+        svgParts.push(`<text x="106" y="${y + 17}" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700">UTF-8 Inline: "${esc(seg)}"</text>`);
+      });
+      // Word 3: bytes 16..22 + byte 23 flag
+      const y3 = 96;
+      const tailSeg = txt.slice(16, 23);
+      svgParts.push(`<rect x="18" y="${y3}" width="276" height="32" rx="5" fill="var(--ok-bg)" stroke="var(--ok-fg)"/>`);
+      svgParts.push(`<text x="26" y="${y3 + 13}" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8.5">+0x10..16 (7B)</text>`);
+      svgParts.push(`<text x="26" y="${y3 + 26}" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="700">${tailSeg ? '"' + esc(tailSeg) + '"' : "0x00 padding"}</text>`);
+
+      svgParts.push(`<rect x="300" y="${y3}" width="102" height="32" rx="5" fill="${bit7Bg}" stroke="${bit7Color}" stroke-width="1.6"/>`);
+      svgParts.push(`<text x="351" y="${y3 + 13}" text-anchor="middle" fill="${bit7Color}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">Byte[23] bit7=0</text>`);
+      svgParts.push(`<text x="351" y="${y3 + 26}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="700">${esc(st.byte23Hex.split(" ")[0])} (len=${st.strLen})</text>`);
+    } else {
+      // Heap spill mode: [ptr (8B) | len (8B) | cap (7B) + byte23 flag (bit7=1)]
+      const rows = [
+        ["+0x00 (8B)", "ptr: *UInt8 = 0x6000_2000", "var(--accent-soft)", "var(--accent)"],
+        ["+0x08 (8B)", "len: Int = 26 (0x1A)", "var(--surface)", "var(--border)"],
+      ];
+      rows.forEach(([off, txt, bg, bd], r) => {
+        const y = 32 + r * 32;
+        svgParts.push(`<rect x="18" y="${y}" width="384" height="26" rx="5" fill="${bg}" stroke="${bd}"/>`);
+        svgParts.push(`<text x="26" y="${y + 17}" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="9.5">${off}</text>`);
+        svgParts.push(`<text x="106" y="${y + 17}" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700">${esc(txt)}</text>`);
+      });
+      const y3 = 96;
+      svgParts.push(`<rect x="18" y="${y3}" width="268" height="32" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+      svgParts.push(`<text x="26" y="${y3 + 13}" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8.5">+0x10..16 (7B)</text>`);
+      svgParts.push(`<text x="26" y="${y3 + 26}" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="700">capacity = 32 bytes</text>`);
+
+      svgParts.push(`<rect x="292" y="${y3}" width="110" height="32" rx="5" fill="${bit7Bg}" stroke="${bit7Color}" stroke-width="1.6"/>`);
+      svgParts.push(`<text x="347" y="${y3 + 13}" text-anchor="middle" fill="${bit7Color}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">Byte[23] bit7=1</text>`);
+      svgParts.push(`<text x="347" y="${y3 + 26}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="700">0x80 (HEAP!)</text>`);
+    }
+
+    // 2. Heap zone for SSO
+    svgParts.push(`<rect x="10" y="162" width="400" height="106" rx="9" fill="var(--card)" stroke="${isHeap ? "var(--accent)" : "var(--border)"}" ${isHeap ? "" : 'stroke-dasharray="5 3"'}/>`);
+    svgParts.push(`<text x="18" y="179" fill="var(--muted)" font-size="10" font-weight="700">HEAP REGION — ${esc(st.heapAddr)}</text>`);
+    if (!isHeap) {
+      svgParts.push(`<text x="210" y="216" text-anchor="middle" fill="var(--ok-fg)" font-size="12" font-weight="700">0 Byte trên Heap (Không gọi malloc!)</text>`);
+      svgParts.push(`<text x="210" y="236" text-anchor="middle" fill="var(--muted)" font-size="10.5">Chuỗi dài ${st.strLen}B <= 23B nằm gọn trên Stack</text>`);
+    } else {
+      svgParts.push(`<path d="M 180 58 C 180 118, 80 120, 80 184" fill="none" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#arr-acc)"/>`);
+      svgParts.push(`<rect x="18" y="188" width="384" height="34" rx="6" fill="var(--accent-soft)" stroke="var(--accent)"/>`);
+      svgParts.push(`<text x="28" y="209" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700">"Mojo MLIR Engine 2026 GPU!" (26B / 32B cap)</text>`);
+      const sliceTxt = st.ssoMode.includes("SLICE")
+        ? `StringSlice s[0:4] (len=4) → ASAP __del__ kiểm tra bit 0x80 rồi free()`
+        : `Tràn ngưỡng 23B → Đã cấp phát 32B tại 0x6000_2000 & bật bit7=1`;
+      svgParts.push(`<text x="210" y="246" text-anchor="middle" fill="${st.ssoMode.includes("SLICE") ? "var(--info-fg)" : "var(--warn-fg)"}" font-size="10" font-weight="700">${esc(sliceTxt)}</text>`);
+    }
+
+    const svgEl = document.getElementById("lab-svg");
+    svgEl.setAttribute("viewBox", "0 0 420 278");
+    svgEl.innerHTML = svgParts.join("");
+  } else {
+    // List Comparison Mode (Mojo List vs CPython list)
+    const slots = st.stackSlots || [];
+    const stackH = 30 + slots.length * 24;
+    svgParts.push(`<rect x="10" y="8" width="400" height="${stackH}" rx="9" fill="var(--card)" stroke="var(--border)"/>`);
+    svgParts.push(`<text x="18" y="24" fill="var(--muted)" font-size="10" font-weight="700">STACK FRAME @ ${esc(st.stackAddr)} (${st.stackBytes} B)</text>`);
+
+    slots.forEach((sl, idx) => {
+      const sy = 32 + idx * 24;
+      const bg = sl.active ? "var(--accent-soft)" : "var(--surface)";
+      const bd = sl.active ? "var(--accent)" : "var(--border)";
+      svgParts.push(`<rect x="18" y="${sy}" width="384" height="20" rx="5" fill="${bg}" stroke="${bd}"/>`);
+      svgParts.push(`<text x="26" y="${sy + 14}" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="9">${esc(sl.off)}</text>`);
+      svgParts.push(`<text x="112" y="${sy + 14}" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="700">${esc(sl.name)} = ${esc(sl.val)}</text>`);
+    });
+
+    const nodes = st.heapNodes || [];
+    let curY = stackH + 22;
+    if (nodes.length === 0) {
+      svgParts.push(`<rect x="10" y="${curY}" width="400" height="58" rx="9" fill="var(--surface)" stroke="var(--border)" stroke-dasharray="4 3"/>`);
+      svgParts.push(`<text x="210" y="${curY + 34}" text-anchor="middle" fill="var(--muted)" font-size="11" font-weight="600">Heap chưa cấp phát (0 B)</text>`);
+      curY += 68;
+    } else {
+      // Arrow from stack to first heap node
+      svgParts.push(`<path d="M 210 ${stackH + 8} L 210 ${curY - 2}" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-acc)"/>`);
+      nodes.forEach((nd, nIdx) => {
+        const nc = nd.cells || [];
+        const cw = Math.floor((384 - (nc.length - 1) * 5) / Math.max(1, nc.length));
+        const boxH = 74;
+        svgParts.push(`<rect x="10" y="${curY}" width="400" height="${boxH}" rx="9" fill="var(--card)" stroke="var(--border)"/>`);
+        svgParts.push(`<text x="18" y="${curY + 16}" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">${esc(nd.addr)} — ${esc(nd.label)}</text>`);
+        nc.forEach((cell, cIdx) => {
+          const cx = 18 + cIdx * (cw + 5);
+          const cy = curY + 24;
+          const bg = cell.hit ? "var(--accent-soft)" : "var(--surface)";
+          const bd = cell.hit ? "var(--accent)" : "var(--border)";
+          svgParts.push(`<rect x="${cx}" y="${cy}" width="${cw}" height="42" rx="5" fill="${bg}" stroke="${bd}" stroke-width="${cell.hit ? 1.8 : 1}"/>`);
+          svgParts.push(`<text x="${cx + cw / 2}" y="${cy + 14}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8.2">${esc(cell.off)}</text>`);
+          svgParts.push(`<text x="${cx + cw / 2}" y="${cy + 31}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.2" font-weight="700">${esc(cell.val)}</text>`);
+        });
+        if (nIdx < nodes.length - 1) {
+          svgParts.push(`<path d="M 210 ${curY + boxH} L 210 ${curY + boxH + 16}" fill="none" stroke="var(--warn-fg)" stroke-width="1.8" stroke-dasharray="3 2" marker-end="url(#arr-acc)"/>`);
+        }
+        curY += boxH + 18;
+      });
+    }
+
+    const svgEl = document.getElementById("lab-svg");
+    svgEl.setAttribute("viewBox", `0 0 420 ${Math.max(200, curY)}`);
+    svgEl.innerHTML = svgParts.join("");
+  }
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+
+  const extraRow = st.kind === "sso"
+    ? ["Cơ chế & Flag Byte[23]", `${st.ssoMode} | ${st.byte23Hex}`]
+    : ["Nhảy Con trỏ & Cache", `${st.pointerHops} Hop(s) | ${st.cacheLines} Cache Line(s)`];
+  const rows = [
+    ["Vùng Stack", `${st.stackAddr} (${st.stackBytes} B)`],
+    ["Vùng Heap & Tổng", `${st.heapBytes} B Heap | Tổng cộng ${st.totalBytes} B`],
+    extraRow,
+    ["Ánh xạ / Công thức", st.accessFormula],
+  ];
+  document.getElementById("state-tbody").innerHTML = rows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const steps = currentSteps();
+  renderStep(steps[state.stepIdx] || steps[0]);
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

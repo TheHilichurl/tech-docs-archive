@@ -1,0 +1,2949 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vector hóa SIMD: Thanh ghi Phần cứng, FMA & Phần dư Lũy thừa 2</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+  --info-fg: #24578A;
+  --info-bg: rgba(36, 87, 138, 0.13);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head, .stage-card, .step-info, .state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.stage-card { padding: 10px; }
+.state-card { padding: 10px 12px; }
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 140px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 294" role="img" aria-label="Vector hóa SIMD: Thanh ghi Phần cứng, FMA & Phần dư Lũy thừa 2"></svg>
+      </div>
+      <p class="hint-note">Mẹo: Nhấn vào bất kỳ ô y[i] nào trong mảng để xem địa chỉ hex và phép tính FMA tương ứng.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Vector hóa SIMD: Thanh ghi Phần cứng, FMA & Phần dư Lũy thừa 2",
+  "subtitle": "Theo dõi vectorize[compute_chunk, simd_width](n=15) đơn thể hóa thân vector và chuỗi đuôi 8 → 4 → 2 → 1",
+  "modes": [
+    {
+      "id": "avx2",
+      "label": "AVX2 (width=8, YMM)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Khởi tạo & Suy diễn simdwidthof = 8 (AVX2 256-bit)",
+          "explanation": "Tại compile-time, simdwidthof[DType.float32]() trả về 8 tương ứng thanh ghi YMM 256-bit chứa 8 phần tử Float32 (32 byte). Với n = 15, vectorize lập kế hoạch đơn thể hóa thành 4 lát cắt lũy thừa 2: [8, 4, 2, 1].",
+          "archName": "x86-64 AVX2 (YMM 256-bit)",
+          "simdWidth": 8,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 0,
+          "activeStart": -1,
+          "activeEnd": -1,
+          "remaining": 15,
+          "regName": "YMM0 / YMM1 (Chưa nạp)",
+          "asmOp": "alias simd_width = 8  # Plan: 8 -> 4 -> 2 -> 1",
+          "dispatches": 0,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "1",
+              "status": "INIT"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "2",
+              "status": "INIT"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "3",
+              "status": "INIT"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "4",
+              "status": "INIT"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "5",
+              "status": "INIT"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "6",
+              "status": "INIT"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "0",
+              "status": "INIT"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "1",
+              "status": "INIT"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "2",
+              "status": "INIT"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "3",
+              "status": "INIT"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Thân vector chính: compute_chunk[width=8](idx=0)",
+          "explanation": "Thanh ghi YMM0 nạp 32 byte từ x[0..7] (0x1000..0x101C) và YMM1 nạp y[0..7] (0x2000..0x201C). Một lệnh phần cứng vfmadd213ps tính song song cả 8 phép a*x+y và ghi đè lại mảng y, còn dư 7 phần tử.",
+          "archName": "x86-64 AVX2 (YMM 256-bit)",
+          "simdWidth": 8,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 8,
+          "activeStart": 0,
+          "activeEnd": 8,
+          "remaining": 7,
+          "regName": "YMM0 (8 lanes x 32-bit = 256-bit)",
+          "asmOp": "vfmadd213ps ymm1, ymm0, ymm2  ; 8x Float32 FMA",
+          "dispatches": 1,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "4",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "7",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "10",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "13",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "0",
+              "status": "INIT"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "1",
+              "status": "INIT"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "2",
+              "status": "INIT"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "3",
+              "status": "INIT"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Phần dư lũy thừa 2: compute_chunk[width=4](idx=8)",
+          "explanation": "Phần dư 7 không dùng vòng lặp vô hướng mà được tách thành lát 4 bằng hàm đơn thể compute_chunk[4]. Thanh ghi XMM 128-bit nạp y[8..11] tại 0x2020..0x202C, tính 4 phép FMA và để lại phần dư 3.",
+          "archName": "x86-64 AVX2 (YMM 256-bit)",
+          "simdWidth": 8,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 4,
+          "activeStart": 8,
+          "activeEnd": 12,
+          "remaining": 3,
+          "regName": "XMM0 (4 lanes x 32-bit = 128-bit)",
+          "asmOp": "vfmadd213ps xmm1, xmm0, xmm2  ; 4x Float32 tail",
+          "dispatches": 2,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "DONE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "4",
+              "status": "DONE"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "7",
+              "status": "DONE"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "10",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "13",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "16",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "19",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Phần dư lũy thừa 2: compute_chunk[width=2](idx=12)",
+          "explanation": "Với 3 phần tử còn lại, vectorize tiếp tục hạ bậc xuống width = 2 (64-bit) xử lý cặp y[12..13] tại 0x2030..0x2034. Hai giá trị 3.0 và 6.0 được cập nhật trong một lượt mà không rẽ nhánh kiểm tra biên.",
+          "archName": "x86-64 AVX2 (YMM 256-bit)",
+          "simdWidth": 8,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 2,
+          "activeStart": 12,
+          "activeEnd": 14,
+          "remaining": 1,
+          "regName": "XMM0[63:0] (2 lanes = 64-bit)",
+          "asmOp": "vmovsd + vfmadd213ps (2-lane maskless)",
+          "dispatches": 3,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "DONE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "4",
+              "status": "DONE"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "7",
+              "status": "DONE"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "16",
+              "status": "DONE"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "19",
+              "status": "DONE"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "3",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "6",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Phần dư cuối: compute_chunk[width=1](idx=14) → Hoàn tất",
+          "explanation": "Phần tử cuối y[14] tại 0x2038 chạy qua compute_chunk[1] bằng lệnh vô hướng vfmadd213ss cho kết quả 8.0. Toàn bộ 15 phần tử chỉ tốn đúng 4 nhịp FMA thay vì 15 vòng lặp truyền thống.",
+          "archName": "x86-64 AVX2 (YMM 256-bit)",
+          "simdWidth": 8,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 1,
+          "activeStart": 14,
+          "activeEnd": 15,
+          "remaining": 0,
+          "regName": "XMM0[31:0] (1 lane = 32-bit)",
+          "asmOp": "vfmadd213ss xmm1, xmm0, xmm2  ; Scalar tail [14]",
+          "dispatches": 4,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "DONE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "4",
+              "status": "DONE"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "7",
+              "status": "DONE"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "16",
+              "status": "DONE"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "19",
+              "status": "DONE"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "3",
+              "status": "DONE"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "6",
+              "status": "DONE"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "8",
+              "status": "ACTIVE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "neon",
+      "label": "ARM NEON (width=4)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Khởi tạo & simdwidthof = 4 (ARM NEON 128-bit)",
+          "explanation": "Trên Apple Silicon hoặc ARM64, simdwidthof[DType.float32]() trả về 4 khớp thanh ghi V 128-bit (16 byte). Mảng n = 15 được vectorize chia thành 3 nhịp thân width=4 ([0..11]) và phần dư [2, 1].",
+          "archName": "ARM64 NEON (V 128-bit)",
+          "simdWidth": 4,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 0,
+          "activeStart": -1,
+          "activeEnd": -1,
+          "remaining": 15,
+          "regName": "V0.4S / V1.4S (Chưa nạp)",
+          "asmOp": "alias simd_width = 4  # Plan: 4, 4, 4 -> 2 -> 1",
+          "dispatches": 0,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "1",
+              "status": "INIT"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "2",
+              "status": "INIT"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "3",
+              "status": "INIT"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "4",
+              "status": "INIT"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "5",
+              "status": "INIT"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "6",
+              "status": "INIT"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "0",
+              "status": "INIT"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "1",
+              "status": "INIT"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "2",
+              "status": "INIT"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "3",
+              "status": "INIT"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Thân nhịp 1: compute_chunk[width=4](idx=0)",
+          "explanation": "Nạp 16 byte đầu từ x[0..3] và y[0..3] (0x2000..0x200C) vào thanh ghi v0.4s và v1.4s. Lệnh ARM fmla.4s cập nhật 4 phần tử đầu thành [2.5, 5.0, 7.5, 10.0], còn lại 11 phần tử.",
+          "archName": "ARM64 NEON (V 128-bit)",
+          "simdWidth": 4,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 4,
+          "activeStart": 0,
+          "activeEnd": 4,
+          "remaining": 11,
+          "regName": "V1.4S (4 lanes x 32-bit = 128-bit)",
+          "asmOp": "fmla v1.4s, v0.4s, v2.s[0]  ; [0..3]",
+          "dispatches": 1,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "3",
+              "status": "INIT"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "4",
+              "status": "INIT"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "5",
+              "status": "INIT"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "6",
+              "status": "INIT"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "0",
+              "status": "INIT"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "1",
+              "status": "INIT"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "2",
+              "status": "INIT"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "3",
+              "status": "INIT"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Thân nhịp 2–3: compute_chunk[width=4](idx=4, idx=8)",
+          "explanation": "Vòng lặp thân chạy tiếp hai nhịp width = 4 tại idx = 4 (0x2010..0x201C) và idx = 8 (0x2020..0x202C). Sau khi hoàn thành 12 phần tử, vòng thân kết thúc và chỉ còn đúng 3 phần tử dư.",
+          "archName": "ARM64 NEON (V 128-bit)",
+          "simdWidth": 4,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 4,
+          "activeStart": 4,
+          "activeEnd": 12,
+          "remaining": 3,
+          "regName": "V1.4S (2x4 lanes = 8 phần tử)",
+          "asmOp": "fmla v1.4s, v0.4s, v2.s[0]  ; [4..7] & [8..11]",
+          "dispatches": 3,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "DONE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "4",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "7",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "10",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "13",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "10",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "13",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "16",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "19",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Phần dư lũy thừa 2: compute_chunk[width=2](idx=12)",
+          "explanation": "Với phần dư 3, Mojo phát lệnh SIMD 64-bit fmla v1.2s xử lý cặp y[12..13] tại 0x2030..0x2034. Hai giá trị mới 3.0 và 6.0 được ghi xuống bộ nhớ, chỉ còn 1 phần tử cuối.",
+          "archName": "ARM64 NEON (V 128-bit)",
+          "simdWidth": 4,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 2,
+          "activeStart": 12,
+          "activeEnd": 14,
+          "remaining": 1,
+          "regName": "V1.2S (2 lanes = 64-bit)",
+          "asmOp": "fmla v1.2s, v0.2s, v2.s[0]  ; 2-lane tail",
+          "dispatches": 4,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "DONE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "4",
+              "status": "DONE"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "7",
+              "status": "DONE"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "16",
+              "status": "DONE"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "19",
+              "status": "DONE"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "3",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "6",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Phần dư cuối: compute_chunk[width=1](idx=14) → Hoàn tất",
+          "explanation": "Phần tử y[14] tại 0x2038 chạy qua lệnh vô hướng fmadd s1, s0, s2, s1 tạo ra 8.0. Tổng cộng mất 5 nhịp FMA trên cùng một mã nguồn Mojo duy nhất mà không cần viết #ifdef cho ARM.",
+          "archName": "ARM64 NEON (V 128-bit)",
+          "simdWidth": 4,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 1,
+          "activeStart": 14,
+          "activeEnd": 15,
+          "remaining": 0,
+          "regName": "S1 (1 lane = 32-bit)",
+          "asmOp": "fmadd s1, s0, s2, s1  ; Scalar tail [14]",
+          "dispatches": 5,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "DONE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "4",
+              "status": "DONE"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "7",
+              "status": "DONE"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "16",
+              "status": "DONE"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "19",
+              "status": "DONE"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "3",
+              "status": "DONE"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "6",
+              "status": "DONE"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "8",
+              "status": "ACTIVE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "avx512",
+      "label": "AVX-512 (width=16, n<16)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "simdwidthof = 16 (AVX-512 ZMM) nhưng n = 15 < 16!",
+          "explanation": "Thanh ghi ZMM 512-bit chứa tối đa 16 Float32 (64 byte), lớn hơn độ dài mảng n = 15. Để tránh đọc lố bộ nhớ ở 0x103C, vectorize cho vòng thân w = 16 chạy 0 lần và nhảy thẳng xuống chuỗi phần dư [8, 4, 2, 1].",
+          "archName": "x86-64 AVX-512 (ZMM 512-bit)",
+          "simdWidth": 16,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 0,
+          "activeStart": -1,
+          "activeEnd": -1,
+          "remaining": 15,
+          "regName": "ZMM0 bỏ qua (15 < 16 -> 0x103C an toàn)",
+          "asmOp": "n=15 < 16: bỏ qua ZMM w=16, sang tail [8,4,2,1]",
+          "dispatches": 0,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "1",
+              "status": "INIT"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "2",
+              "status": "INIT"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "3",
+              "status": "INIT"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "4",
+              "status": "INIT"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "5",
+              "status": "INIT"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "6",
+              "status": "INIT"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "0",
+              "status": "INIT"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "1",
+              "status": "INIT"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "2",
+              "status": "INIT"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "3",
+              "status": "INIT"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Đuôi cấp 1: compute_chunk[width=8](idx=0)",
+          "explanation": "Thay vì dùng mask phức tạp trên ZMM, vectorize gọi ngay phiên bản đơn thể width = 8 xử lý [0..7] trên thanh ghi YMM. Tất cả 8 phần tử đầu biến đổi hợp lệ trong giới hạn mảng, còn dư 7.",
+          "archName": "x86-64 AVX-512 (ZMM 512-bit)",
+          "simdWidth": 16,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 8,
+          "activeStart": 0,
+          "activeEnd": 8,
+          "remaining": 7,
+          "regName": "YMM0 (nửa thấp ZMM0, 256-bit)",
+          "asmOp": "vfmadd213ps ymm1, ymm0, ymm2  ; Safe 8-wide",
+          "dispatches": 1,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "4",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "7",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "10",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "13",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "0",
+              "status": "INIT"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "1",
+              "status": "INIT"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "2",
+              "status": "INIT"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "3",
+              "status": "INIT"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Đuôi cấp 2: compute_chunk[width=4](idx=8)",
+          "explanation": "Phần dư 7 được gọt tiếp 4 phần tử tại y[8..11] (0x2020..0x202C) qua phiên bản width = 4 trên XMM. Hiệu năng xử lý lát cắt khớp sát ranh giới thực của dữ liệu mà không lãng phí làn trống.",
+          "archName": "x86-64 AVX-512 (ZMM 512-bit)",
+          "simdWidth": 16,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 4,
+          "activeStart": 8,
+          "activeEnd": 12,
+          "remaining": 3,
+          "regName": "XMM0 (128-bit)",
+          "asmOp": "vfmadd213ps xmm1, xmm0, xmm2  ; Safe 4-wide",
+          "dispatches": 2,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "DONE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "4",
+              "status": "DONE"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "7",
+              "status": "DONE"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "10",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "13",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "16",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "19",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "0.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "1.5",
+              "status": "INIT"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Đuôi cấp 3: compute_chunk[width=2](idx=12)",
+          "explanation": "Cặp phần tử y[12..13] được nạp vào 64 bit thấp và tính FMA ra [3.0, 6.0]. Các tham số [width: Int] ở bước 2, 3, 4 đều là hằng số biên dịch chứ không phải biến runtime.",
+          "archName": "x86-64 AVX-512 (ZMM 512-bit)",
+          "simdWidth": 16,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 2,
+          "activeStart": 12,
+          "activeEnd": 14,
+          "remaining": 1,
+          "regName": "XMM0[63:0] (64-bit)",
+          "asmOp": "vmovsd + vfmadd213ps (2-lane tail)",
+          "dispatches": 3,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "DONE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "4",
+              "status": "DONE"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "7",
+              "status": "DONE"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "16",
+              "status": "DONE"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "19",
+              "status": "DONE"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "3",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "6",
+              "status": "ACTIVE"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "2",
+              "status": "INIT"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Đuôi cấp 4: compute_chunk[width=1](idx=14) → An toàn 100%",
+          "explanation": "Phần tử cuối cùng tại 0x2038 cho kết quả 8.0 qua lệnh vô hướng vfmadd213ss. Không hề xảy ra truy cập ngoài biên 0x203C dù thanh ghi đích hỗ trợ tới 16 làn rộng.",
+          "archName": "x86-64 AVX-512 (ZMM 512-bit)",
+          "simdWidth": 16,
+          "n": 15,
+          "aVal": "2.0",
+          "chunkWidth": 1,
+          "activeStart": 14,
+          "activeEnd": 15,
+          "remaining": 0,
+          "regName": "XMM0[31:0] (32-bit)",
+          "asmOp": "vfmadd213ss xmm1, xmm0, xmm2  ; Safe [14]",
+          "dispatches": 4,
+          "cells": [
+            {
+              "idx": 0,
+              "offsetHex": "0x2000",
+              "xVal": "1",
+              "yVal": "2.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 1,
+              "offsetHex": "0x2004",
+              "xVal": "2",
+              "yVal": "5",
+              "status": "DONE"
+            },
+            {
+              "idx": 2,
+              "offsetHex": "0x2008",
+              "xVal": "3",
+              "yVal": "7.5",
+              "status": "DONE"
+            },
+            {
+              "idx": 3,
+              "offsetHex": "0x200C",
+              "xVal": "4",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 4,
+              "offsetHex": "0x2010",
+              "xVal": "0.5",
+              "yVal": "4",
+              "status": "DONE"
+            },
+            {
+              "idx": 5,
+              "offsetHex": "0x2014",
+              "xVal": "1.5",
+              "yVal": "7",
+              "status": "DONE"
+            },
+            {
+              "idx": 6,
+              "offsetHex": "0x2018",
+              "xVal": "2.5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 7,
+              "offsetHex": "0x201C",
+              "xVal": "3.5",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 8,
+              "offsetHex": "0x2020",
+              "xVal": "5",
+              "yVal": "10",
+              "status": "DONE"
+            },
+            {
+              "idx": 9,
+              "offsetHex": "0x2024",
+              "xVal": "6",
+              "yVal": "13",
+              "status": "DONE"
+            },
+            {
+              "idx": 10,
+              "offsetHex": "0x2028",
+              "xVal": "7",
+              "yVal": "16",
+              "status": "DONE"
+            },
+            {
+              "idx": 11,
+              "offsetHex": "0x202C",
+              "xVal": "8",
+              "yVal": "19",
+              "status": "DONE"
+            },
+            {
+              "idx": 12,
+              "offsetHex": "0x2030",
+              "xVal": "1.25",
+              "yVal": "3",
+              "status": "DONE"
+            },
+            {
+              "idx": 13,
+              "offsetHex": "0x2034",
+              "xVal": "2.25",
+              "yVal": "6",
+              "status": "DONE"
+            },
+            {
+              "idx": 14,
+              "offsetHex": "0x2038",
+              "xVal": "3",
+              "yVal": "8",
+              "status": "ACTIVE"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Khởi tạo & Suy diễn simdwidthof = 8 (AVX2 256-bit)",
+      "explanation": "Tại compile-time, simdwidthof[DType.float32]() trả về 8 tương ứng thanh ghi YMM 256-bit chứa 8 phần tử Float32 (32 byte). Với n = 15, vectorize lập kế hoạch đơn thể hóa thành 4 lát cắt lũy thừa 2: [8, 4, 2, 1].",
+      "archName": "x86-64 AVX2 (YMM 256-bit)",
+      "simdWidth": 8,
+      "n": 15,
+      "aVal": "2.0",
+      "chunkWidth": 0,
+      "activeStart": -1,
+      "activeEnd": -1,
+      "remaining": 15,
+      "regName": "YMM0 / YMM1 (Chưa nạp)",
+      "asmOp": "alias simd_width = 8  # Plan: 8 -> 4 -> 2 -> 1",
+      "dispatches": 0,
+      "cells": [
+        {
+          "idx": 0,
+          "offsetHex": "0x2000",
+          "xVal": "1",
+          "yVal": "0.5",
+          "status": "INIT"
+        },
+        {
+          "idx": 1,
+          "offsetHex": "0x2004",
+          "xVal": "2",
+          "yVal": "1",
+          "status": "INIT"
+        },
+        {
+          "idx": 2,
+          "offsetHex": "0x2008",
+          "xVal": "3",
+          "yVal": "1.5",
+          "status": "INIT"
+        },
+        {
+          "idx": 3,
+          "offsetHex": "0x200C",
+          "xVal": "4",
+          "yVal": "2",
+          "status": "INIT"
+        },
+        {
+          "idx": 4,
+          "offsetHex": "0x2010",
+          "xVal": "0.5",
+          "yVal": "3",
+          "status": "INIT"
+        },
+        {
+          "idx": 5,
+          "offsetHex": "0x2014",
+          "xVal": "1.5",
+          "yVal": "4",
+          "status": "INIT"
+        },
+        {
+          "idx": 6,
+          "offsetHex": "0x2018",
+          "xVal": "2.5",
+          "yVal": "5",
+          "status": "INIT"
+        },
+        {
+          "idx": 7,
+          "offsetHex": "0x201C",
+          "xVal": "3.5",
+          "yVal": "6",
+          "status": "INIT"
+        },
+        {
+          "idx": 8,
+          "offsetHex": "0x2020",
+          "xVal": "5",
+          "yVal": "0",
+          "status": "INIT"
+        },
+        {
+          "idx": 9,
+          "offsetHex": "0x2024",
+          "xVal": "6",
+          "yVal": "1",
+          "status": "INIT"
+        },
+        {
+          "idx": 10,
+          "offsetHex": "0x2028",
+          "xVal": "7",
+          "yVal": "2",
+          "status": "INIT"
+        },
+        {
+          "idx": 11,
+          "offsetHex": "0x202C",
+          "xVal": "8",
+          "yVal": "3",
+          "status": "INIT"
+        },
+        {
+          "idx": 12,
+          "offsetHex": "0x2030",
+          "xVal": "1.25",
+          "yVal": "0.5",
+          "status": "INIT"
+        },
+        {
+          "idx": 13,
+          "offsetHex": "0x2034",
+          "xVal": "2.25",
+          "yVal": "1.5",
+          "status": "INIT"
+        },
+        {
+          "idx": 14,
+          "offsetHex": "0x2038",
+          "xVal": "3",
+          "yVal": "2",
+          "status": "INIT"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Thân vector chính: compute_chunk[width=8](idx=0)",
+      "explanation": "Thanh ghi YMM0 nạp 32 byte từ x[0..7] (0x1000..0x101C) và YMM1 nạp y[0..7] (0x2000..0x201C). Một lệnh phần cứng vfmadd213ps tính song song cả 8 phép a*x+y và ghi đè lại mảng y, còn dư 7 phần tử.",
+      "archName": "x86-64 AVX2 (YMM 256-bit)",
+      "simdWidth": 8,
+      "n": 15,
+      "aVal": "2.0",
+      "chunkWidth": 8,
+      "activeStart": 0,
+      "activeEnd": 8,
+      "remaining": 7,
+      "regName": "YMM0 (8 lanes x 32-bit = 256-bit)",
+      "asmOp": "vfmadd213ps ymm1, ymm0, ymm2  ; 8x Float32 FMA",
+      "dispatches": 1,
+      "cells": [
+        {
+          "idx": 0,
+          "offsetHex": "0x2000",
+          "xVal": "1",
+          "yVal": "2.5",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 1,
+          "offsetHex": "0x2004",
+          "xVal": "2",
+          "yVal": "5",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 2,
+          "offsetHex": "0x2008",
+          "xVal": "3",
+          "yVal": "7.5",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 3,
+          "offsetHex": "0x200C",
+          "xVal": "4",
+          "yVal": "10",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 4,
+          "offsetHex": "0x2010",
+          "xVal": "0.5",
+          "yVal": "4",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 5,
+          "offsetHex": "0x2014",
+          "xVal": "1.5",
+          "yVal": "7",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 6,
+          "offsetHex": "0x2018",
+          "xVal": "2.5",
+          "yVal": "10",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 7,
+          "offsetHex": "0x201C",
+          "xVal": "3.5",
+          "yVal": "13",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 8,
+          "offsetHex": "0x2020",
+          "xVal": "5",
+          "yVal": "0",
+          "status": "INIT"
+        },
+        {
+          "idx": 9,
+          "offsetHex": "0x2024",
+          "xVal": "6",
+          "yVal": "1",
+          "status": "INIT"
+        },
+        {
+          "idx": 10,
+          "offsetHex": "0x2028",
+          "xVal": "7",
+          "yVal": "2",
+          "status": "INIT"
+        },
+        {
+          "idx": 11,
+          "offsetHex": "0x202C",
+          "xVal": "8",
+          "yVal": "3",
+          "status": "INIT"
+        },
+        {
+          "idx": 12,
+          "offsetHex": "0x2030",
+          "xVal": "1.25",
+          "yVal": "0.5",
+          "status": "INIT"
+        },
+        {
+          "idx": 13,
+          "offsetHex": "0x2034",
+          "xVal": "2.25",
+          "yVal": "1.5",
+          "status": "INIT"
+        },
+        {
+          "idx": 14,
+          "offsetHex": "0x2038",
+          "xVal": "3",
+          "yVal": "2",
+          "status": "INIT"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Phần dư lũy thừa 2: compute_chunk[width=4](idx=8)",
+      "explanation": "Phần dư 7 không dùng vòng lặp vô hướng mà được tách thành lát 4 bằng hàm đơn thể compute_chunk[4]. Thanh ghi XMM 128-bit nạp y[8..11] tại 0x2020..0x202C, tính 4 phép FMA và để lại phần dư 3.",
+      "archName": "x86-64 AVX2 (YMM 256-bit)",
+      "simdWidth": 8,
+      "n": 15,
+      "aVal": "2.0",
+      "chunkWidth": 4,
+      "activeStart": 8,
+      "activeEnd": 12,
+      "remaining": 3,
+      "regName": "XMM0 (4 lanes x 32-bit = 128-bit)",
+      "asmOp": "vfmadd213ps xmm1, xmm0, xmm2  ; 4x Float32 tail",
+      "dispatches": 2,
+      "cells": [
+        {
+          "idx": 0,
+          "offsetHex": "0x2000",
+          "xVal": "1",
+          "yVal": "2.5",
+          "status": "DONE"
+        },
+        {
+          "idx": 1,
+          "offsetHex": "0x2004",
+          "xVal": "2",
+          "yVal": "5",
+          "status": "DONE"
+        },
+        {
+          "idx": 2,
+          "offsetHex": "0x2008",
+          "xVal": "3",
+          "yVal": "7.5",
+          "status": "DONE"
+        },
+        {
+          "idx": 3,
+          "offsetHex": "0x200C",
+          "xVal": "4",
+          "yVal": "10",
+          "status": "DONE"
+        },
+        {
+          "idx": 4,
+          "offsetHex": "0x2010",
+          "xVal": "0.5",
+          "yVal": "4",
+          "status": "DONE"
+        },
+        {
+          "idx": 5,
+          "offsetHex": "0x2014",
+          "xVal": "1.5",
+          "yVal": "7",
+          "status": "DONE"
+        },
+        {
+          "idx": 6,
+          "offsetHex": "0x2018",
+          "xVal": "2.5",
+          "yVal": "10",
+          "status": "DONE"
+        },
+        {
+          "idx": 7,
+          "offsetHex": "0x201C",
+          "xVal": "3.5",
+          "yVal": "13",
+          "status": "DONE"
+        },
+        {
+          "idx": 8,
+          "offsetHex": "0x2020",
+          "xVal": "5",
+          "yVal": "10",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 9,
+          "offsetHex": "0x2024",
+          "xVal": "6",
+          "yVal": "13",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 10,
+          "offsetHex": "0x2028",
+          "xVal": "7",
+          "yVal": "16",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 11,
+          "offsetHex": "0x202C",
+          "xVal": "8",
+          "yVal": "19",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 12,
+          "offsetHex": "0x2030",
+          "xVal": "1.25",
+          "yVal": "0.5",
+          "status": "INIT"
+        },
+        {
+          "idx": 13,
+          "offsetHex": "0x2034",
+          "xVal": "2.25",
+          "yVal": "1.5",
+          "status": "INIT"
+        },
+        {
+          "idx": 14,
+          "offsetHex": "0x2038",
+          "xVal": "3",
+          "yVal": "2",
+          "status": "INIT"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Phần dư lũy thừa 2: compute_chunk[width=2](idx=12)",
+      "explanation": "Với 3 phần tử còn lại, vectorize tiếp tục hạ bậc xuống width = 2 (64-bit) xử lý cặp y[12..13] tại 0x2030..0x2034. Hai giá trị 3.0 và 6.0 được cập nhật trong một lượt mà không rẽ nhánh kiểm tra biên.",
+      "archName": "x86-64 AVX2 (YMM 256-bit)",
+      "simdWidth": 8,
+      "n": 15,
+      "aVal": "2.0",
+      "chunkWidth": 2,
+      "activeStart": 12,
+      "activeEnd": 14,
+      "remaining": 1,
+      "regName": "XMM0[63:0] (2 lanes = 64-bit)",
+      "asmOp": "vmovsd + vfmadd213ps (2-lane maskless)",
+      "dispatches": 3,
+      "cells": [
+        {
+          "idx": 0,
+          "offsetHex": "0x2000",
+          "xVal": "1",
+          "yVal": "2.5",
+          "status": "DONE"
+        },
+        {
+          "idx": 1,
+          "offsetHex": "0x2004",
+          "xVal": "2",
+          "yVal": "5",
+          "status": "DONE"
+        },
+        {
+          "idx": 2,
+          "offsetHex": "0x2008",
+          "xVal": "3",
+          "yVal": "7.5",
+          "status": "DONE"
+        },
+        {
+          "idx": 3,
+          "offsetHex": "0x200C",
+          "xVal": "4",
+          "yVal": "10",
+          "status": "DONE"
+        },
+        {
+          "idx": 4,
+          "offsetHex": "0x2010",
+          "xVal": "0.5",
+          "yVal": "4",
+          "status": "DONE"
+        },
+        {
+          "idx": 5,
+          "offsetHex": "0x2014",
+          "xVal": "1.5",
+          "yVal": "7",
+          "status": "DONE"
+        },
+        {
+          "idx": 6,
+          "offsetHex": "0x2018",
+          "xVal": "2.5",
+          "yVal": "10",
+          "status": "DONE"
+        },
+        {
+          "idx": 7,
+          "offsetHex": "0x201C",
+          "xVal": "3.5",
+          "yVal": "13",
+          "status": "DONE"
+        },
+        {
+          "idx": 8,
+          "offsetHex": "0x2020",
+          "xVal": "5",
+          "yVal": "10",
+          "status": "DONE"
+        },
+        {
+          "idx": 9,
+          "offsetHex": "0x2024",
+          "xVal": "6",
+          "yVal": "13",
+          "status": "DONE"
+        },
+        {
+          "idx": 10,
+          "offsetHex": "0x2028",
+          "xVal": "7",
+          "yVal": "16",
+          "status": "DONE"
+        },
+        {
+          "idx": 11,
+          "offsetHex": "0x202C",
+          "xVal": "8",
+          "yVal": "19",
+          "status": "DONE"
+        },
+        {
+          "idx": 12,
+          "offsetHex": "0x2030",
+          "xVal": "1.25",
+          "yVal": "3",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 13,
+          "offsetHex": "0x2034",
+          "xVal": "2.25",
+          "yVal": "6",
+          "status": "ACTIVE"
+        },
+        {
+          "idx": 14,
+          "offsetHex": "0x2038",
+          "xVal": "3",
+          "yVal": "2",
+          "status": "INIT"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Phần dư cuối: compute_chunk[width=1](idx=14) → Hoàn tất",
+      "explanation": "Phần tử cuối y[14] tại 0x2038 chạy qua compute_chunk[1] bằng lệnh vô hướng vfmadd213ss cho kết quả 8.0. Toàn bộ 15 phần tử chỉ tốn đúng 4 nhịp FMA thay vì 15 vòng lặp truyền thống.",
+      "archName": "x86-64 AVX2 (YMM 256-bit)",
+      "simdWidth": 8,
+      "n": 15,
+      "aVal": "2.0",
+      "chunkWidth": 1,
+      "activeStart": 14,
+      "activeEnd": 15,
+      "remaining": 0,
+      "regName": "XMM0[31:0] (1 lane = 32-bit)",
+      "asmOp": "vfmadd213ss xmm1, xmm0, xmm2  ; Scalar tail [14]",
+      "dispatches": 4,
+      "cells": [
+        {
+          "idx": 0,
+          "offsetHex": "0x2000",
+          "xVal": "1",
+          "yVal": "2.5",
+          "status": "DONE"
+        },
+        {
+          "idx": 1,
+          "offsetHex": "0x2004",
+          "xVal": "2",
+          "yVal": "5",
+          "status": "DONE"
+        },
+        {
+          "idx": 2,
+          "offsetHex": "0x2008",
+          "xVal": "3",
+          "yVal": "7.5",
+          "status": "DONE"
+        },
+        {
+          "idx": 3,
+          "offsetHex": "0x200C",
+          "xVal": "4",
+          "yVal": "10",
+          "status": "DONE"
+        },
+        {
+          "idx": 4,
+          "offsetHex": "0x2010",
+          "xVal": "0.5",
+          "yVal": "4",
+          "status": "DONE"
+        },
+        {
+          "idx": 5,
+          "offsetHex": "0x2014",
+          "xVal": "1.5",
+          "yVal": "7",
+          "status": "DONE"
+        },
+        {
+          "idx": 6,
+          "offsetHex": "0x2018",
+          "xVal": "2.5",
+          "yVal": "10",
+          "status": "DONE"
+        },
+        {
+          "idx": 7,
+          "offsetHex": "0x201C",
+          "xVal": "3.5",
+          "yVal": "13",
+          "status": "DONE"
+        },
+        {
+          "idx": 8,
+          "offsetHex": "0x2020",
+          "xVal": "5",
+          "yVal": "10",
+          "status": "DONE"
+        },
+        {
+          "idx": 9,
+          "offsetHex": "0x2024",
+          "xVal": "6",
+          "yVal": "13",
+          "status": "DONE"
+        },
+        {
+          "idx": 10,
+          "offsetHex": "0x2028",
+          "xVal": "7",
+          "yVal": "16",
+          "status": "DONE"
+        },
+        {
+          "idx": 11,
+          "offsetHex": "0x202C",
+          "xVal": "8",
+          "yVal": "19",
+          "status": "DONE"
+        },
+        {
+          "idx": 12,
+          "offsetHex": "0x2030",
+          "xVal": "1.25",
+          "yVal": "3",
+          "status": "DONE"
+        },
+        {
+          "idx": 13,
+          "offsetHex": "0x2034",
+          "xVal": "2.25",
+          "yVal": "6",
+          "status": "DONE"
+        },
+        {
+          "idx": 14,
+          "offsetHex": "0x2038",
+          "xVal": "3",
+          "yVal": "8",
+          "status": "ACTIVE"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || cv["--bg"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || cv["--surface"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard || tokens.card);
+  setVar("--text", cv["--text-primary"] || cv["--text"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || cv["--muted"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || cv["--border"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-midx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.midx);
+      state.stepIdx = 0;
+      if ("selectedIdx" in state) state.selectedIdx = null;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    if ("selectedIdx" in state) state.selectedIdx = null;
+    renderAll();
+  });
+}
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+  selectedIdx: null,
+};
+
+function renderStep(st) {
+  const svgParts = [];
+  const cells = st.cells || [];
+
+  // 1. Assembly / Lowered instruction pill
+  svgParts.push(`<rect x="10" y="8" width="400" height="28" rx="7" fill="var(--code-bg)"/>`);
+  svgParts.push(`<text x="18" y="25" fill="var(--code-text)" font-family="ui-monospace,monospace" font-size="10.2" font-weight="600">${esc(st.asmOp)}</text>`);
+
+  // 2. Hardware SIMD Register Box
+  svgParts.push(`<rect x="10" y="42" width="400" height="74" rx="9" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="18" y="57" fill="var(--muted)" font-size="10" font-weight="700">THANH GHI SIMD: ${esc(st.regName)}</text>`);
+
+  if (st.chunkWidth > 0) {
+    const laneCount = st.chunkWidth;
+    const laneGap = 4;
+    const availW = 384;
+    const laneW = Math.floor((availW - (laneCount - 1) * laneGap) / laneCount);
+    const totalW = laneCount * laneW + (laneCount - 1) * laneGap;
+    const startX = 10 + Math.round((400 - totalW) / 2);
+    const displayStart = st.activeEnd - laneCount;
+    for (let k = 0; k < laneCount; k++) {
+      const ci = displayStart + k;
+      const cell = cells[ci];
+      const lx = startX + k * (laneW + laneGap);
+      svgParts.push(`<rect x="${lx}" y="65" width="${laneW}" height="42" rx="5" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.3"/>`);
+      if (cell) {
+        svgParts.push(`<text x="${lx + laneW / 2}" y="78" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8.5">x[${ci}]=${esc(cell.xVal)}</text>`);
+        svgParts.push(`<text x="${lx + laneW / 2}" y="94" text-anchor="middle" fill="var(--accent)" font-family="ui-monospace,monospace" font-size="${laneCount >= 8 ? 9.5 : 11}" font-weight="700">→ ${esc(cell.yVal)}</text>`);
+        svgParts.push(`<text x="${lx + laneW / 2}" y="104" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="7.5">lane ${k}</text>`);
+      }
+    }
+  } else {
+    svgParts.push(`<rect x="18" y="65" width="384" height="42" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-dasharray="4 3"/>`);
+    const msg = st.simdWidth > st.n
+      ? `n=${st.n} < width=${st.simdWidth}: Bỏ qua vòng ZMM, rẽ đuôi [8→4→2→1]`
+      : `Chuẩn bị nạp simdwidthof=${st.simdWidth} làn Float32 cho vectorize (n=${st.n})`;
+    svgParts.push(`<text x="210" y="90" text-anchor="middle" fill="var(--text)" font-size="10.2" font-weight="600">${esc(msg)}</text>`);
+  }
+
+  // 3. Contiguous Array y[0..14] (2 rows of 8 cells)
+  svgParts.push(`<rect x="10" y="124" width="400" height="162" rx="9" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="18" y="140" fill="var(--muted)" font-size="10" font-weight="700">BỘ NHỚ LIÊN TIẾP y[0..14] (0x2000..0x2038, FMA: y = 2.0*x + y)</text>`);
+
+  const cols = 8;
+  const cw = 44;
+  const ch = 58;
+  const cgap = 4;
+  const rx0 = 20;
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i];
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    const cx = rx0 + col * (cw + cgap);
+    const cy = 148 + row * (ch + 8);
+    const isSel = state.selectedIdx === i;
+    let bg = "var(--surface)";
+    let bd = "var(--border)";
+    let sw = 1;
+    if (c.status === "ACTIVE") {
+      bg = "var(--accent-soft)";
+      bd = "var(--accent)";
+      sw = 1.8;
+    } else if (c.status === "DONE") {
+      bg = "var(--ok-bg)";
+      bd = "var(--ok-fg)";
+      sw = 1.2;
+    }
+    if (isSel) {
+      bd = "var(--text)";
+      sw = 2.2;
+    }
+    svgParts.push(`<g class="scell" data-idx="${i}" style="cursor:pointer;">`);
+    svgParts.push(`<rect x="${cx}" y="${cy}" width="${cw}" height="${ch}" rx="6" fill="${bg}" stroke="${bd}" stroke-width="${sw}"/>`);
+    svgParts.push(`<text x="${cx + cw / 2}" y="${cy + 12}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8">[${i}]</text>`);
+    svgParts.push(`<text x="${cx + cw / 2}" y="${cy + 24}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="7.8">+${(i * 4).toString(16).padStart(2, "0").toUpperCase()}</text>`);
+    svgParts.push(`<text x="${cx + cw / 2}" y="${cy + 40}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="11" font-weight="700">${esc(c.yVal)}</text>`);
+    svgParts.push(`<text x="${cx + cw / 2}" y="${cy + 52}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="7.5">x=${esc(c.xVal)}</text>`);
+    svgParts.push(`</g>`);
+  }
+
+  // Slot [15] OOB sentinel cell
+  const oobX = rx0 + 7 * (cw + cgap);
+  const oobY = 148 + 1 * (ch + 8);
+  svgParts.push(`<rect x="${oobX}" y="${oobY}" width="${cw}" height="${ch}" rx="6" fill="var(--bg)" stroke="var(--warn-fg)" stroke-dasharray="3 2"/>`);
+  svgParts.push(`<text x="${oobX + cw / 2}" y="${oobY + 18}" text-anchor="middle" fill="var(--warn-fg)" font-family="ui-monospace,monospace" font-size="8" font-weight="700">[15]</text>`);
+  svgParts.push(`<text x="${oobX + cw / 2}" y="${oobY + 33}" text-anchor="middle" fill="var(--warn-fg)" font-size="8.5" font-weight="700">OOB</text>`);
+  svgParts.push(`<text x="${oobX + cw / 2}" y="${oobY + 46}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="7.2">0x203C</text>`);
+
+  const svgEl = document.getElementById("lab-svg");
+  svgEl.setAttribute("viewBox", "0 0 420 294");
+  svgEl.innerHTML = svgParts.join("");
+
+  svgEl.querySelectorAll(".scell").forEach((g) => {
+    g.addEventListener("click", () => {
+      state.selectedIdx = Number(g.dataset.idx);
+      renderAll();
+    });
+  });
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+
+  const selIdx = state.selectedIdx !== null ? state.selectedIdx : (st.activeStart >= 0 ? st.activeStart : 0);
+  const sc = cells[selIdx] || cells[0];
+  const xAddr = `0x${(0x1000 + selIdx * 4).toString(16).toUpperCase()}`;
+  const chunkInfo = st.chunkWidth > 0
+    ? `compute_chunk[width=${st.chunkWidth}](idx=${st.activeStart}) → [${st.activeStart}..${st.activeEnd - 1}]`
+    : `Chưa thực thi lát cắt (n=${st.n}, simdwidthof=${st.simdWidth})`;
+
+  const rows = [
+    ["Kiến trúc & Độ rộng", `${st.archName} | simdwidthof = ${st.simdWidth}`],
+    ["Lát cắt Monomorphized", chunkInfo],
+    ["Lệnh FMA & Thanh ghi", `${st.regName} | Đã gọi ${st.dispatches} lần`],
+    ["Phần tử còn lại (Tail)", `${st.remaining} / ${st.n} phần tử`],
+    [`Ô [${selIdx}] (Nhấn ô để soi)`, `x[${selIdx}] @ ${xAddr} = ${sc.xVal} | y[${selIdx}] @ ${sc.offsetHex} = ${sc.yVal}`],
+  ];
+  document.getElementById("state-tbody").innerHTML = rows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const steps = currentSteps();
+  renderStep(steps[state.stepIdx] || steps[0]);
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

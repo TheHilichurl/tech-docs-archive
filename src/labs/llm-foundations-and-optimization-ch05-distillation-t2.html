@@ -1,0 +1,1966 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chưng cất Tri thức: Softmax Nhiệt độ T & Hệ số T²</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-height: 42px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 330" role="img" aria-label="Chưng cất Tri thức: Softmax Nhiệt độ T & Hệ số T²"></svg>
+      </div>
+      <p class="hint-note">Chú ý: Chuyển sang chế độ 'Quên nhân T²' ở Bước 4–5 để quan sát tín hiệu từ giáo viên bị co nhỏ 100× và biến mất như thế nào.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Chưng cất Tri thức: Softmax Nhiệt độ T & Hệ số T²",
+  "subtitle": "Giải phẫu Dark Knowledge, suy giảm gradient 1/T² và bẫy quên nhân T² trong KL Divergence",
+  "archSummary": "4 lớp (Mèo, Chó, Cáo, Xe tải) | α = 0.7 | Teacher đóng băng | Student z₀",
+  "modes": [
+    {
+      "id": "kd-with-t2",
+      "label": "Chuẩn: T=10, Có nhân T² (×100)",
+      "T": 10,
+      "useT2Scale": true,
+      "t2Mult": 100.0,
+      "softSharePct": 87.6,
+      "hardSharePct": 12.4,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Logit thô Giáo viên (v) & Học trò (z) [Trung bình = 0]",
+          "explanation": "Giáo viên (đóng băng) xuất logit chuẩn hóa về 0: v = [5.0, -1.0, 1.5, -5.5] — lớp 'Cáo' (1.5) cao hơn hẳn 'Xe tải' (-5.5). Học trò bắt đầu tại z₀ = [1.0, 0.0, -0.5, -0.5], còn nhãn cứng one-hot y = [1, 0, 0, 0] xóa sạch mọi phân biệt giữa 'Cáo', 'Chó' và 'Xe tải'.",
+          "phase": "Logits (Trước Softmax)",
+          "T": 1,
+          "t2Mult": 100.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.0,
+            0.0,
+            -0.5,
+            -0.5
+          ],
+          "pTeacher": [
+            0.96833,
+            0.0024,
+            0.02924,
+            3e-05
+          ],
+          "qStudent": [
+            0.55123,
+            0.20278,
+            0.123,
+            0.123
+          ],
+          "gradSoftRaw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftTaylor": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradHardWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradTotal": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "softSharePct": 0.0,
+          "hardSharePct": 0.0,
+          "klValue": 0.0,
+          "foxToTruckRatio": 1096.6,
+          "warning": ""
+        },
+        {
+          "step": 2,
+          "title": "Softmax Nhiệt độ T = 10: Mở khóa Tri thức Ẩn",
+          "explanation": "Chia logit cho T = 10 làm phẳng phân phối thành P⁽¹⁰⁾ = [0.384, 0.211, 0.271, 0.134]: 'Cáo' (27.1%) cao hơn 'Xe tải' (13.4%) gấp 2.01×. Tín hiệu xác suất trên các lớp sai này chính là 'Tri thức ẩn' (Dark Knowledge) giúp học trò tổng quát hóa vượt trội.",
+          "phase": "Temperature Softmax (T=10)",
+          "T": 10,
+          "t2Mult": 100.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.0,
+            0.0,
+            -0.5,
+            -0.5
+          ],
+          "pTeacher": [
+            0.38411,
+            0.2108,
+            0.27068,
+            0.13441
+          ],
+          "qStudent": [
+            0.27577,
+            0.24952,
+            0.23735,
+            0.23735
+          ],
+          "gradSoftRaw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftTaylor": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradHardWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradTotal": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "softSharePct": 0.0,
+          "hardSharePct": 0.0,
+          "klValue": 0.0509,
+          "foxToTruckRatio": 2.01,
+          "warning": ""
+        },
+        {
+          "step": 3,
+          "title": "Đạo hàm KL Divergence & Suy giảm Gradient 1/T²",
+          "explanation": "Đạo hàm thô ∂D_KL/∂z = (1/T)(q⁽ᵀ⁾ − p⁽ᵀ⁾) có chuẩn L2 chỉ đạt 0.01579, xấp xỉ rất sát công thức Taylor (z−v)/(N·T²) (chuẩn 0.01696). Hai nhân tử 1/T từ quy tắc dây chuyền và chênh lệch xác suất khiến gradient suy giảm đúng T² = 100 lần.",
+          "phase": "Gradient Nhãn mềm thô (Chưa nhân T²)",
+          "T": 10,
+          "t2Mult": 100.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.0,
+            0.0,
+            -0.5,
+            -0.5
+          ],
+          "pTeacher": [
+            0.38411,
+            0.2108,
+            0.27068,
+            0.13441
+          ],
+          "qStudent": [
+            0.27577,
+            0.24952,
+            0.23735,
+            0.23735
+          ],
+          "gradSoftRaw": [
+            -0.01083,
+            0.00387,
+            -0.00333,
+            0.01029
+          ],
+          "gradSoftTaylor": [
+            -0.01,
+            0.0025,
+            -0.005,
+            0.0125
+          ],
+          "gradSoftWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradHardWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradTotal": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "softSharePct": 0.0,
+          "hardSharePct": 0.0,
+          "klValue": 0.0509,
+          "foxToTruckRatio": 2.01,
+          "warning": "Gradient co nhỏ T² = 100 lần: ||∇D_KL|| = 0.01579!"
+        },
+        {
+          "step": 4,
+          "title": "Hàm mất mát Tổng hợp L_KD & Cập nhật Logit z'",
+          "explanation": "Nhân hệ số T² = 100 khôi phục chuẩn gradient nhánh mềm lên 1.1056 (chiếm 87.6% tổng lực học so với 12.4% từ nhãn cứng). Sau bước cập nhật z' = z − η∇L_KD, học trò đẩy logit 'Cáo' (-0.205) vượt hẳn 'Xe tải' (-1.636).",
+          "phase": "Combined Gradient (α=0.7, η=1.5)",
+          "T": 10,
+          "t2Mult": 100.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            2.3395,
+            -0.4978,
+            -0.2055,
+            -1.6362
+          ],
+          "pTeacher": [
+            0.38411,
+            0.2108,
+            0.27068,
+            0.13441
+          ],
+          "qStudent": [
+            0.31248,
+            0.23529,
+            0.24227,
+            0.20997
+          ],
+          "gradSoftRaw": [
+            -0.01083,
+            0.00387,
+            -0.00333,
+            0.01029
+          ],
+          "gradSoftTaylor": [
+            -0.01,
+            0.0025,
+            -0.005,
+            0.0125
+          ],
+          "gradSoftWeighted": [
+            -0.75839,
+            0.27105,
+            -0.23325,
+            0.72059
+          ],
+          "gradHardWeighted": [
+            -0.13463,
+            0.06084,
+            0.0369,
+            0.0369
+          ],
+          "gradTotal": [
+            -0.89302,
+            0.33188,
+            -0.19635,
+            0.75748
+          ],
+          "softSharePct": 87.6,
+          "hardSharePct": 12.4,
+          "klValue": 0.0262,
+          "foxToTruckRatio": 2.01,
+          "warning": ""
+        },
+        {
+          "step": 5,
+          "title": "Triển khai Suy luận (Đặt lại T = 1)",
+          "explanation": "Đặt lại T = 1 lúc suy luận, học trò đạt 86.5% cho 'Mèo' đồng thời bảo toàn thứ tự Dark Knowledge 'Cáo' (6.79%) > 'Xe tải' (1.62%) gấp 4.18×. Nhiệt độ T > 1 chỉ dùng khi huấn luyện và luôn khôi phục về T = 1 khi triển khai.",
+          "phase": "Inference (T = 1)",
+          "T": 1,
+          "t2Mult": 100.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            2.3395,
+            -0.4978,
+            -0.2055,
+            -1.6362
+          ],
+          "pTeacher": [
+            0.96833,
+            0.0024,
+            0.02924,
+            3e-05
+          ],
+          "qStudent": [
+            0.86519,
+            0.05068,
+            0.06789,
+            0.01624
+          ],
+          "gradSoftRaw": [
+            -0.01083,
+            0.00387,
+            -0.00333,
+            0.01029
+          ],
+          "gradSoftTaylor": [
+            -0.01,
+            0.0025,
+            -0.005,
+            0.0125
+          ],
+          "gradSoftWeighted": [
+            -0.75839,
+            0.27105,
+            -0.23325,
+            0.72059
+          ],
+          "gradHardWeighted": [
+            -0.13463,
+            0.06084,
+            0.0369,
+            0.0369
+          ],
+          "gradTotal": [
+            -0.89302,
+            0.33188,
+            -0.19635,
+            0.75748
+          ],
+          "softSharePct": 87.6,
+          "hardSharePct": 12.4,
+          "klValue": 0.0769,
+          "foxToTruckRatio": 4.18,
+          "warning": ""
+        }
+      ]
+    },
+    {
+      "id": "kd-no-t2",
+      "label": "Bẫy: T=10, Quên nhân T² (×1)",
+      "T": 10,
+      "useT2Scale": false,
+      "t2Mult": 1.0,
+      "softSharePct": 6.6,
+      "hardSharePct": 93.4,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Logit thô Giáo viên (v) & Học trò (z) [Trung bình = 0]",
+          "explanation": "Giáo viên (đóng băng) xuất logit chuẩn hóa về 0: v = [5.0, -1.0, 1.5, -5.5] — lớp 'Cáo' (1.5) cao hơn hẳn 'Xe tải' (-5.5). Học trò bắt đầu tại z₀ = [1.0, 0.0, -0.5, -0.5], còn nhãn cứng one-hot y = [1, 0, 0, 0] xóa sạch mọi phân biệt giữa 'Cáo', 'Chó' và 'Xe tải'.",
+          "phase": "Logits (Trước Softmax)",
+          "T": 1,
+          "t2Mult": 1.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.0,
+            0.0,
+            -0.5,
+            -0.5
+          ],
+          "pTeacher": [
+            0.96833,
+            0.0024,
+            0.02924,
+            3e-05
+          ],
+          "qStudent": [
+            0.55123,
+            0.20278,
+            0.123,
+            0.123
+          ],
+          "gradSoftRaw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftTaylor": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradHardWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradTotal": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "softSharePct": 0.0,
+          "hardSharePct": 0.0,
+          "klValue": 0.0,
+          "foxToTruckRatio": 1096.6,
+          "warning": ""
+        },
+        {
+          "step": 2,
+          "title": "Softmax Nhiệt độ T = 10: Mở khóa Tri thức Ẩn",
+          "explanation": "Chia logit cho T = 10 làm phẳng phân phối thành P⁽¹⁰⁾ = [0.384, 0.211, 0.271, 0.134]: 'Cáo' (27.1%) cao hơn 'Xe tải' (13.4%) gấp 2.01×. Tín hiệu xác suất trên các lớp sai này chính là 'Tri thức ẩn' (Dark Knowledge) giúp học trò tổng quát hóa vượt trội.",
+          "phase": "Temperature Softmax (T=10)",
+          "T": 10,
+          "t2Mult": 1.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.0,
+            0.0,
+            -0.5,
+            -0.5
+          ],
+          "pTeacher": [
+            0.38411,
+            0.2108,
+            0.27068,
+            0.13441
+          ],
+          "qStudent": [
+            0.27577,
+            0.24952,
+            0.23735,
+            0.23735
+          ],
+          "gradSoftRaw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftTaylor": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradHardWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradTotal": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "softSharePct": 0.0,
+          "hardSharePct": 0.0,
+          "klValue": 0.0509,
+          "foxToTruckRatio": 2.01,
+          "warning": ""
+        },
+        {
+          "step": 3,
+          "title": "Đạo hàm KL Divergence & Suy giảm Gradient 1/T²",
+          "explanation": "Đạo hàm thô ∂D_KL/∂z = (1/T)(q⁽ᵀ⁾ − p⁽ᵀ⁾) có chuẩn L2 chỉ đạt 0.01579, xấp xỉ rất sát công thức Taylor (z−v)/(N·T²) (chuẩn 0.01696). Hai nhân tử 1/T từ quy tắc dây chuyền và chênh lệch xác suất khiến gradient suy giảm đúng T² = 100 lần.",
+          "phase": "Gradient Nhãn mềm thô (Chưa nhân T²)",
+          "T": 10,
+          "t2Mult": 1.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.0,
+            0.0,
+            -0.5,
+            -0.5
+          ],
+          "pTeacher": [
+            0.38411,
+            0.2108,
+            0.27068,
+            0.13441
+          ],
+          "qStudent": [
+            0.27577,
+            0.24952,
+            0.23735,
+            0.23735
+          ],
+          "gradSoftRaw": [
+            -0.01083,
+            0.00387,
+            -0.00333,
+            0.01029
+          ],
+          "gradSoftTaylor": [
+            -0.01,
+            0.0025,
+            -0.005,
+            0.0125
+          ],
+          "gradSoftWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradHardWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradTotal": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "softSharePct": 0.0,
+          "hardSharePct": 0.0,
+          "klValue": 0.0509,
+          "foxToTruckRatio": 2.01,
+          "warning": "Gradient co nhỏ T² = 100 lần: ||∇D_KL|| = 0.01579!"
+        },
+        {
+          "step": 4,
+          "title": "Hàm mất mát Tổng hợp L_KD & Cập nhật Logit z'",
+          "explanation": "BẪY QUÊN NHÂN T²: Nhánh mềm chỉ đạt chuẩn 0.01106 (chiếm vỏn vẹn 6.6% lực cập nhật), để nhãn cứng áp đảo tới 93.4%! Chưng cất tri thức âm thầm sụp đổ về huấn luyện nhãn cứng thông thường mà PyTorch không hề báo lỗi.",
+          "phase": "Combined Gradient (α=0.7, η=1.5)",
+          "T": 10,
+          "t2Mult": 1.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.2133,
+            -0.0953,
+            -0.5518,
+            -0.5662
+          ],
+          "pTeacher": [
+            0.38411,
+            0.2108,
+            0.27068,
+            0.13441
+          ],
+          "qStudent": [
+            0.28149,
+            0.24696,
+            0.23594,
+            0.2356
+          ],
+          "gradSoftRaw": [
+            -0.01083,
+            0.00387,
+            -0.00333,
+            0.01029
+          ],
+          "gradSoftTaylor": [
+            -0.01,
+            0.0025,
+            -0.005,
+            0.0125
+          ],
+          "gradSoftWeighted": [
+            -0.00758,
+            0.00271,
+            -0.00233,
+            0.00721
+          ],
+          "gradHardWeighted": [
+            -0.13463,
+            0.06084,
+            0.0369,
+            0.0369
+          ],
+          "gradTotal": [
+            -0.14222,
+            0.06355,
+            0.03457,
+            0.0441
+          ],
+          "softSharePct": 6.6,
+          "hardSharePct": 93.4,
+          "klValue": 0.0478,
+          "foxToTruckRatio": 2.01,
+          "warning": "SỤP ĐỔ 100×: Nhánh giáo viên chỉ còn 6.6% tổng gradient vì quên nhân T²!"
+        },
+        {
+          "step": 5,
+          "title": "Triển khai Suy luận (Đặt lại T = 1)",
+          "explanation": "Khi suy luận ở T = 1, 'Cáo' (10.63%) và 'Xe tải' (10.48%) hầu như không phân tách (1.01×) do học trò chỉ bám theo one-hot [1, 0, 0, 0]. Hãy chọn chế độ 'Chuẩn: T=10, Có nhân T²' để thấy tác dụng bù lại 100× biên độ gradient.",
+          "phase": "Inference (T = 1)",
+          "T": 1,
+          "t2Mult": 1.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.2133,
+            -0.0953,
+            -0.5518,
+            -0.5662
+          ],
+          "pTeacher": [
+            0.96833,
+            0.0024,
+            0.02924,
+            3e-05
+          ],
+          "qStudent": [
+            0.62109,
+            0.16781,
+            0.1063,
+            0.10479
+          ],
+          "gradSoftRaw": [
+            -0.01083,
+            0.00387,
+            -0.00333,
+            0.01029
+          ],
+          "gradSoftTaylor": [
+            -0.01,
+            0.0025,
+            -0.005,
+            0.0125
+          ],
+          "gradSoftWeighted": [
+            -0.00758,
+            0.00271,
+            -0.00233,
+            0.00721
+          ],
+          "gradHardWeighted": [
+            -0.13463,
+            0.06084,
+            0.0369,
+            0.0369
+          ],
+          "gradTotal": [
+            -0.14222,
+            0.06355,
+            0.03457,
+            0.0441
+          ],
+          "softSharePct": 6.6,
+          "hardSharePct": 93.4,
+          "klValue": 0.3819,
+          "foxToTruckRatio": 1.01,
+          "warning": "SỤP ĐỔ 100×: Nhánh giáo viên chỉ còn 6.6% tổng gradient vì quên nhân T²!"
+        }
+      ]
+    },
+    {
+      "id": "kd-temp-1",
+      "label": "Nhiệt độ Thấp: T=1",
+      "T": 1,
+      "useT2Scale": true,
+      "t2Mult": 1.0,
+      "softSharePct": 68.6,
+      "hardSharePct": 31.4,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Logit thô Giáo viên (v) & Học trò (z) [Trung bình = 0]",
+          "explanation": "Giáo viên (đóng băng) xuất logit chuẩn hóa về 0: v = [5.0, -1.0, 1.5, -5.5] — lớp 'Cáo' (1.5) cao hơn hẳn 'Xe tải' (-5.5). Học trò bắt đầu tại z₀ = [1.0, 0.0, -0.5, -0.5], còn nhãn cứng one-hot y = [1, 0, 0, 0] xóa sạch mọi phân biệt giữa 'Cáo', 'Chó' và 'Xe tải'.",
+          "phase": "Logits (Trước Softmax)",
+          "T": 1,
+          "t2Mult": 1.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.0,
+            0.0,
+            -0.5,
+            -0.5
+          ],
+          "pTeacher": [
+            0.96833,
+            0.0024,
+            0.02924,
+            3e-05
+          ],
+          "qStudent": [
+            0.55123,
+            0.20278,
+            0.123,
+            0.123
+          ],
+          "gradSoftRaw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftTaylor": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradHardWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradTotal": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "softSharePct": 0.0,
+          "hardSharePct": 0.0,
+          "klValue": 0.0,
+          "foxToTruckRatio": 1096.6,
+          "warning": ""
+        },
+        {
+          "step": 2,
+          "title": "Softmax Nhiệt độ T = 1: Mở khóa Tri thức Ẩn",
+          "explanation": "Ở T = 1, Softmax giáo viên co cụm thành P⁽¹⁾ = [0.9683, 0.0024, 0.0292, 0.00003]: 'Mèo' chiếm tới 96.8%. Xác suất của các lớp sai bị ép xuống gần 0 tuyệt đối, che khuất cấu trúc tương đồng tinh tế bên trong logit giáo viên.",
+          "phase": "Temperature Softmax (T=1)",
+          "T": 1,
+          "t2Mult": 1.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.0,
+            0.0,
+            -0.5,
+            -0.5
+          ],
+          "pTeacher": [
+            0.96833,
+            0.0024,
+            0.02924,
+            3e-05
+          ],
+          "qStudent": [
+            0.55123,
+            0.20278,
+            0.123,
+            0.123
+          ],
+          "gradSoftRaw": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftTaylor": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradSoftWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradHardWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradTotal": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "softSharePct": 0.0,
+          "hardSharePct": 0.0,
+          "klValue": 0.4927,
+          "foxToTruckRatio": 1096.63,
+          "warning": "Mất Dark Knowledge: Ở T=1, phân phối giáo viên gần như đồng nhất với one-hot!"
+        },
+        {
+          "step": 3,
+          "title": "Đạo hàm KL Divergence & Suy giảm Gradient 1/T²",
+          "explanation": "Ở T = 1 (T² = 1), đạo hàm ∂D_KL/∂z = q⁽¹⁾ − p⁽¹⁾ có chuẩn L2 = 0.4879 không suy giảm, nhưng lệch xa khai triển Taylor vì giả thiết T ≫ |v| không thỏa. Tuy vậy, gradient trên 'Cáo' và 'Xe tải' chủ yếu đẩy cả hai về 0 thay vì giữ tỷ lệ tương đối.",
+          "phase": "Gradient Nhãn mềm thô (Chưa nhân T²)",
+          "T": 1,
+          "t2Mult": 1.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.0,
+            0.0,
+            -0.5,
+            -0.5
+          ],
+          "pTeacher": [
+            0.96833,
+            0.0024,
+            0.02924,
+            3e-05
+          ],
+          "qStudent": [
+            0.55123,
+            0.20278,
+            0.123,
+            0.123
+          ],
+          "gradSoftRaw": [
+            -0.41711,
+            0.20038,
+            0.09375,
+            0.12297
+          ],
+          "gradSoftTaylor": [
+            -1.0,
+            0.25,
+            -0.5,
+            1.25
+          ],
+          "gradSoftWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradHardWeighted": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "gradTotal": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "softSharePct": 0.0,
+          "hardSharePct": 0.0,
+          "klValue": 0.4927,
+          "foxToTruckRatio": 1096.63,
+          "warning": ""
+        },
+        {
+          "step": 4,
+          "title": "Hàm mất mát Tổng hợp L_KD & Cập nhật Logit z'",
+          "explanation": "Nhánh giáo viên chiếm 68.6% tổng lực học, nhưng do P⁽¹⁾ quá nhọn nên 'Cáo' (-0.654) và 'Xe tải' (-0.684) bị kéo xuống gần giống nhau. Học trò đánh mất cơ hội học quan hệ tương đồng giữa các lớp ngoài nhãn đúng.",
+          "phase": "Combined Gradient (α=0.7, η=1.5)",
+          "T": 1,
+          "t2Mult": 1.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.6399,
+            -0.3017,
+            -0.6538,
+            -0.6845
+          ],
+          "pTeacher": [
+            0.96833,
+            0.0024,
+            0.02924,
+            3e-05
+          ],
+          "qStudent": [
+            0.74504,
+            0.1069,
+            0.07517,
+            0.0729
+          ],
+          "gradSoftRaw": [
+            -0.41711,
+            0.20038,
+            0.09375,
+            0.12297
+          ],
+          "gradSoftTaylor": [
+            -1.0,
+            0.25,
+            -0.5,
+            1.25
+          ],
+          "gradSoftWeighted": [
+            -0.29197,
+            0.14027,
+            0.06563,
+            0.08608
+          ],
+          "gradHardWeighted": [
+            -0.13463,
+            0.06084,
+            0.0369,
+            0.0369
+          ],
+          "gradTotal": [
+            -0.42661,
+            0.2011,
+            0.10253,
+            0.12298
+          ],
+          "softSharePct": 68.6,
+          "hardSharePct": 31.4,
+          "klValue": 0.2169,
+          "foxToTruckRatio": 1096.63,
+          "warning": "Thiếu Dark Knowledge do T=1 quá nhọn."
+        },
+        {
+          "step": 5,
+          "title": "Triển khai Suy luận (Đặt lại T = 1)",
+          "explanation": "Khi suy luận ở T = 1, phân tách 'Cáo' (7.52%) vs 'Xe tải' (7.29%) rất yếu (1.03×) vì giáo viên T=1 đã triệt tiêu xác suất các lớp phụ. Chưng cất chuẩn đòi hỏi đồng thời T > 1 và hệ số bù T².",
+          "phase": "Inference (T = 1)",
+          "T": 1,
+          "t2Mult": 1.0,
+          "classes": [
+            "Mèo (Đúng)",
+            "Chó",
+            "Cáo",
+            "Xe tải"
+          ],
+          "vLogits": [
+            5.0,
+            -1.0,
+            1.5,
+            -5.5
+          ],
+          "zLogits": [
+            1.6399,
+            -0.3017,
+            -0.6538,
+            -0.6845
+          ],
+          "pTeacher": [
+            0.96833,
+            0.0024,
+            0.02924,
+            3e-05
+          ],
+          "qStudent": [
+            0.74504,
+            0.1069,
+            0.07517,
+            0.0729
+          ],
+          "gradSoftRaw": [
+            -0.41711,
+            0.20038,
+            0.09375,
+            0.12297
+          ],
+          "gradSoftTaylor": [
+            -1.0,
+            0.25,
+            -0.5,
+            1.25
+          ],
+          "gradSoftWeighted": [
+            -0.29197,
+            0.14027,
+            0.06563,
+            0.08608
+          ],
+          "gradHardWeighted": [
+            -0.13463,
+            0.06084,
+            0.0369,
+            0.0369
+          ],
+          "gradTotal": [
+            -0.42661,
+            0.2011,
+            0.10253,
+            0.12298
+          ],
+          "softSharePct": 68.6,
+          "hardSharePct": 31.4,
+          "klValue": 0.2169,
+          "foxToTruckRatio": 1.03,
+          "warning": "Thiếu Dark Knowledge do T=1 quá nhọn."
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Logit thô Giáo viên (v) & Học trò (z) [Trung bình = 0]",
+      "explanation": "Giáo viên (đóng băng) xuất logit chuẩn hóa về 0: v = [5.0, -1.0, 1.5, -5.5] — lớp 'Cáo' (1.5) cao hơn hẳn 'Xe tải' (-5.5). Học trò bắt đầu tại z₀ = [1.0, 0.0, -0.5, -0.5], còn nhãn cứng one-hot y = [1, 0, 0, 0] xóa sạch mọi phân biệt giữa 'Cáo', 'Chó' và 'Xe tải'.",
+      "phase": "Logits (Trước Softmax)",
+      "T": 1,
+      "t2Mult": 100.0,
+      "classes": [
+        "Mèo (Đúng)",
+        "Chó",
+        "Cáo",
+        "Xe tải"
+      ],
+      "vLogits": [
+        5.0,
+        -1.0,
+        1.5,
+        -5.5
+      ],
+      "zLogits": [
+        1.0,
+        0.0,
+        -0.5,
+        -0.5
+      ],
+      "pTeacher": [
+        0.96833,
+        0.0024,
+        0.02924,
+        3e-05
+      ],
+      "qStudent": [
+        0.55123,
+        0.20278,
+        0.123,
+        0.123
+      ],
+      "gradSoftRaw": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gradSoftTaylor": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gradSoftWeighted": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gradHardWeighted": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gradTotal": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "softSharePct": 0.0,
+      "hardSharePct": 0.0,
+      "klValue": 0.0,
+      "foxToTruckRatio": 1096.6,
+      "warning": ""
+    },
+    {
+      "step": 2,
+      "title": "Softmax Nhiệt độ T = 10: Mở khóa Tri thức Ẩn",
+      "explanation": "Chia logit cho T = 10 làm phẳng phân phối thành P⁽¹⁰⁾ = [0.384, 0.211, 0.271, 0.134]: 'Cáo' (27.1%) cao hơn 'Xe tải' (13.4%) gấp 2.01×. Tín hiệu xác suất trên các lớp sai này chính là 'Tri thức ẩn' (Dark Knowledge) giúp học trò tổng quát hóa vượt trội.",
+      "phase": "Temperature Softmax (T=10)",
+      "T": 10,
+      "t2Mult": 100.0,
+      "classes": [
+        "Mèo (Đúng)",
+        "Chó",
+        "Cáo",
+        "Xe tải"
+      ],
+      "vLogits": [
+        5.0,
+        -1.0,
+        1.5,
+        -5.5
+      ],
+      "zLogits": [
+        1.0,
+        0.0,
+        -0.5,
+        -0.5
+      ],
+      "pTeacher": [
+        0.38411,
+        0.2108,
+        0.27068,
+        0.13441
+      ],
+      "qStudent": [
+        0.27577,
+        0.24952,
+        0.23735,
+        0.23735
+      ],
+      "gradSoftRaw": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gradSoftTaylor": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gradSoftWeighted": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gradHardWeighted": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gradTotal": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "softSharePct": 0.0,
+      "hardSharePct": 0.0,
+      "klValue": 0.0509,
+      "foxToTruckRatio": 2.01,
+      "warning": ""
+    },
+    {
+      "step": 3,
+      "title": "Đạo hàm KL Divergence & Suy giảm Gradient 1/T²",
+      "explanation": "Đạo hàm thô ∂D_KL/∂z = (1/T)(q⁽ᵀ⁾ − p⁽ᵀ⁾) có chuẩn L2 chỉ đạt 0.01579, xấp xỉ rất sát công thức Taylor (z−v)/(N·T²) (chuẩn 0.01696). Hai nhân tử 1/T từ quy tắc dây chuyền và chênh lệch xác suất khiến gradient suy giảm đúng T² = 100 lần.",
+      "phase": "Gradient Nhãn mềm thô (Chưa nhân T²)",
+      "T": 10,
+      "t2Mult": 100.0,
+      "classes": [
+        "Mèo (Đúng)",
+        "Chó",
+        "Cáo",
+        "Xe tải"
+      ],
+      "vLogits": [
+        5.0,
+        -1.0,
+        1.5,
+        -5.5
+      ],
+      "zLogits": [
+        1.0,
+        0.0,
+        -0.5,
+        -0.5
+      ],
+      "pTeacher": [
+        0.38411,
+        0.2108,
+        0.27068,
+        0.13441
+      ],
+      "qStudent": [
+        0.27577,
+        0.24952,
+        0.23735,
+        0.23735
+      ],
+      "gradSoftRaw": [
+        -0.01083,
+        0.00387,
+        -0.00333,
+        0.01029
+      ],
+      "gradSoftTaylor": [
+        -0.01,
+        0.0025,
+        -0.005,
+        0.0125
+      ],
+      "gradSoftWeighted": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gradHardWeighted": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gradTotal": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "softSharePct": 0.0,
+      "hardSharePct": 0.0,
+      "klValue": 0.0509,
+      "foxToTruckRatio": 2.01,
+      "warning": "Gradient co nhỏ T² = 100 lần: ||∇D_KL|| = 0.01579!"
+    },
+    {
+      "step": 4,
+      "title": "Hàm mất mát Tổng hợp L_KD & Cập nhật Logit z'",
+      "explanation": "Nhân hệ số T² = 100 khôi phục chuẩn gradient nhánh mềm lên 1.1056 (chiếm 87.6% tổng lực học so với 12.4% từ nhãn cứng). Sau bước cập nhật z' = z − η∇L_KD, học trò đẩy logit 'Cáo' (-0.205) vượt hẳn 'Xe tải' (-1.636).",
+      "phase": "Combined Gradient (α=0.7, η=1.5)",
+      "T": 10,
+      "t2Mult": 100.0,
+      "classes": [
+        "Mèo (Đúng)",
+        "Chó",
+        "Cáo",
+        "Xe tải"
+      ],
+      "vLogits": [
+        5.0,
+        -1.0,
+        1.5,
+        -5.5
+      ],
+      "zLogits": [
+        2.3395,
+        -0.4978,
+        -0.2055,
+        -1.6362
+      ],
+      "pTeacher": [
+        0.38411,
+        0.2108,
+        0.27068,
+        0.13441
+      ],
+      "qStudent": [
+        0.31248,
+        0.23529,
+        0.24227,
+        0.20997
+      ],
+      "gradSoftRaw": [
+        -0.01083,
+        0.00387,
+        -0.00333,
+        0.01029
+      ],
+      "gradSoftTaylor": [
+        -0.01,
+        0.0025,
+        -0.005,
+        0.0125
+      ],
+      "gradSoftWeighted": [
+        -0.75839,
+        0.27105,
+        -0.23325,
+        0.72059
+      ],
+      "gradHardWeighted": [
+        -0.13463,
+        0.06084,
+        0.0369,
+        0.0369
+      ],
+      "gradTotal": [
+        -0.89302,
+        0.33188,
+        -0.19635,
+        0.75748
+      ],
+      "softSharePct": 87.6,
+      "hardSharePct": 12.4,
+      "klValue": 0.0262,
+      "foxToTruckRatio": 2.01,
+      "warning": ""
+    },
+    {
+      "step": 5,
+      "title": "Triển khai Suy luận (Đặt lại T = 1)",
+      "explanation": "Đặt lại T = 1 lúc suy luận, học trò đạt 86.5% cho 'Mèo' đồng thời bảo toàn thứ tự Dark Knowledge 'Cáo' (6.79%) > 'Xe tải' (1.62%) gấp 4.18×. Nhiệt độ T > 1 chỉ dùng khi huấn luyện và luôn khôi phục về T = 1 khi triển khai.",
+      "phase": "Inference (T = 1)",
+      "T": 1,
+      "t2Mult": 100.0,
+      "classes": [
+        "Mèo (Đúng)",
+        "Chó",
+        "Cáo",
+        "Xe tải"
+      ],
+      "vLogits": [
+        5.0,
+        -1.0,
+        1.5,
+        -5.5
+      ],
+      "zLogits": [
+        2.3395,
+        -0.4978,
+        -0.2055,
+        -1.6362
+      ],
+      "pTeacher": [
+        0.96833,
+        0.0024,
+        0.02924,
+        3e-05
+      ],
+      "qStudent": [
+        0.86519,
+        0.05068,
+        0.06789,
+        0.01624
+      ],
+      "gradSoftRaw": [
+        -0.01083,
+        0.00387,
+        -0.00333,
+        0.01029
+      ],
+      "gradSoftTaylor": [
+        -0.01,
+        0.0025,
+        -0.005,
+        0.0125
+      ],
+      "gradSoftWeighted": [
+        -0.75839,
+        0.27105,
+        -0.23325,
+        0.72059
+      ],
+      "gradHardWeighted": [
+        -0.13463,
+        0.06084,
+        0.0369,
+        0.0369
+      ],
+      "gradTotal": [
+        -0.89302,
+        0.33188,
+        -0.19635,
+        0.75748
+      ],
+      "softSharePct": 87.6,
+      "hardSharePct": 12.4,
+      "klValue": 0.0769,
+      "foxToTruckRatio": 4.18,
+      "warning": ""
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg"] || cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--surface"] || cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--card"] || cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text"] || cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--muted"] || cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border"] || cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--ok-fg"] || cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--ok-bg"] || cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--warn-fg"] || cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--warn-bg"] || cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-mode-idx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderAll();
+  });
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const mode = currentMode();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+  renderStep(st, mode);
+}
+
+function fmtProb(p) {
+  if (p < 0.0001 && p > 0) return "<0.01%";
+  return `${(p * 100).toFixed(1)}%`;
+}
+
+function renderStep(st, mode) {
+  const svg = [];
+  const isBug = st.T === 10 && !mode.useT2Scale && st.step >= 4;
+  const isCold = st.T === 1 && mode.T === 1 && st.step >= 2 && st.step <= 4;
+  const topFill = (isBug || isCold) ? "var(--warn-bg)" : "var(--ok-bg)";
+  const topStroke = (isBug || isCold) ? "var(--warn-fg)" : "var(--ok-fg)";
+
+  svg.push(`<rect x="10" y="8" width="400" height="28" rx="6" fill="${topFill}" stroke="${topStroke}"/>`);
+  svg.push(`<text x="210" y="26" text-anchor="middle" fill="${topStroke}" font-size="10.2" font-weight="700">${esc(st.phase)} | Hệ số T² = ×${st.t2Mult} | Cáo / Xe tải = ${st.foxToTruckRatio}×</text>`);
+
+  // Upper Card: Softmax Probabilities Teacher vs Student across 4 classes
+  svg.push(`<rect x="10" y="44" width="400" height="148" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svg.push(`<text x="20" y="60" fill="var(--muted)" font-size="9.2" font-weight="700">PHÂN PHỐI SOFTMAX (P⁽ᵀ⁾ vs Q⁽ᵀ⁾)</text>`);
+  // Legend
+  svg.push(`<rect x="292" y="50" width="10" height="10" rx="2" fill="var(--accent)"/>`);
+  svg.push(`<text x="306" y="59" fill="var(--text)" font-size="8.5" font-weight="600">Teacher</text>`);
+  svg.push(`<rect x="350" y="50" width="10" height="10" rx="2" fill="var(--ok-fg)"/>`);
+  svg.push(`<text x="364" y="59" fill="var(--text)" font-size="8.5" font-weight="600">Student</text>`);
+
+  const maxBarW = 210;
+  for (let i = 0; i < 4; i++) {
+    const ry = 68 + i * 30;
+    const isFoxOrTruck = i === 2 || i === 3;
+    svg.push(`<text x="20" y="${ry + 11}" fill="${isFoxOrTruck ? "var(--accent)" : "var(--text)"}" font-size="9.5" font-weight="700">${esc(st.classes[i])}</text>`);
+    svg.push(`<text x="20" y="${ry + 22}" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8">v=${st.vLogits[i].toFixed(1)} z=${st.zLogits[i].toFixed(2)}</text>`);
+
+    const pt = st.pTeacher[i];
+    const qt = st.qStudent[i];
+    const wP = Math.max(3, Math.round(pt * maxBarW));
+    const wQ = Math.max(3, Math.round(qt * maxBarW));
+
+    svg.push(`<rect x="114" y="${ry + 2}" width="${maxBarW}" height="10" rx="3" fill="var(--surface)" stroke="var(--border)"/>`);
+    svg.push(`<rect x="114" y="${ry + 2}" width="${wP}" height="10" rx="3" fill="var(--accent)"/>`);
+    svg.push(`<text x="330" y="${ry + 10}" fill="var(--accent)" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">P:${fmtProb(pt)}</text>`);
+
+    svg.push(`<rect x="114" y="${ry + 14}" width="${maxBarW}" height="10" rx="3" fill="var(--surface)" stroke="var(--border)"/>`);
+    svg.push(`<rect x="114" y="${ry + 14}" width="${wQ}" height="10" rx="3" fill="var(--ok-fg)"/>`);
+    svg.push(`<text x="330" y="${ry + 22}" fill="var(--ok-fg)" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">Q:${fmtProb(qt)}</text>`);
+  }
+
+  // Lower Card: Gradient Scaling & Soft vs Hard Share
+  svg.push(`<rect x="10" y="198" width="400" height="132" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  if (st.step <= 2) {
+    svg.push(`<text x="20" y="214" fill="var(--muted)" font-size="9.5" font-weight="700">TỶ LỆ TRI THỨC ẨN (DARK KNOWLEDGE RATIO: CÁO / XE TẢI)</text>`);
+    svg.push(`<rect x="20" y="224" width="380" height="44" rx="6" fill="var(--surface)" stroke="var(--border)"/>`);
+    svg.push(`<text x="210" y="243" text-anchor="middle" fill="var(--text)" font-size="10.2" font-weight="700">p(Cáo) / p(Xe tải) = ${st.foxToTruckRatio}× (KL = ${st.klValue})</text>`);
+    svg.push(`<text x="210" y="259" text-anchor="middle" fill="var(--muted)" font-size="8.8">${st.step === 1 ? "Ở Bước 2, chia logit cho T sẽ làm phẳng đỉnh Mèo để lộ tỷ lệ lớp sai." : (st.T > 1 ? "T = 10 giữ xác suất Cáo (27.2%) & Xe tải (10.0%) rõ nét cho gradient." : "T = 1 ép xác suất Xe tải về ~0.003%, làm mất thông tin lớp sai.")}</text>`);
+
+    svg.push(`<rect x="20" y="276" width="380" height="42" rx="6" fill="var(--accent-soft)" stroke="var(--accent)"/>`);
+    svg.push(`<text x="210" y="294" text-anchor="middle" fill="var(--accent)" font-size="9.5" font-weight="700">Hàm mất mát: L_KD = α·T²·D_KL(P⁽ᵀ⁾ || Q⁽ᵀ⁾) + (1-α)·L_CE(y, Q⁽¹⁾)</text>`);
+    svg.push(`<text x="210" y="309" text-anchor="middle" fill="var(--text)" font-size="8.8">Nhấn Tiếp → để tính đạo hàm KL và kiểm tra định lý T².</text>`);
+  } else if (st.step === 3) {
+    svg.push(`<text x="20" y="214" fill="var(--muted)" font-size="9.5" font-weight="700">ĐẠO HÀM KL THÔ ∂D_KL/∂zᵢ vs XẤP XỈ TAYLOR (zᵢ - vᵢ)/(N·T²)</text>`);
+    for (let i = 0; i < 4; i++) {
+      const gx = 20 + i * 96;
+      svg.push(`<rect x="${gx}" y="224" width="90" height="94" rx="6" fill="var(--surface)" stroke="var(--border)"/>`);
+      svg.push(`<text x="${gx + 45}" y="240" text-anchor="middle" fill="var(--text)" font-size="9" font-weight="700">${esc(st.classes[i].split(" ")[0])}</text>`);
+      svg.push(`<text x="${gx + 45}" y="259" text-anchor="middle" fill="var(--muted)" font-size="7.8">Chính xác:</text>`);
+      svg.push(`<text x="${gx + 45}" y="273" text-anchor="middle" fill="var(--accent)" font-family="ui-monospace,monospace" font-size="8.8" font-weight="700">${st.gradSoftRaw[i].toFixed(4)}</text>`);
+      svg.push(`<text x="${gx + 45}" y="291" text-anchor="middle" fill="var(--muted)" font-size="7.8">Taylor 1/T²:</text>`);
+      svg.push(`<text x="${gx + 45}" y="305" text-anchor="middle" fill="var(--ok-fg)" font-family="ui-monospace,monospace" font-size="8.8" font-weight="700">${st.gradSoftTaylor[i].toFixed(4)}</text>`);
+    }
+  } else {
+    svg.push(`<text x="20" y="214" fill="var(--muted)" font-size="9.5" font-weight="700">CÂN BẰNG LỰC GRADIENT: NHÁNH GIÁO VIÊN vs NHÃN CỨNG</text>`);
+    const softW = Math.max(10, Math.round((st.softSharePct / 100) * 380));
+    const hardW = 380 - softW;
+    svg.push(`<rect x="20" y="224" width="${softW}" height="30" rx="4" fill="${isBug ? "var(--warn-fg)" : "var(--accent)"}" />`);
+    svg.push(`<rect x="${20 + softW}" y="224" width="${hardW}" height="30" rx="4" fill="var(--ok-fg)" opacity="0.75"/>`);
+    svg.push(`<text x="210" y="270" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">Giáo viên (α·T²·∇D_KL): ${st.softSharePct}%  |  Nhãn cứng ((1-α)·∇L_CE): ${st.hardSharePct}%</text>`);
+
+    svg.push(`<rect x="20" y="278" width="380" height="42" rx="6" fill="${isBug ? "var(--warn-bg)" : "var(--surface)"}" stroke="${isBug ? "var(--warn-fg)" : "var(--border)"}"/>`);
+    svg.push(`<text x="210" y="296" text-anchor="middle" fill="${isBug ? "var(--warn-fg)" : "var(--text)"}" font-family="ui-monospace,monospace" font-size="9.2" font-weight="700">∇L_KD = [${st.gradTotal.map(g => g.toFixed(3)).join(", ")}]</text>`);
+    svg.push(`<text x="210" y="311" text-anchor="middle" fill="var(--muted)" font-size="8.5">${st.step === 5 ? `Suy luận T=1: Q(Cáo)/Q(Xe tải) = ${st.foxToTruckRatio}×` : "Cập nhật z' = z - η·∇L_KD với η = 1.5"}</text>`);
+  }
+
+  const svgEl = document.getElementById("lab-svg");
+  svgEl.setAttribute("viewBox", "0 0 420 338");
+  svgEl.innerHTML = svg.join("");
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+
+  const alertEl = document.getElementById("alert-banner");
+  if (st.warning) {
+    alertEl.hidden = false;
+    alertEl.textContent = st.warning;
+  } else {
+    alertEl.hidden = true;
+  }
+
+  const rows = [
+    ["Pha & Nhiệt độ", `${st.phase} (T = ${st.T}, Hệ số nhân T² = ×${st.t2Mult})`],
+    ["Logit Giáo viên (v)", `[${st.vLogits.join(", ")}]`],
+    ["Logit Học trò (z)", `[${st.zLogits.join(", ")}]`],
+    ["Softmax Giáo viên P⁽ᵀ⁾", `[${st.pTeacher.map(p => p.toFixed(4)).join(", ")}]`],
+    ["Softmax Học trò Q⁽ᵀ⁾", `[${st.qStudent.map(q => q.toFixed(4)).join(", ")}]`],
+    ["Tỷ lệ Cáo / Xe tải", `${st.foxToTruckRatio}× (KL = ${st.klValue})`],
+    ["Đóng góp Gradient", st.step >= 4 ? `Giáo viên ${st.softSharePct}% vs Nhãn cứng ${st.hardSharePct}%` : (st.step === 3 ? `∇D_KL = [${st.gradSoftRaw.map(g => g.toFixed(4)).join(", ")}]` : "Chưa tính ở bước này")],
+  ];
+  document.getElementById("state-tbody").innerHTML = rows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

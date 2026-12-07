@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Futex Mutex 3 Trạng Thái với WebAssembly Atomics</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.controls-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.step-badge {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 10px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+  .state-table th, .state-table td { padding: 6px 8px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">WEBASSEMBLY INTERNALS · INTERACTIVE LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 330" role="img" aria-label="Sơ đồ minh họa kỹ thuật WebAssembly"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Địa chỉ</th><th>Ký hiệu / Vai trò</th><th>Giá trị / Trạng thái</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Futex Mutex 3 Trạng Thái với WebAssembly Atomics",
+  "subtitle": "Theo dõi lệnh i32.atomic.rmw.cmpxchg, cơ chế chống Lost Wakeup của memory.atomic.wait32 và memory.atomic.notify giữa 2 Worker.",
+  "modes": [
+    {
+      "id": "fast_path",
+      "label": "Fast Path: Không Tranh Chấp (0→1→0)",
+      "note": "Worker A chiếm và nhả khóa khi không có luồng chờ: 0 lời gọi wait32/notify, chỉ tốn 2 lệnh nguyên tử SeqCst."
+    },
+    {
+      "id": "contended_futex",
+      "label": "Slow Path: Tranh Chấp & Futex (0→1→2)",
+      "note": "Worker B nâng trạng thái từ 1 lên 2 để báo có luồng chờ rồi ngủ thụ động trên memory.atomic.wait32; khi thức dậy B phải đặt lại thành 2!"
+    },
+    {
+      "id": "lost_wakeup_guard",
+      "label": "Chống Lost Wakeup: Kiểm Tra Nguyên Tử wait32",
+      "note": "Worker A mở khóa (2→0) và gọi notify ngay trước khi B kịp vào wait32: wait32 kiểm tra mem != 2 nên trả về 1 (not-equal) thay vì ngủ chết."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Khởi tạo Shared Linear Memory & Ô Khóa 0x0000_0400",
+      "explanation": "Vùng nhớ chia sẻ (memory $shm 1 16 shared) ánh xạ sang SharedArrayBuffer hoặc wasi-threads để mọi Worker dùng chung địa chỉ 0x0000_0400. Quy ước 3 trạng thái: 0 = rảnh, 1 = khóa không ai chờ, 2 = khóa có luồng chờ.",
+      "byMode": {
+        "fast_path": {
+          "title": "Bước 1: Ô Khóa mem[0x0400] = 0 (UNLOCKED)",
+          "explanation": "Trước khi vào vùng găng, ô nhớ 4 byte căn chỉnh tại 0x0000_0400 mang giá trị 0. Chỉ duy nhất Worker A gọi mutex_lock(0x0400), không có Worker nào khác cạnh tranh.",
+          "active": "init",
+          "lockVal": 0,
+          "lockLabel": "0 (UNLOCKED)",
+          "workerA": "Chuẩn bị mutex_lock(0x0400)",
+          "workerB": "Nhàn rỗi (không tranh chấp)",
+          "futexQueue": 0,
+          "status": "OK",
+          "statusLabel": "SHARED MEM[0x0400] = 0",
+          "table": [
+            [
+              "$lock_addr",
+              "Shared Linear Memory",
+              "0x0000_0400"
+            ],
+            [
+              "mem[0x0400]",
+              "Giá trị nguyên tử i32",
+              "0 (UNLOCKED)"
+            ],
+            [
+              "Worker A ($state)",
+              "Biến cục bộ",
+              "—"
+            ],
+            [
+              "Hàng đợi Futex",
+              "Số luồng đang ngủ tại 0x0400",
+              "0 luồng"
+            ]
+          ]
+        },
+        "contended_futex": {
+          "title": "Bước 1: Worker A Giữ Khóa (1), Worker B Thử CAS",
+          "explanation": "Worker A đang ở trong vùng găng nên mem[0x0400] = 1 (LOCKED_NO_WAITER). Worker B gọi mutex_lock(0x0400) và chạy lệnh fast-path cmpxchg(0x0400, expected=0, new=1).",
+          "active": "b_cas_fail",
+          "lockVal": 1,
+          "lockLabel": "1 (LOCKED · NO WAITER)",
+          "workerA": "Đang chạy vùng găng (giữ khóa = 1)",
+          "workerB": "cmpxchg(0→1) thất bại → $state = 1",
+          "futexQueue": 0,
+          "status": "WARN",
+          "statusLabel": "CAS THẤT BẠI: MEM[0x0400] = 1",
+          "table": [
+            [
+              "$lock_addr",
+              "Shared Linear Memory",
+              "0x0000_0400"
+            ],
+            [
+              "mem[0x0400]",
+              "Giá trị trước & sau CAS",
+              "1 (Không đổi vì != 0)"
+            ],
+            [
+              "Worker B ($state)",
+              "Giá trị cũ do CAS trả về",
+              "1 (Khác 0 -> rẽ vào Slow Path)"
+            ],
+            [
+              "Hàng đợi Futex",
+              "Số luồng đang ngủ",
+              "0 luồng"
+            ]
+          ]
+        },
+        "lost_wakeup_guard": {
+          "title": "Bước 1: Worker B Nâng Khóa 1 → 2 Chuẩn Bị Ngủ",
+          "explanation": "Worker A sắp rời vùng găng trong khi Worker B vừa chạy xong cmpxchg(0x0400, 1, 2) thành công, nâng mem[0x0400] lên 2. Cả hai luồng lúc này chuẩn bị đan xen đúng vào khe hở thời gian nguy hiểm nhất.",
+          "active": "b_set_2",
+          "lockVal": 2,
+          "lockLabel": "2 (LOCKED · CONTENDED)",
+          "workerA": "Sắp thoát vùng găng -> chuẩn bị unlock",
+          "workerB": "Đã ghi mem=2, chuẩn bị gọi wait32(..., 2)",
+          "futexQueue": 0,
+          "status": "WARN",
+          "statusLabel": "RACE WINDOW: MEM = 2, B CHƯA NGỦ",
+          "table": [
+            [
+              "mem[0x0400]",
+              "Trạng thái hiện tại",
+              "2 (LOCKED_CONTENDED)"
+            ],
+            [
+              "Worker A",
+              "Chưa chạy mutex_unlock",
+              "Sắp giảm 2 → 1 → 0"
+            ],
+            [
+              "Worker B",
+              "Đứng ngay trước wait32",
+              "Chưa kịp vào hàng đợi Futex"
+            ],
+            [
+              "Hàng đợi Futex",
+              "Số luồng đang ngủ",
+              "0 luồng (nguy cơ mất wakeup!)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "So sánh và Hoán đổi Nguyên tử (cmpxchg)",
+      "explanation": "Lệnh i32.atomic.rmw.cmpxchg thực hiện đọc-so sánh-ghi nguyên tử theo mô hình SeqCst và luôn trả về giá trị cũ tại ô nhớ. Giá trị trả về quyết định luồng đi tiếp hay chuyển sang trạng thái 2.",
+      "byMode": {
+        "fast_path": {
+          "title": "Bước 2: Fast-Path CAS Đổi 0 → 1 Thành Công",
+          "explanation": "Worker A chạy i32.atomic.rmw.cmpxchg(0x0400, 0, 1): vì giá trị đang là 0, CPU ghi nguyên tử 1 vào mem[0x0400] và trả về $state = 0. Nhờ $state == 0, lệnh if (i32.eqz) cho phép A nhảy qua Slow Path ngay.",
+          "active": "a_lock_fast",
+          "lockVal": 1,
+          "lockLabel": "1 (LOCKED · NO WAITER)",
+          "workerA": "cmpxchg(0→1) thành công! $state = 0",
+          "workerB": "Nhàn rỗi",
+          "futexQueue": 0,
+          "status": "OK",
+          "statusLabel": "FAST PATH: 0 → 1 (0 SYSCALL)",
+          "table": [
+            [
+              "Lệnh chạy",
+              "i32.atomic.rmw.cmpxchg(0x0400, 0, 1)",
+              "Mô hình SeqCst"
+            ],
+            [
+              "mem[0x0400]",
+              "0 -> 1",
+              "1 (LOCKED_NO_WAITER)"
+            ],
+            [
+              "Worker A ($state)",
+              "Giá trị cũ trả về",
+              "0 -> i32.eqz đúng -> return!"
+            ],
+            [
+              "Chi phí hệ điều hành",
+              "Syscall / Futex",
+              "0 (Không rời user-space)"
+            ]
+          ]
+        },
+        "contended_futex": {
+          "title": "Bước 2: Worker B Chuyển Khóa 1 → 2 Bằng cmpxchg",
+          "explanation": "Vì $state == 1, Worker B chạy cmpxchg(0x0400, 1, 2) để nâng khóa từ 1 lên 2 (LOCKED_CONTENDED). Việc đặt giá trị 2 là tín hiệu bắt buộc để Worker A biết sau này phải gọi memory.atomic.notify khi mở khóa.",
+          "active": "b_set_2",
+          "lockVal": 2,
+          "lockLabel": "2 (LOCKED · CONTENDED)",
+          "workerA": "Vẫn chạy vùng găng",
+          "workerB": "cmpxchg(1→2) ghi 2 vào mem[0x0400]",
+          "futexQueue": 0,
+          "status": "WARN",
+          "statusLabel": "NÂNG KHÓA 1 → 2 (BÁO CÓ WAITER)",
+          "table": [
+            [
+              "Lệnh chạy",
+              "i32.atomic.rmw.cmpxchg(0x0400, 1, 2)",
+              "Đánh dấu có luồng chờ"
+            ],
+            [
+              "mem[0x0400]",
+              "1 -> 2",
+              "2 (LOCKED_CONTENDED)"
+            ],
+            [
+              "Tại sao cần số 2?",
+              "Tránh spinlock đốt 100% CPU",
+              "Để A biết cần gọi notify khi unlock"
+            ],
+            [
+              "Worker B kế tiếp",
+              "Chuẩn bị ngủ trên địa chỉ khóa",
+              "memory.atomic.wait32"
+            ]
+          ]
+        },
+        "lost_wakeup_guard": {
+          "title": "Bước 2: Worker A Mở Khóa (2 → 0) & Gọi notify(1) Hụt",
+          "explanation": "Ngay trước lúc B chạm vào wait32, Worker A chạy atomic.rmw.sub(1) thấy giá trị cũ là 2 (khác 1) nên ghi mem[0x0400] = 0 rồi gọi notify(0x0400, 1). Do hàng đợi Futex đang trống (0 luồng), tín hiệu notify trả về 0 và biến mất!",
+          "active": "a_unlock_early",
+          "lockVal": 0,
+          "lockLabel": "0 (UNLOCKED)",
+          "workerA": "atomic.store(0) + notify(1) → đánh thức 0",
+          "workerB": "Sắp gọi wait32(..., expected=2)",
+          "futexQueue": 0,
+          "status": "WARN",
+          "statusLabel": "NOTIFY TRẢ VỀ 0 (B CHƯA NGỦ)",
+          "table": [
+            [
+              "Worker A chạy",
+              "atomic.rmw.sub(1) -> cũ=2 != 1",
+              "atomic.store(0x0400, 0)"
+            ],
+            [
+              "mem[0x0400]",
+              "2 -> 0",
+              "0 (UNLOCKED)"
+            ],
+            [
+              "memory.atomic.notify",
+              "Đánh thức tối đa 1 luồng",
+              "Trả về 0 (hàng đợi đang trống)"
+            ],
+            [
+              "Rủi ro lý thuyết",
+              "Nếu wait32 không kiểm tra lại",
+              "Worker B sẽ ngủ vĩnh viễn!"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Ngủ Thụ Động hoặc Mở Khóa Nhanh",
+      "explanation": "Nếu không tranh chấp, Worker A chỉ việc thực thi vùng găng rồi chuẩn bị trả khóa về 0. Nếu có tranh chấp, Worker B gọi memory.atomic.wait32 với expected = 2 để kiểm tra nguyên tử trước khi ngủ.",
+      "byMode": {
+        "fast_path": {
+          "title": "Bước 3: Worker A Chạy Vùng Găng Không Tốn Khóa Hệ Thống",
+          "explanation": "Worker A truy xuất tài nguyên dùng chung an toàn với mem[0x0400] = 1. Không có Worker nào khác chạm vào ô khóa nên hàng đợi Futex vẫn rỗng.",
+          "active": "a_critical",
+          "lockVal": 1,
+          "lockLabel": "1 (LOCKED · NO WAITER)",
+          "workerA": "Đang thực thi vùng găng (Critical Section)",
+          "workerB": "Nhàn rỗi",
+          "futexQueue": 0,
+          "status": "OK",
+          "statusLabel": "TRONG VÙNG GĂNG (MEM = 1)",
+          "table": [
+            [
+              "mem[0x0400]",
+              "Trạng thái khóa",
+              "1 (LOCKED_NO_WAITER)"
+            ],
+            [
+              "Worker A",
+              "Giữ độc quyền tài nguyên",
+              "Chưa có ai chờ"
+            ],
+            [
+              "Main UI Thread?",
+              "Lưu ý trên trình duyệt",
+              "wait32 bị CẤM trên Main UI Thread"
+            ],
+            [
+              "COOP / COEP",
+              "Yêu cầu bật SharedArrayBuffer",
+              "Chống kênh kề Spectre"
+            ]
+          ]
+        },
+        "contended_futex": {
+          "title": "Bước 3: Worker B Ngủ Trong Futex Queue Qua wait32",
+          "explanation": "Worker B gọi memory.atomic.wait32(0x0400, expected=2, timeout=-1): runtime kiểm tra nguyên tử thấy mem[0x0400] == 2 nên đưa Worker B vào danh sách ngủ (0% CPU). Lưu ý lệnh này sẽ Trap ngay nếu gọi trên Main UI Thread trình duyệt.",
+          "active": "b_sleeping",
+          "lockVal": 2,
+          "lockLabel": "2 (LOCKED · CONTENDED)",
+          "workerA": "Sắp xong vùng găng",
+          "workerB": "Đang ngủ trong Futex Queue (0% CPU)",
+          "futexQueue": 1,
+          "status": "WARN",
+          "statusLabel": "WAIT32: MEM==2 → NGỦ THỤ ĐỘNG",
+          "table": [
+            [
+              "Lệnh chạy",
+              "memory.atomic.wait32(0x0400, 2, -1)",
+              "Timeout -1 = vô hạn"
+            ],
+            [
+              "Kiểm tra nguyên tử",
+              "mem[0x0400] == 2 ?",
+              "ĐÚNG -> vào Futex Queue"
+            ],
+            [
+              "Hàng đợi Futex",
+              "Số luồng đang ngủ",
+              "1 luồng (Worker B)"
+            ],
+            [
+              "Cảnh báo trình duyệt",
+              "Main UI Thread cấm wait32",
+              "Gọi trên Main Thread -> Trap ngay"
+            ]
+          ]
+        },
+        "lost_wakeup_guard": {
+          "title": "Bước 3: wait32 So Sánh Nguyên Tử Phát Hiện mem != 2",
+          "explanation": "Worker B vừa bước vào memory.atomic.wait32(0x0400, expected=2, -1). Trong một thao tác nguyên tử khóa bus/futex bucket, runtime thấy mem[0x0400] = 0 khác với expected = 2 nên từ chối đưa B đi ngủ.",
+          "active": "b_wait_reject",
+          "lockVal": 0,
+          "lockLabel": "0 (UNLOCKED)",
+          "workerA": "Đã rời vùng găng",
+          "workerB": "wait32 thấy 0 != 2 → KHÔNG ngủ!",
+          "futexQueue": 0,
+          "status": "OK",
+          "statusLabel": "WAIT32 TRẢ VỀ 1 ('NOT-EQUAL')",
+          "table": [
+            [
+              "Lệnh chạy",
+              "memory.atomic.wait32(0x0400, 2, -1)",
+              "Kiểm tra nguyên tử trước ngủ"
+            ],
+            [
+              "Giá trị thực tế",
+              "mem[0x0400]",
+              "0 (khác expected = 2)"
+            ],
+            [
+              "Mã trả về wait32",
+              "0=ok, 1=not-equal, 2=timed-out",
+              "1 (not-equal -> thoát ngay!)"
+            ],
+            [
+              "Hàng đợi Futex",
+              "Số luồng ngủ",
+              "0 (Deadlock đã bị triệt tiêu)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Giải Phóng Khóa Bằng atomic.rmw.sub(1) & notify",
+      "explanation": "Trong mutex_unlock, lệnh i32.atomic.rmw.sub giảm ô khóa đi 1 và trả về giá trị cũ trước khi giảm. Nếu giá trị cũ bằng 1 thì thoát luôn; nếu bằng 2 thì phải gán 0 và đánh thức 1 luồng chờ.",
+      "byMode": {
+        "fast_path": {
+          "title": "Bước 4: atomic.rmw.sub(1) Đổi 1 → 0 & Bỏ Qua notify",
+          "explanation": "Worker A chạy i32.atomic.rmw.sub(0x0400, 1): giá trị tại 0x0400 giảm từ 1 xuống 0 và giá trị cũ trả về là 1. Vì phép so sánh old != 1 sai, hàm mutex_unlock kết thúc ngay mà không cần gọi memory.atomic.notify.",
+          "active": "a_unlock_fast",
+          "lockVal": 0,
+          "lockLabel": "0 (UNLOCKED)",
+          "workerA": "atomic.rmw.sub(1) trả cũ=1 → thoát ngay",
+          "workerB": "Nhàn rỗi",
+          "futexQueue": 0,
+          "status": "OK",
+          "statusLabel": "UNLOCK FAST PATH: 1 → 0 (0 NOTIFY)",
+          "table": [
+            [
+              "Lệnh chạy",
+              "i32.atomic.rmw.sub(0x0400, 1)",
+              "Trả về giá trị cũ = 1"
+            ],
+            [
+              "mem[0x0400]",
+              "1 -> 0",
+              "0 (UNLOCKED)"
+            ],
+            [
+              "Nhánh if (old != 1)",
+              "1 != 1 -> FALSE",
+              "Bỏ qua atomic.store & notify"
+            ],
+            [
+              "Tổng lệnh nguyên tử",
+              "Lock + Unlock không tranh chấp",
+              "Đúng 2 lệnh RMW, 0 futex"
+            ]
+          ]
+        },
+        "contended_futex": {
+          "title": "Bước 4: A Đặt mem = 0 và Gọi memory.atomic.notify(1)",
+          "explanation": "Worker A chạy atomic.rmw.sub(0x0400, 1) thấy giá trị cũ là 2 (khác 1!) nên lập tức đặt atomic.store(0x0400, 0). Tiếp theo A gọi memory.atomic.notify(0x0400, 1) để đánh thức đúng 1 luồng (Worker B) khỏi hàng đợi Futex.",
+          "active": "a_notify_b",
+          "lockVal": 0,
+          "lockLabel": "0 (UNLOCKED)",
+          "workerA": "sub(1)->cũ=2 -> store(0) + notify(1)",
+          "workerB": "Được đánh thức (wait32 trả về 0='ok')",
+          "futexQueue": 0,
+          "status": "OK",
+          "statusLabel": "NOTIFY(1) ĐÁNH THỨC WORKER B",
+          "table": [
+            [
+              "atomic.rmw.sub(1)",
+              "2 -> 1, trả về cũ = 2",
+              "2 != 1 -> có waiter đang ngủ!"
+            ],
+            [
+              "i32.atomic.store",
+              "Ghi 0 vào 0x0400",
+              "0 (Mở khóa cho B giành lại)"
+            ],
+            [
+              "memory.atomic.notify",
+              "notify(0x0400, count=1)",
+              "Đánh thức 1 luồng (trả về 1)"
+            ],
+            [
+              "wait32 của B",
+              "Thoát khỏi hàng đợi Futex",
+              "Trả về 0 ('ok')"
+            ]
+          ]
+        },
+        "lost_wakeup_guard": {
+          "title": "Bước 4: Vòng loop $retry Đưa B Quay Lại Thử CAS",
+          "explanation": "Sau khi wait32 trả về mã 1 (not-equal), Worker B lập tức nhảy qua nhánh then và chạy cmpxchg(0x0400, 0, 2) ở cuối vòng loop $retry. Lệnh CAS này đọc thấy mem[0x0400] == 0 nên B chiếm khóa tức thì.",
+          "active": "b_retry_win",
+          "lockVal": 2,
+          "lockLabel": "2 (LOCKED · CONTENDED)",
+          "workerA": "Ngoài vùng găng",
+          "workerB": "loop $retry: cmpxchg(0→2) thành công!",
+          "futexQueue": 0,
+          "status": "OK",
+          "statusLabel": "RETRY CAS THÀNH CÔNG: 0 → 2",
+          "table": [
+            [
+              "Lệnh chạy",
+              "cmpxchg(0x0400, 0, 2)",
+              "Cuối vòng loop $retry"
+            ],
+            [
+              "mem[0x0400]",
+              "0 -> 2",
+              "2 (LOCKED_CONTENDED)"
+            ],
+            [
+              "Worker B ($state)",
+              "Giá trị cũ trả về",
+              "0 -> i32.ne(0,0)=0 -> Thoát loop!"
+            ],
+            [
+              "Tính chất đảm bảo",
+              "Không bao giờ mất wakeup",
+              "Khóa biến 0/1/2 chuẩn Futex Linux"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Giành Lại Khóa Bằng cmpxchg(0 → 2) & Hoàn Tất",
+      "explanation": "Một luồng thức dậy từ wait32 không bao giờ được tự coi là đã giữ khóa mà phải chạy lại cmpxchg(0, 2). Đặc biệt, giá trị mới bắt buộc là 2 chứ không phải 1 để tránh quên đánh thức các luồng chờ còn lại.",
+      "byMode": {
+        "fast_path": {
+          "title": "Tổng kết Fast Path: Mở Khóa Hoàn Toàn (0 Syscall)",
+          "explanation": "Ô khóa mem[0x0400] trở về trạng thái 0 sẵn sàng cho chu kỳ mới. Nhờ mô hình 3 trạng thái, trường hợp không tranh chấp hoàn toàn tránh được lời gọi hệ thống đắt đỏ của futex wait/notify.",
+          "active": "done_unlocked",
+          "lockVal": 0,
+          "lockLabel": "0 (UNLOCKED)",
+          "workerA": "Hoàn tất an toàn (0 futex call)",
+          "workerB": "Nhàn rỗi",
+          "futexQueue": 0,
+          "status": "OK",
+          "statusLabel": "HOÀN TẤT: MEM[0x0400] = 0",
+          "table": [
+            [
+              "mem[0x0400]",
+              "Trạng thái cuối",
+              "0 (UNLOCKED)"
+            ],
+            [
+              "Hiệu năng Fast Path",
+              "2 lệnh atomic, 0 syscall",
+              "Gần tương đương mutex thuần CPU"
+            ],
+            [
+              "Lý do thiết kế",
+              "80–95% lock thực tế ít tranh chấp",
+              "Tối ưu cho không tranh chấp"
+            ],
+            [
+              "Tính tuần tự",
+              "SeqCst (Sequential Consistency)",
+              "Mọi ghi vùng găng thấy rõ bởi luồng sau"
+            ]
+          ]
+        },
+        "contended_futex": {
+          "title": "Bước 5: B Thức Dậy Giành Khóa Với cmpxchg(0 → 2)",
+          "explanation": "Worker B chạy cmpxchg(0x0400, 0, 2) thành công ($state = 0) và tiến vào vùng găng. Đặt thẳng về 2 (thay vì 1) đảm bảo khi B nhả khóa sau này, B vẫn gọi notify nếu còn Worker C đang ngủ trên cùng địa chỉ!",
+          "active": "b_acquired_2",
+          "lockVal": 2,
+          "lockLabel": "2 (LOCKED · CONTENDED)",
+          "workerA": "Đã rời vùng găng",
+          "workerB": "Giữ khóa = 2 & vào vùng găng",
+          "futexQueue": 0,
+          "status": "OK",
+          "statusLabel": "B CHIẾM KHÓA (ĐẶT = 2 BẢO TOÀN WAITER C)",
+          "table": [
+            [
+              "Lệnh chạy",
+              "cmpxchg(0x0400, 0, 2)",
+              "Thoát vòng loop $retry"
+            ],
+            [
+              "Tại sao đặt 2 thay vì 1?",
+              "Có thể còn Worker C đang ngủ",
+              "Nếu đặt 1, khi B unlock sẽ quên notify C!"
+            ],
+            [
+              "mem[0x0400]",
+              "0 -> 2",
+              "2 (LOCKED_CONTENDED)"
+            ],
+            [
+              "Chi phí khi nhả",
+              "Thêm tối đa 1 notify dư nếu không có C",
+              "An toàn tuyệt đối khỏi deadlock"
+            ]
+          ]
+        },
+        "lost_wakeup_guard": {
+          "title": "Tổng kết: Hợp Đồng Nguyên Tử của Futex WebAssembly",
+          "explanation": "Worker B giữ khóa với mem[0x0400] = 2 và thực thi vùng găng mà không hề lãng phí chu kỳ ngủ chết. Toàn bộ thuật toán 20 dòng WAT tái hiện chuẩn xác futex mutex của Drepper trên trình duyệt và wasi-threads.",
+          "active": "b_acquired_2",
+          "lockVal": 2,
+          "lockLabel": "2 (LOCKED · CONTENDED)",
+          "workerA": "Ngoài vùng găng",
+          "workerB": "Đang chạy vùng găng an toàn (lock = 2)",
+          "futexQueue": 0,
+          "status": "OK",
+          "statusLabel": "AN TOÀN TUYỆT ĐỐI · 0 LOST WAKEUP",
+          "table": [
+            [
+              "mem[0x0400]",
+              "Trạng thái hiện tại",
+              "2 (LOCKED_CONTENDED)"
+            ],
+            [
+              "Cơ chế chống mất tín hiệu",
+              "Kiểm tra expected trong wait32",
+              "Trả 1 (not-equal) nếu đã đổi"
+            ],
+            [
+              "Cơ chế chống starvation",
+              "Vòng loop $retry đặt lại 2",
+              "Đánh thức tiếp luồng chờ khác khi xong"
+            ],
+            [
+              "Thực thi 2026",
+              "Web Workers / wasi-threads",
+              "Hỗ trợ trên mọi runtime Wasm chuẩn"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function statusColors(status) {
+  if (status === "ERR") {
+    return { fg: "var(--err-fg)", bg: "var(--err-bg)" };
+  }
+  if (status === "WARN") {
+    return { fg: "var(--warn-fg)", bg: "var(--warn-bg)" };
+  }
+  return { fg: "var(--ok-fg)", bg: "var(--ok-bg)" };
+}
+
+function clipText(str, maxLen) {
+  const s = String(str ?? "");
+  return s.length > maxLen ? s.slice(0, maxLen - 1) + "…" : s;
+}
+
+function wrapTwoLines(str, maxLen) {
+  const s = String(str ?? "").trim();
+  if (s.length <= maxLen) return [s, ""];
+  let cut = s.lastIndexOf(" ", maxLen);
+  if (cut < Math.floor(maxLen * 0.45)) cut = maxLen;
+  return [s.slice(0, cut).trim(), clipText(s.slice(cut).trim(), maxLen)];
+}
+
+function renderSvg(svg, mode, step, st) {
+  const sc = statusColors(st.status);
+  const act = st.active || "init";
+  const lv = Number(st.lockVal ?? 0);
+  const fq = Number(st.futexQueue ?? 0);
+
+  const boxFill = "var(--surface)";
+  const hiFill = "var(--accent-soft)";
+  const strokeMain = "var(--border)";
+  const strokeAcc = "var(--accent)";
+  const txt = "var(--text)";
+  const muted = "var(--muted)";
+
+  const aActive = act.startsWith("a_") || act === "init" || act === "done_unlocked";
+  const bActive = act.startsWith("b_");
+
+  const states = [
+    { val: 0, lbl: "0: UNLOCKED" },
+    { val: 1, lbl: "1: LOCKED (Fast)" },
+    { val: 2, lbl: "2: CONTENDED" }
+  ];
+
+  const pills = states.map((s, i) => {
+    const px = 44 + i * 126;
+    const isCur = lv === s.val;
+    let fill = "var(--card)";
+    let stroke = strokeMain;
+    let fg = muted;
+    if (isCur) {
+      if (s.val === 0) { fill = "var(--ok-bg)"; stroke = "var(--ok-fg)"; fg = "var(--ok-fg)"; }
+      else if (s.val === 1) { fill = hiFill; stroke = strokeAcc; fg = strokeAcc; }
+      else { fill = "var(--warn-bg)"; stroke = "var(--warn-fg)"; fg = "var(--warn-fg)"; }
+    }
+    return `
+      <rect x="${px}" y="191" width="118" height="24" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? "1.6" : "1"}"/>
+      <text x="${px + 59}" y="207" font-size="8.9" font-weight="700" text-anchor="middle" fill="${fg}">${s.lbl}</text>
+    `;
+  }).join("");
+
+  const aLines = wrapTwoLines(st.workerA, 31);
+  const bLines = wrapTwoLines(st.workerB, 31);
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+      <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok-fg)"/>
+      </marker>
+    </defs>
+
+    <rect x="12" y="8" width="436" height="28" rx="6" fill="${sc.bg}" stroke="${sc.fg}" stroke-width="1"/>
+    <text x="20" y="26" font-size="9.8" font-weight="700" fill="${sc.fg}">${esc(clipText(st.statusLabel, 40))}</text>
+    <text x="440" y="26" font-size="9" font-weight="700" text-anchor="end" fill="${txt}">mem[0x0400] = ${lv}</text>
+
+    <!-- Worker A -->
+    <rect x="12" y="46" width="208" height="88" rx="8" fill="${aActive ? hiFill : boxFill}" stroke="${aActive ? strokeAcc : strokeMain}" stroke-width="${aActive ? "1.8" : "1.2"}"/>
+    <text x="22" y="64" font-size="10.2" font-weight="700" fill="${txt}">Worker A (Thread 0)</text>
+    <text x="22" y="83" font-size="8.9" fill="${txt}">${esc(aLines[0])}</text>
+    <text x="22" y="98" font-size="8.9" fill="${muted}">${esc(aLines[1])}</text>
+    <text x="22" y="122" font-size="8.3" fill="${muted}">Chạy trong Web Worker / OS Thread</text>
+
+    <!-- Worker B -->
+    <rect x="240" y="46" width="208" height="88" rx="8" fill="${bActive ? (st.status === "OK" ? "var(--ok-bg)" : "var(--warn-bg)") : boxFill}" stroke="${bActive ? (st.status === "OK" ? "var(--ok-fg)" : strokeAcc) : strokeMain}" stroke-width="${bActive ? "1.8" : "1.2"}"/>
+    <text x="250" y="64" font-size="10.2" font-weight="700" fill="${txt}">Worker B (Thread 1)</text>
+    <text x="250" y="83" font-size="8.9" fill="${txt}">${esc(bLines[0])}</text>
+    <text x="250" y="98" font-size="8.9" fill="${muted}">${esc(bLines[1])}</text>
+    <text x="250" y="122" font-size="8.3" fill="${muted}">${fq > 0 ? "Đang ngủ trong Futex Queue" : "Không có luồng nào ngủ"}</text>
+
+    <!-- Arrows from workers to Shared Memory -->
+    ${aActive ? `<path d="M 116 134 L 160 154" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-acc)"/>` : ""}
+    ${bActive ? `<path d="M 344 134 L 300 154" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-acc)"/>` : ""}
+
+    <!-- Shared Linear Memory Lock Word -->
+    <rect x="28" y="156" width="404" height="68" rx="8" fill="${boxFill}" stroke="${strokeAcc}" stroke-width="1.6"/>
+    <text x="38" y="175" font-size="9.8" font-weight="700" fill="${txt}">Shared Linear Memory · $lock_addr = 0x0000_0400 (SeqCst)</text>
+    ${pills}
+
+    <!-- Futex Queue -->
+    <rect x="28" y="236" width="404" height="42" rx="8" fill="${fq > 0 ? "var(--warn-bg)" : "var(--card)"}" stroke="${fq > 0 ? "var(--warn-fg)" : strokeMain}" stroke-width="1.4"/>
+    <text x="38" y="254" font-size="9.5" font-weight="700" fill="${fq > 0 ? "var(--warn-fg)" : txt}">Hàng đợi Futex (Key = mem_base + 0x0400): ${fq} luồng đang ngủ</text>
+    <text x="38" y="269" font-size="8.3" fill="${muted}">${fq > 0 ? "[Worker B] Ngủ thụ động 0% CPU qua wait32(0x0400, 2, -1)" : "Trống — wait32 kiểm tra mem==2 trước ngủ; notify(1) đánh thức 1"}</text>
+
+    ${act === "a_notify_b" ? `<path d="M 230 224 L 230 236" fill="none" stroke="var(--ok-fg)" stroke-width="2.2" marker-end="url(#arr-ok)"/>` : ""}
+
+    <!-- Bottom invariant bar -->
+    <rect x="12" y="288" width="436" height="32" rx="6" fill="var(--code-bg)" stroke="${strokeMain}" stroke-width="1"/>
+    <text x="22" y="308" font-size="8.8" fill="var(--code-fg)">Lưu ý 2026: Main UI Thread trình duyệt CẤM wait32 (Trap) · Yêu cầu COOP/COEP</text>
+  `;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

@@ -1,0 +1,2287 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Thực thi OoO &amp; Phụ thuộc Giả Thanh ghi</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+
+.mode-summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.asm-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 480 340" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="asm-pill" id="stepAsm"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thanh ghi / PRF</th><th>Giá trị / Ánh xạ</th><th>Trạng thái</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Thực thi Loạn thứ tự (OoO): Đổi tên Thanh ghi & Phụ thuộc Giả",
+  "subtitle": "So sánh bảng ánh xạ RAT và độ trễ chu kỳ giữa ghi 16-bit AX, MOVZX và ghi đủ 32-bit EAX",
+  "modes": [
+    {
+      "id": "partial-stall",
+      "label": "Lỗi Partial Reg (mov ax)",
+      "badge": "PHỤ THUỘC GIẢ • 20 CHU KỲ",
+      "summary": "Ghi ax (16-bit) giữ nguyên bits[31:16]=0x0001 từ P2, buộc Branch B chờ Branch A xong mới chạy!",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Giải mã & Đổi tên nhánh đầu (P1 -> P2)",
+          "explanation": "CPU nạp chuỗi lệnh nhánh 1: mov eax, [mem1] ánh xạ logic EAX sang thanh ghi vật lý P1, còn imul eax, 6 đổi tên EAX sang P2. Vì [mem1] trượt cache L1/L2 (14 chu kỳ), nhánh 1 phải chờ dữ liệu từ L3/RAM.",
+          "cycle": 1,
+          "raxHex": "0x00000000_00004E20?",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x????",
+          "axLow16": "0x????",
+          "ratMap": [
+            {
+              "arch": "EAX",
+              "phys": "P2 (chờ P1)",
+              "state": "WAITING_L3"
+            },
+            {
+              "arch": "P1",
+              "phys": "[mem1]=20000",
+              "state": "MISS_14CY"
+            },
+            {
+              "arch": "P2",
+              "phys": "P1 * 6",
+              "state": "PENDING"
+            },
+            {
+              "arch": "P3",
+              "phys": "<rỗi>",
+              "state": "FREE"
+            }
+          ],
+          "stallCycles": 0,
+          "branchStatus": "Nhánh A chờ [mem1] (14 cy)",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 <- [mem1]",
+              "start": 0,
+              "end": 14,
+              "state": "active"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 <- P1 * 6",
+              "start": 14,
+              "end": 17,
+              "state": "wait"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] <- P2",
+              "start": 17,
+              "end": 18,
+              "state": "wait"
+            },
+            {
+              "idx": 4,
+              "asm": "mov ax, [mem3]",
+              "phys": "P3 <- {P2[31:16], [mem3]}",
+              "start": 17,
+              "end": 18,
+              "state": "blocked"
+            },
+            {
+              "idx": 5,
+              "asm": "add ax, 2",
+              "phys": "P4 <- {P3[31:16], P3+2}",
+              "start": 18,
+              "end": 19,
+              "state": "wait"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], ax",
+              "phys": "[mem4] <- P4[15:0]",
+              "start": 19,
+              "end": 20,
+              "state": "wait"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Chu kỳ 4: [mem3] đã sẵn sàng nhưng mov ax BỊ KHÓA!",
+          "explanation": "Lệnh mov ax, [mem3] đọc xong giá trị 0x0009 từ L1d Cache chỉ sau 4 chu kỳ, nhưng phần cứng không thể cấp P3 độc lập. Lý do là ghi vào AX 16-bit buộc giữ nguyên 16 bit cao của EAX (P2), tạo phụ thuộc giả trực tiếp vào imul eax, 6.",
+          "cycle": 4,
+          "raxHex": "0x00000000_????0009",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "CHỜ P2!",
+          "axLow16": "0x0009",
+          "ratMap": [
+            {
+              "arch": "EAX",
+              "phys": "P3 = merge(P2,mem3)",
+              "state": "FALSE_DEP"
+            },
+            {
+              "arch": "P1",
+              "phys": "[mem1] đang tải",
+              "state": "MISS_14CY"
+            },
+            {
+              "arch": "P2",
+              "phys": "chưa có kết quả",
+              "state": "PENDING"
+            },
+            {
+              "arch": "P3",
+              "phys": "bị trói vào P2!",
+              "state": "STALLED"
+            }
+          ],
+          "stallCycles": 13,
+          "branchStatus": "NHÁNH B TẮC NGHẼN (+13 chu kỳ thừa)",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 <- [mem1]",
+              "start": 0,
+              "end": 14,
+              "state": "active"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 <- P1 * 6",
+              "start": 14,
+              "end": 17,
+              "state": "wait"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] <- P2",
+              "start": 17,
+              "end": 18,
+              "state": "wait"
+            },
+            {
+              "idx": 4,
+              "asm": "mov ax, [mem3]",
+              "phys": "P3 <- {P2[31:16], 0x0009}",
+              "start": 17,
+              "end": 18,
+              "state": "blocked"
+            },
+            {
+              "idx": 5,
+              "asm": "add ax, 2",
+              "phys": "P4 <- {P3[31:16], P3+2}",
+              "start": 18,
+              "end": 19,
+              "state": "wait"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], ax",
+              "phys": "[mem4] <- P4[15:0]",
+              "start": 19,
+              "end": 20,
+              "state": "wait"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Chu kỳ 17: P2 hoàn tất với bits[31:16] = 0x0001",
+          "explanation": "Sau 14 chu kỳ đợi RAM và 3 chu kỳ nhân, imul hoàn tất P2 = 20000 * 6 = 120000 (0x0001D4C0). Lưu ý 16 bit cao của P2 là 0x0001 khác 0, chứng minh tại sao CPU bắt buộc phải đợi P2 để bảo toàn nửa trên thanh ghi.",
+          "cycle": 17,
+          "raxHex": "0x00000000_0001D4C0",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0001",
+          "axLow16": "0xD4C0",
+          "ratMap": [
+            {
+              "arch": "EAX",
+              "phys": "P2 = 0x0001D4C0",
+              "state": "READY"
+            },
+            {
+              "arch": "P1",
+              "phys": "0x00004E20 (20000)",
+              "state": "DONE"
+            },
+            {
+              "arch": "P2",
+              "phys": "0x0001D4C0 (120000)",
+              "state": "DONE"
+            },
+            {
+              "arch": "P3",
+              "phys": "mới được phép ghép",
+              "state": "ACTIVE"
+            }
+          ],
+          "stallCycles": 13,
+          "branchStatus": "P2 vừa xong -> mở khóa cho mov ax",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 = 0x00004E20",
+              "start": 0,
+              "end": 14,
+              "state": "done"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 = 0x0001D4C0",
+              "start": 14,
+              "end": 17,
+              "state": "done"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] <- 120000",
+              "start": 17,
+              "end": 18,
+              "state": "active"
+            },
+            {
+              "idx": 4,
+              "asm": "mov ax, [mem3]",
+              "phys": "P3 <- 0x0001_0009",
+              "start": 17,
+              "end": 18,
+              "state": "active"
+            },
+            {
+              "idx": 5,
+              "asm": "add ax, 2",
+              "phys": "P4 <- 0x0001_000B",
+              "start": 18,
+              "end": 19,
+              "state": "wait"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], ax",
+              "phys": "[mem4] <- 11",
+              "start": 19,
+              "end": 20,
+              "state": "wait"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Chu kỳ 18: Ghép P3 = 0x00010009",
+          "explanation": "Lệnh mov ax, [mem3] cuối cùng cũng thực thi bằng cách giữ nguyên 0x0001 từ P2 và chép đè 0x0009 vào 16 bit thấp, tạo ra P3 = 0x00010009. Tiếp đó add ax, 2 lại tiếp tục phụ thuộc ghép lên P3 và cho ra P4 = 0x0001000B.",
+          "cycle": 18,
+          "raxHex": "0x00000000_00010009",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0001 (từ P2!)",
+          "axLow16": "0x0009",
+          "ratMap": [
+            {
+              "arch": "EAX",
+              "phys": "P3 = 0x00010009",
+              "state": "MERGED"
+            },
+            {
+              "arch": "P2",
+              "phys": "0x0001D4C0 (đã lưu)",
+              "state": "DONE"
+            },
+            {
+              "arch": "P3",
+              "phys": "0x00010009",
+              "state": "DONE"
+            },
+            {
+              "arch": "P4",
+              "phys": "P3 + 2 (đang chạy)",
+              "state": "ACTIVE"
+            }
+          ],
+          "stallCycles": 13,
+          "branchStatus": "Vẫn giữ rác 0x0001 ở bit[31:16]!",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 = 0x00004E20",
+              "start": 0,
+              "end": 14,
+              "state": "done"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 = 0x0001D4C0",
+              "start": 14,
+              "end": 17,
+              "state": "done"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] = 120000",
+              "start": 17,
+              "end": 18,
+              "state": "done"
+            },
+            {
+              "idx": 4,
+              "asm": "mov ax, [mem3]",
+              "phys": "P3 = 0x00010009",
+              "start": 17,
+              "end": 18,
+              "state": "done"
+            },
+            {
+              "idx": 5,
+              "asm": "add ax, 2",
+              "phys": "P4 = 0x0001000B",
+              "start": 18,
+              "end": 19,
+              "state": "active"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], ax",
+              "phys": "[mem4] <- 0x000B",
+              "start": 19,
+              "end": 20,
+              "state": "wait"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Chu kỳ 20: Hoàn tất chậm trễ (20 chu kỳ)",
+          "explanation": "Lệnh mov [mem4], ax ghi xong 0x000B (11) ở chu kỳ 20, nhưng toàn bộ khối mất tròn 20 chu kỳ vì thực thi nối đuôi tuần tự. Chỉ vì dùng thanh ghi 16-bit AX thay vì MOVZX 32-bit, ta đã đánh mất hoàn toàn sức mạnh Out-of-Order.",
+          "cycle": 20,
+          "raxHex": "0x00000000_0001000B",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0001",
+          "axLow16": "0x000B",
+          "ratMap": [
+            {
+              "arch": "EAX",
+              "phys": "P4 = 0x0001000B",
+              "state": "DONE"
+            },
+            {
+              "arch": "[mem2]",
+              "phys": "0x0001D4C0 (120000)",
+              "state": "STORED"
+            },
+            {
+              "arch": "[mem4]",
+              "phys": "0x000B (11)",
+              "state": "STORED"
+            },
+            {
+              "arch": "Tổng",
+              "phys": "20 chu kỳ (BỊ KẸT)",
+              "state": "STALLED"
+            }
+          ],
+          "stallCycles": 13,
+          "branchStatus": "Tổng thời gian: 20 chu kỳ (mất song song)",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 = 0x00004E20",
+              "start": 0,
+              "end": 14,
+              "state": "done"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 = 0x0001D4C0",
+              "start": 14,
+              "end": 17,
+              "state": "done"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] = 120000",
+              "start": 17,
+              "end": 18,
+              "state": "done"
+            },
+            {
+              "idx": 4,
+              "asm": "mov ax, [mem3]",
+              "phys": "P3 = 0x00010009",
+              "start": 17,
+              "end": 18,
+              "state": "done"
+            },
+            {
+              "idx": 5,
+              "asm": "add ax, 2",
+              "phys": "P4 = 0x0001000B",
+              "start": 18,
+              "end": 19,
+              "state": "done"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], ax",
+              "phys": "[mem4] = 0x000B",
+              "start": 19,
+              "end": 20,
+              "state": "done"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "movzx-fix",
+      "label": "Sửa chuẩn (movzx eax)",
+      "badge": "SONG SONG OoO • 0 CHU KỲ CHỜ",
+      "summary": "Thay mov ax bằng movzx eax, word [mem3] ghi đủ 32 bit: RAT cấp P3 mới và chạy xong nhánh B ở chu kỳ 6!",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Cấp phát độc lập P1..P4 ngay khi giải mã",
+          "explanation": "Vì movzx eax, word [mem3] ghi toàn bộ 32 bit của EAX (và tự xóa 32 bit cao của RAX về 0), bảng RAT cấp ngay thanh ghi vật lý P3 hoàn toàn mới tách biệt khỏi P2. Cả hai nhánh được đẩy vào Bộ lập lịch Out-of-Order cùng lúc tại chu kỳ 0.",
+          "cycle": 1,
+          "raxHex": "0x00000000_00000000",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0000 (sạch)",
+          "axLow16": "đang nạp",
+          "ratMap": [
+            {
+              "arch": "EAX(1)",
+              "phys": "P1 -> P2",
+              "state": "WAITING_L3"
+            },
+            {
+              "arch": "EAX(2)",
+              "phys": "P3 -> P4 (ĐỘC LẬP!)",
+              "state": "ACTIVE"
+            },
+            {
+              "arch": "P3",
+              "phys": "zero_ext([mem3])",
+              "state": "L1_HIT_4CY"
+            },
+            {
+              "arch": "P4",
+              "phys": "P3 + 2",
+              "state": "READY_NEXT"
+            }
+          ],
+          "stallCycles": 0,
+          "branchStatus": "Cả 2 nhánh chạy song song đồng thời!",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 <- [mem1]",
+              "start": 0,
+              "end": 14,
+              "state": "active"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 <- P1 * 6",
+              "start": 14,
+              "end": 17,
+              "state": "wait"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] <- P2",
+              "start": 17,
+              "end": 18,
+              "state": "wait"
+            },
+            {
+              "idx": 4,
+              "asm": "movzx eax, word [mem3]",
+              "phys": "P3 <- 0x00000000+[mem3]",
+              "start": 0,
+              "end": 4,
+              "state": "active"
+            },
+            {
+              "idx": 5,
+              "asm": "add eax, 2",
+              "phys": "P4 <- P3 + 2",
+              "start": 4,
+              "end": 5,
+              "state": "wait"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], ax",
+              "phys": "[mem4] <- P4[15:0]",
+              "start": 5,
+              "end": 6,
+              "state": "wait"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Chu kỳ 4: Nhánh B vượt lên trước khi [mem1] về!",
+          "explanation": "Nhờ không bị trói vào P2, lệnh movzx eax, word [mem3] trúng L1d Cache và hoàn tất nạp P3 = 0x00000009 ngay tại chu kỳ 4. Toàn bộ 48 bit cao của RAX đều sạch sẽ bằng 0.",
+          "cycle": 4,
+          "raxHex": "0x00000000_00000009",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0000 (0-ext)",
+          "axLow16": "0x0009",
+          "ratMap": [
+            {
+              "arch": "P1",
+              "phys": "[mem1] còn 10 cy",
+              "state": "MISS_14CY"
+            },
+            {
+              "arch": "P2",
+              "phys": "chờ P1",
+              "state": "PENDING"
+            },
+            {
+              "arch": "P3",
+              "phys": "0x00000009 (XONG!)",
+              "state": "DONE"
+            },
+            {
+              "arch": "P4",
+              "phys": "chạy add eax, 2",
+              "state": "ACTIVE"
+            }
+          ],
+          "stallCycles": 0,
+          "branchStatus": "Nhánh B vượt trước 13 chu kỳ!",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 <- [mem1]",
+              "start": 0,
+              "end": 14,
+              "state": "active"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 <- P1 * 6",
+              "start": 14,
+              "end": 17,
+              "state": "wait"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] <- P2",
+              "start": 17,
+              "end": 18,
+              "state": "wait"
+            },
+            {
+              "idx": 4,
+              "asm": "movzx eax, word [mem3]",
+              "phys": "P3 = 0x00000009",
+              "start": 0,
+              "end": 4,
+              "state": "done"
+            },
+            {
+              "idx": 5,
+              "asm": "add eax, 2",
+              "phys": "P4 <- 0x0000000B",
+              "start": 4,
+              "end": 5,
+              "state": "active"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], ax",
+              "phys": "[mem4] <- P4[15:0]",
+              "start": 5,
+              "end": 6,
+              "state": "wait"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Chu kỳ 6: Nhánh B ghi xong [mem4] = 11!",
+          "explanation": "Lệnh add eax, 2 tính xong P4 = 0x0000000B ở chu kỳ 5 và ghi xuống [mem4] tại chu kỳ 6 — nhanh hơn chế độ lỗi tới 14 chu kỳ. Lưu ý kết quả ghi ra [mem4] vẫn nằm chờ ở Store Buffer để cam kết đúng thứ tự tại ROB.",
+          "cycle": 6,
+          "raxHex": "0x00000000_0000000B",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0000",
+          "axLow16": "0x000B",
+          "ratMap": [
+            {
+              "arch": "P1",
+              "phys": "[mem1] còn 8 cy",
+              "state": "MISS_14CY"
+            },
+            {
+              "arch": "P2",
+              "phys": "chờ P1",
+              "state": "PENDING"
+            },
+            {
+              "arch": "P3",
+              "phys": "0x00000009",
+              "state": "DONE"
+            },
+            {
+              "arch": "P4",
+              "phys": "0x0000000B -> [mem4]",
+              "state": "DONE"
+            }
+          ],
+          "stallCycles": 0,
+          "branchStatus": "Nhánh B xong ở chu kỳ 6 (đợi ROB commit)",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 <- [mem1]",
+              "start": 0,
+              "end": 14,
+              "state": "active"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 <- P1 * 6",
+              "start": 14,
+              "end": 17,
+              "state": "wait"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] <- P2",
+              "start": 17,
+              "end": 18,
+              "state": "wait"
+            },
+            {
+              "idx": 4,
+              "asm": "movzx eax, word [mem3]",
+              "phys": "P3 = 0x00000009",
+              "start": 0,
+              "end": 4,
+              "state": "done"
+            },
+            {
+              "idx": 5,
+              "asm": "add eax, 2",
+              "phys": "P4 = 0x0000000B",
+              "start": 4,
+              "end": 5,
+              "state": "done"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], ax",
+              "phys": "[mem4] = 0x000B",
+              "start": 5,
+              "end": 6,
+              "state": "done"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Chu kỳ 17: Nhánh A thực thi xong imul (P2)",
+          "explanation": "Lúc này [mem1] = 20000 mới về tới và imul eax, 6 tính ra P2 = 0x0001D4C0 tại chu kỳ 17. Nhờ giữ đồng thời P2 và P4 trong các thanh ghi vật lý riêng, hai nhánh không hề giẫm chân lên nhau dù cùng ghi tên logic EAX.",
+          "cycle": 17,
+          "raxHex": "0x00000000_0001D4C0",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0001 (P2 riêng)",
+          "axLow16": "0xD4C0",
+          "ratMap": [
+            {
+              "arch": "P1",
+              "phys": "0x00004E20 (20000)",
+              "state": "DONE"
+            },
+            {
+              "arch": "P2",
+              "phys": "0x0001D4C0 (120000)",
+              "state": "DONE"
+            },
+            {
+              "arch": "P3",
+              "phys": "0x00000009",
+              "state": "DONE"
+            },
+            {
+              "arch": "P4",
+              "phys": "0x0000000B",
+              "state": "DONE"
+            }
+          ],
+          "stallCycles": 0,
+          "branchStatus": "P2 & P4 tồn tại song song không xung đột",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 = 0x00004E20",
+              "start": 0,
+              "end": 14,
+              "state": "done"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 = 0x0001D4C0",
+              "start": 14,
+              "end": 17,
+              "state": "done"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] <- 120000",
+              "start": 17,
+              "end": 18,
+              "state": "active"
+            },
+            {
+              "idx": 4,
+              "asm": "movzx eax, word [mem3]",
+              "phys": "P3 = 0x00000009",
+              "start": 0,
+              "end": 4,
+              "state": "done"
+            },
+            {
+              "idx": 5,
+              "asm": "add eax, 2",
+              "phys": "P4 = 0x0000000B",
+              "start": 4,
+              "end": 5,
+              "state": "done"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], ax",
+              "phys": "[mem4] = 0x000B",
+              "start": 5,
+              "end": 6,
+              "state": "done"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Chu kỳ 18: Hoàn tất toàn bộ (Giảm từ 20 xuống 18 chu kỳ)",
+          "explanation": "Ngay khi mov [mem2], eax ghi xong ở chu kỳ 18, bộ đệm ROB đồng loạt cam kết cả hai nhánh đúng thứ tự gốc. Nhánh B đã ẩn hoàn toàn bên dưới thời gian chờ cache miss của nhánh A mà không tốn thêm chu kỳ nào.",
+          "cycle": 18,
+          "raxHex": "0x00000000_0000000B",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0000",
+          "axLow16": "0x000B",
+          "ratMap": [
+            {
+              "arch": "EAX(cuối)",
+              "phys": "P4 = 0x0000000B",
+              "state": "DONE"
+            },
+            {
+              "arch": "[mem2]",
+              "phys": "0x0001D4C0 (120000)",
+              "state": "STORED"
+            },
+            {
+              "arch": "[mem4]",
+              "phys": "0x000B (11)",
+              "state": "STORED"
+            },
+            {
+              "arch": "Tổng",
+              "phys": "18 chu kỳ (TỐI ĐA OoO)",
+              "state": "DONE"
+            }
+          ],
+          "stallCycles": 0,
+          "branchStatus": "Tổng thời gian: 18 chu kỳ (ẩn toàn bộ nhánh B!)",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 = 0x00004E20",
+              "start": 0,
+              "end": 14,
+              "state": "done"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 = 0x0001D4C0",
+              "start": 14,
+              "end": 17,
+              "state": "done"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] = 120000",
+              "start": 17,
+              "end": 18,
+              "state": "done"
+            },
+            {
+              "idx": 4,
+              "asm": "movzx eax, word [mem3]",
+              "phys": "P3 = 0x00000009",
+              "start": 0,
+              "end": 4,
+              "state": "done"
+            },
+            {
+              "idx": 5,
+              "asm": "add eax, 2",
+              "phys": "P4 = 0x0000000B",
+              "start": 4,
+              "end": 5,
+              "state": "done"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], ax",
+              "phys": "[mem4] = 0x000B",
+              "start": 5,
+              "end": 6,
+              "state": "done"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "full-32bit",
+      "label": "Chuẩn 32-bit (Ví dụ 9.1b)",
+      "badge": "ZERO-EXT • CẮT ĐỨT PHỤ THUỘC",
+      "summary": "Ghi đủ 32 bit vào EAX ở cả hai nhánh giúp RAT đổi tên thành P1..P4 không cần đến thanh ghi thứ hai!",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Cấp phát RAT cho mov eax, [mem3] -> P3",
+          "explanation": "Dù cả 6 lệnh đều chỉ dùng một thanh ghi logic duy nhất là EAX, quy tắc x86-64 xóa sạch 32 bit cao của RAX mỗi khi ghi EAX cho phép RAT cắt đứt hoàn toàn mọi ràng buộc từ P2. Lệnh mov eax, [mem3] nhận ngay P3 độc lập từ chu kỳ 0.",
+          "cycle": 1,
+          "raxHex": "0x00000000_00000000",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0000",
+          "axLow16": "đang nạp",
+          "ratMap": [
+            {
+              "arch": "EAX(1)",
+              "phys": "P1 -> P2",
+              "state": "WAITING_L3"
+            },
+            {
+              "arch": "EAX(2)",
+              "phys": "P3 -> P4 (ĐỘC LẬP!)",
+              "state": "ACTIVE"
+            },
+            {
+              "arch": "P3",
+              "phys": "[mem3] (32-bit)",
+              "state": "L1_HIT_4CY"
+            },
+            {
+              "arch": "P4",
+              "phys": "P3 + 2",
+              "state": "READY_NEXT"
+            }
+          ],
+          "stallCycles": 0,
+          "branchStatus": "Tái sử dụng EAX nhưng KHÔNG chờ nhau!",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 <- [mem1]",
+              "start": 0,
+              "end": 14,
+              "state": "active"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 <- P1 * 6",
+              "start": 14,
+              "end": 17,
+              "state": "wait"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] <- P2",
+              "start": 17,
+              "end": 18,
+              "state": "wait"
+            },
+            {
+              "idx": 4,
+              "asm": "mov eax, [mem3]",
+              "phys": "P3 <- [mem3] (32b)",
+              "start": 0,
+              "end": 4,
+              "state": "active"
+            },
+            {
+              "idx": 5,
+              "asm": "add eax, 2",
+              "phys": "P4 <- P3 + 2",
+              "start": 4,
+              "end": 5,
+              "state": "wait"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], eax",
+              "phys": "[mem4] <- P4",
+              "start": 5,
+              "end": 6,
+              "state": "wait"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Chu kỳ 4: P3 nạp xong [mem3] = 0x00000009",
+          "explanation": "Lệnh mov eax, [mem3] đọc 32 bit từ L1d Cache xong ở chu kỳ 4, ghi 0x00000009 vào P3 và tự động xóa bit [63:32] về 0. Trong khi đó P1 vẫn đang chờ [mem1] ngoài L3 Cache.",
+          "cycle": 4,
+          "raxHex": "0x00000000_00000009",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0000",
+          "axLow16": "0x0009",
+          "ratMap": [
+            {
+              "arch": "P1",
+              "phys": "[mem1] còn 10 cy",
+              "state": "MISS_14CY"
+            },
+            {
+              "arch": "P2",
+              "phys": "chờ P1",
+              "state": "PENDING"
+            },
+            {
+              "arch": "P3",
+              "phys": "0x00000009",
+              "state": "DONE"
+            },
+            {
+              "arch": "P4",
+              "phys": "P3 + 2",
+              "state": "ACTIVE"
+            }
+          ],
+          "stallCycles": 0,
+          "branchStatus": "Nhánh 2 tự do chạy trước",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 <- [mem1]",
+              "start": 0,
+              "end": 14,
+              "state": "active"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 <- P1 * 6",
+              "start": 14,
+              "end": 17,
+              "state": "wait"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] <- P2",
+              "start": 17,
+              "end": 18,
+              "state": "wait"
+            },
+            {
+              "idx": 4,
+              "asm": "mov eax, [mem3]",
+              "phys": "P3 = 0x00000009",
+              "start": 0,
+              "end": 4,
+              "state": "done"
+            },
+            {
+              "idx": 5,
+              "asm": "add eax, 2",
+              "phys": "P4 <- 0x0000000B",
+              "start": 4,
+              "end": 5,
+              "state": "active"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], eax",
+              "phys": "[mem4] <- P4",
+              "start": 5,
+              "end": 6,
+              "state": "wait"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Chu kỳ 6: Nhánh 2 xong hoàn toàn với P4",
+          "explanation": "Cộng 2 xong tại chu kỳ 5 và đẩy kết quả 0x0000000B xuống Store Buffer tại chu kỳ 6. Bộ nhớ [mem4] thực sự chỉ hiển thị ra ngoài khi ROB hoàn tất nhánh 1 theo đúng trật tự chương trình.",
+          "cycle": 6,
+          "raxHex": "0x00000000_0000000B",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0000",
+          "axLow16": "0x000B",
+          "ratMap": [
+            {
+              "arch": "P1",
+              "phys": "[mem1] còn 8 cy",
+              "state": "MISS_14CY"
+            },
+            {
+              "arch": "P2",
+              "phys": "chờ P1",
+              "state": "PENDING"
+            },
+            {
+              "arch": "P3",
+              "phys": "0x00000009",
+              "state": "DONE"
+            },
+            {
+              "arch": "P4",
+              "phys": "0x0000000B",
+              "state": "DONE"
+            }
+          ],
+          "stallCycles": 0,
+          "branchStatus": "Chạy nhanh ngang dùng 2 thanh ghi EAX + EBX!",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 <- [mem1]",
+              "start": 0,
+              "end": 14,
+              "state": "active"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 <- P1 * 6",
+              "start": 14,
+              "end": 17,
+              "state": "wait"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] <- P2",
+              "start": 17,
+              "end": 18,
+              "state": "wait"
+            },
+            {
+              "idx": 4,
+              "asm": "mov eax, [mem3]",
+              "phys": "P3 = 0x00000009",
+              "start": 0,
+              "end": 4,
+              "state": "done"
+            },
+            {
+              "idx": 5,
+              "asm": "add eax, 2",
+              "phys": "P4 = 0x0000000B",
+              "start": 4,
+              "end": 5,
+              "state": "done"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], eax",
+              "phys": "[mem4] = 0x0000000B",
+              "start": 5,
+              "end": 6,
+              "state": "done"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Chu kỳ 17: P2 kết thúc phép nhân",
+          "explanation": "Lệnh imul eax, 6 hoàn tất tính 20000 * 6 = 0x0001D4C0 vào P2. Nhờ PRF chứa hàng trăm thanh ghi vật lý, P2 và P4 sống đồng thời mà không cần giải phóng P2 trước khi P4 chạy.",
+          "cycle": 17,
+          "raxHex": "0x00000000_0001D4C0",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0001 (P2)",
+          "axLow16": "0xD4C0",
+          "ratMap": [
+            {
+              "arch": "P1",
+              "phys": "0x00004E20",
+              "state": "DONE"
+            },
+            {
+              "arch": "P2",
+              "phys": "0x0001D4C0",
+              "state": "DONE"
+            },
+            {
+              "arch": "P3",
+              "phys": "0x00000009",
+              "state": "DONE"
+            },
+            {
+              "arch": "P4",
+              "phys": "0x0000000B",
+              "state": "DONE"
+            }
+          ],
+          "stallCycles": 0,
+          "branchStatus": "PRF lưu cả P2 lẫn P4 cùng lúc",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 = 0x00004E20",
+              "start": 0,
+              "end": 14,
+              "state": "done"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 = 0x0001D4C0",
+              "start": 14,
+              "end": 17,
+              "state": "done"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] <- 120000",
+              "start": 17,
+              "end": 18,
+              "state": "active"
+            },
+            {
+              "idx": 4,
+              "asm": "mov eax, [mem3]",
+              "phys": "P3 = 0x00000009",
+              "start": 0,
+              "end": 4,
+              "state": "done"
+            },
+            {
+              "idx": 5,
+              "asm": "add eax, 2",
+              "phys": "P4 = 0x0000000B",
+              "start": 4,
+              "end": 5,
+              "state": "done"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], eax",
+              "phys": "[mem4] = 0x0000000B",
+              "start": 5,
+              "end": 6,
+              "state": "done"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Chu kỳ 18: Cam kết ROB & Tái sử dụng P1/P2",
+          "explanation": "Tất cả lệnh hoàn tất và retire đúng thứ tự tại chu kỳ 18, đồng thời trả P1..P3 về kho thanh ghi rỗi. Quy tắc vàng: luôn ghi 32-bit/64-bit đầy đủ hoặc MOVZX, tuyệt đối tránh thanh ghi 8/16-bit khi nạp dữ liệu mới.",
+          "cycle": 18,
+          "raxHex": "0x00000000_0000000B",
+          "raxUpper32": "0x00000000",
+          "eaxHigh16": "0x0000",
+          "axLow16": "0x000B",
+          "ratMap": [
+            {
+              "arch": "EAX(cuối)",
+              "phys": "P4 = 0x0000000B",
+              "state": "DONE"
+            },
+            {
+              "arch": "[mem2]",
+              "phys": "0x0001D4C0 (120000)",
+              "state": "STORED"
+            },
+            {
+              "arch": "[mem4]",
+              "phys": "0x0000000B (11)",
+              "state": "STORED"
+            },
+            {
+              "arch": "Tổng",
+              "phys": "18 chu kỳ (TỐI ĐA OoO)",
+              "state": "DONE"
+            }
+          ],
+          "stallCycles": 0,
+          "branchStatus": "Tổng thời gian: 18 chu kỳ (0 chu kỳ phụ thuộc giả)",
+          "pipeline": [
+            {
+              "idx": 1,
+              "asm": "mov eax, [mem1]",
+              "phys": "P1 = 0x00004E20",
+              "start": 0,
+              "end": 14,
+              "state": "done"
+            },
+            {
+              "idx": 2,
+              "asm": "imul eax, 6",
+              "phys": "P2 = 0x0001D4C0",
+              "start": 14,
+              "end": 17,
+              "state": "done"
+            },
+            {
+              "idx": 3,
+              "asm": "mov [mem2], eax",
+              "phys": "[mem2] = 120000",
+              "start": 17,
+              "end": 18,
+              "state": "done"
+            },
+            {
+              "idx": 4,
+              "asm": "mov eax, [mem3]",
+              "phys": "P3 = 0x00000009",
+              "start": 0,
+              "end": 4,
+              "state": "done"
+            },
+            {
+              "idx": 5,
+              "asm": "add eax, 2",
+              "phys": "P4 = 0x0000000B",
+              "start": 4,
+              "end": 5,
+              "state": "done"
+            },
+            {
+              "idx": 6,
+              "asm": "mov [mem4], eax",
+              "phys": "[mem4] = 0x0000000B",
+              "start": 5,
+              "end": 6,
+              "state": "done"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Giải mã & Đổi tên nhánh đầu (P1 -> P2)",
+      "explanation": "CPU nạp chuỗi lệnh nhánh 1: mov eax, [mem1] ánh xạ logic EAX sang thanh ghi vật lý P1, còn imul eax, 6 đổi tên EAX sang P2. Vì [mem1] trượt cache L1/L2 (14 chu kỳ), nhánh 1 phải chờ dữ liệu từ L3/RAM.",
+      "cycle": 1,
+      "raxHex": "0x00000000_00004E20?",
+      "raxUpper32": "0x00000000",
+      "eaxHigh16": "0x????",
+      "axLow16": "0x????",
+      "ratMap": [
+        {
+          "arch": "EAX",
+          "phys": "P2 (chờ P1)",
+          "state": "WAITING_L3"
+        },
+        {
+          "arch": "P1",
+          "phys": "[mem1]=20000",
+          "state": "MISS_14CY"
+        },
+        {
+          "arch": "P2",
+          "phys": "P1 * 6",
+          "state": "PENDING"
+        },
+        {
+          "arch": "P3",
+          "phys": "<rỗi>",
+          "state": "FREE"
+        }
+      ],
+      "stallCycles": 0,
+      "branchStatus": "Nhánh A chờ [mem1] (14 cy)",
+      "pipeline": [
+        {
+          "idx": 1,
+          "asm": "mov eax, [mem1]",
+          "phys": "P1 <- [mem1]",
+          "start": 0,
+          "end": 14,
+          "state": "active"
+        },
+        {
+          "idx": 2,
+          "asm": "imul eax, 6",
+          "phys": "P2 <- P1 * 6",
+          "start": 14,
+          "end": 17,
+          "state": "wait"
+        },
+        {
+          "idx": 3,
+          "asm": "mov [mem2], eax",
+          "phys": "[mem2] <- P2",
+          "start": 17,
+          "end": 18,
+          "state": "wait"
+        },
+        {
+          "idx": 4,
+          "asm": "mov ax, [mem3]",
+          "phys": "P3 <- {P2[31:16], [mem3]}",
+          "start": 17,
+          "end": 18,
+          "state": "blocked"
+        },
+        {
+          "idx": 5,
+          "asm": "add ax, 2",
+          "phys": "P4 <- {P3[31:16], P3+2}",
+          "start": 18,
+          "end": 19,
+          "state": "wait"
+        },
+        {
+          "idx": 6,
+          "asm": "mov [mem4], ax",
+          "phys": "[mem4] <- P4[15:0]",
+          "start": 19,
+          "end": 20,
+          "state": "wait"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "2. Chu kỳ 4: [mem3] đã sẵn sàng nhưng mov ax BỊ KHÓA!",
+      "explanation": "Lệnh mov ax, [mem3] đọc xong giá trị 0x0009 từ L1d Cache chỉ sau 4 chu kỳ, nhưng phần cứng không thể cấp P3 độc lập. Lý do là ghi vào AX 16-bit buộc giữ nguyên 16 bit cao của EAX (P2), tạo phụ thuộc giả trực tiếp vào imul eax, 6.",
+      "cycle": 4,
+      "raxHex": "0x00000000_????0009",
+      "raxUpper32": "0x00000000",
+      "eaxHigh16": "CHỜ P2!",
+      "axLow16": "0x0009",
+      "ratMap": [
+        {
+          "arch": "EAX",
+          "phys": "P3 = merge(P2,mem3)",
+          "state": "FALSE_DEP"
+        },
+        {
+          "arch": "P1",
+          "phys": "[mem1] đang tải",
+          "state": "MISS_14CY"
+        },
+        {
+          "arch": "P2",
+          "phys": "chưa có kết quả",
+          "state": "PENDING"
+        },
+        {
+          "arch": "P3",
+          "phys": "bị trói vào P2!",
+          "state": "STALLED"
+        }
+      ],
+      "stallCycles": 13,
+      "branchStatus": "NHÁNH B TẮC NGHẼN (+13 chu kỳ thừa)",
+      "pipeline": [
+        {
+          "idx": 1,
+          "asm": "mov eax, [mem1]",
+          "phys": "P1 <- [mem1]",
+          "start": 0,
+          "end": 14,
+          "state": "active"
+        },
+        {
+          "idx": 2,
+          "asm": "imul eax, 6",
+          "phys": "P2 <- P1 * 6",
+          "start": 14,
+          "end": 17,
+          "state": "wait"
+        },
+        {
+          "idx": 3,
+          "asm": "mov [mem2], eax",
+          "phys": "[mem2] <- P2",
+          "start": 17,
+          "end": 18,
+          "state": "wait"
+        },
+        {
+          "idx": 4,
+          "asm": "mov ax, [mem3]",
+          "phys": "P3 <- {P2[31:16], 0x0009}",
+          "start": 17,
+          "end": 18,
+          "state": "blocked"
+        },
+        {
+          "idx": 5,
+          "asm": "add ax, 2",
+          "phys": "P4 <- {P3[31:16], P3+2}",
+          "start": 18,
+          "end": 19,
+          "state": "wait"
+        },
+        {
+          "idx": 6,
+          "asm": "mov [mem4], ax",
+          "phys": "[mem4] <- P4[15:0]",
+          "start": 19,
+          "end": 20,
+          "state": "wait"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "3. Chu kỳ 17: P2 hoàn tất với bits[31:16] = 0x0001",
+      "explanation": "Sau 14 chu kỳ đợi RAM và 3 chu kỳ nhân, imul hoàn tất P2 = 20000 * 6 = 120000 (0x0001D4C0). Lưu ý 16 bit cao của P2 là 0x0001 khác 0, chứng minh tại sao CPU bắt buộc phải đợi P2 để bảo toàn nửa trên thanh ghi.",
+      "cycle": 17,
+      "raxHex": "0x00000000_0001D4C0",
+      "raxUpper32": "0x00000000",
+      "eaxHigh16": "0x0001",
+      "axLow16": "0xD4C0",
+      "ratMap": [
+        {
+          "arch": "EAX",
+          "phys": "P2 = 0x0001D4C0",
+          "state": "READY"
+        },
+        {
+          "arch": "P1",
+          "phys": "0x00004E20 (20000)",
+          "state": "DONE"
+        },
+        {
+          "arch": "P2",
+          "phys": "0x0001D4C0 (120000)",
+          "state": "DONE"
+        },
+        {
+          "arch": "P3",
+          "phys": "mới được phép ghép",
+          "state": "ACTIVE"
+        }
+      ],
+      "stallCycles": 13,
+      "branchStatus": "P2 vừa xong -> mở khóa cho mov ax",
+      "pipeline": [
+        {
+          "idx": 1,
+          "asm": "mov eax, [mem1]",
+          "phys": "P1 = 0x00004E20",
+          "start": 0,
+          "end": 14,
+          "state": "done"
+        },
+        {
+          "idx": 2,
+          "asm": "imul eax, 6",
+          "phys": "P2 = 0x0001D4C0",
+          "start": 14,
+          "end": 17,
+          "state": "done"
+        },
+        {
+          "idx": 3,
+          "asm": "mov [mem2], eax",
+          "phys": "[mem2] <- 120000",
+          "start": 17,
+          "end": 18,
+          "state": "active"
+        },
+        {
+          "idx": 4,
+          "asm": "mov ax, [mem3]",
+          "phys": "P3 <- 0x0001_0009",
+          "start": 17,
+          "end": 18,
+          "state": "active"
+        },
+        {
+          "idx": 5,
+          "asm": "add ax, 2",
+          "phys": "P4 <- 0x0001_000B",
+          "start": 18,
+          "end": 19,
+          "state": "wait"
+        },
+        {
+          "idx": 6,
+          "asm": "mov [mem4], ax",
+          "phys": "[mem4] <- 11",
+          "start": 19,
+          "end": 20,
+          "state": "wait"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "4. Chu kỳ 18: Ghép P3 = 0x00010009",
+      "explanation": "Lệnh mov ax, [mem3] cuối cùng cũng thực thi bằng cách giữ nguyên 0x0001 từ P2 và chép đè 0x0009 vào 16 bit thấp, tạo ra P3 = 0x00010009. Tiếp đó add ax, 2 lại tiếp tục phụ thuộc ghép lên P3 và cho ra P4 = 0x0001000B.",
+      "cycle": 18,
+      "raxHex": "0x00000000_00010009",
+      "raxUpper32": "0x00000000",
+      "eaxHigh16": "0x0001 (từ P2!)",
+      "axLow16": "0x0009",
+      "ratMap": [
+        {
+          "arch": "EAX",
+          "phys": "P3 = 0x00010009",
+          "state": "MERGED"
+        },
+        {
+          "arch": "P2",
+          "phys": "0x0001D4C0 (đã lưu)",
+          "state": "DONE"
+        },
+        {
+          "arch": "P3",
+          "phys": "0x00010009",
+          "state": "DONE"
+        },
+        {
+          "arch": "P4",
+          "phys": "P3 + 2 (đang chạy)",
+          "state": "ACTIVE"
+        }
+      ],
+      "stallCycles": 13,
+      "branchStatus": "Vẫn giữ rác 0x0001 ở bit[31:16]!",
+      "pipeline": [
+        {
+          "idx": 1,
+          "asm": "mov eax, [mem1]",
+          "phys": "P1 = 0x00004E20",
+          "start": 0,
+          "end": 14,
+          "state": "done"
+        },
+        {
+          "idx": 2,
+          "asm": "imul eax, 6",
+          "phys": "P2 = 0x0001D4C0",
+          "start": 14,
+          "end": 17,
+          "state": "done"
+        },
+        {
+          "idx": 3,
+          "asm": "mov [mem2], eax",
+          "phys": "[mem2] = 120000",
+          "start": 17,
+          "end": 18,
+          "state": "done"
+        },
+        {
+          "idx": 4,
+          "asm": "mov ax, [mem3]",
+          "phys": "P3 = 0x00010009",
+          "start": 17,
+          "end": 18,
+          "state": "done"
+        },
+        {
+          "idx": 5,
+          "asm": "add ax, 2",
+          "phys": "P4 = 0x0001000B",
+          "start": 18,
+          "end": 19,
+          "state": "active"
+        },
+        {
+          "idx": 6,
+          "asm": "mov [mem4], ax",
+          "phys": "[mem4] <- 0x000B",
+          "start": 19,
+          "end": 20,
+          "state": "wait"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "5. Chu kỳ 20: Hoàn tất chậm trễ (20 chu kỳ)",
+      "explanation": "Lệnh mov [mem4], ax ghi xong 0x000B (11) ở chu kỳ 20, nhưng toàn bộ khối mất tròn 20 chu kỳ vì thực thi nối đuôi tuần tự. Chỉ vì dùng thanh ghi 16-bit AX thay vì MOVZX 32-bit, ta đã đánh mất hoàn toàn sức mạnh Out-of-Order.",
+      "cycle": 20,
+      "raxHex": "0x00000000_0001000B",
+      "raxUpper32": "0x00000000",
+      "eaxHigh16": "0x0001",
+      "axLow16": "0x000B",
+      "ratMap": [
+        {
+          "arch": "EAX",
+          "phys": "P4 = 0x0001000B",
+          "state": "DONE"
+        },
+        {
+          "arch": "[mem2]",
+          "phys": "0x0001D4C0 (120000)",
+          "state": "STORED"
+        },
+        {
+          "arch": "[mem4]",
+          "phys": "0x000B (11)",
+          "state": "STORED"
+        },
+        {
+          "arch": "Tổng",
+          "phys": "20 chu kỳ (BỊ KẸT)",
+          "state": "STALLED"
+        }
+      ],
+      "stallCycles": 13,
+      "branchStatus": "Tổng thời gian: 20 chu kỳ (mất song song)",
+      "pipeline": [
+        {
+          "idx": 1,
+          "asm": "mov eax, [mem1]",
+          "phys": "P1 = 0x00004E20",
+          "start": 0,
+          "end": 14,
+          "state": "done"
+        },
+        {
+          "idx": 2,
+          "asm": "imul eax, 6",
+          "phys": "P2 = 0x0001D4C0",
+          "start": 14,
+          "end": 17,
+          "state": "done"
+        },
+        {
+          "idx": 3,
+          "asm": "mov [mem2], eax",
+          "phys": "[mem2] = 120000",
+          "start": 17,
+          "end": 18,
+          "state": "done"
+        },
+        {
+          "idx": 4,
+          "asm": "mov ax, [mem3]",
+          "phys": "P3 = 0x00010009",
+          "start": 17,
+          "end": 18,
+          "state": "done"
+        },
+        {
+          "idx": 5,
+          "asm": "add ax, 2",
+          "phys": "P4 = 0x0001000B",
+          "start": 18,
+          "end": 19,
+          "state": "done"
+        },
+        {
+          "idx": 6,
+          "asm": "mov [mem4], ax",
+          "phys": "[mem4] = 0x000B",
+          "start": 19,
+          "end": 20,
+          "state": "done"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+
+function renderLabSpecific(mode, st) {
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.id === "partial-stall" ? "err" : "ok");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = `Chu kỳ ${st.cycle} • ${st.branchStatus}`;
+  stBadge.className = "badge " + (st.stallCycles > 0 && mode.id === "partial-stall" ? "err" : "ok");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  const svg = document.getElementById("diagram");
+  let out = "";
+
+  // Top panel: 64-bit RAX / EAX / AX bit-slice layout
+  out += `<rect x="10" y="8" width="460" height="106" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="20" y="25" font-size="11" font-weight="700" fill="var(--muted)">CẤU TRÚC BIT THANH GHI RAX &amp; ÁNH XẠ ĐỔI TÊN (RAT)</text>`;
+
+  // 3 bit slices
+  const isPartialBug = mode.id === "partial-stall";
+  const hiColor = (isPartialBug && (st.eaxHigh16.includes("0x0001") || st.eaxHigh16.includes("CHỜ"))) ? "var(--err)" : "var(--ok)";
+  const hiBg = (isPartialBug && (st.eaxHigh16.includes("0x0001") || st.eaxHigh16.includes("CHỜ"))) ? "var(--err-bg)" : "var(--ok-bg)";
+
+  // RAX[63:32]
+  out += `<rect x="18" y="34" width="144" height="40" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>`;
+  out += `<text x="90" y="48" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--muted)">RAX[63:32] (32b cao)</text>`;
+  out += `<text x="90" y="65" font-size="11.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${escHtml(st.raxUpper32)}</text>`;
+
+  // EAX[31:16]
+  out += `<rect x="168" y="34" width="146" height="40" rx="6" fill="${hiBg}" stroke="${hiColor}" stroke-width="1.6"/>`;
+  out += `<text x="241" y="48" font-size="9.5" font-weight="700" text-anchor="middle" fill="${hiColor}">EAX[31:16] (16b trên)</text>`;
+  out += `<text x="241" y="65" font-size="11" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="${hiColor}">${escHtml(st.eaxHigh16)}</text>`;
+
+  // AX[15:0]
+  out += `<rect x="320" y="34" width="142" height="40" rx="6" fill="var(--info-bg)" stroke="var(--info)"/>`;
+  out += `<text x="391" y="48" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--info)">AX[15:0] (16b thấp)</text>`;
+  out += `<text x="391" y="65" font-size="11.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${escHtml(st.axLow16)}</text>`;
+
+  // RAT status pill inside top box
+  const ratNote = isPartialBug
+    ? "RAT: mov ax giữ nguyên EAX[31:16] của P2 -> TẠO PHỤ THUỘC GIẢ!"
+    : "RAT: ghi đủ 32-bit EAX xóa RAX[63:32]=0 -> CẤP P3 MỚI ĐỘC LẬP!";
+  out += `<text x="240" y="99" font-size="10.5" font-weight="700" text-anchor="middle" fill="${isPartialBug ? "var(--err)" : "var(--ok)"}">${ratNote}</text>`;
+
+  // Bottom panel: OoO Execution Timeline (Cycles 0..20)
+  out += `<rect x="10" y="122" width="460" height="210" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="20" y="139" font-size="10.5" font-weight="700" fill="var(--muted)">DÒNG THỜI GIAN OoO (0 → 20 CHU KỲ)</text>`;
+  out += `<rect x="394" y="127" width="66" height="16" rx="4" fill="var(--accent)"/>`;
+  out += `<text x="427" y="138.5" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="#FAF6EF">cy = ${st.cycle}</text>`;
+
+  const x0 = 168;
+  const xMax = 458;
+  const scale = (c) => x0 + (c / 20) * (xMax - x0);
+
+  // Cycle grid lines
+  [0, 4, 8, 12, 16, 20].forEach((c) => {
+    const gx = scale(c);
+    out += `<line x1="${gx}" y1="150" x2="${gx}" y2="314" stroke="var(--border)" stroke-dasharray="3 3" stroke-width="0.9"/>`;
+    out += `<text x="${gx}" y="326" font-size="9.5" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">${c}</text>`;
+  });
+
+  // Render 6 pipeline rows
+  st.pipeline.forEach((op, idx) => {
+    const ry = 156 + idx * 26;
+    const isBranchB = idx >= 3;
+    if (idx === 3) {
+      out += `<line x1="18" y1="${ry - 3}" x2="462" y2="${ry - 3}" stroke="var(--border)" stroke-width="1"/>`;
+    }
+    out += `<text x="16" y="${ry + 14}" font-size="9" font-family="var(--font-mono)" font-weight="${isBranchB ? "700" : "600"}" fill="${isBranchB ? "var(--accent)" : "var(--text)"}">${op.idx}. ${escHtml(op.asm)}</text>`;
+
+    // If partial-stall and op 4 (mov ax), draw stall bar from cycle 4 to 17!
+    if (isPartialBug && op.idx === 4) {
+      const sx = scale(4);
+      const sw = scale(17) - sx;
+      out += `<rect x="${sx}" y="${ry + 2}" width="${sw}" height="17" rx="3" fill="var(--err-bg)" stroke="var(--err)" stroke-dasharray="3 2"/>`;
+      out += `<text x="${sx + sw / 2}" y="${ry + 13.5}" font-size="8.8" font-weight="700" text-anchor="middle" fill="var(--err)">TREO CHỜ P2 (+13 cy)</text>`;
+    }
+
+    const bx = scale(op.start);
+    const bw = Math.max(8, scale(op.end) - bx);
+    const barColor = op.state === "done" ? "var(--ok)" : (op.state === "blocked" ? "var(--err)" : (op.state === "active" ? "var(--accent)" : "var(--muted)"));
+    const barFill = op.state === "done" ? "var(--ok-bg)" : (op.state === "blocked" ? "var(--err-bg)" : (op.state === "active" ? "var(--accent-soft)" : "var(--surface-alt)"));
+    out += `<rect x="${bx}" y="${ry + 2}" width="${bw}" height="17" rx="3" fill="${barFill}" stroke="${barColor}" stroke-width="1.3"/>`;
+
+    const labelX = bx + bw + 4 < 405 ? bx + bw + 4 : bx - 4;
+    const anchor = bx + bw + 4 < 405 ? "start" : "end";
+    if (bw >= 38) {
+      out += `<text x="${bx + bw / 2}" y="${ry + 13.5}" font-size="9" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${barColor}">P${op.idx <= 2 ? op.idx : (op.idx === 4 ? 3 : (op.idx === 5 ? 4 : "mem"))}</text>`;
+    } else {
+      out += `<text x="${labelX}" y="${ry + 13.5}" font-size="8.5" font-weight="700" font-family="var(--font-mono)" text-anchor="${anchor}" fill="${barColor}">${escHtml(op.phys.split(" ")[0])}</text>`;
+    }
+  });
+
+  // Current Cycle cursor
+  const cx = scale(st.cycle);
+  out += `<line x1="${cx}" y1="150" x2="${cx}" y2="316" stroke="var(--accent)" stroke-width="2"/>`;
+  out += `<polygon points="${cx - 4},148 ${cx + 4},148 ${cx},154" fill="var(--accent)"/>`;
+
+  svg.innerHTML = out;
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = st.ratMap.map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.arch)}</strong></td><td class="mono">${escHtml(r.phys)}</td><td class="mono">${escHtml(r.state)}</td></tr>`
+  ).join("");
+}
+
+
+function renderShell() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const st = steps[state.stepIdx];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepExplain").textContent = st.explanation;
+  document.getElementById("stepAsm").textContent = st.asm || "";
+
+  renderLabSpecific(mode, st, steps);
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  const steps = currentSteps();
+  if (state.stepIdx < steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < currentSteps().length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

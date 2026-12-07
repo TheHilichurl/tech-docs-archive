@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chỉ mục WAM (switch_on_term), Read/Write Mode &amp; LCO</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok: #1D6340;
+  --ok-soft: rgba(29, 99, 64, 0.13);
+  --warn: #9A5B13;
+  --warn-soft: rgba(154, 91, 19, 0.14);
+  --danger: #A12626;
+  --danger-soft: rgba(161, 38, 38, 0.14);
+  --blue: #245885;
+  --blue-soft: rgba(36, 88, 133, 0.13);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-kicker {
+  margin: 0 0 3px 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.03rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not([aria-pressed="true"]) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.93rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.mode-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-sans { font-family: var(--font-sans); }
+.svg-mono { font-family: var(--font-mono); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.step-counter {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.explain-box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 0.86rem;
+  color: var(--text);
+}
+.code-strip {
+  margin: 0;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+  font-size: 0.81rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th,
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 40%;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<div class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">Phòng Thí Nghiệm • WAM Compiler & LCO (Ch04)</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar"></div>
+  <div class="mode-note" id="mode-note"></div>
+
+  <section class="stage-card">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <span class="mode-badge" id="mode-badge"></span>
+    </div>
+
+    <svg class="diagram" id="diagram" viewBox="0 0 560 410" role="img" aria-label="Chỉ mục WAM (switch_on_term), Read/Write Mode &amp; LCO"></svg>
+
+    <div class="controls">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter"></div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box"></div>
+    <pre class="code-strip" id="code-strip"></pre>
+    <table class="state-table" id="state-table"></table>
+  </section>
+</div>
+<script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Chỉ mục WAM (switch_on_term), Read/Write Mode & LCO",
+  "subtitle": "Theo dõi bytecode append/3 nhảy O(1) theo thẻ tag A1, chuyển chế độ Read/Write trên A1/A3 và bẫy Choice Point (B > E) phá hủy Last Call Optimization.",
+  "modes": [
+    {
+      "id": "indexed_lco",
+      "label": "Chỉ mục O(1) + LCO (Stack O(1))",
+      "badge": "switch_on_term => 0 Choice Point",
+      "note": "A1=[1,2] có tag 010 (LIS): switch_on_term nhảy thẳng C_list, Read mode trên A1 + Write mode trên A3 + execute dùng 0 B Local Stack.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "switch_on_term: Nhảy O(1) qua 3-bit Tag của A1 (010 = LIS)",
+          "explanation": "Lệnh đầu tiên của append/3 đọc 3 bit thấp của thanh ghi A1 (0x1002 & 0x7 = 0b010 = LIS) và nhảy thẳng tới nhãn C_list. Vì bỏ qua nhánh C_var và C_const, WAM không tạo Choice Point nào (B = 0x0000), giữ điều kiện tiên quyết cho LCO.",
+          "opcode": "switch_on_term C_var, C_const, C_list, fail",
+          "modeFlag": "DISPATCH (Tag=010)",
+          "lcoStatus": "AN TOÀN (B = 0x0000)",
+          "regs": {
+            "A1": "0x1002 (LIS [1,2])",
+            "A2": "0x1022 (LIS [3])",
+            "A3": "0x1040 (REF Z)",
+            "X4": "-",
+            "H": "0x1048",
+            "E": "0x3000",
+            "B": "0x0000"
+          },
+          "localFrames": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "Caller ENV E0 (32 B)",
+              "status": "active"
+            }
+          ],
+          "heapCells": [
+            {
+              "addr": "0x1000",
+              "label": "Head=1 | Tail=0x1012",
+              "role": "A1 [1|..]",
+              "state": "read"
+            },
+            {
+              "addr": "0x1010",
+              "label": "Head=2 | Tail=[]",
+              "role": "[2]",
+              "state": "idle"
+            },
+            {
+              "addr": "0x1020",
+              "label": "Head=3 | Tail=[]",
+              "role": "A2 [3]",
+              "state": "idle"
+            },
+            {
+              "addr": "0x1040",
+              "label": "REF -> 0x1040 (Z)",
+              "role": "A3 (Z)",
+              "state": "idle"
+            }
+          ],
+          "localBytes": 32,
+          "pinnedHeapBytes": 0,
+          "stateRows": [
+            {
+              "k": "Kiểm tra tag A1",
+              "v": "0x1002 & 0x7 = 0b010 (LIS) -> PC = C_list"
+            },
+            {
+              "k": "Nhánh bị bỏ qua",
+              "v": "C_var (try_me_else) và C_const (get_nil)"
+            },
+            {
+              "k": "Con trỏ Choice Point B",
+              "v": "0x0000 (0 byte Choice Point trên Local Stack)"
+            },
+            {
+              "k": "Bất biến LCO",
+              "v": "B <= E (0x0000 <= 0x3000) => Cho phép tái dùng khung"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "get_list A1: Bật READ Mode, tách Head X4=1 & Tail A1=[2]",
+          "explanation": "Vì A1 đã là con trỏ LIS (0x1002), get_list A1 bật cờ READ mode và đặt thanh ghi S trỏ tới 0x1000. Hai lệnh unify kế tiếp đọc ngay X4 = 1 và ghi đè thẳng thanh ghi A1 = 0x1012 ([2]) tại chỗ mà không cấp phát Heap.",
+          "opcode": "get_list A1 ; unify_variable X4 ; unify_variable A1",
+          "modeFlag": "READ MODE (S = 0x1000)",
+          "lcoStatus": "AN TOÀN (B = 0x0000)",
+          "regs": {
+            "A1": "0x1012 (LIS [2])",
+            "A2": "0x1022 (LIS [3])",
+            "A3": "0x1040 (REF Z)",
+            "X4": "CON(1)",
+            "H": "0x1048",
+            "E": "0x3000",
+            "B": "0x0000"
+          },
+          "localFrames": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "Caller ENV E0 (32 B)",
+              "status": "active"
+            }
+          ],
+          "heapCells": [
+            {
+              "addr": "0x1000",
+              "label": "Head=1 -> X4 | Tail -> A1",
+              "role": "S đọc 0x1000",
+              "state": "read"
+            },
+            {
+              "addr": "0x1010",
+              "label": "Head=2 | Tail=[]",
+              "role": "A1 mới [2]",
+              "state": "focus"
+            },
+            {
+              "addr": "0x1020",
+              "label": "Head=3 | Tail=[]",
+              "role": "A2 [3]",
+              "state": "idle"
+            },
+            {
+              "addr": "0x1040",
+              "label": "REF -> 0x1040 (Z)",
+              "role": "A3 (Z)",
+              "state": "idle"
+            }
+          ],
+          "localBytes": 32,
+          "pinnedHeapBytes": 0,
+          "stateRows": [
+            {
+              "k": "Chế độ hợp nhất A1",
+              "v": "READ Mode (đối chiếu từ Heap S=0x1000..0x1008)"
+            },
+            {
+              "k": "unify_variable X4",
+              "v": "X4 = *(0x1000) = CON(1), S += 8"
+            },
+            {
+              "k": "unify_variable A1",
+              "v": "A1 = *(0x1008) = 0x1012 (LIS [2])"
+            },
+            {
+              "k": "Heap tăng thêm",
+              "v": "0 bytes (chỉ đọc cons-cell sẵn có)"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "get_list A3: Bật WRITE Mode, cấp phát nút [1 | Z1] tại 0x1048",
+          "explanation": "Vì A3 chứa biến tự do Z (0x1040, tag 000 = REF), get_list A3 chuyển máy ảo sang WRITE mode, cấp phát 2 word (16 B) tại 0x1048..0x1050 và nối Z -> 0x104A. Hai lệnh unify tiếp theo ghi X4 (1) vào Head và đặt biến đuôi Z1 (0x1050) vào thanh ghi A3.",
+          "opcode": "get_list A3 ; unify_value X4 ; unify_variable A3",
+          "modeFlag": "WRITE MODE (H=0x1048->0x1058)",
+          "lcoStatus": "AN TOÀN (B = 0x0000)",
+          "regs": {
+            "A1": "0x1012 (LIS [2])",
+            "A2": "0x1022 (LIS [3])",
+            "A3": "0x1050 (REF Z1)",
+            "X4": "CON(1)",
+            "H": "0x1058",
+            "E": "0x3000",
+            "B": "0x0000"
+          },
+          "localFrames": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "Caller ENV E0 (32 B)",
+              "status": "active"
+            }
+          ],
+          "heapCells": [
+            {
+              "addr": "0x1000",
+              "label": "Head=1 | Tail=0x1012",
+              "role": "A1 cũ",
+              "state": "idle"
+            },
+            {
+              "addr": "0x1010",
+              "label": "Head=2 | Tail=[]",
+              "role": "A1 [2]",
+              "state": "idle"
+            },
+            {
+              "addr": "0x1020",
+              "label": "Head=3 | Tail=[]",
+              "role": "A2 [3]",
+              "state": "idle"
+            },
+            {
+              "addr": "0x1040",
+              "label": "LIS -> 0x1048 (0x104A)",
+              "role": "Z đã gắn",
+              "state": "bound"
+            },
+            {
+              "addr": "0x1048",
+              "label": "Head=1 | Tail=REF(Z1)",
+              "role": "Cons mới +16B",
+              "state": "write"
+            }
+          ],
+          "localBytes": 32,
+          "pinnedHeapBytes": 0,
+          "stateRows": [
+            {
+              "k": "Chế độ hợp nhất A3",
+              "v": "WRITE Mode (A3 là REF unbound -> cấp phát 16 B)"
+            },
+            {
+              "k": "Gắn con trỏ Z (0x1040)",
+              "v": "*(0x1040) = 0x104A (0x1048 | 0b010 = LIS)"
+            },
+            {
+              "k": "Cons-cell mới 0x1048",
+              "v": "[0x1048]=CON(1) | [0x1050]=REF(0x1050) -> A3"
+            },
+            {
+              "k": "Chi phí 1 nút LIS",
+              "v": "2 words (16 B) — tiết kiệm 33% so với STR '.'/2"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "execute append/3 (LCO): Nhảy JMP, 0 byte Local Stack",
+          "explanation": "Thay vì lệnh call đẩy khung mới, append/3 kết thúc bằng execute nhảy thẳng về đầu append/3 với thanh ghi A1 = [2] và A3 = Z1 đã cập nhật sẵn. Vì không tạo Environment lẫn Choice Point, Local Stack tiêu tốn đúng 0 byte cho mỗi bước đệ quy (O(1) bất chấp độ dài danh sách).",
+          "opcode": "execute append/3   (JMP C_list)",
+          "modeFlag": "LCO TAIL JUMP",
+          "lcoStatus": "KÍCH HOẠT (0 B / vòng)",
+          "regs": {
+            "A1": "0x1012 (LIS [2])",
+            "A2": "0x1022 (LIS [3])",
+            "A3": "0x1050 (REF Z1)",
+            "X4": "CON(1)",
+            "H": "0x1058",
+            "E": "0x3000",
+            "B": "0x0000"
+          },
+          "localFrames": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "Caller ENV E0 (32 B — không đổi)",
+              "status": "active"
+            }
+          ],
+          "heapCells": [
+            {
+              "addr": "0x1010",
+              "label": "Head=2 | Tail=[]",
+              "role": "A1 vòng 2",
+              "state": "read"
+            },
+            {
+              "addr": "0x1040",
+              "label": "LIS -> 0x1048",
+              "role": "Z",
+              "state": "bound"
+            },
+            {
+              "addr": "0x1048",
+              "label": "1 | REF(0x1050)",
+              "role": "Nút 1",
+              "state": "bound"
+            }
+          ],
+          "localBytes": 32,
+          "pinnedHeapBytes": 0,
+          "stateRows": [
+            {
+              "k": "Lệnh nhảy đuôi",
+              "v": "execute append/3 (không lưu CP, không cấp phát ENV)"
+            },
+            {
+              "k": "Local Stack tại độ sâu 1",
+              "v": "32 B (tăng +0 B cho vòng lặp đệ quy)"
+            },
+            {
+              "k": "Ngoại suy N = 10,000",
+              "v": "Local Stack vẫn giữ nguyên 32 B (O(1))"
+            },
+            {
+              "k": "So sánh nếu có CP",
+              "v": "Tránh được ~1,040,000 B tràn ngăn xếp"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Đáy đệ quy A1=[]: C_const nối Z2 = A2 ([3]) & proceed",
+          "explanation": "Sau vòng 2 tạo nút [2|Z2] tại 0x1058, thanh ghi A1 nhận hằng [] (0x03, tag 011 = CON) khiến switch_on_term nhảy vào C_const. Lệnh get_value A2, A3 gán thẳng *(0x1060) = 0x1022 ([3]) theo thời gian O(1) rồi proceed trả về Z = [1, 2, 3].",
+          "opcode": "get_nil A1 ; get_value A2, A3 ; proceed",
+          "modeFlag": "BASE CASE (Tag=011)",
+          "lcoStatus": "HOÀN TẤT O(1) STACK",
+          "regs": {
+            "A1": "0x0003 (CON [])",
+            "A2": "0x1022 (LIS [3])",
+            "A3": "0x1060 (Z2->A2)",
+            "X4": "CON(2)",
+            "H": "0x1068",
+            "E": "0x3000",
+            "B": "0x0000"
+          },
+          "localFrames": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "Caller ENV E0 (32 B — 0 rò rỉ)",
+              "status": "active"
+            }
+          ],
+          "heapCells": [
+            {
+              "addr": "0x1020",
+              "label": "Head=3 | Tail=[]",
+              "role": "A2 dùng chung",
+              "state": "bound"
+            },
+            {
+              "addr": "0x1040",
+              "label": "LIS -> 0x1048",
+              "role": "Z = [1,2,3]",
+              "state": "bound"
+            },
+            {
+              "addr": "0x1048",
+              "label": "1 | LIS->0x1058",
+              "role": "Nút 1",
+              "state": "bound"
+            },
+            {
+              "addr": "0x1058",
+              "label": "2 | LIS->0x1020",
+              "role": "Nút 2 nối [3]",
+              "state": "write"
+            }
+          ],
+          "localBytes": 32,
+          "pinnedHeapBytes": 0,
+          "stateRows": [
+            {
+              "k": "Nhảy C_const",
+              "v": "A1 & 0x7 = 0b011 (CON []) -> get_nil A1"
+            },
+            {
+              "k": "Nối đuôi O(1)",
+              "v": "get_value A2, A3 gắn Z2 -> 0x1022 (dùng chung [3])"
+            },
+            {
+              "k": "Kết quả cuối Z",
+              "v": "[1, 2, 3] (đỉnh Heap H = 0x1068, 32 B cấp phát)"
+            },
+            {
+              "k": "Tổng rò rỉ Local Stack",
+              "v": "0 bytes (LCO toàn phần từ đầu tới cuối)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cp_breaks_lco",
+      "label": "Bỏ quên Choice Point B > E (OOM)",
+      "badge": "B > E => Phá LCO (+104 B/vòng)",
+      "note": "Khi một Choice Point bị bỏ quên phía trên khung E (B > E), WAM bị cấm giải phóng E khi gọi đuôi, làm Local Stack phình O(N) và ghim chặt rác Heap.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Đẩy Choice Point B0 (0x3020) nằm TRÊN khung E0 (0x3000)",
+          "explanation": "Giả sử vị từ đệ quy đuôi gọi một kiểm tra phụ thiếu chỉ mục hoặc chưa cắt nhánh (try_me_else), đẩy Choice Point B0 tại 0x3020 phía trên Environment E0 (0x3000). Lúc này bất biến B > E (0x3020 > 0x3000) đã hình thành và mốc B0.H = 0x1048 khóa toàn bộ Heap bên dưới.",
+          "opcode": "allocate ; try_me_else C_alt   (B0 > E0!)",
+          "modeFlag": "CHOICE POINT LEAK",
+          "lcoStatus": "BỊ CHẶN (B0 > E0)",
+          "regs": {
+            "A1": "0x1002 (LIS [1,2])",
+            "A2": "0x1022 (LIS [3])",
+            "A3": "0x1040 (REF Z)",
+            "X4": "-",
+            "H": "0x1048",
+            "E": "0x3000",
+            "B": "0x3020"
+          },
+          "localFrames": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV E0 (32 B)",
+              "status": "pinned"
+            },
+            {
+              "addr": "0x3020",
+              "kind": "CP",
+              "label": "CP B0 (72 B | B0.H=0x1048)",
+              "status": "blocker"
+            }
+          ],
+          "heapCells": [
+            {
+              "addr": "0x1000",
+              "label": "Head=1 | Tail=0x1012",
+              "role": "A1 [1,2]",
+              "state": "idle"
+            },
+            {
+              "addr": "0x1040",
+              "label": "REF -> 0x1040 (Z)",
+              "role": "A3 (Z)",
+              "state": "idle"
+            }
+          ],
+          "localBytes": 104,
+          "pinnedHeapBytes": 0,
+          "stateRows": [
+            {
+              "k": "Địa chỉ E0 vs B0",
+              "v": "E0 = 0x3000 < B0 = 0x3020 (Choice Point đè trên ENV)"
+            },
+            {
+              "k": "Kích thước 1 tầng",
+              "v": "ENV (32 B) + CP (72 B) = 104 B"
+            },
+            {
+              "k": "Mốc khóa Heap B0.H",
+              "v": "0x1048 (mọi dữ liệu >= 0x1048 bị ghim nếu giữ B0)"
+            },
+            {
+              "k": "Điều kiện LCO (B <= E)",
+              "v": "0x3020 <= 0x3000 => FALSE"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Gọi đuôi Độ sâu 1: CẤM giải phóng E0, buộc cấp E1 (0x3068)",
+          "explanation": "Dù mã Prolog viết ở vị trí cuối cùng, WAM bị cấm gọi deallocate lên E0 vì nếu B0 quay lui, nhánh thay thế vẫn cần đọc các biến trong E0. Kết quả là lệnh execute vẫn phải giữ nguyên E0 và B0, buộc cấp phát khung E1 mới tại 0x3068 cùng Choice Point B1.",
+          "opcode": "execute p_tail/3  -->  deallocate BỊ TỪ CHỐI (B0 > E0)",
+          "modeFlag": "LCO BLOCKED (Depth 1)",
+          "lcoStatus": "TỪ CHỐI LCO (+104 B)",
+          "regs": {
+            "A1": "0x1012 (LIS [2])",
+            "A2": "0x1022",
+            "A3": "0x1050 (Z1)",
+            "X4": "CON(1)",
+            "H": "0x1058",
+            "E": "0x3068",
+            "B": "0x3088"
+          },
+          "localFrames": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV E0 (32 B — BỊ GIỮ)",
+              "status": "pinned"
+            },
+            {
+              "addr": "0x3020",
+              "kind": "CP",
+              "label": "CP B0 (72 B — B0.H=0x1048)",
+              "status": "blocker"
+            },
+            {
+              "addr": "0x3068",
+              "kind": "ENV",
+              "label": "ENV E1 (32 B — MỚI)",
+              "status": "pinned"
+            },
+            {
+              "addr": "0x3088",
+              "kind": "CP",
+              "label": "CP B1 (72 B — B1.H=0x1058)",
+              "status": "blocker"
+            }
+          ],
+          "heapCells": [
+            {
+              "addr": "0x1040",
+              "label": "LIS -> 0x1048",
+              "role": "Z",
+              "state": "bound"
+            },
+            {
+              "addr": "0x1048",
+              "label": "1 | REF(0x1050) [PINNED]",
+              "role": ">= B0.H",
+              "state": "pinned"
+            }
+          ],
+          "localBytes": 208,
+          "pinnedHeapBytes": 16,
+          "stateRows": [
+            {
+              "k": "Lý do không thể LCO",
+              "v": "B0 (0x3020) > E0 (0x3000) -> quay lui cần đọc E0"
+            },
+            {
+              "k": "Local Stack (Độ sâu 1)",
+              "v": "208 B (E0+B0+E1+B1)"
+            },
+            {
+              "k": "Heap bị ghim >= B0.H",
+              "v": "16 B (0x1048..0x1058) không thể GC sớm"
+            },
+            {
+              "k": "Con trỏ E / B mới",
+              "v": "E = 0x3068 | B = 0x3088 (tiếp tục leo thang)"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Độ sâu 2: Xếp chồng E2/B2 (312 B) & Ghim toàn bộ Heap",
+          "explanation": "Mỗi bước đệ quy tiếp theo tiếp tục chồng thêm 104 byte (32 B ENV + 72 B Choice Point) lên Local Stack. Đồng thời toàn bộ các nút cons-cell và dữ liệu tạm trên Heap nằm phía trên mốc B0.H (0x1048) đều bị GC coi là dữ liệu sống phòng khi backtrack.",
+          "opcode": "call p_tail/3  -->  Stack phình tuyến tính O(N)",
+          "modeFlag": "STACK GROWTH O(N)",
+          "lcoStatus": "RÒ RỈ (+104 B/vòng)",
+          "regs": {
+            "A1": "0x0003 (CON [])",
+            "A2": "0x1022",
+            "A3": "0x1060 (Z2)",
+            "X4": "CON(2)",
+            "H": "0x1068",
+            "E": "0x30D0",
+            "B": "0x30F0"
+          },
+          "localFrames": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV E0 (32 B)",
+              "status": "pinned"
+            },
+            {
+              "addr": "0x3020",
+              "kind": "CP",
+              "label": "CP B0 (72 B)",
+              "status": "blocker"
+            },
+            {
+              "addr": "0x3068",
+              "kind": "ENV",
+              "label": "ENV E1 (32 B)",
+              "status": "pinned"
+            },
+            {
+              "addr": "0x3088",
+              "kind": "CP",
+              "label": "CP B1 (72 B)",
+              "status": "blocker"
+            },
+            {
+              "addr": "0x30D0",
+              "kind": "ENV",
+              "label": "ENV E2 (32 B)",
+              "status": "pinned"
+            },
+            {
+              "addr": "0x30F0",
+              "kind": "CP",
+              "label": "CP B2 (72 B)",
+              "status": "blocker"
+            }
+          ],
+          "heapCells": [
+            {
+              "addr": "0x1048",
+              "label": "1 | LIS->0x1058 [PINNED]",
+              "role": ">= B0.H",
+              "state": "pinned"
+            },
+            {
+              "addr": "0x1058",
+              "label": "2 | REF(0x1060) [PINNED]",
+              "role": ">= B1.H",
+              "state": "pinned"
+            }
+          ],
+          "localBytes": 312,
+          "pinnedHeapBytes": 32,
+          "stateRows": [
+            {
+              "k": "Local Stack (Độ sâu 2)",
+              "v": "312 B (3 cặp ENV + Choice Point)"
+            },
+            {
+              "k": "Heap bị ghim >= B0.H",
+              "v": "32 B (GC không được phép dọn rác tạm)"
+            },
+            {
+              "k": "Tốc độ tăng bộ nhớ",
+              "v": "104 B/vòng (Local) + rác Heap ghim chặt"
+            },
+            {
+              "k": "Đánh lừa người đọc",
+              "v": "Mã Prolog nhìn vẫn là đệ quy đuôi 100%!"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Ngoại suy N = 10,000 vòng: 1,040,000 B (~1015.6 KiB) & OOM",
+          "explanation": "Khi danh sách đầu vào dài N = 10,000 phần tử, chương trình dùng LCO chuẩn chỉ tốn 32 byte Local Stack, còn chương trình bỏ quên Choice Point ngốn tới 1,040,000 byte (~1015.6 KiB) chỉ cho khung gọi và giữ kẹt toàn bộ Heap rác. Trên danh sách triệu phần tử, tiến trình sập vì lỗi Stack Overflow hoặc OOM dù không hề có vòng lặp vô hạn.",
+          "opcode": "N = 10,000  -->  10,000 x (32 + 72) B = 1,040,000 B",
+          "modeFlag": "OOM / STACK CLIFF",
+          "lcoStatus": "TRÀN BỘ NHỚ O(N)",
+          "regs": {
+            "A1": "N=10,000",
+            "A2": "Pinned",
+            "A3": "O(N)",
+            "X4": "-",
+            "H": "0x28100+",
+            "E": "0x101000+",
+            "B": "0x101020+"
+          },
+          "localFrames": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "E0 + B0 (104 B)",
+              "status": "pinned"
+            },
+            {
+              "addr": "0x3068",
+              "kind": "ENV",
+              "label": "E1 + B1 (104 B)",
+              "status": "pinned"
+            },
+            {
+              "addr": "...",
+              "kind": "CP",
+              "label": "... x 9,997 tầng bị ghim ...",
+              "status": "blocker"
+            },
+            {
+              "addr": "0x100E20",
+              "kind": "CP",
+              "label": "E9999 + B9999 (Tổng 1,040,000 B)",
+              "status": "blocker"
+            }
+          ],
+          "heapCells": [
+            {
+              "addr": "0x1048+",
+              "label": "10,000 x 16 B = 160,000 B PINNED",
+              "role": "Bị B0.H ghim",
+              "state": "pinned"
+            }
+          ],
+          "localBytes": 1040000,
+          "pinnedHeapBytes": 160000,
+          "stateRows": [
+            {
+              "k": "Local Stack (N=10,000)",
+              "v": "1,040,000 B (~1015.6 KiB) vs 32 B"
+            },
+            {
+              "k": "Heap bị ghim tối thiểu",
+              "v": "160,000 B (~156.2 KiB) không thể GC"
+            },
+            {
+              "k": "Hệ số phình bộ nhớ",
+              "v": "Gấp 32500x dung lượng Local Stack chuẩn"
+            },
+            {
+              "k": "Cách phát hiện trong SWI",
+              "v": "Bọc lời gọi bằng det/1 hoặc profile Choice Points"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Khắc phục: Green Cut / switch_on_term khôi phục B < E & LCO",
+          "explanation": "Bằng cách chuyển khóa phân nhánh lên tham số đầu (switch_on_term) hoặc đặt Green Cut ! / if-then-else ngay trước lời gọi đuôi, thanh ghi B hạ xuống dưới E ngay trước execute. Lập tức WAM giải phóng khung E và khôi phục mức tiêu thụ Local Stack O(1) ổn định.",
+          "opcode": "trust_me / !  -->  B < E  -->  deallocate + execute",
+          "modeFlag": "LCO RESTORED",
+          "lcoStatus": "KHÔI PHỤC O(1)",
+          "regs": {
+            "A1": "0x1012",
+            "A2": "0x1022",
+            "A3": "0x1050",
+            "X4": "CON(1)",
+            "H": "0x1058",
+            "E": "0x3000",
+            "B": "0x0000"
+          },
+          "localFrames": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "Caller ENV E0 (32 B — tái dùng sạch)",
+              "status": "active"
+            }
+          ],
+          "heapCells": [
+            {
+              "addr": "0x1048",
+              "label": "1 | REF(0x1050) (GC thu hồi tự do)",
+              "role": "Không bị ghim",
+              "state": "bound"
+            }
+          ],
+          "localBytes": 32,
+          "pinnedHeapBytes": 0,
+          "stateRows": [
+            {
+              "k": "Thao tác sửa lỗi",
+              "v": "Đặt tham số rẽ nhánh ở A1 (Indexing) hoặc Green Cut !"
+            },
+            {
+              "k": "Thanh ghi B sau cắt tỉa",
+              "v": "B = 0x0000 <= E (0x3000) -> Cho phép deallocate"
+            },
+            {
+              "k": "Local Stack (N=10,000)",
+              "v": "Giảm từ 1,040,000 B xuống còn 32 B (O(1))"
+            },
+            {
+              "k": "Khả năng chạy GC",
+              "v": "Không còn mốc B0.H ghim rác trên Heap"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "switch_on_term: Nhảy O(1) qua 3-bit Tag của A1 (010 = LIS)",
+      "explanation": "Lệnh đầu tiên của append/3 đọc 3 bit thấp của thanh ghi A1 (0x1002 & 0x7 = 0b010 = LIS) và nhảy thẳng tới nhãn C_list. Vì bỏ qua nhánh C_var và C_const, WAM không tạo Choice Point nào (B = 0x0000), giữ điều kiện tiên quyết cho LCO.",
+      "opcode": "switch_on_term C_var, C_const, C_list, fail",
+      "modeFlag": "DISPATCH (Tag=010)",
+      "lcoStatus": "AN TOÀN (B = 0x0000)",
+      "regs": {
+        "A1": "0x1002 (LIS [1,2])",
+        "A2": "0x1022 (LIS [3])",
+        "A3": "0x1040 (REF Z)",
+        "X4": "-",
+        "H": "0x1048",
+        "E": "0x3000",
+        "B": "0x0000"
+      },
+      "localFrames": [
+        {
+          "addr": "0x3000",
+          "kind": "ENV",
+          "label": "Caller ENV E0 (32 B)",
+          "status": "active"
+        }
+      ],
+      "heapCells": [
+        {
+          "addr": "0x1000",
+          "label": "Head=1 | Tail=0x1012",
+          "role": "A1 [1|..]",
+          "state": "read"
+        },
+        {
+          "addr": "0x1010",
+          "label": "Head=2 | Tail=[]",
+          "role": "[2]",
+          "state": "idle"
+        },
+        {
+          "addr": "0x1020",
+          "label": "Head=3 | Tail=[]",
+          "role": "A2 [3]",
+          "state": "idle"
+        },
+        {
+          "addr": "0x1040",
+          "label": "REF -> 0x1040 (Z)",
+          "role": "A3 (Z)",
+          "state": "idle"
+        }
+      ],
+      "localBytes": 32,
+      "pinnedHeapBytes": 0,
+      "stateRows": [
+        {
+          "k": "Kiểm tra tag A1",
+          "v": "0x1002 & 0x7 = 0b010 (LIS) -> PC = C_list"
+        },
+        {
+          "k": "Nhánh bị bỏ qua",
+          "v": "C_var (try_me_else) và C_const (get_nil)"
+        },
+        {
+          "k": "Con trỏ Choice Point B",
+          "v": "0x0000 (0 byte Choice Point trên Local Stack)"
+        },
+        {
+          "k": "Bất biến LCO",
+          "v": "B <= E (0x0000 <= 0x3000) => Cho phép tái dùng khung"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "get_list A1: Bật READ Mode, tách Head X4=1 & Tail A1=[2]",
+      "explanation": "Vì A1 đã là con trỏ LIS (0x1002), get_list A1 bật cờ READ mode và đặt thanh ghi S trỏ tới 0x1000. Hai lệnh unify kế tiếp đọc ngay X4 = 1 và ghi đè thẳng thanh ghi A1 = 0x1012 ([2]) tại chỗ mà không cấp phát Heap.",
+      "opcode": "get_list A1 ; unify_variable X4 ; unify_variable A1",
+      "modeFlag": "READ MODE (S = 0x1000)",
+      "lcoStatus": "AN TOÀN (B = 0x0000)",
+      "regs": {
+        "A1": "0x1012 (LIS [2])",
+        "A2": "0x1022 (LIS [3])",
+        "A3": "0x1040 (REF Z)",
+        "X4": "CON(1)",
+        "H": "0x1048",
+        "E": "0x3000",
+        "B": "0x0000"
+      },
+      "localFrames": [
+        {
+          "addr": "0x3000",
+          "kind": "ENV",
+          "label": "Caller ENV E0 (32 B)",
+          "status": "active"
+        }
+      ],
+      "heapCells": [
+        {
+          "addr": "0x1000",
+          "label": "Head=1 -> X4 | Tail -> A1",
+          "role": "S đọc 0x1000",
+          "state": "read"
+        },
+        {
+          "addr": "0x1010",
+          "label": "Head=2 | Tail=[]",
+          "role": "A1 mới [2]",
+          "state": "focus"
+        },
+        {
+          "addr": "0x1020",
+          "label": "Head=3 | Tail=[]",
+          "role": "A2 [3]",
+          "state": "idle"
+        },
+        {
+          "addr": "0x1040",
+          "label": "REF -> 0x1040 (Z)",
+          "role": "A3 (Z)",
+          "state": "idle"
+        }
+      ],
+      "localBytes": 32,
+      "pinnedHeapBytes": 0,
+      "stateRows": [
+        {
+          "k": "Chế độ hợp nhất A1",
+          "v": "READ Mode (đối chiếu từ Heap S=0x1000..0x1008)"
+        },
+        {
+          "k": "unify_variable X4",
+          "v": "X4 = *(0x1000) = CON(1), S += 8"
+        },
+        {
+          "k": "unify_variable A1",
+          "v": "A1 = *(0x1008) = 0x1012 (LIS [2])"
+        },
+        {
+          "k": "Heap tăng thêm",
+          "v": "0 bytes (chỉ đọc cons-cell sẵn có)"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "get_list A3: Bật WRITE Mode, cấp phát nút [1 | Z1] tại 0x1048",
+      "explanation": "Vì A3 chứa biến tự do Z (0x1040, tag 000 = REF), get_list A3 chuyển máy ảo sang WRITE mode, cấp phát 2 word (16 B) tại 0x1048..0x1050 và nối Z -> 0x104A. Hai lệnh unify tiếp theo ghi X4 (1) vào Head và đặt biến đuôi Z1 (0x1050) vào thanh ghi A3.",
+      "opcode": "get_list A3 ; unify_value X4 ; unify_variable A3",
+      "modeFlag": "WRITE MODE (H=0x1048->0x1058)",
+      "lcoStatus": "AN TOÀN (B = 0x0000)",
+      "regs": {
+        "A1": "0x1012 (LIS [2])",
+        "A2": "0x1022 (LIS [3])",
+        "A3": "0x1050 (REF Z1)",
+        "X4": "CON(1)",
+        "H": "0x1058",
+        "E": "0x3000",
+        "B": "0x0000"
+      },
+      "localFrames": [
+        {
+          "addr": "0x3000",
+          "kind": "ENV",
+          "label": "Caller ENV E0 (32 B)",
+          "status": "active"
+        }
+      ],
+      "heapCells": [
+        {
+          "addr": "0x1000",
+          "label": "Head=1 | Tail=0x1012",
+          "role": "A1 cũ",
+          "state": "idle"
+        },
+        {
+          "addr": "0x1010",
+          "label": "Head=2 | Tail=[]",
+          "role": "A1 [2]",
+          "state": "idle"
+        },
+        {
+          "addr": "0x1020",
+          "label": "Head=3 | Tail=[]",
+          "role": "A2 [3]",
+          "state": "idle"
+        },
+        {
+          "addr": "0x1040",
+          "label": "LIS -> 0x1048 (0x104A)",
+          "role": "Z đã gắn",
+          "state": "bound"
+        },
+        {
+          "addr": "0x1048",
+          "label": "Head=1 | Tail=REF(Z1)",
+          "role": "Cons mới +16B",
+          "state": "write"
+        }
+      ],
+      "localBytes": 32,
+      "pinnedHeapBytes": 0,
+      "stateRows": [
+        {
+          "k": "Chế độ hợp nhất A3",
+          "v": "WRITE Mode (A3 là REF unbound -> cấp phát 16 B)"
+        },
+        {
+          "k": "Gắn con trỏ Z (0x1040)",
+          "v": "*(0x1040) = 0x104A (0x1048 | 0b010 = LIS)"
+        },
+        {
+          "k": "Cons-cell mới 0x1048",
+          "v": "[0x1048]=CON(1) | [0x1050]=REF(0x1050) -> A3"
+        },
+        {
+          "k": "Chi phí 1 nút LIS",
+          "v": "2 words (16 B) — tiết kiệm 33% so với STR '.'/2"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "execute append/3 (LCO): Nhảy JMP, 0 byte Local Stack",
+      "explanation": "Thay vì lệnh call đẩy khung mới, append/3 kết thúc bằng execute nhảy thẳng về đầu append/3 với thanh ghi A1 = [2] và A3 = Z1 đã cập nhật sẵn. Vì không tạo Environment lẫn Choice Point, Local Stack tiêu tốn đúng 0 byte cho mỗi bước đệ quy (O(1) bất chấp độ dài danh sách).",
+      "opcode": "execute append/3   (JMP C_list)",
+      "modeFlag": "LCO TAIL JUMP",
+      "lcoStatus": "KÍCH HOẠT (0 B / vòng)",
+      "regs": {
+        "A1": "0x1012 (LIS [2])",
+        "A2": "0x1022 (LIS [3])",
+        "A3": "0x1050 (REF Z1)",
+        "X4": "CON(1)",
+        "H": "0x1058",
+        "E": "0x3000",
+        "B": "0x0000"
+      },
+      "localFrames": [
+        {
+          "addr": "0x3000",
+          "kind": "ENV",
+          "label": "Caller ENV E0 (32 B — không đổi)",
+          "status": "active"
+        }
+      ],
+      "heapCells": [
+        {
+          "addr": "0x1010",
+          "label": "Head=2 | Tail=[]",
+          "role": "A1 vòng 2",
+          "state": "read"
+        },
+        {
+          "addr": "0x1040",
+          "label": "LIS -> 0x1048",
+          "role": "Z",
+          "state": "bound"
+        },
+        {
+          "addr": "0x1048",
+          "label": "1 | REF(0x1050)",
+          "role": "Nút 1",
+          "state": "bound"
+        }
+      ],
+      "localBytes": 32,
+      "pinnedHeapBytes": 0,
+      "stateRows": [
+        {
+          "k": "Lệnh nhảy đuôi",
+          "v": "execute append/3 (không lưu CP, không cấp phát ENV)"
+        },
+        {
+          "k": "Local Stack tại độ sâu 1",
+          "v": "32 B (tăng +0 B cho vòng lặp đệ quy)"
+        },
+        {
+          "k": "Ngoại suy N = 10,000",
+          "v": "Local Stack vẫn giữ nguyên 32 B (O(1))"
+        },
+        {
+          "k": "So sánh nếu có CP",
+          "v": "Tránh được ~1,040,000 B tràn ngăn xếp"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Đáy đệ quy A1=[]: C_const nối Z2 = A2 ([3]) & proceed",
+      "explanation": "Sau vòng 2 tạo nút [2|Z2] tại 0x1058, thanh ghi A1 nhận hằng [] (0x03, tag 011 = CON) khiến switch_on_term nhảy vào C_const. Lệnh get_value A2, A3 gán thẳng *(0x1060) = 0x1022 ([3]) theo thời gian O(1) rồi proceed trả về Z = [1, 2, 3].",
+      "opcode": "get_nil A1 ; get_value A2, A3 ; proceed",
+      "modeFlag": "BASE CASE (Tag=011)",
+      "lcoStatus": "HOÀN TẤT O(1) STACK",
+      "regs": {
+        "A1": "0x0003 (CON [])",
+        "A2": "0x1022 (LIS [3])",
+        "A3": "0x1060 (Z2->A2)",
+        "X4": "CON(2)",
+        "H": "0x1068",
+        "E": "0x3000",
+        "B": "0x0000"
+      },
+      "localFrames": [
+        {
+          "addr": "0x3000",
+          "kind": "ENV",
+          "label": "Caller ENV E0 (32 B — 0 rò rỉ)",
+          "status": "active"
+        }
+      ],
+      "heapCells": [
+        {
+          "addr": "0x1020",
+          "label": "Head=3 | Tail=[]",
+          "role": "A2 dùng chung",
+          "state": "bound"
+        },
+        {
+          "addr": "0x1040",
+          "label": "LIS -> 0x1048",
+          "role": "Z = [1,2,3]",
+          "state": "bound"
+        },
+        {
+          "addr": "0x1048",
+          "label": "1 | LIS->0x1058",
+          "role": "Nút 1",
+          "state": "bound"
+        },
+        {
+          "addr": "0x1058",
+          "label": "2 | LIS->0x1020",
+          "role": "Nút 2 nối [3]",
+          "state": "write"
+        }
+      ],
+      "localBytes": 32,
+      "pinnedHeapBytes": 0,
+      "stateRows": [
+        {
+          "k": "Nhảy C_const",
+          "v": "A1 & 0x7 = 0b011 (CON []) -> get_nil A1"
+        },
+        {
+          "k": "Nối đuôi O(1)",
+          "v": "get_value A2, A3 gắn Z2 -> 0x1022 (dùng chung [3])"
+        },
+        {
+          "k": "Kết quả cuối Z",
+          "v": "[1, 2, 3] (đỉnh Heap H = 0x1068, 32 B cấp phát)"
+        },
+        {
+          "k": "Tổng rò rỉ Local Stack",
+          "v": "0 bytes (LCO toàn phần từ đầu tới cuối)"
+        }
+      ]
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.16)");
+    } else {
+      root.setProperty("--ok", "#1D6340");
+      root.setProperty("--ok-soft", "rgba(29, 99, 64, 0.13)");
+      root.setProperty("--danger", "#A12626");
+      root.setProperty("--danger-soft", "rgba(161, 38, 38, 0.14)");
+      root.setProperty("--blue", "#245885");
+      root.setProperty("--blue-soft", "rgba(36, 88, 133, 0.13)");
+      root.setProperty("--warn", "#9A5B13");
+      root.setProperty("--warn-soft", "rgba(154, 91, 19, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.13)");
+    }
+  });
+  function notifyReady() {
+    if (window.parent && window.parent.postMessage) {
+      window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+    }
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var SVG_NS = document.getElementById("diagram").namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) el.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+    var isBad = mode.id === "cp_breaks_lco";
+    var isFixed = isBad && st.step === 5;
+    var okGate = !isBad || isFixed;
+    var gateColor = okGate ? "var(--ok)" : "var(--danger)";
+    var gateFill = okGate ? "var(--ok-soft)" : "var(--danger-soft)";
+
+    // Top opcode + mode flag bar
+    svg.appendChild(svgEl("rect", { x: 10, y: 8, width: 366, height: 34, rx: 6, fill: "var(--code-bg)", stroke: "var(--border)", "stroke-width": 1 }));
+    svg.appendChild(svgEl("text", { x: 18, y: 29, fill: "var(--code-fg)", "font-size": 9.1, "font-weight": 700, class: "svg-mono" }, st.opcode));
+
+    svg.appendChild(svgEl("rect", { x: 382, y: 8, width: 168, height: 34, rx: 6, fill: gateFill, stroke: gateColor, "stroke-width": 1.4 }));
+    svg.appendChild(svgEl("text", { x: 466, y: 23, "text-anchor": "middle", fill: gateColor, "font-size": 8.6, "font-weight": 700, class: "svg-mono" }, st.modeFlag));
+    svg.appendChild(svgEl("text", { x: 466, y: 36, "text-anchor": "middle", fill: gateColor, "font-size": 8.4, "font-weight": 700, class: "svg-mono" }, st.lcoStatus));
+
+    // Left column: WAM Registers (x:10..192, y:52..292)
+    svg.appendChild(svgEl("rect", { x: 10, y: 52, width: 182, height: 240, rx: 8, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.2 }));
+    svg.appendChild(svgEl("text", { x: 20, y: 69, fill: "var(--muted)", "font-size": 9.5, "font-weight": 700, class: "svg-sans" }, "THANH GHI WAM"));
+
+    var rKeys = ["A1", "A2", "A3", "X4", "H", "E", "B"];
+    rKeys.forEach(function (rk, idx) {
+      var ry = 78 + idx * 29;
+      var hl = (rk === "B" && !okGate) || (rk === "A1" && st.step <= 2) || (rk === "A3" && st.step === 3);
+      var stroke = (rk === "B" && !okGate) ? "var(--danger)" : (hl ? "var(--accent)" : "var(--border)");
+      var fill = (rk === "B" && !okGate) ? "var(--danger-soft)" : (hl ? "var(--accent-soft)" : "var(--card)");
+      svg.appendChild(svgEl("rect", { x: 18, y: ry, width: 166, height: 24, rx: 5, fill: fill, stroke: stroke, "stroke-width": hl ? 1.4 : 1 }));
+      svg.appendChild(svgEl("text", { x: 24, y: ry + 16, fill: "var(--muted)", "font-size": 9, "font-weight": 700, class: "svg-mono" }, rk));
+      svg.appendChild(svgEl("text", { x: 178, y: ry + 16, "text-anchor": "end", fill: "var(--text)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, st.regs[rk]));
+    });
+
+    // Middle column: Heap Cons Cells (x:200..378, y:52..292)
+    svg.appendChild(svgEl("rect", { x: 200, y: 52, width: 178, height: 240, rx: 8, fill: "var(--surface)", stroke: "var(--blue)", "stroke-width": 1.2 }));
+    svg.appendChild(svgEl("text", { x: 210, y: 69, fill: "var(--blue)", "font-size": 9.5, "font-weight": 700, class: "svg-sans" }, "HEAP (LIS CONS-CELLS)"));
+
+    st.heapCells.slice(0, 5).forEach(function (hc, idx) {
+      var hy = 78 + idx * 41;
+      var s = hc.state;
+      var stroke = s === "pinned" ? "var(--danger)" : (s === "write" ? "var(--ok)" : (s === "read" || s === "focus" ? "var(--accent)" : "var(--border)"));
+      var fill = s === "pinned" ? "var(--danger-soft)" : (s === "write" ? "var(--ok-soft)" : (s === "read" || s === "focus" ? "var(--accent-soft)" : "var(--card)"));
+      svg.appendChild(svgEl("rect", { x: 208, y: hy, width: 162, height: 35, rx: 5, fill: fill, stroke: stroke, "stroke-width": s === "idle" ? 1 : 1.5 }));
+      svg.appendChild(svgEl("text", { x: 214, y: hy + 14, fill: "var(--muted)", "font-size": 8.4, "font-weight": 700, class: "svg-mono" }, hc.addr + " (" + hc.role + ")"));
+      svg.appendChild(svgEl("text", { x: 214, y: hy + 28, fill: "var(--text)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, hc.label));
+    });
+
+    // Right column: Local Stack Frames (x:386..550, y:52..292)
+    svg.appendChild(svgEl("rect", { x: 386, y: 52, width: 164, height: 240, rx: 8, fill: "var(--surface)", stroke: gateColor, "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("text", { x: 394, y: 69, fill: gateColor, "font-size": 9.5, "font-weight": 700, class: "svg-sans" }, "LOCAL STACK (ENV / CP)"));
+
+    st.localFrames.slice(0, 6).forEach(function (fr, idx) {
+      var fy = 78 + idx * 34;
+      var isBlocker = fr.status === "blocker";
+      var isPinned = fr.status === "pinned";
+      var stroke = isBlocker ? "var(--danger)" : (isPinned ? "var(--warn)" : "var(--ok)");
+      var fill = isBlocker ? "var(--danger-soft)" : (isPinned ? "var(--warn-soft)" : "var(--ok-soft)");
+      svg.appendChild(svgEl("rect", { x: 394, y: fy, width: 148, height: 28, rx: 5, fill: fill, stroke: stroke, "stroke-width": 1.3 }));
+      svg.appendChild(svgEl("text", { x: 400, y: fy + 12, fill: stroke, "font-size": 8.2, "font-weight": 700, class: "svg-mono" }, fr.addr + " [" + fr.kind + "]"));
+      svg.appendChild(svgEl("text", { x: 400, y: fy + 23, fill: "var(--text)", "font-size": 7.6, "font-weight": 600, class: "svg-mono" }, fr.label));
+    });
+
+    // Bottom Footprint Gauge
+    svg.appendChild(svgEl("rect", { x: 10, y: 302, width: 540, height: 96, rx: 8, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.2 }));
+    svg.appendChild(svgEl("text", { x: 20, y: 320, fill: "var(--muted)", "font-size": 9.8, "font-weight": 700, class: "svg-sans" }, "TÁC ĐỘNG BỘ NHỚ: ĐIỀU KIỆN LCO (B <= E) & RÁC HEAP BỊ GHIM"));
+
+    var barW = 310;
+    var locRatio = st.localBytes <= 32 ? 0.03 : Math.min(1, Math.log10(st.localBytes) / 6.1);
+    var pinRatio = st.pinnedHeapBytes === 0 ? 0 : Math.min(1, Math.log10(Math.max(10, st.pinnedHeapBytes)) / 5.3);
+
+    svg.appendChild(svgEl("text", { x: 20, y: 346, fill: "var(--text)", "font-size": 9.4, "font-weight": 700, class: "svg-mono" }, "Local Stack"));
+    svg.appendChild(svgEl("rect", { x: 120, y: 335, width: barW, height: 14, rx: 4, fill: "var(--card)", stroke: "var(--border)", "stroke-width": 1 }));
+    svg.appendChild(svgEl("rect", { x: 120, y: 335, width: Math.max(8, Math.round(barW * locRatio)), height: 14, rx: 4, fill: st.localBytes <= 32 ? "var(--ok)" : "var(--danger)" }));
+    svg.appendChild(svgEl("text", { x: 440, y: 346, fill: st.localBytes <= 32 ? "var(--ok)" : "var(--danger)", "font-size": 9.6, "font-weight": 700, class: "svg-mono" }, st.localBytes.toLocaleString("en-US") + " B"));
+
+    svg.appendChild(svgEl("text", { x: 20, y: 374, fill: "var(--text)", "font-size": 9.4, "font-weight": 700, class: "svg-mono" }, "Heap Pinned"));
+    svg.appendChild(svgEl("rect", { x: 120, y: 363, width: barW, height: 14, rx: 4, fill: "var(--card)", stroke: "var(--border)", "stroke-width": 1 }));
+    svg.appendChild(svgEl("rect", { x: 120, y: 363, width: st.pinnedHeapBytes === 0 ? 4 : Math.max(12, Math.round(barW * pinRatio)), height: 14, rx: 4, fill: st.pinnedHeapBytes === 0 ? "var(--ok)" : "var(--warn)" }));
+    svg.appendChild(svgEl("text", { x: 440, y: 374, fill: st.pinnedHeapBytes === 0 ? "var(--ok)" : "var(--warn)", "font-size": 9.6, "font-weight": 700, class: "svg-mono" }, st.pinnedHeapBytes.toLocaleString("en-US") + " B"));
+  }
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = mode.steps;
+    var st = steps[state.stepIdx];
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note").textContent = mode.note;
+    document.getElementById("step-heading").textContent = "Bước " + st.step + ": " + st.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation;
+
+    var cs = document.getElementById("code-strip");
+    cs.textContent = "WAM Opcode: " + st.opcode + "  |  LCO Gate: " + st.lcoStatus;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        state.stepIdx = 0;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    st.stateRows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    var steps = LAB_DATA.modes[state.modeIdx].steps;
+    if (state.stepIdx < steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+
+</script>
+</body>
+</html>

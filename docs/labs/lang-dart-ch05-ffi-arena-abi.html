@@ -1,0 +1,1794 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dart 3 FFI: C Struct ABI, Arena RAII & NativeCallable</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-soft: rgba(185, 28, 28, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #171411;
+  --surface: #211C17;
+  --surface-alt: #2B241E;
+  --text: #F2ECE1;
+  --muted: #C2B6A3;
+  --accent: #D98254;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --border: #473D32;
+  --code-bg: #120F0C;
+  --code-text: #F2ECE1;
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.16);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  margin: 0 0 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-soft); color: var(--err); border-color: var(--err); }
+
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+
+.state-table th {
+  width: 42%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 36px;
+  }
+  .state-table th,
+  .state-table td {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">Dart 3 Concurrency & FFI · Ch.05 · Block 11</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <div class="stage-meta">
+        <span class="badge" id="stage-badge"></span>
+        <span class="badge" id="mode-meta-pill"></span>
+      </div>
+      <div class="svg-wrap">
+        <svg id="lab-svg" viewBox="0 0 540 392" role="img" aria-label="Sơ đồ dart:ffi Struct ABI Padding, Arena RAII và NativeCallable"></svg>
+      </div>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-pill" id="step-pill" aria-live="polite">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <div class="table-scroll">
+        <table class="state-table">
+          <tbody id="state-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "dart:ffi ABI: C Struct Padding, Arena RAII & NativeCallable",
+  "subtitle": "Ch.05 · Block 11 · Đối chiếu ranh giới Dart GC Heap vs Native C Heap, căn chỉnh 24 B và callback đa luồng",
+  "modes": [
+    {
+      "id": "safe-arena",
+      "label": "Chuẩn ABI + Arena + NativeCallable.listener",
+      "summary": "NativeMetric căn chỉnh chuẩn 24 B (4 B padding cuối), Arena giải phóng tự động 33 B khi thoát using(), NativeCallable.listener đẩy callback từ OS Thread #2 vào Event Queue an toàn.",
+      "structOrder": "@Uint64 → @Double → @Int32",
+      "structSize": 24,
+      "padKind": "4 B Tail Padding (+0x14..+0x17)",
+      "snapshots": {
+        "step1": {
+          "badge": "ARENA CẤP PHÁT 33 B TRÊN NATIVE C HEAP",
+          "badgeKind": "accent",
+          "cHeapArenaBytes": 33,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "NativeCallable.listener (Thread-safe)",
+          "osThreadState": "Main Isolate Thread #1",
+          "eventQueue": [],
+          "finalizerState": "Attached (_handle=0x7F8000204000, 64 KB)",
+          "crash": false,
+          "rc": null,
+          "layout": [
+            {
+              "off": "+0x00..+0x07",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            },
+            {
+              "off": "+0x10..+0x13",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x14..+0x17",
+              "size": 4,
+              "field": "Tail Padding",
+              "type": "Căn chỉnh 8B",
+              "align": 8,
+              "kind": "pad",
+              "raw": "00 00 00 00"
+            }
+          ],
+          "code": "using((Arena arena) { cLabel = tag.toNativeUtf8(allocator: arena); outPtr = arena<NativeMetric>(); });",
+          "tableRows": [
+            [
+              "cLabel (Utf8 \"cpu_load\\0\")",
+              "0x7F8000101000 (9 byte trên C Heap)"
+            ],
+            [
+              "outPtr (NativeMetric)",
+              "0x7F8000101020 (24 byte trên C Heap)"
+            ],
+            [
+              "Danh sách giải phóng Arena",
+              "[9 B + 24 B] = 33 B chờ free()"
+            ],
+            [
+              "_handle (NativeEngineHandle)",
+              "0x7F8000204000 (65,536 B gắn NativeFinalizer)"
+            ],
+            [
+              "Vùng Dart GC Heap thêm",
+              "0 byte (Arena dùng malloc/calloc ngoài GC)"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "BỐ CỤC STRUCT 24 B (TAIL PAD +0x14)",
+          "badgeKind": "ok",
+          "cHeapArenaBytes": 33,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "NativeCallable.listener (Sẵn sàng)",
+          "osThreadState": "Main Isolate Thread #1",
+          "eventQueue": [],
+          "finalizerState": "Attached (64 KB)",
+          "crash": false,
+          "rc": null,
+          "layout": [
+            {
+              "off": "+0x00..+0x07",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            },
+            {
+              "off": "+0x10..+0x13",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x14..+0x17",
+              "size": 4,
+              "field": "Tail Padding",
+              "type": "Căn chỉnh 8B",
+              "align": 8,
+              "kind": "pad",
+              "raw": "00 00 00 00"
+            }
+          ],
+          "code": "sizeof(NativeMetric) = 8 + 8 + 4 + 4(tail pad) = 24 byte  (khớp hoàn toàn C ABI 64-bit)",
+          "tableRows": [
+            [
+              "+0x00..+0x07 (8B)",
+              "timestampNs (@Uint64, căn chỉnh 8)"
+            ],
+            [
+              "+0x08..+0x0F (8B)",
+              "value (@Double IEEE-754 float64, căn chỉnh 8)"
+            ],
+            [
+              "+0x10..+0x13 (4B)",
+              "statusCode (@Int32, căn chỉnh 4)"
+            ],
+            [
+              "+0x14..+0x17 (4B)",
+              "Tail Padding (làm tròn 20 → 24 B chia hết 8)"
+            ],
+            [
+              "Khớp ABI C struct",
+              "100% khớp (không phải 20 B như lầm tưởng!)"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "TRAMPOLINE AN TOÀN ĐA LUỒNG (OS THREAD #2)",
+          "badgeKind": "ok",
+          "cHeapArenaBytes": 33,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "NativeCallable.listener Trampoline",
+          "osThreadState": "C Worker Thread #2 → SendPort → Event Queue",
+          "eventQueue": [
+            "onProgress(75)"
+          ],
+          "finalizerState": "Attached (64 KB)",
+          "crash": false,
+          "rc": 0,
+          "layout": [
+            {
+              "off": "+0x00..+0x07",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            },
+            {
+              "off": "+0x10..+0x13",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x14..+0x17",
+              "size": 4,
+              "field": "Tail Padding",
+              "type": "Căn chỉnh 8B",
+              "align": 8,
+              "kind": "pad",
+              "raw": "00 00 00 00"
+            }
+          ],
+          "code": "C Thread #2 calls onProgress(75) -> NativeCallable.listener marshals (75) into Dart Event Queue!",
+          "tableRows": [
+            [
+              "Luồng C đang gọi callback",
+              "OS Worker Thread #2 (khác luồng Isolate!)"
+            ],
+            [
+              "Cơ chế trampoline",
+              "NativeCallable.listener (an toàn đa luồng)"
+            ],
+            [
+              "Đích chuyển tiếp thông điệp",
+              "Dart Isolate Event Queue ← onProgress(75)"
+            ],
+            [
+              "Chạy trực tiếp trên Thread #2?",
+              "Không — không chạm Dart Heap từ luồng lạ"
+            ],
+            [
+              "Mã trả về từ hàm C (rc)",
+              "0 (Thành công)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "ĐỌC ZERO-COPY & ARENA TỰ ĐỘNG FREE 33 B",
+          "badgeKind": "ok",
+          "cHeapArenaBytes": 0,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "callback.close() trong finally",
+          "osThreadState": "Main Isolate Thread #1",
+          "eventQueue": [
+            "onProgress(75) đã xử lý"
+          ],
+          "finalizerState": "Attached (64 KB)",
+          "crash": false,
+          "rc": 0,
+          "layout": [
+            {
+              "off": "+0x00..+0x07",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            },
+            {
+              "off": "+0x10..+0x13",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x14..+0x17",
+              "size": 4,
+              "field": "Tail Padding",
+              "type": "Căn chỉnh 8B",
+              "align": 8,
+              "kind": "pad",
+              "raw": "00 00 00 00"
+            }
+          ],
+          "code": "print('ts=1712345600, val=98.5'); // Thoát using() -> Arena free(0x7f8000101000, 0x7f8000101020) = 33 B!",
+          "tableRows": [
+            [
+              "Đọc outPtr.ref.timestampNs",
+              "1712345600 (0x0000000066105200)"
+            ],
+            [
+              "Đọc outPtr.ref.value",
+              "98.5 (IEEE-754: 0x4058A00000000000)"
+            ],
+            [
+              "Giải phóng khi thoát using()",
+              "Arena.releaseAll() free() 33 B (cLabel + outPtr)"
+            ],
+            [
+              "Đóng trampoline callback",
+              "finally { callback.close(); } giải phóng native port"
+            ],
+            [
+              "Rò rỉ bộ nhớ tạm",
+              "0 byte"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "handle.dispose() → DETACH & HỦY 64 KB NGAY",
+          "badgeKind": "ok",
+          "cHeapArenaBytes": 0,
+          "cHeapHandleBytes": 0,
+          "dartHeapDelta": 0,
+          "callbackMode": "Đã đóng hoàn toàn",
+          "osThreadState": "Main Isolate Thread #1",
+          "eventQueue": [],
+          "finalizerState": "Detached & Destroyed (0x7F8000204000 freed)",
+          "crash": false,
+          "rc": 0,
+          "layout": [
+            {
+              "off": "+0x00..+0x07",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            },
+            {
+              "off": "+0x10..+0x13",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x14..+0x17",
+              "size": 4,
+              "field": "Tail Padding",
+              "type": "Căn chỉnh 8B",
+              "align": 8,
+              "kind": "pad",
+              "raw": "00 00 00 00"
+            }
+          ],
+          "code": "_finalizer.detach(this); metric_engine_destroy(0x7F8000204000); // Giải phóng ngay 65,536 B!",
+          "tableRows": [
+            [
+              "Gọi tường minh handle.dispose()",
+              "Đánh dấu _closed = true, tránh double-free"
+            ],
+            [
+              "Thao tác _finalizer.detach(this)",
+              "Gỡ hook GC để không hủy trùng lần hai"
+            ],
+            [
+              "Hàm C được gọi",
+              "metric_engine_destroy(0x7F8000204000)"
+            ],
+            [
+              "Bộ nhớ C còn chiếm dụng",
+              "0 byte (đã trả lại 65,536 B)"
+            ],
+            [
+              "Tổng rò rỉ toàn vòng đời",
+              "0 byte"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "reordered-crash",
+      "label": "Bẫy Padding Lệch & Pointer.fromFunction Crash",
+      "summary": "Đảo @Int32 lên đầu chèn 4 B padding giữa (+0x04..+0x07) làm lệch offset các trường C; dùng Pointer.fromFunction thay cho NativeCallable.listener khiến tiến trình sập tức khắc khi luồng C gọi về.",
+      "structOrder": "@Int32 → [4B PAD] → @Uint64 → @Double",
+      "structSize": 24,
+      "padKind": "4 B Interior Padding (+0x04..+0x07)",
+      "snapshots": {
+        "step1": {
+          "badge": "ARENA CẤP PHÁT + ĐĂNG KÝ POINTER.FROMFUNCTION",
+          "badgeKind": "warn",
+          "cHeapArenaBytes": 33,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "Pointer.fromFunction (CHỈ 1 LUỒNG ISOLATE!)",
+          "osThreadState": "Main Isolate Thread #1",
+          "eventQueue": [],
+          "finalizerState": "Attached (64 KB)",
+          "crash": false,
+          "rc": null,
+          "layout": [
+            {
+              "off": "+0x00..+0x03",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x04..+0x07",
+              "size": 4,
+              "field": "INTERIOR PAD!",
+              "type": "Lệch offset",
+              "align": 8,
+              "kind": "warn",
+              "raw": "?? ?? ?? ??"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x10..+0x17",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            }
+          ],
+          "code": "final cb = Pointer.fromFunction<Void Function(Int32)>(onProgress); // CẢNH BÁO: không an toàn đa luồng!",
+          "tableRows": [
+            [
+              "cLabel & outPtr (Arena)",
+              "0x7F8000101000 (9 B) & 0x7F8000101020 (24 B)"
+            ],
+            [
+              "Con trỏ callback đã chọn",
+              "Pointer.fromFunction (KHÔNG có trampoline đa luồng)"
+            ],
+            [
+              "Thứ tự field struct sai",
+              "@Int32 trước @Uint64 (lệch so với file .h)"
+            ],
+            [
+              "Tổng Arena chờ free",
+              "33 B"
+            ],
+            [
+              "Rủi ro tiềm ẩn",
+              "Lệch ABI struct + Crash nếu C tạo worker thread"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "LỖI PADDING GIỮA (+0x04..+0x07) LỆCH OFFSET!",
+          "badgeKind": "warn",
+          "cHeapArenaBytes": 33,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "Pointer.fromFunction (Nguy hiểm)",
+          "osThreadState": "Main Isolate Thread #1",
+          "eventQueue": [],
+          "finalizerState": "Attached (64 KB)",
+          "crash": false,
+          "rc": null,
+          "layout": [
+            {
+              "off": "+0x00..+0x03",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x04..+0x07",
+              "size": 4,
+              "field": "INTERIOR PAD!",
+              "type": "Lệch offset",
+              "align": 8,
+              "kind": "warn",
+              "raw": "?? ?? ?? ??"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x10..+0x17",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            }
+          ],
+          "code": "Sai thứ tự: statusCode(+0x00), [4B PADDING tại +0x04], timestampNs(+0x08), value(+0x10) -> LỆCH HOÀN TOÀN!",
+          "tableRows": [
+            [
+              "+0x00..+0x03 (4B)",
+              "statusCode (nhưng C lại ghi timestampNs vào đây!)"
+            ],
+            [
+              "+0x04..+0x07 (4B)",
+              "INTERIOR PADDING (4 B rác chèn giữa struct!)"
+            ],
+            [
+              "+0x08..+0x0F (8B)",
+              "timestampNs (lệch từ +0x00 xuống +0x08!)"
+            ],
+            [
+              "+0x10..+0x17 (8B)",
+              "value (lệch từ +0x08 xuống +0x10!)"
+            ],
+            [
+              "Giải pháp chuẩn 2026",
+              "Dùng package:ffigen sinh Struct tự động từ file .h"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "FATAL CRASH! OS THREAD #2 GỌI POINTER.FROMFUNCTION",
+          "badgeKind": "err",
+          "cHeapArenaBytes": 33,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "Pointer.fromFunction → SIGABRT CRASH!",
+          "osThreadState": "OS Thread #2 (Không có Dart Isolate!) → CRASH",
+          "eventQueue": [
+            "CRASH: Cannot invoke native callback outside an isolate"
+          ],
+          "finalizerState": "Tiến trình sập trước khi cleanup",
+          "crash": true,
+          "rc": null,
+          "layout": [
+            {
+              "off": "+0x00..+0x03",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x04..+0x07",
+              "size": 4,
+              "field": "INTERIOR PAD!",
+              "type": "Lệch offset",
+              "align": 8,
+              "kind": "warn",
+              "raw": "?? ?? ?? ??"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x10..+0x17",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            }
+          ],
+          "code": "FATAL: Cannot invoke native callback outside an isolate.  (C Thread #2 gọi thẳng Pointer.fromFunction!)",
+          "tableRows": [
+            [
+              "Luồng C gọi callback",
+              "OS Worker Thread #2 (threadpool nội bộ C)"
+            ],
+            [
+              "Kiểm tra TLS của Dart VM",
+              "Thread #2 KHÔNG gắn với Isolate nào!"
+            ],
+            [
+              "Hậu quả tức khắc",
+              "SIGABRT / Process Crash ngay lập tức"
+            ],
+            [
+              "Nguyên nhân gốc rễ",
+              "Dùng Pointer.fromFunction thay vì NativeCallable.listener"
+            ],
+            [
+              "Cách sửa đúng",
+              "NativeCallable<Void Function(Int32)>.listener(onProgress)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "GIẢ ĐỊNH ĐỌC NẾU KHÔNG CRASH: ĐỌC NHẦM DỮ LIỆU RÁC",
+          "badgeKind": "err",
+          "cHeapArenaBytes": 0,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "Đọc sai offset ABI",
+          "osThreadState": "Tiến trình đã bị dừng ở Bước 3",
+          "eventQueue": [
+            "Sai offset: Dart đọc 4B padding thành timestamp!"
+          ],
+          "finalizerState": "Cần khắc phục bằng ffigen + NativeCallable.listener",
+          "crash": true,
+          "rc": null,
+          "layout": [
+            {
+              "off": "+0x00..+0x03",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x04..+0x07",
+              "size": 4,
+              "field": "INTERIOR PAD!",
+              "type": "Lệch offset",
+              "align": 8,
+              "kind": "warn",
+              "raw": "?? ?? ?? ??"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x10..+0x17",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            }
+          ],
+          "code": "Dart đọc +0x08 (tưởng timestampNs) nhưng thực chất là bytes của double value -> dữ liệu hỏng hoàn toàn!",
+          "tableRows": [
+            [
+              "Dart đọc +0x00 (statusCode)",
+              "Đọc nhầm 4 byte đầu của timestampNs"
+            ],
+            [
+              "Dart đọc +0x08 (timestampNs)",
+              "Đọc nhầm 8 byte của trường double value!"
+            ],
+            [
+              "Dart đọc +0x10 (value)",
+              "Đọc nhầm 4B statusCode + 4B tail padding rác!"
+            ],
+            [
+              "Nguyên nhân",
+              "Thứ tự trường @Int32/@Uint64/@Double khác phía C"
+            ],
+            [
+              "Quy tắc ABI",
+              "Thứ tự & kiểu dữ liệu Dart Struct phải khớp từng byte với C"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "CÁCH SỬA CHUẨN: ffigen + NativeCallable.listener",
+          "badgeKind": "ok",
+          "cHeapArenaBytes": 0,
+          "cHeapHandleBytes": 0,
+          "dartHeapDelta": 0,
+          "callbackMode": "NativeCallable.listener (Đã sửa)",
+          "osThreadState": "C Thread #2 → Trampoline → Event Queue",
+          "eventQueue": [
+            "An toàn 100%"
+          ],
+          "finalizerState": "ffigen + NativeCallable.listener + Arena",
+          "crash": false,
+          "rc": 0,
+          "layout": [
+            {
+              "off": "+0x00..+0x07",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            },
+            {
+              "off": "+0x10..+0x13",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x14..+0x17",
+              "size": 4,
+              "field": "Tail Padding",
+              "type": "Căn chỉnh 8B",
+              "align": 8,
+              "kind": "pad",
+              "raw": "00 00 00 00"
+            }
+          ],
+          "code": "dart run ffigen  // Tự sinh @Uint64, @Double, @Int32 từ .h + dùng NativeCallable.listener",
+          "tableRows": [
+            [
+              "Sửa lệch Struct Padding",
+              "Dùng ffigen đọc libclang từ tệp .h gốc"
+            ],
+            [
+              "Sửa Crash Callback đa luồng",
+              "Thay Pointer.fromFunction bằng NativeCallable.listener"
+            ],
+            [
+              "Sửa rò rỉ bộ nhớ tạm",
+              "Luôn bọc trong using((Arena arena) { ... })"
+            ],
+            [
+              "Kiểm tra kiểu phụ thuộc OS",
+              "Dùng AbiSpecificInteger (Long, Size) cho Win64/Linux"
+            ],
+            [
+              "Trạng thái sau khi sửa",
+              "An toàn ABI & an toàn đa luồng 100%"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "exception-finalizer",
+      "label": "Ngoại lệ rc = -1 & Quên dispose() (NativeFinalizer)",
+      "summary": "Khi hàm C trả về rc = -1 ném StateError, Arena vẫn giải phóng sạch 33 B qua cơ chế RAII. Nếu lập trình viên quên gọi handle.dispose(), NativeFinalizer (theo dõi externalSize = 64 KB) sẽ gọi metric_engine_destroy khi GC chạy.",
+      "structOrder": "@Uint64 → @Double → @Int32",
+      "structSize": 24,
+      "padKind": "4 B Tail Padding (+0x14..+0x17)",
+      "snapshots": {
+        "step1": {
+          "badge": "ARENA 33 B & GẮN NATIVEFINALIZER (64 KB)",
+          "badgeKind": "accent",
+          "cHeapArenaBytes": 33,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "NativeCallable.listener",
+          "osThreadState": "Main Isolate Thread #1",
+          "eventQueue": [],
+          "finalizerState": "Attached (externalSize = 65,536 B)",
+          "crash": false,
+          "rc": null,
+          "layout": [
+            {
+              "off": "+0x00..+0x07",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            },
+            {
+              "off": "+0x10..+0x13",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x14..+0x17",
+              "size": 4,
+              "field": "Tail Padding",
+              "type": "Căn chỉnh 8B",
+              "align": 8,
+              "kind": "pad",
+              "raw": "00 00 00 00"
+            }
+          ],
+          "code": "_finalizer.attach(this, _handle, detach: this, externalSize: 64 * 1024); // Báo áp lực RAM cho GC!",
+          "tableRows": [
+            [
+              "Arena cấp phát tạm",
+              "cLabel (9 B) + outPtr (24 B) = 33 B"
+            ],
+            [
+              "_handle phía C",
+              "0x7F8000204000 (chiếm 64 KB RAM ngoài Dart Heap)"
+            ],
+            [
+              "Vai trò externalSize: 65536",
+              "Giúp Dart GC biết vật nhỏ Dart đang giữ 64 KB RAM C"
+            ],
+            [
+              "Finalizable interface",
+              "Ngăn AOT tối ưu gom sớm đối tượng bao bọc khi đang dùng"
+            ],
+            [
+              "Trạng thái hiện tại",
+              "Đang gọi metric_engine_process(...)"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "BỐ CỤC STRUCT 24 B SẴN SÀNG NHẬN LỖI",
+          "badgeKind": "accent",
+          "cHeapArenaBytes": 33,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "NativeCallable.listener",
+          "osThreadState": "Main Isolate Thread #1",
+          "eventQueue": [],
+          "finalizerState": "Attached (64 KB)",
+          "crash": false,
+          "rc": null,
+          "layout": [
+            {
+              "off": "+0x00..+0x07",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            },
+            {
+              "off": "+0x10..+0x13",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x14..+0x17",
+              "size": 4,
+              "field": "Tail Padding",
+              "type": "Căn chỉnh 8B",
+              "align": 8,
+              "kind": "pad",
+              "raw": "00 00 00 00"
+            }
+          ],
+          "code": "outPtr @ 0x7F8000101020: +0x00 timestampNs | +0x08 value | +0x10 statusCode | +0x14 pad",
+          "tableRows": [
+            [
+              "Kích thước struct",
+              "24 byte (khớp ABI)"
+            ],
+            [
+              "Địa chỉ truyền sang C",
+              "cLabel=0x7F8000101000, outPtr=0x7F8000101020"
+            ],
+            [
+              "Trạng thái Arena",
+              "Đang giữ 33 B trong khối try của using()"
+            ],
+            [
+              "Trạng thái callback",
+              "Đang mở (sẽ đóng trong finally)"
+            ],
+            [
+              "Kịch bản sắp xảy ra",
+              "Hàm C gặp lỗi và trả mã rc = -1"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "HÀM C TRẢ LỖI rc = -1 → NÉM STATEERROR",
+          "badgeKind": "warn",
+          "cHeapArenaBytes": 33,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "NativeCallable.listener (Đã đẩy progress 25%)",
+          "osThreadState": "C Thread #2 → Event Queue; Thread #1 nhận rc = -1",
+          "eventQueue": [
+            "onProgress(25)",
+            "StateError('Native C error: -1')"
+          ],
+          "finalizerState": "Attached (64 KB)",
+          "crash": false,
+          "rc": -1,
+          "layout": [
+            {
+              "off": "+0x00..+0x07",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 00 00 00"
+            },
+            {
+              "off": "+0x10..+0x13",
+              "size": 4,
+              "field": "statusCode = -1",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "warn",
+              "raw": "FF FF FF FF"
+            },
+            {
+              "off": "+0x14..+0x17",
+              "size": 4,
+              "field": "Tail Padding",
+              "type": "Căn chỉnh 8B",
+              "align": 8,
+              "kind": "pad",
+              "raw": "00 00 00 00"
+            }
+          ],
+          "code": "if (rc != 0) throw StateError('Native C error code: -1');  // Dòng print() phía sau bị bỏ qua!",
+          "tableRows": [
+            [
+              "Mã lỗi hàm C trả về (rc)",
+              "-1 (thất bại; statusCode = FF FF FF FF LE)"
+            ],
+            [
+              "Thông điệp callback trước lỗi",
+              "onProgress(25) đẩy an toàn qua trampoline"
+            ],
+            [
+              "Luồng điều khiển",
+              "Thoát đột ngột khỏi thân hàm using() do StateError"
+            ],
+            [
+              "Nguy cơ nếu dùng malloc thủ công",
+              "free() ở cuối hàm bị nhảy qua → rò rỉ 33 B!"
+            ],
+            [
+              "Cơ chế cứu hộ của Arena",
+              "Khối finally bên trong using() vẫn chạy!"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "ARENA RAII VẪN FREE 33 B DÙ CÓ NGOẠI LỆ!",
+          "badgeKind": "ok",
+          "cHeapArenaBytes": 0,
+          "cHeapHandleBytes": 65536,
+          "dartHeapDelta": 0,
+          "callbackMode": "callback.close() đã chạy trong finally",
+          "osThreadState": "Stack unwinding sau StateError",
+          "eventQueue": [
+            "onProgress(25)"
+          ],
+          "finalizerState": "Attached (64 KB — chưa gọi dispose())",
+          "crash": false,
+          "rc": -1,
+          "layout": [
+            {
+              "off": "+0x00..+0x07",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            },
+            {
+              "off": "+0x10..+0x13",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x14..+0x17",
+              "size": 4,
+              "field": "Tail Padding",
+              "type": "Căn chỉnh 8B",
+              "align": 8,
+              "kind": "pad",
+              "raw": "00 00 00 00"
+            }
+          ],
+          "code": "// using() finally -> Arena.releaseAll() free(33 B); outer finally -> callback.close()!",
+          "tableRows": [
+            [
+              "Arena.releaseAll() khi lỗi",
+              "Đã tự động free(0x7F8000101000) & free(0x7F8000101020)"
+            ],
+            [
+              "Bộ nhớ Arena còn lại",
+              "0 byte (bảo toàn kỷ luật RAII 100%)"
+            ],
+            [
+              "callback.close()",
+              "Đã chạy trong khối finally ngoài cùng"
+            ],
+            [
+              "Tình trạng _handle (64 KB)",
+              "Vẫn còn 65,536 B vì caller quên gọi handle.dispose()!"
+            ],
+            [
+              "Điểm hy vọng cuối cùng",
+              "Chờ Dart GC thu hồi đối tượng NativeEngineHandle"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "QUÊN dispose() → NATIVEFINALIZER THU HỒI 64 KB KHI GC",
+          "badgeKind": "ok",
+          "cHeapArenaBytes": 0,
+          "cHeapHandleBytes": 0,
+          "dartHeapDelta": 0,
+          "callbackMode": "Đã đóng",
+          "osThreadState": "Dart GC Finalizer Thread",
+          "eventQueue": [],
+          "finalizerState": "GC Triggered → metric_engine_destroy(0x7F8000204000)",
+          "crash": false,
+          "rc": -1,
+          "layout": [
+            {
+              "off": "+0x00..+0x07",
+              "size": 8,
+              "field": "timestampNs",
+              "type": "@Uint64()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 52 10 66 00 00 00 00"
+            },
+            {
+              "off": "+0x08..+0x0F",
+              "size": 8,
+              "field": "value",
+              "type": "@Double()",
+              "align": 8,
+              "kind": "field",
+              "raw": "00 00 00 00 00 A0 58 40"
+            },
+            {
+              "off": "+0x10..+0x13",
+              "size": 4,
+              "field": "statusCode",
+              "type": "@Int32()",
+              "align": 4,
+              "kind": "field",
+              "raw": "00 00 00 00"
+            },
+            {
+              "off": "+0x14..+0x17",
+              "size": 4,
+              "field": "Tail Padding",
+              "type": "Căn chỉnh 8B",
+              "align": 8,
+              "kind": "pad",
+              "raw": "00 00 00 00"
+            }
+          ],
+          "code": "// NativeEngineHandle mất tham chiếu -> Dart GC kích hoạt NativeFinalizer(_destroyPtr)(0x7F8000204000)!",
+          "tableRows": [
+            [
+              "Điều kiện kích hoạt",
+              "NativeEngineHandle không còn tham chiếu sống + GC chạy"
+            ],
+            [
+              "Hàm C chạy tự động",
+              "metric_engine_destroy(0x7F8000204000)"
+            ],
+            [
+              "Lý do GC ưu tiên chạy sớm",
+              "Đã khai báo externalSize: 65,536 B lúc attach"
+            ],
+            [
+              "Bộ nhớ C còn sót sau GC",
+              "0 byte (không rò rỉ vĩnh viễn!)"
+            ],
+            [
+              "Khuyến nghị thực tế",
+              "Vẫn nên gọi dispose() chủ động, Finalizer là lưới an toàn"
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấp phát C Heap qua Arena & Đăng ký NativeFinalizer",
+      "explanation": "Vùng nhớ cấp phát qua calloc/toNativeUtf8 nằm trên Native C Heap nên hoàn toàn nằm ngoài tầm kiểm soát của Dart GC. Bọc trong Arena cùng NativeFinalizer gắn lên đối tượng Finalizable giúp thiết lập lưới an toàn cả cho bộ đệm ngắn hạn lẫn handle dài hạn.",
+      "snapshotKey": "step1"
+    },
+    {
+      "step": 2,
+      "title": "Ánh xạ Bố cục Struct C: Offset & Byte Padding ABI",
+      "explanation": "Trình biên dịch Dart FFI căn chỉnh từng trường Struct theo đúng quy tắc ABI C (8 byte cho @Uint64/@Double, 4 byte cho @Int32) và tự chèn byte đệm (padding). Nếu xếp sai thứ tự trường so với file tiêu đề .h, padding sẽ chèn vào giữa làm lệch toàn bộ offset đọc ghi.",
+      "snapshotKey": "step2"
+    },
+    {
+      "step": 3,
+      "title": "Gọi Hàm C & Trampoline Đa luồng NativeCallable.listener",
+      "explanation": "Ở chế độ AOT, Dart gọi thẳng hàm C qua lệnh nhánh phần cứng mà không qua lớp trung gian JSON hay Platform Channel. Khi thư viện C gọi ngược từ luồng OS phụ, NativeCallable.listener đóng gói tham số đẩy vào Event Queue thay vì sập tiến trình như Pointer.fromFunction.",
+      "snapshotKey": "step3"
+    },
+    {
+      "step": 4,
+      "title": "Đọc Zero-Copy & Kỷ luật RAII Giải phóng Tự động khi Thoát",
+      "explanation": "Sau khi hàm C ghi trực tiếp vào struct NativeMetric trên RAM, Dart đọc trường qua outPtr.ref mà không tốn chi phí sao chép. Ngay khi thoát khối using() — kể cả lúc văng ngoại lệ — Arena tự động gọi free() toàn bộ con trỏ tạm cùng callback.close().",
+      "snapshotKey": "step4"
+    },
+    {
+      "step": 5,
+      "title": "Thu hồi Handle Dài hạn: dispose() Chủ động vs NativeFinalizer",
+      "explanation": "Gọi handle.dispose() giúp tách bộ theo dõi detach() và giải phóng ngay lập tức 64 KB tài nguyên C để tránh trùng lặp. Nếu lập trình viên quên gọi dispose(), Dart GC vẫn tự kích hoạt hàm hủy phía C khi thu hồi đối tượng bao bọc nhờ khai báo externalSize.",
+      "snapshotKey": "step5"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+const state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+
+function renderDiagram(mode, step, snap) {
+  const svg = document.getElementById("lab-svg");
+  const isCrash = !!snap.crash;
+  const arenaFreed = snap.cHeapArenaBytes === 0;
+  const handleFreed = snap.cHeapHandleBytes === 0;
+
+  // Left Top: Dart Isolate & Finalizable Wrapper (x: 12..258, y: 10..118)
+  const lt = `
+    <rect x="12" y="10" width="246" height="108" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="28" font-size="10.5" font-weight="700" fill="var(--text)">Dart Isolate #1 (Dart GC Heap)</text>
+    <rect x="22" y="36" width="226" height="28" rx="5" fill="var(--ok-soft)" stroke="var(--ok)"/>
+    <text x="30" y="54" font-size="10" font-weight="700" fill="var(--ok)">Dart Heap cấp phát thêm: ${snap.dartHeapDelta} B</text>
+    <rect x="22" y="70" width="226" height="38" rx="5" fill="${handleFreed ? "var(--ok-soft)" : "var(--accent-soft)"}" stroke="${handleFreed ? "var(--ok)" : "var(--accent)"}"/>
+    <text x="30" y="86" font-size="9.8" font-weight="700" fill="var(--text)">NativeFinalizer (Finalizable):</text>
+    <text x="30" y="101" font-size="9.2" fill="var(--muted)" font-family="var(--font-mono)">${esc(snap.finalizerState.slice(0, 34))}</text>
+  `;
+
+  // Left Bottom: Thread & Callback Trampoline (x: 12..258, y: 126..256)
+  const eqText = snap.eventQueue.length ? snap.eventQueue[0] : "Trống";
+  const lb = `
+    <rect x="12" y="126" width="246" height="130" rx="8" fill="${isCrash ? "var(--err-soft)" : "var(--surface)"}" stroke="${isCrash ? "var(--err)" : "var(--border)"}"/>
+    <text x="22" y="144" font-size="10.5" font-weight="700" fill="${isCrash ? "var(--err)" : "var(--text)"}">Callback Đa luồng &amp; Event Queue</text>
+    <rect x="22" y="152" width="226" height="32" rx="5" fill="var(--bg)" stroke="var(--border)"/>
+    <text x="30" y="172" font-size="9.5" font-weight="700" fill="${isCrash ? "var(--err)" : "var(--accent)"}" font-family="var(--font-mono)">${esc(snap.callbackMode.slice(0, 35))}</text>
+    <rect x="22" y="190" width="226" height="26" rx="5" fill="var(--bg)" stroke="var(--border)"/>
+    <text x="30" y="207" font-size="9.2" fill="var(--muted)" font-family="var(--font-mono)">${esc(snap.osThreadState.slice(0, 36))}</text>
+    <rect x="22" y="222" width="226" height="26" rx="5" fill="${isCrash ? "var(--err)" : "var(--ok-soft)"}" stroke="${isCrash ? "var(--err)" : "var(--ok)"}"/>
+    <text x="30" y="239" font-size="9.2" font-weight="700" fill="${isCrash ? "#FFFFFF" : "var(--text)"}" font-family="var(--font-mono)">Queue: ${esc(eqText.slice(0, 30))}</text>
+  `;
+
+  // Right Top: Arena RAII (x: 268..528, y: 10..96)
+  const rt = `
+    <rect x="268" y="10" width="260" height="86" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="278" y="28" font-size="10.5" font-weight="700" fill="var(--text)">Native C Heap — Arena (RAII)</text>
+    <rect x="278" y="36" width="240" height="50" rx="5" fill="${arenaFreed ? "var(--ok-soft)" : "var(--warn-soft)"}" stroke="${arenaFreed ? "var(--ok)" : "var(--warn)"}"/>
+    <text x="286" y="54" font-size="10.5" font-weight="700" fill="${arenaFreed ? "var(--ok)" : "var(--warn)"}">${arenaFreed ? "0 B — Đã free() sạch khi thoát!" : snap.cHeapArenaBytes + " B đang cấp phát (9B + 24B)"}</text>
+    <text x="286" y="74" font-size="9.2" fill="var(--muted)" font-family="var(--font-mono)">cLabel: 0x7F8000101000 | outPtr: ..1020</text>
+  `;
+
+  // Right Bottom: NativeMetric Struct Fields (x: 268..528, y: 104..256)
+  let rb = `
+    <rect x="268" y="104" width="260" height="152" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="278" y="122" font-size="10.5" font-weight="700" fill="var(--text)">Struct NativeMetric (sizeof = 24 B)</text>
+  `;
+  snap.layout.forEach((f, i) => {
+    const fy = 130 + i * 30;
+    let fill = "var(--accent-soft)", bd = "var(--accent)", tx = "var(--text)";
+    if (f.kind === "pad") { fill = "var(--surface-alt)"; bd = "var(--border)"; tx = "var(--muted)"; }
+    if (f.kind === "warn") { fill = "var(--err-soft)"; bd = "var(--err)"; tx = "var(--err)"; }
+    rb += `
+      <rect x="278" y="${fy}" width="240" height="25" rx="4" fill="${fill}" stroke="${bd}"/>
+      <text x="284" y="${fy + 16}" font-size="9.2" font-weight="700" fill="${tx}" font-family="var(--font-mono)">${esc(f.off)}</text>
+      <text x="364" y="${fy + 16}" font-size="9.8" font-weight="700" fill="var(--text)">${esc(f.field)}</text>
+      <text x="512" y="${fy + 16}" text-anchor="end" font-size="9" fill="${tx}" font-family="var(--font-mono)">${f.size}B</text>
+    `;
+  });
+
+  // Bottom Proportional 24-Byte ABI Ruler (x: 12..528, y: 264..382)
+  let bot = `
+    <rect x="12" y="264" width="516" height="118" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="282" font-size="10.5" font-weight="700" fill="var(--text)">Bản đồ Từng Byte 24-Byte C ABI (20 px / byte)</text>
+    <text x="518" y="282" text-anchor="end" font-size="9.5" font-weight="700" fill="${handleFreed ? "var(--ok)" : "var(--warn)"}" font-family="var(--font-mono)">_handle C: ${handleFreed ? "0 B (Freed)" : "65,536 B Live"}</text>
+  `;
+  let curByte = 0;
+  const x0 = 30;
+  const pxPerByte = 20;
+  snap.layout.forEach((f) => {
+    const bx = x0 + curByte * pxPerByte;
+    const bw = f.size * pxPerByte - 2;
+    let fill = "var(--accent-soft)", bd = "var(--accent)", tx = "var(--text)";
+    if (f.kind === "pad") { fill = "var(--surface-alt)"; bd = "var(--border)"; tx = "var(--muted)"; }
+    if (f.kind === "warn") { fill = "var(--err-soft)"; bd = "var(--err)"; tx = "var(--err)"; }
+    bot += `
+      <rect x="${bx}" y="292" width="${bw}" height="42" rx="4" fill="${fill}" stroke="${bd}"/>
+      <text x="${bx + bw / 2}" y="310" text-anchor="middle" font-size="9.5" font-weight="700" fill="${tx}">${esc(f.field.split(" ")[0])}</text>
+      <text x="${bx + bw / 2}" y="325" text-anchor="middle" font-size="8.8" fill="var(--muted)" font-family="var(--font-mono)">${f.size}B</text>
+      <text x="${bx}" y="348" font-size="8.8" fill="var(--muted)" font-family="var(--font-mono)">+0x${curByte.toString(16).toUpperCase().padStart(2, "0")}</text>
+    `;
+    curByte += f.size;
+  });
+  bot += `
+    <text x="${x0 + 24 * pxPerByte}" y="348" text-anchor="end" font-size="8.8" fill="var(--muted)" font-family="var(--font-mono)">+0x18 (24B)</text>
+    <text x="22" y="370" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">Thứ tự: ${esc(mode.structOrder)} | ${esc(mode.padKind)}</text>
+  `;
+
+  svg.innerHTML = lt + lb + rt + rb + bot;
+}
+
+
+function renderCommon() {
+  const mode = getMode();
+  const step = getStep();
+  const snap = mode.snapshots[step.snapshotKey];
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.setAttribute("aria-pressed", idx === state.modeIdx ? "true" : "false");
+  });
+  document.getElementById("mode-note").textContent = mode.summary;
+
+  const b1 = document.getElementById("stage-badge");
+  b1.textContent = snap.badge;
+  b1.className = "badge " + (snap.badgeKind || "");
+
+  const b2 = document.getElementById("mode-meta-pill");
+  b2.textContent = mode.label;
+
+  document.getElementById("step-pill").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-heading").textContent = `${step.step}. ${step.title}`;
+  document.getElementById("step-text").textContent = step.explanation;
+  document.getElementById("code-strip").textContent = snap.code;
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+
+  document.getElementById("state-tbody").innerHTML = snap.tableRows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, step, snap);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" aria-pressed="${i === 0 ? "true" : "false"}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".mode-btn");
+    if (!btn) return;
+    state.modeIdx = Number(btn.dataset.idx);
+    renderCommon();
+  });
+
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderCommon(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; renderCommon(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderCommon();
+  });
+
+  renderCommon();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+
+  </script>
+</body>
+</html>

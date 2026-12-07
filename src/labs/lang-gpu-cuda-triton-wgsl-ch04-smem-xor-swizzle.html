@@ -1,0 +1,3805 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Shared Memory 32-Bank Conflicts & XOR Swizzling</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+
+.mode-summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.asm-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 440 315" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="asm-pill" id="stepAsm"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thông số</th><th>Giá trị</th><th>Ghi chú Phần cứng SRAM</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Shared Memory 32-Bank Conflicts & Kỹ thuật XOR Swizzling",
+  "subtitle": "Theo dõi địa chỉ byte SRAM, xung đột 32-way tại Bank 1 và phép song ánh tx ^ ty (ch04/16)",
+  "modes": [
+    {
+      "id": "xor-swizzle",
+      "label": "XOR Swizzling [32][32]",
+      "badge": "0 CONFLICT • ALIGN 16B",
+      "statusKind": "ok",
+      "stride": 32,
+      "useXor": true,
+      "align16": true,
+      "smemBytes": 4096,
+      "summary": "Khai báo __shared__ float smem[32][32] (4.096 B) với cột hoán vị tx ^ ty: vừa triệt tiêu 100% Bank Conflict khi đọc cột vừa giữ nguyên căn chỉnh 16-byte cho float4/LDS.128.",
+      "grid8x8": [
+        [
+          {
+            "r": 0,
+            "c": 0,
+            "logical": "(0,0)",
+            "bank": 0,
+            "hex": "0x000"
+          },
+          {
+            "r": 0,
+            "c": 1,
+            "logical": "(0,1)",
+            "bank": 1,
+            "hex": "0x004"
+          },
+          {
+            "r": 0,
+            "c": 2,
+            "logical": "(0,2)",
+            "bank": 2,
+            "hex": "0x008"
+          },
+          {
+            "r": 0,
+            "c": 3,
+            "logical": "(0,3)",
+            "bank": 3,
+            "hex": "0x00C"
+          },
+          {
+            "r": 0,
+            "c": 4,
+            "logical": "(0,4)",
+            "bank": 4,
+            "hex": "0x010"
+          },
+          {
+            "r": 0,
+            "c": 5,
+            "logical": "(0,5)",
+            "bank": 5,
+            "hex": "0x014"
+          },
+          {
+            "r": 0,
+            "c": 6,
+            "logical": "(0,6)",
+            "bank": 6,
+            "hex": "0x018"
+          },
+          {
+            "r": 0,
+            "c": 7,
+            "logical": "(0,7)",
+            "bank": 7,
+            "hex": "0x01C"
+          }
+        ],
+        [
+          {
+            "r": 1,
+            "c": 0,
+            "logical": "(1,1)",
+            "bank": 0,
+            "hex": "0x080"
+          },
+          {
+            "r": 1,
+            "c": 1,
+            "logical": "(1,0)",
+            "bank": 1,
+            "hex": "0x084"
+          },
+          {
+            "r": 1,
+            "c": 2,
+            "logical": "(1,3)",
+            "bank": 2,
+            "hex": "0x088"
+          },
+          {
+            "r": 1,
+            "c": 3,
+            "logical": "(1,2)",
+            "bank": 3,
+            "hex": "0x08C"
+          },
+          {
+            "r": 1,
+            "c": 4,
+            "logical": "(1,5)",
+            "bank": 4,
+            "hex": "0x090"
+          },
+          {
+            "r": 1,
+            "c": 5,
+            "logical": "(1,4)",
+            "bank": 5,
+            "hex": "0x094"
+          },
+          {
+            "r": 1,
+            "c": 6,
+            "logical": "(1,7)",
+            "bank": 6,
+            "hex": "0x098"
+          },
+          {
+            "r": 1,
+            "c": 7,
+            "logical": "(1,6)",
+            "bank": 7,
+            "hex": "0x09C"
+          }
+        ],
+        [
+          {
+            "r": 2,
+            "c": 0,
+            "logical": "(2,2)",
+            "bank": 0,
+            "hex": "0x100"
+          },
+          {
+            "r": 2,
+            "c": 1,
+            "logical": "(2,3)",
+            "bank": 1,
+            "hex": "0x104"
+          },
+          {
+            "r": 2,
+            "c": 2,
+            "logical": "(2,0)",
+            "bank": 2,
+            "hex": "0x108"
+          },
+          {
+            "r": 2,
+            "c": 3,
+            "logical": "(2,1)",
+            "bank": 3,
+            "hex": "0x10C"
+          },
+          {
+            "r": 2,
+            "c": 4,
+            "logical": "(2,6)",
+            "bank": 4,
+            "hex": "0x110"
+          },
+          {
+            "r": 2,
+            "c": 5,
+            "logical": "(2,7)",
+            "bank": 5,
+            "hex": "0x114"
+          },
+          {
+            "r": 2,
+            "c": 6,
+            "logical": "(2,4)",
+            "bank": 6,
+            "hex": "0x118"
+          },
+          {
+            "r": 2,
+            "c": 7,
+            "logical": "(2,5)",
+            "bank": 7,
+            "hex": "0x11C"
+          }
+        ],
+        [
+          {
+            "r": 3,
+            "c": 0,
+            "logical": "(3,3)",
+            "bank": 0,
+            "hex": "0x180"
+          },
+          {
+            "r": 3,
+            "c": 1,
+            "logical": "(3,2)",
+            "bank": 1,
+            "hex": "0x184"
+          },
+          {
+            "r": 3,
+            "c": 2,
+            "logical": "(3,1)",
+            "bank": 2,
+            "hex": "0x188"
+          },
+          {
+            "r": 3,
+            "c": 3,
+            "logical": "(3,0)",
+            "bank": 3,
+            "hex": "0x18C"
+          },
+          {
+            "r": 3,
+            "c": 4,
+            "logical": "(3,7)",
+            "bank": 4,
+            "hex": "0x190"
+          },
+          {
+            "r": 3,
+            "c": 5,
+            "logical": "(3,6)",
+            "bank": 5,
+            "hex": "0x194"
+          },
+          {
+            "r": 3,
+            "c": 6,
+            "logical": "(3,5)",
+            "bank": 6,
+            "hex": "0x198"
+          },
+          {
+            "r": 3,
+            "c": 7,
+            "logical": "(3,4)",
+            "bank": 7,
+            "hex": "0x19C"
+          }
+        ],
+        [
+          {
+            "r": 4,
+            "c": 0,
+            "logical": "(4,4)",
+            "bank": 0,
+            "hex": "0x200"
+          },
+          {
+            "r": 4,
+            "c": 1,
+            "logical": "(4,5)",
+            "bank": 1,
+            "hex": "0x204"
+          },
+          {
+            "r": 4,
+            "c": 2,
+            "logical": "(4,6)",
+            "bank": 2,
+            "hex": "0x208"
+          },
+          {
+            "r": 4,
+            "c": 3,
+            "logical": "(4,7)",
+            "bank": 3,
+            "hex": "0x20C"
+          },
+          {
+            "r": 4,
+            "c": 4,
+            "logical": "(4,0)",
+            "bank": 4,
+            "hex": "0x210"
+          },
+          {
+            "r": 4,
+            "c": 5,
+            "logical": "(4,1)",
+            "bank": 5,
+            "hex": "0x214"
+          },
+          {
+            "r": 4,
+            "c": 6,
+            "logical": "(4,2)",
+            "bank": 6,
+            "hex": "0x218"
+          },
+          {
+            "r": 4,
+            "c": 7,
+            "logical": "(4,3)",
+            "bank": 7,
+            "hex": "0x21C"
+          }
+        ],
+        [
+          {
+            "r": 5,
+            "c": 0,
+            "logical": "(5,5)",
+            "bank": 0,
+            "hex": "0x280"
+          },
+          {
+            "r": 5,
+            "c": 1,
+            "logical": "(5,4)",
+            "bank": 1,
+            "hex": "0x284"
+          },
+          {
+            "r": 5,
+            "c": 2,
+            "logical": "(5,7)",
+            "bank": 2,
+            "hex": "0x288"
+          },
+          {
+            "r": 5,
+            "c": 3,
+            "logical": "(5,6)",
+            "bank": 3,
+            "hex": "0x28C"
+          },
+          {
+            "r": 5,
+            "c": 4,
+            "logical": "(5,1)",
+            "bank": 4,
+            "hex": "0x290"
+          },
+          {
+            "r": 5,
+            "c": 5,
+            "logical": "(5,0)",
+            "bank": 5,
+            "hex": "0x294"
+          },
+          {
+            "r": 5,
+            "c": 6,
+            "logical": "(5,3)",
+            "bank": 6,
+            "hex": "0x298"
+          },
+          {
+            "r": 5,
+            "c": 7,
+            "logical": "(5,2)",
+            "bank": 7,
+            "hex": "0x29C"
+          }
+        ],
+        [
+          {
+            "r": 6,
+            "c": 0,
+            "logical": "(6,6)",
+            "bank": 0,
+            "hex": "0x300"
+          },
+          {
+            "r": 6,
+            "c": 1,
+            "logical": "(6,7)",
+            "bank": 1,
+            "hex": "0x304"
+          },
+          {
+            "r": 6,
+            "c": 2,
+            "logical": "(6,4)",
+            "bank": 2,
+            "hex": "0x308"
+          },
+          {
+            "r": 6,
+            "c": 3,
+            "logical": "(6,5)",
+            "bank": 3,
+            "hex": "0x30C"
+          },
+          {
+            "r": 6,
+            "c": 4,
+            "logical": "(6,2)",
+            "bank": 4,
+            "hex": "0x310"
+          },
+          {
+            "r": 6,
+            "c": 5,
+            "logical": "(6,3)",
+            "bank": 5,
+            "hex": "0x314"
+          },
+          {
+            "r": 6,
+            "c": 6,
+            "logical": "(6,0)",
+            "bank": 6,
+            "hex": "0x318"
+          },
+          {
+            "r": 6,
+            "c": 7,
+            "logical": "(6,1)",
+            "bank": 7,
+            "hex": "0x31C"
+          }
+        ],
+        [
+          {
+            "r": 7,
+            "c": 0,
+            "logical": "(7,7)",
+            "bank": 0,
+            "hex": "0x380"
+          },
+          {
+            "r": 7,
+            "c": 1,
+            "logical": "(7,6)",
+            "bank": 1,
+            "hex": "0x384"
+          },
+          {
+            "r": 7,
+            "c": 2,
+            "logical": "(7,5)",
+            "bank": 2,
+            "hex": "0x388"
+          },
+          {
+            "r": 7,
+            "c": 3,
+            "logical": "(7,4)",
+            "bank": 3,
+            "hex": "0x38C"
+          },
+          {
+            "r": 7,
+            "c": 4,
+            "logical": "(7,3)",
+            "bank": 4,
+            "hex": "0x390"
+          },
+          {
+            "r": 7,
+            "c": 5,
+            "logical": "(7,2)",
+            "bank": 5,
+            "hex": "0x394"
+          },
+          {
+            "r": 7,
+            "c": 6,
+            "logical": "(7,1)",
+            "bank": 6,
+            "hex": "0x398"
+          },
+          {
+            "r": 7,
+            "c": 7,
+            "logical": "(7,0)",
+            "bank": 7,
+            "hex": "0x39C"
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "title": "Bước 1: Coalesced Global Load từ mảng in[y * width + x]",
+          "explanation": "Warp ty=1 (tx=0..31) tải 32 số float (128 byte) liên tiếp từ Global HBM tại địa chỉ 0x80000080..0x800000FC. Giao dịch được gom gọn vào đúng 4 sector 32-byte (100% coalesced), giữ dữ liệu sẵn sàng trong thanh ghi của từng luồng.",
+          "asm": "LDG.E.SYS R4, [R2 + tx*4]  // 128B = 4 sectors (100% Coalesced)",
+          "status": "ok",
+          "statusLabel": "HBM: 4 SECTORS (100%)",
+          "phase": "global_load",
+          "bankCounts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "maxWay": 0,
+          "txns": 4,
+          "align16": true,
+          "row1Addr": "0x080",
+          "activeCells": [],
+          "rows": [
+            {
+              "name": "Pha thực thi",
+              "val": "Global Load (ty=1, tx=0..31)",
+              "note": "Đọc 128 byte liên tiếp từ HBM"
+            },
+            {
+              "name": "Cấu trúc SRAM",
+              "val": "smem[32][32] (4096 B)",
+              "note": "Hàng 1 tại 0x080 (Align 16B OK)"
+            },
+            {
+              "name": "32-Bank SRAM",
+              "val": "Chưa truy cập",
+              "note": "Dữ liệu đang nằm trên thanh ghi R4"
+            },
+            {
+              "name": "Giao dịch phần cứng",
+              "val": "4 HBM Sectors (1 Cache Line)",
+              "note": "Hiệu suất băng thông 100%"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Bước 2: Ghi Shared Memory hàng ty=1 (col = tx ^ ty)",
+          "explanation": "32 luồng ghi vào hàng ty=1 bắt đầu từ offset 0x080 (chia hết 16B cho LDS.128). Mọi phần tử nằm trên 32 bank phân biệt (tx=0→B1, tx=1→B0, tx=2→B3) nên ghi xong trong đúng 1 chu kỳ.",
+          "asm": "STS.32 [smem + (1*32 + tx^1)*4], R4  // 1 giao dịch SRAM",
+          "status": "ok",
+          "statusLabel": "WRITE: 0 CONFLICT (1 TX)",
+          "phase": "smem_write",
+          "bankCounts": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "maxWay": 1,
+          "txns": 1,
+          "align16": true,
+          "row1Addr": "0x080",
+          "activeCells": [
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              3
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              1,
+              5
+            ],
+            [
+              1,
+              4
+            ],
+            [
+              1,
+              7
+            ],
+            [
+              1,
+              6
+            ]
+          ],
+          "rows": [
+            {
+              "name": "Công thức cột ghi",
+              "val": "swizzled_col_w = tx ^ ty",
+              "note": "ty=1: tx=0..3 ghi vào cột [1, 0, 3, 2]"
+            },
+            {
+              "name": "Ánh xạ Bank (tx=0..3)",
+              "val": "tx0→B1, tx1→B0, tx2→B3, tx3→B2",
+              "note": "32/32 bank phân biệt (0 conflict)"
+            },
+            {
+              "name": "Căn chỉnh Hàng 1",
+              "val": "0x080 (128 B % 16 = 0)",
+              "note": "Đủ chuẩn float4 / LDS.128"
+            },
+            {
+              "name": "Số giao dịch SRAM",
+              "val": "1 chu kỳ (128 B/cycle)",
+              "note": "Dung lượng SRAM: 4096 B"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Bước 3: Đồng bộ toàn khối bằng __syncthreads()",
+          "explanation": "Lệnh rào cản BAR.SYNC 0 buộc toàn bộ 32 warp (1.024 luồng) hoàn thành phép ghi vào Shared Memory trước khi bước sang pha đọc chuyển vị. Nhờ vậy, không có warp nào đọc nhầm giá trị cũ hoặc gây điều kiện tranh chấp (RAW hazard) trên SRAM.",
+          "asm": "BAR.SYNC 0x0  // __syncthreads() đồng bộ 1024 luồng trong CTA",
+          "status": "ok",
+          "statusLabel": "BARRIER: 32 WARPS ĐỒNG BỘ",
+          "phase": "barrier",
+          "bankCounts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "maxWay": 0,
+          "txns": 0,
+          "align16": true,
+          "row1Addr": "0x080",
+          "activeCells": [],
+          "rows": [
+            {
+              "name": "Lệnh đồng bộ",
+              "val": "__syncthreads() -> BAR.SYNC 0",
+              "note": "Chờ 32 warps hoàn tất STS vào SRAM"
+            },
+            {
+              "name": "Bố cục dữ liệu",
+              "val": "Sẵn sàng đọc theo trục dọc",
+              "note": "Chuẩn bị hoán đổi vai trò tx ↔ ty"
+            },
+            {
+              "name": "Hàng 1 Align 16B",
+              "val": "Đạt (0x080 % 16 == 0)",
+              "note": "Stride = 32 floats (128 B)"
+            },
+            {
+              "name": "Rủi ro nếu thiếu",
+              "val": "Data Race giữa các Warp",
+              "note": "Đọc trước khi warp khác ghi xong"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Bước 4: Đọc chuyển vị smem[tx][ty^tx] — 0 Conflict!",
+          "explanation": "Khi warp đọc theo cột dọc (tx=0..31, ty=1), phép XOR chuyển vị sang bank (1^tx) rải đều 32 luồng ra đủ 32 bank để đọc trọn trong 1 chu kỳ.",
+          "asm": "LDS.32 R8, [smem + (tx*32 + 1^tx)*4]  // 1 tx (0 conflict)",
+          "status": "ok",
+          "statusLabel": "READ: 0 CONFLICT (1 TX)",
+          "phase": "smem_read",
+          "bankCounts": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "maxWay": 1,
+          "txns": 1,
+          "align16": true,
+          "row1Addr": "0x080",
+          "activeCells": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              3
+            ],
+            [
+              3,
+              2
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              6,
+              7
+            ],
+            [
+              7,
+              6
+            ]
+          ],
+          "rows": [
+            {
+              "name": "Chỉ số cột đọc",
+              "val": "swizzled_col_r = ty ^ tx",
+              "note": "tx=0..31 chạy theo chiều dọc"
+            },
+            {
+              "name": "Ánh xạ Bank (tx=0..3)",
+              "val": "tx0→B1, tx1→B0, tx2→B3, tx3→B2",
+              "note": "32/32 bank hoạt động"
+            },
+            {
+              "name": "Xung đột Bank",
+              "val": "1-way (1 chu kỳ)",
+              "note": "Thông lượng 128 B/cycle"
+            },
+            {
+              "name": "Đa năng LDS.128",
+              "val": "Hỗ trợ 100% (Align 16B)",
+              "note": "Hàng 1 tại 0x080"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Bước 5: Coalesced Global Store ra mảng out[out_y * width + out_x]",
+          "explanation": "Cuối cùng, 32 luồng ghi 32 phần tử đã chuyển vị từ thanh ghi ra Global HBM theo 4 sector liên tiếp (100% coalesced). XOR Swizzling đạt hiệu năng tối đa với 1 chu kỳ SRAM, 4.096 B và giữ nguyên căn chỉnh 16-byte.",
+          "asm": "STG.E.SYS [out + (out_y*width + out_x)*4], R8  // 4 sectors coalesced",
+          "status": "ok",
+          "statusLabel": "HOÀN TẤT: 1 TX + ALIGN 16B",
+          "phase": "global_store",
+          "bankCounts": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "maxWay": 1,
+          "txns": 1,
+          "align16": true,
+          "row1Addr": "0x080",
+          "activeCells": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              3
+            ],
+            [
+              3,
+              2
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              6,
+              7
+            ],
+            [
+              7,
+              6
+            ]
+          ],
+          "rows": [
+            {
+              "name": "Ghi Global HBM",
+              "val": "4 sectors (128 B coalesced)",
+              "note": "Không còn ghi nhảy cóc ra HBM"
+            },
+            {
+              "name": "Tổng giao dịch SRAM",
+              "val": "1 ghi + 1 đọc = 2 TX",
+              "note": "Tối ưu tuyệt đối = 2 TX"
+            },
+            {
+              "name": "Dung lượng & Align",
+              "val": "4096 B | Align 16B OK",
+              "note": "Chuẩn CUTLASS / Triton"
+            },
+            {
+              "name": "Kết luận kiến trúc",
+              "val": "Đạt đỉnh (0 conflict + 16B)",
+              "note": "Xem lại Bước 4 để so Bank"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naive-32x32",
+      "label": "Naive [32][32] (Lỗi Conflict)",
+      "badge": "32-WAY CONFLICT • CHẬM 32×",
+      "statusKind": "err",
+      "stride": 32,
+      "useXor": false,
+      "align16": true,
+      "smemBytes": 4096,
+      "summary": "Khai báo [32][32] không swizzle: ghi theo hàng đạt 0 conflict, nhưng khi chuyển vị đọc theo cột smem[tx][ty], cả 32 luồng đâm chung vào 1 Bank -> nghẽn 32 chu kỳ!",
+      "grid8x8": [
+        [
+          {
+            "r": 0,
+            "c": 0,
+            "logical": "(0,0)",
+            "bank": 0,
+            "hex": "0x000"
+          },
+          {
+            "r": 0,
+            "c": 1,
+            "logical": "(0,1)",
+            "bank": 1,
+            "hex": "0x004"
+          },
+          {
+            "r": 0,
+            "c": 2,
+            "logical": "(0,2)",
+            "bank": 2,
+            "hex": "0x008"
+          },
+          {
+            "r": 0,
+            "c": 3,
+            "logical": "(0,3)",
+            "bank": 3,
+            "hex": "0x00C"
+          },
+          {
+            "r": 0,
+            "c": 4,
+            "logical": "(0,4)",
+            "bank": 4,
+            "hex": "0x010"
+          },
+          {
+            "r": 0,
+            "c": 5,
+            "logical": "(0,5)",
+            "bank": 5,
+            "hex": "0x014"
+          },
+          {
+            "r": 0,
+            "c": 6,
+            "logical": "(0,6)",
+            "bank": 6,
+            "hex": "0x018"
+          },
+          {
+            "r": 0,
+            "c": 7,
+            "logical": "(0,7)",
+            "bank": 7,
+            "hex": "0x01C"
+          }
+        ],
+        [
+          {
+            "r": 1,
+            "c": 0,
+            "logical": "(1,0)",
+            "bank": 0,
+            "hex": "0x080"
+          },
+          {
+            "r": 1,
+            "c": 1,
+            "logical": "(1,1)",
+            "bank": 1,
+            "hex": "0x084"
+          },
+          {
+            "r": 1,
+            "c": 2,
+            "logical": "(1,2)",
+            "bank": 2,
+            "hex": "0x088"
+          },
+          {
+            "r": 1,
+            "c": 3,
+            "logical": "(1,3)",
+            "bank": 3,
+            "hex": "0x08C"
+          },
+          {
+            "r": 1,
+            "c": 4,
+            "logical": "(1,4)",
+            "bank": 4,
+            "hex": "0x090"
+          },
+          {
+            "r": 1,
+            "c": 5,
+            "logical": "(1,5)",
+            "bank": 5,
+            "hex": "0x094"
+          },
+          {
+            "r": 1,
+            "c": 6,
+            "logical": "(1,6)",
+            "bank": 6,
+            "hex": "0x098"
+          },
+          {
+            "r": 1,
+            "c": 7,
+            "logical": "(1,7)",
+            "bank": 7,
+            "hex": "0x09C"
+          }
+        ],
+        [
+          {
+            "r": 2,
+            "c": 0,
+            "logical": "(2,0)",
+            "bank": 0,
+            "hex": "0x100"
+          },
+          {
+            "r": 2,
+            "c": 1,
+            "logical": "(2,1)",
+            "bank": 1,
+            "hex": "0x104"
+          },
+          {
+            "r": 2,
+            "c": 2,
+            "logical": "(2,2)",
+            "bank": 2,
+            "hex": "0x108"
+          },
+          {
+            "r": 2,
+            "c": 3,
+            "logical": "(2,3)",
+            "bank": 3,
+            "hex": "0x10C"
+          },
+          {
+            "r": 2,
+            "c": 4,
+            "logical": "(2,4)",
+            "bank": 4,
+            "hex": "0x110"
+          },
+          {
+            "r": 2,
+            "c": 5,
+            "logical": "(2,5)",
+            "bank": 5,
+            "hex": "0x114"
+          },
+          {
+            "r": 2,
+            "c": 6,
+            "logical": "(2,6)",
+            "bank": 6,
+            "hex": "0x118"
+          },
+          {
+            "r": 2,
+            "c": 7,
+            "logical": "(2,7)",
+            "bank": 7,
+            "hex": "0x11C"
+          }
+        ],
+        [
+          {
+            "r": 3,
+            "c": 0,
+            "logical": "(3,0)",
+            "bank": 0,
+            "hex": "0x180"
+          },
+          {
+            "r": 3,
+            "c": 1,
+            "logical": "(3,1)",
+            "bank": 1,
+            "hex": "0x184"
+          },
+          {
+            "r": 3,
+            "c": 2,
+            "logical": "(3,2)",
+            "bank": 2,
+            "hex": "0x188"
+          },
+          {
+            "r": 3,
+            "c": 3,
+            "logical": "(3,3)",
+            "bank": 3,
+            "hex": "0x18C"
+          },
+          {
+            "r": 3,
+            "c": 4,
+            "logical": "(3,4)",
+            "bank": 4,
+            "hex": "0x190"
+          },
+          {
+            "r": 3,
+            "c": 5,
+            "logical": "(3,5)",
+            "bank": 5,
+            "hex": "0x194"
+          },
+          {
+            "r": 3,
+            "c": 6,
+            "logical": "(3,6)",
+            "bank": 6,
+            "hex": "0x198"
+          },
+          {
+            "r": 3,
+            "c": 7,
+            "logical": "(3,7)",
+            "bank": 7,
+            "hex": "0x19C"
+          }
+        ],
+        [
+          {
+            "r": 4,
+            "c": 0,
+            "logical": "(4,0)",
+            "bank": 0,
+            "hex": "0x200"
+          },
+          {
+            "r": 4,
+            "c": 1,
+            "logical": "(4,1)",
+            "bank": 1,
+            "hex": "0x204"
+          },
+          {
+            "r": 4,
+            "c": 2,
+            "logical": "(4,2)",
+            "bank": 2,
+            "hex": "0x208"
+          },
+          {
+            "r": 4,
+            "c": 3,
+            "logical": "(4,3)",
+            "bank": 3,
+            "hex": "0x20C"
+          },
+          {
+            "r": 4,
+            "c": 4,
+            "logical": "(4,4)",
+            "bank": 4,
+            "hex": "0x210"
+          },
+          {
+            "r": 4,
+            "c": 5,
+            "logical": "(4,5)",
+            "bank": 5,
+            "hex": "0x214"
+          },
+          {
+            "r": 4,
+            "c": 6,
+            "logical": "(4,6)",
+            "bank": 6,
+            "hex": "0x218"
+          },
+          {
+            "r": 4,
+            "c": 7,
+            "logical": "(4,7)",
+            "bank": 7,
+            "hex": "0x21C"
+          }
+        ],
+        [
+          {
+            "r": 5,
+            "c": 0,
+            "logical": "(5,0)",
+            "bank": 0,
+            "hex": "0x280"
+          },
+          {
+            "r": 5,
+            "c": 1,
+            "logical": "(5,1)",
+            "bank": 1,
+            "hex": "0x284"
+          },
+          {
+            "r": 5,
+            "c": 2,
+            "logical": "(5,2)",
+            "bank": 2,
+            "hex": "0x288"
+          },
+          {
+            "r": 5,
+            "c": 3,
+            "logical": "(5,3)",
+            "bank": 3,
+            "hex": "0x28C"
+          },
+          {
+            "r": 5,
+            "c": 4,
+            "logical": "(5,4)",
+            "bank": 4,
+            "hex": "0x290"
+          },
+          {
+            "r": 5,
+            "c": 5,
+            "logical": "(5,5)",
+            "bank": 5,
+            "hex": "0x294"
+          },
+          {
+            "r": 5,
+            "c": 6,
+            "logical": "(5,6)",
+            "bank": 6,
+            "hex": "0x298"
+          },
+          {
+            "r": 5,
+            "c": 7,
+            "logical": "(5,7)",
+            "bank": 7,
+            "hex": "0x29C"
+          }
+        ],
+        [
+          {
+            "r": 6,
+            "c": 0,
+            "logical": "(6,0)",
+            "bank": 0,
+            "hex": "0x300"
+          },
+          {
+            "r": 6,
+            "c": 1,
+            "logical": "(6,1)",
+            "bank": 1,
+            "hex": "0x304"
+          },
+          {
+            "r": 6,
+            "c": 2,
+            "logical": "(6,2)",
+            "bank": 2,
+            "hex": "0x308"
+          },
+          {
+            "r": 6,
+            "c": 3,
+            "logical": "(6,3)",
+            "bank": 3,
+            "hex": "0x30C"
+          },
+          {
+            "r": 6,
+            "c": 4,
+            "logical": "(6,4)",
+            "bank": 4,
+            "hex": "0x310"
+          },
+          {
+            "r": 6,
+            "c": 5,
+            "logical": "(6,5)",
+            "bank": 5,
+            "hex": "0x314"
+          },
+          {
+            "r": 6,
+            "c": 6,
+            "logical": "(6,6)",
+            "bank": 6,
+            "hex": "0x318"
+          },
+          {
+            "r": 6,
+            "c": 7,
+            "logical": "(6,7)",
+            "bank": 7,
+            "hex": "0x31C"
+          }
+        ],
+        [
+          {
+            "r": 7,
+            "c": 0,
+            "logical": "(7,0)",
+            "bank": 0,
+            "hex": "0x380"
+          },
+          {
+            "r": 7,
+            "c": 1,
+            "logical": "(7,1)",
+            "bank": 1,
+            "hex": "0x384"
+          },
+          {
+            "r": 7,
+            "c": 2,
+            "logical": "(7,2)",
+            "bank": 2,
+            "hex": "0x388"
+          },
+          {
+            "r": 7,
+            "c": 3,
+            "logical": "(7,3)",
+            "bank": 3,
+            "hex": "0x38C"
+          },
+          {
+            "r": 7,
+            "c": 4,
+            "logical": "(7,4)",
+            "bank": 4,
+            "hex": "0x390"
+          },
+          {
+            "r": 7,
+            "c": 5,
+            "logical": "(7,5)",
+            "bank": 5,
+            "hex": "0x394"
+          },
+          {
+            "r": 7,
+            "c": 6,
+            "logical": "(7,6)",
+            "bank": 6,
+            "hex": "0x398"
+          },
+          {
+            "r": 7,
+            "c": 7,
+            "logical": "(7,7)",
+            "bank": 7,
+            "hex": "0x39C"
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "title": "Bước 1: Coalesced Global Load từ mảng in[y * width + x]",
+          "explanation": "Warp ty=1 (tx=0..31) tải 32 số float (128 byte) liên tiếp từ Global HBM tại địa chỉ 0x80000080..0x800000FC. Giao dịch được gom gọn vào đúng 4 sector 32-byte (100% coalesced), giữ dữ liệu sẵn sàng trong thanh ghi của từng luồng.",
+          "asm": "LDG.E.SYS R4, [R2 + tx*4]  // 128B = 4 sectors (100% Coalesced)",
+          "status": "ok",
+          "statusLabel": "HBM: 4 SECTORS (100%)",
+          "phase": "global_load",
+          "bankCounts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "maxWay": 0,
+          "txns": 4,
+          "align16": true,
+          "row1Addr": "0x080",
+          "activeCells": [],
+          "rows": [
+            {
+              "name": "Pha thực thi",
+              "val": "Global Load (ty=1, tx=0..31)",
+              "note": "Đọc 128 byte liên tiếp từ HBM"
+            },
+            {
+              "name": "Cấu trúc SRAM",
+              "val": "smem[32][32] (4096 B)",
+              "note": "Hàng 1 tại 0x080 (Align 16B OK)"
+            },
+            {
+              "name": "32-Bank SRAM",
+              "val": "Chưa truy cập",
+              "note": "Dữ liệu đang nằm trên thanh ghi R4"
+            },
+            {
+              "name": "Giao dịch phần cứng",
+              "val": "4 HBM Sectors (1 Cache Line)",
+              "note": "Hiệu suất băng thông 100%"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Bước 2: Ghi Shared Memory hàng ty=1 (col = tx)",
+          "explanation": "32 luồng ghi vào hàng ty=1 bắt đầu từ offset 0x080 (chia hết 16B cho LDS.128). Mọi phần tử nằm trên 32 bank phân biệt (tx=0→B0, tx=1→B1, tx=2→B2) nên ghi xong trong đúng 1 chu kỳ.",
+          "asm": "STS.32 [smem + (1*32 + tx)*4], R4  // 1 giao dịch SRAM",
+          "status": "ok",
+          "statusLabel": "WRITE: 0 CONFLICT (1 TX)",
+          "phase": "smem_write",
+          "bankCounts": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "maxWay": 1,
+          "txns": 1,
+          "align16": true,
+          "row1Addr": "0x080",
+          "activeCells": [
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              1,
+              3
+            ],
+            [
+              1,
+              4
+            ],
+            [
+              1,
+              5
+            ],
+            [
+              1,
+              6
+            ],
+            [
+              1,
+              7
+            ]
+          ],
+          "rows": [
+            {
+              "name": "Công thức cột ghi",
+              "val": "col_w = tx",
+              "note": "ty=1: tx=0..3 ghi vào cột [0, 1, 2, 3]"
+            },
+            {
+              "name": "Ánh xạ Bank (tx=0..3)",
+              "val": "tx0→B0, tx1→B1, tx2→B2, tx3→B3",
+              "note": "32/32 bank phân biệt (0 conflict)"
+            },
+            {
+              "name": "Căn chỉnh Hàng 1",
+              "val": "0x080 (128 B % 16 = 0)",
+              "note": "Đủ chuẩn float4 / LDS.128"
+            },
+            {
+              "name": "Số giao dịch SRAM",
+              "val": "1 chu kỳ (128 B/cycle)",
+              "note": "Dung lượng SRAM: 4096 B"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Bước 3: Đồng bộ toàn khối bằng __syncthreads()",
+          "explanation": "Lệnh rào cản BAR.SYNC 0 buộc toàn bộ 32 warp (1.024 luồng) hoàn thành phép ghi vào Shared Memory trước khi bước sang pha đọc chuyển vị. Nhờ vậy, không có warp nào đọc nhầm giá trị cũ hoặc gây điều kiện tranh chấp (RAW hazard) trên SRAM.",
+          "asm": "BAR.SYNC 0x0  // __syncthreads() đồng bộ 1024 luồng trong CTA",
+          "status": "ok",
+          "statusLabel": "BARRIER: 32 WARPS ĐỒNG BỘ",
+          "phase": "barrier",
+          "bankCounts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "maxWay": 0,
+          "txns": 0,
+          "align16": true,
+          "row1Addr": "0x080",
+          "activeCells": [],
+          "rows": [
+            {
+              "name": "Lệnh đồng bộ",
+              "val": "__syncthreads() -> BAR.SYNC 0",
+              "note": "Chờ 32 warps hoàn tất STS vào SRAM"
+            },
+            {
+              "name": "Bố cục dữ liệu",
+              "val": "Sẵn sàng đọc theo trục dọc",
+              "note": "Chuẩn bị hoán đổi vai trò tx ↔ ty"
+            },
+            {
+              "name": "Hàng 1 Align 16B",
+              "val": "Đạt (0x080 % 16 == 0)",
+              "note": "Stride = 32 floats (128 B)"
+            },
+            {
+              "name": "Rủi ro nếu thiếu",
+              "val": "Data Race giữa các Warp",
+              "note": "Đọc trước khi warp khác ghi xong"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Bước 4: Đọc chuyển vị smem[tx][ty] — 32-way Bank Conflict!",
+          "explanation": "Khi đọc thẳng smem[tx][1], công thức (tx*32 + 1) % 32 luôn bằng 1 nên cả 32 luồng cùng lao vào Bank 1. Bộ điều khiển SRAM buộc phải phát tuần tự 32 giao dịch nối đuôi nhau, làm thông lượng tụt đúng 32 lần!",
+          "asm": "LDS.32 R8, [smem + (tx*32 + 1)*4]  // 32 tx (32-way Bank 1!)",
+          "status": "err",
+          "statusLabel": "READ: 32-WAY (32 TX)",
+          "phase": "smem_read",
+          "bankCounts": [
+            0,
+            32,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "maxWay": 32,
+          "txns": 32,
+          "align16": true,
+          "row1Addr": "0x080",
+          "activeCells": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              7,
+              1
+            ]
+          ],
+          "rows": [
+            {
+              "name": "Chỉ số cột đọc",
+              "val": "col_r = ty (cột 1)",
+              "note": "tx=0..31 chạy theo chiều dọc"
+            },
+            {
+              "name": "Ánh xạ Bank (tx=0..3)",
+              "val": "tx0→B1, tx1→B1, tx2→B1, tx3→B1",
+              "note": "1/32 bank hoạt động"
+            },
+            {
+              "name": "Xung đột Bank",
+              "val": "32-way (32 chu kỳ)",
+              "note": "Tắc cổ chai tại Bank 1 (chậm 32×)"
+            },
+            {
+              "name": "Đa năng LDS.128",
+              "val": "Hỗ trợ 100% (Align 16B)",
+              "note": "Hàng 1 tại 0x080"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Bước 5: Coalesced Global Store ra mảng out[out_y * width + out_x]",
+          "explanation": "Cuối cùng, 32 luồng ghi 32 phần tử đã chuyển vị từ thanh ghi ra Global HBM theo 4 sector liên tiếp (100% coalesced). Dù Global Store vẫn coalesced, pha đọc SRAM bị chậm 32 lần ở Bước 4 đã bóp nghẹt toàn bộ kernel.",
+          "asm": "STG.E.SYS [out + (out_y*width + out_x)*4], R8  // 4 sectors coalesced",
+          "status": "err",
+          "statusLabel": "HOÀN TẤT: NGHẼN 32× SRAM",
+          "phase": "global_store",
+          "bankCounts": [
+            0,
+            32,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "maxWay": 32,
+          "txns": 32,
+          "align16": true,
+          "row1Addr": "0x080",
+          "activeCells": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              7,
+              1
+            ]
+          ],
+          "rows": [
+            {
+              "name": "Ghi Global HBM",
+              "val": "4 sectors (128 B coalesced)",
+              "note": "Không còn ghi nhảy cóc ra HBM"
+            },
+            {
+              "name": "Tổng giao dịch SRAM",
+              "val": "1 ghi + 32 đọc = 33 TX",
+              "note": "Lãng phí 31 chu kỳ đọc SRAM"
+            },
+            {
+              "name": "Dung lượng & Align",
+              "val": "4096 B | Align 16B OK",
+              "note": "Bẫy cổ điển"
+            },
+            {
+              "name": "Kết luận kiến trúc",
+              "val": "Chậm 32× ở cột",
+              "note": "Xem lại Bước 4 để so Bank"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pad-32x33",
+      "label": "Padding [32][33] (Lệch 16B)",
+      "badge": "0 CONFLICT • LỆCH ALIGN 16B",
+      "statusKind": "warn",
+      "stride": 33,
+      "useXor": false,
+      "align16": false,
+      "smemBytes": 4224,
+      "summary": "Thêm 1 cột đệm [32][33] (4.224 B, +128 B lãng phí) tránh được Bank Conflict khi đọc cột, nhưng stride 132 B làm các hàng lẻ (0x084) mất căn chỉnh 16-byte cho LDS.128/Tensor Core.",
+      "grid8x8": [
+        [
+          {
+            "r": 0,
+            "c": 0,
+            "logical": "(0,0)",
+            "bank": 0,
+            "hex": "0x000"
+          },
+          {
+            "r": 0,
+            "c": 1,
+            "logical": "(0,1)",
+            "bank": 1,
+            "hex": "0x004"
+          },
+          {
+            "r": 0,
+            "c": 2,
+            "logical": "(0,2)",
+            "bank": 2,
+            "hex": "0x008"
+          },
+          {
+            "r": 0,
+            "c": 3,
+            "logical": "(0,3)",
+            "bank": 3,
+            "hex": "0x00C"
+          },
+          {
+            "r": 0,
+            "c": 4,
+            "logical": "(0,4)",
+            "bank": 4,
+            "hex": "0x010"
+          },
+          {
+            "r": 0,
+            "c": 5,
+            "logical": "(0,5)",
+            "bank": 5,
+            "hex": "0x014"
+          },
+          {
+            "r": 0,
+            "c": 6,
+            "logical": "(0,6)",
+            "bank": 6,
+            "hex": "0x018"
+          },
+          {
+            "r": 0,
+            "c": 7,
+            "logical": "(0,7)",
+            "bank": 7,
+            "hex": "0x01C"
+          }
+        ],
+        [
+          {
+            "r": 1,
+            "c": 0,
+            "logical": "(1,0)",
+            "bank": 1,
+            "hex": "0x084"
+          },
+          {
+            "r": 1,
+            "c": 1,
+            "logical": "(1,1)",
+            "bank": 2,
+            "hex": "0x088"
+          },
+          {
+            "r": 1,
+            "c": 2,
+            "logical": "(1,2)",
+            "bank": 3,
+            "hex": "0x08C"
+          },
+          {
+            "r": 1,
+            "c": 3,
+            "logical": "(1,3)",
+            "bank": 4,
+            "hex": "0x090"
+          },
+          {
+            "r": 1,
+            "c": 4,
+            "logical": "(1,4)",
+            "bank": 5,
+            "hex": "0x094"
+          },
+          {
+            "r": 1,
+            "c": 5,
+            "logical": "(1,5)",
+            "bank": 6,
+            "hex": "0x098"
+          },
+          {
+            "r": 1,
+            "c": 6,
+            "logical": "(1,6)",
+            "bank": 7,
+            "hex": "0x09C"
+          },
+          {
+            "r": 1,
+            "c": 7,
+            "logical": "(1,7)",
+            "bank": 8,
+            "hex": "0x0A0"
+          }
+        ],
+        [
+          {
+            "r": 2,
+            "c": 0,
+            "logical": "(2,0)",
+            "bank": 2,
+            "hex": "0x108"
+          },
+          {
+            "r": 2,
+            "c": 1,
+            "logical": "(2,1)",
+            "bank": 3,
+            "hex": "0x10C"
+          },
+          {
+            "r": 2,
+            "c": 2,
+            "logical": "(2,2)",
+            "bank": 4,
+            "hex": "0x110"
+          },
+          {
+            "r": 2,
+            "c": 3,
+            "logical": "(2,3)",
+            "bank": 5,
+            "hex": "0x114"
+          },
+          {
+            "r": 2,
+            "c": 4,
+            "logical": "(2,4)",
+            "bank": 6,
+            "hex": "0x118"
+          },
+          {
+            "r": 2,
+            "c": 5,
+            "logical": "(2,5)",
+            "bank": 7,
+            "hex": "0x11C"
+          },
+          {
+            "r": 2,
+            "c": 6,
+            "logical": "(2,6)",
+            "bank": 8,
+            "hex": "0x120"
+          },
+          {
+            "r": 2,
+            "c": 7,
+            "logical": "(2,7)",
+            "bank": 9,
+            "hex": "0x124"
+          }
+        ],
+        [
+          {
+            "r": 3,
+            "c": 0,
+            "logical": "(3,0)",
+            "bank": 3,
+            "hex": "0x18C"
+          },
+          {
+            "r": 3,
+            "c": 1,
+            "logical": "(3,1)",
+            "bank": 4,
+            "hex": "0x190"
+          },
+          {
+            "r": 3,
+            "c": 2,
+            "logical": "(3,2)",
+            "bank": 5,
+            "hex": "0x194"
+          },
+          {
+            "r": 3,
+            "c": 3,
+            "logical": "(3,3)",
+            "bank": 6,
+            "hex": "0x198"
+          },
+          {
+            "r": 3,
+            "c": 4,
+            "logical": "(3,4)",
+            "bank": 7,
+            "hex": "0x19C"
+          },
+          {
+            "r": 3,
+            "c": 5,
+            "logical": "(3,5)",
+            "bank": 8,
+            "hex": "0x1A0"
+          },
+          {
+            "r": 3,
+            "c": 6,
+            "logical": "(3,6)",
+            "bank": 9,
+            "hex": "0x1A4"
+          },
+          {
+            "r": 3,
+            "c": 7,
+            "logical": "(3,7)",
+            "bank": 10,
+            "hex": "0x1A8"
+          }
+        ],
+        [
+          {
+            "r": 4,
+            "c": 0,
+            "logical": "(4,0)",
+            "bank": 4,
+            "hex": "0x210"
+          },
+          {
+            "r": 4,
+            "c": 1,
+            "logical": "(4,1)",
+            "bank": 5,
+            "hex": "0x214"
+          },
+          {
+            "r": 4,
+            "c": 2,
+            "logical": "(4,2)",
+            "bank": 6,
+            "hex": "0x218"
+          },
+          {
+            "r": 4,
+            "c": 3,
+            "logical": "(4,3)",
+            "bank": 7,
+            "hex": "0x21C"
+          },
+          {
+            "r": 4,
+            "c": 4,
+            "logical": "(4,4)",
+            "bank": 8,
+            "hex": "0x220"
+          },
+          {
+            "r": 4,
+            "c": 5,
+            "logical": "(4,5)",
+            "bank": 9,
+            "hex": "0x224"
+          },
+          {
+            "r": 4,
+            "c": 6,
+            "logical": "(4,6)",
+            "bank": 10,
+            "hex": "0x228"
+          },
+          {
+            "r": 4,
+            "c": 7,
+            "logical": "(4,7)",
+            "bank": 11,
+            "hex": "0x22C"
+          }
+        ],
+        [
+          {
+            "r": 5,
+            "c": 0,
+            "logical": "(5,0)",
+            "bank": 5,
+            "hex": "0x294"
+          },
+          {
+            "r": 5,
+            "c": 1,
+            "logical": "(5,1)",
+            "bank": 6,
+            "hex": "0x298"
+          },
+          {
+            "r": 5,
+            "c": 2,
+            "logical": "(5,2)",
+            "bank": 7,
+            "hex": "0x29C"
+          },
+          {
+            "r": 5,
+            "c": 3,
+            "logical": "(5,3)",
+            "bank": 8,
+            "hex": "0x2A0"
+          },
+          {
+            "r": 5,
+            "c": 4,
+            "logical": "(5,4)",
+            "bank": 9,
+            "hex": "0x2A4"
+          },
+          {
+            "r": 5,
+            "c": 5,
+            "logical": "(5,5)",
+            "bank": 10,
+            "hex": "0x2A8"
+          },
+          {
+            "r": 5,
+            "c": 6,
+            "logical": "(5,6)",
+            "bank": 11,
+            "hex": "0x2AC"
+          },
+          {
+            "r": 5,
+            "c": 7,
+            "logical": "(5,7)",
+            "bank": 12,
+            "hex": "0x2B0"
+          }
+        ],
+        [
+          {
+            "r": 6,
+            "c": 0,
+            "logical": "(6,0)",
+            "bank": 6,
+            "hex": "0x318"
+          },
+          {
+            "r": 6,
+            "c": 1,
+            "logical": "(6,1)",
+            "bank": 7,
+            "hex": "0x31C"
+          },
+          {
+            "r": 6,
+            "c": 2,
+            "logical": "(6,2)",
+            "bank": 8,
+            "hex": "0x320"
+          },
+          {
+            "r": 6,
+            "c": 3,
+            "logical": "(6,3)",
+            "bank": 9,
+            "hex": "0x324"
+          },
+          {
+            "r": 6,
+            "c": 4,
+            "logical": "(6,4)",
+            "bank": 10,
+            "hex": "0x328"
+          },
+          {
+            "r": 6,
+            "c": 5,
+            "logical": "(6,5)",
+            "bank": 11,
+            "hex": "0x32C"
+          },
+          {
+            "r": 6,
+            "c": 6,
+            "logical": "(6,6)",
+            "bank": 12,
+            "hex": "0x330"
+          },
+          {
+            "r": 6,
+            "c": 7,
+            "logical": "(6,7)",
+            "bank": 13,
+            "hex": "0x334"
+          }
+        ],
+        [
+          {
+            "r": 7,
+            "c": 0,
+            "logical": "(7,0)",
+            "bank": 7,
+            "hex": "0x39C"
+          },
+          {
+            "r": 7,
+            "c": 1,
+            "logical": "(7,1)",
+            "bank": 8,
+            "hex": "0x3A0"
+          },
+          {
+            "r": 7,
+            "c": 2,
+            "logical": "(7,2)",
+            "bank": 9,
+            "hex": "0x3A4"
+          },
+          {
+            "r": 7,
+            "c": 3,
+            "logical": "(7,3)",
+            "bank": 10,
+            "hex": "0x3A8"
+          },
+          {
+            "r": 7,
+            "c": 4,
+            "logical": "(7,4)",
+            "bank": 11,
+            "hex": "0x3AC"
+          },
+          {
+            "r": 7,
+            "c": 5,
+            "logical": "(7,5)",
+            "bank": 12,
+            "hex": "0x3B0"
+          },
+          {
+            "r": 7,
+            "c": 6,
+            "logical": "(7,6)",
+            "bank": 13,
+            "hex": "0x3B4"
+          },
+          {
+            "r": 7,
+            "c": 7,
+            "logical": "(7,7)",
+            "bank": 14,
+            "hex": "0x3B8"
+          }
+        ]
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "title": "Bước 1: Coalesced Global Load từ mảng in[y * width + x]",
+          "explanation": "Warp ty=1 (tx=0..31) tải 32 số float (128 byte) liên tiếp từ Global HBM tại địa chỉ 0x80000080..0x800000FC. Giao dịch được gom gọn vào đúng 4 sector 32-byte (100% coalesced), giữ dữ liệu sẵn sàng trong thanh ghi của từng luồng.",
+          "asm": "LDG.E.SYS R4, [R2 + tx*4]  // 128B = 4 sectors (100% Coalesced)",
+          "status": "ok",
+          "statusLabel": "HBM: 4 SECTORS (100%)",
+          "phase": "global_load",
+          "bankCounts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "maxWay": 0,
+          "txns": 4,
+          "align16": false,
+          "row1Addr": "0x084",
+          "activeCells": [],
+          "rows": [
+            {
+              "name": "Pha thực thi",
+              "val": "Global Load (ty=1, tx=0..31)",
+              "note": "Đọc 128 byte liên tiếp từ HBM"
+            },
+            {
+              "name": "Cấu trúc SRAM",
+              "val": "smem[32][33] (4224 B)",
+              "note": "Hàng 1 tại 0x084 (Lệch 16B: %16=4)"
+            },
+            {
+              "name": "32-Bank SRAM",
+              "val": "Chưa truy cập",
+              "note": "Dữ liệu đang nằm trên thanh ghi R4"
+            },
+            {
+              "name": "Giao dịch phần cứng",
+              "val": "4 HBM Sectors (1 Cache Line)",
+              "note": "Hiệu suất băng thông 100%"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Bước 2: Ghi Shared Memory hàng ty=1 (col = tx)",
+          "explanation": "32 luồng ghi vào hàng ty=1 bắt đầu từ offset 0x084 (lệch 16B: 0x084 % 16 = 4). Mọi phần tử nằm trên 32 bank phân biệt (tx=0→B1, tx=1→B2, tx=2→B3) nên ghi xong trong đúng 1 chu kỳ.",
+          "asm": "STS.32 [smem + (1*33 + tx)*4], R4  // 1 giao dịch SRAM",
+          "status": "warn",
+          "statusLabel": "WRITE: 1 TX • LỆCH 16B",
+          "phase": "smem_write",
+          "bankCounts": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "maxWay": 1,
+          "txns": 1,
+          "align16": false,
+          "row1Addr": "0x084",
+          "activeCells": [
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              1,
+              3
+            ],
+            [
+              1,
+              4
+            ],
+            [
+              1,
+              5
+            ],
+            [
+              1,
+              6
+            ],
+            [
+              1,
+              7
+            ]
+          ],
+          "rows": [
+            {
+              "name": "Công thức cột ghi",
+              "val": "col_w = tx",
+              "note": "ty=1: tx=0..3 ghi vào cột [0, 1, 2, 3]"
+            },
+            {
+              "name": "Ánh xạ Bank (tx=0..3)",
+              "val": "tx0→B1, tx1→B2, tx2→B3, tx3→B4",
+              "note": "32/32 bank phân biệt (0 conflict)"
+            },
+            {
+              "name": "Căn chỉnh Hàng 1",
+              "val": "0x084 (132 B % 16 = 4)",
+              "note": "Hỏng align 16B trên hàng lẻ!"
+            },
+            {
+              "name": "Số giao dịch SRAM",
+              "val": "1 chu kỳ (128 B/cycle)",
+              "note": "Dung lượng SRAM: 4224 B"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Bước 3: Đồng bộ toàn khối bằng __syncthreads()",
+          "explanation": "Lệnh rào cản BAR.SYNC 0 buộc toàn bộ 32 warp (1.024 luồng) hoàn thành phép ghi vào Shared Memory trước khi bước sang pha đọc chuyển vị. Nhờ vậy, không có warp nào đọc nhầm giá trị cũ hoặc gây điều kiện tranh chấp (RAW hazard) trên SRAM.",
+          "asm": "BAR.SYNC 0x0  // __syncthreads() đồng bộ 1024 luồng trong CTA",
+          "status": "ok",
+          "statusLabel": "BARRIER: 32 WARPS ĐỒNG BỘ",
+          "phase": "barrier",
+          "bankCounts": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "maxWay": 0,
+          "txns": 0,
+          "align16": false,
+          "row1Addr": "0x084",
+          "activeCells": [],
+          "rows": [
+            {
+              "name": "Lệnh đồng bộ",
+              "val": "__syncthreads() -> BAR.SYNC 0",
+              "note": "Chờ 32 warps hoàn tất STS vào SRAM"
+            },
+            {
+              "name": "Bố cục dữ liệu",
+              "val": "Sẵn sàng đọc theo trục dọc",
+              "note": "Chuẩn bị hoán đổi vai trò tx ↔ ty"
+            },
+            {
+              "name": "Hàng 1 Align 16B",
+              "val": "Không đạt (0x084 % 16 == 4)",
+              "note": "Stride = 33 floats (132 B)"
+            },
+            {
+              "name": "Rủi ro nếu thiếu",
+              "val": "Data Race giữa các Warp",
+              "note": "Đọc trước khi warp khác ghi xong"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Bước 4: Đọc chuyển vị smem[tx][ty] — 0 Conflict!",
+          "explanation": "Nhờ stride=33, bank đọc cột là (tx*33 + 1) % 32 = (tx + 1) % 32 nên rải đều 32 bank (1 chu kỳ). Tuy nhiên padding 33 cột phá vỡ căn chỉnh 16-byte ở hàng lẻ và làm tốn thêm 128 B SRAM vô ích.",
+          "asm": "LDS.32 R8, [smem + (tx*33 + 1)*4]  // 1 tx (0 conflict)",
+          "status": "warn",
+          "statusLabel": "READ: 1 TX • LỆCH 16B",
+          "phase": "smem_read",
+          "bankCounts": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "maxWay": 1,
+          "txns": 1,
+          "align16": false,
+          "row1Addr": "0x084",
+          "activeCells": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              7,
+              1
+            ]
+          ],
+          "rows": [
+            {
+              "name": "Chỉ số cột đọc",
+              "val": "col_r = ty (cột 1)",
+              "note": "tx=0..31 chạy theo chiều dọc"
+            },
+            {
+              "name": "Ánh xạ Bank (tx=0..3)",
+              "val": "tx0→B1, tx1→B2, tx2→B3, tx3→B4",
+              "note": "32/32 bank hoạt động"
+            },
+            {
+              "name": "Xung đột Bank",
+              "val": "1-way (1 chu kỳ)",
+              "note": "Thông lượng 128 B/cycle"
+            },
+            {
+              "name": "Đa năng LDS.128",
+              "val": "Hỏng căn chỉnh hàng lẻ",
+              "note": "Hàng 1 tại 0x084"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Bước 5: Coalesced Global Store ra mảng out[out_y * width + out_x]",
+          "explanation": "Cuối cùng, 32 luồng ghi 32 phần tử đã chuyển vị từ thanh ghi ra Global HBM theo 4 sector liên tiếp (100% coalesced). Padding [32][33] thoát được Bank Conflict nhưng mất 128 B SRAM dư và không dùng được lệnh vector 128-bit.",
+          "asm": "STG.E.SYS [out + (out_y*width + out_x)*4], R8  // 4 sectors coalesced",
+          "status": "warn",
+          "statusLabel": "HOÀN TẤT: TỐN SRAM + LỆCH 16B",
+          "phase": "global_store",
+          "bankCounts": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "maxWay": 1,
+          "txns": 1,
+          "align16": false,
+          "row1Addr": "0x084",
+          "activeCells": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              7,
+              1
+            ]
+          ],
+          "rows": [
+            {
+              "name": "Ghi Global HBM",
+              "val": "4 sectors (128 B coalesced)",
+              "note": "Không còn ghi nhảy cóc ra HBM"
+            },
+            {
+              "name": "Tổng giao dịch SRAM",
+              "val": "1 ghi + 1 đọc = 2 TX",
+              "note": "Tối ưu tuyệt đối = 2 TX"
+            },
+            {
+              "name": "Dung lượng & Align",
+              "val": "4224 B | Lệch 16B",
+              "note": "Giải pháp cũ"
+            },
+            {
+              "name": "Kết luận kiến trúc",
+              "val": "Kém tương thích Tensor Core",
+              "note": "Xem lại Bước 4 để so Bank"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1: Coalesced Global Load từ mảng in[y * width + x]",
+      "explanation": "Warp ty=1 (tx=0..31) tải 32 số float (128 byte) liên tiếp từ Global HBM tại địa chỉ 0x80000080..0x800000FC. Giao dịch được gom gọn vào đúng 4 sector 32-byte (100% coalesced), giữ dữ liệu sẵn sàng trong thanh ghi của từng luồng.",
+      "asm": "LDG.E.SYS R4, [R2 + tx*4]  // 128B = 4 sectors (100% Coalesced)",
+      "status": "ok",
+      "statusLabel": "HBM: 4 SECTORS (100%)",
+      "phase": "global_load",
+      "bankCounts": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "maxWay": 0,
+      "txns": 4,
+      "align16": true,
+      "row1Addr": "0x080",
+      "activeCells": [],
+      "rows": [
+        {
+          "name": "Pha thực thi",
+          "val": "Global Load (ty=1, tx=0..31)",
+          "note": "Đọc 128 byte liên tiếp từ HBM"
+        },
+        {
+          "name": "Cấu trúc SRAM",
+          "val": "smem[32][32] (4096 B)",
+          "note": "Hàng 1 tại 0x080 (Align 16B OK)"
+        },
+        {
+          "name": "32-Bank SRAM",
+          "val": "Chưa truy cập",
+          "note": "Dữ liệu đang nằm trên thanh ghi R4"
+        },
+        {
+          "name": "Giao dịch phần cứng",
+          "val": "4 HBM Sectors (1 Cache Line)",
+          "note": "Hiệu suất băng thông 100%"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Bước 2: Ghi Shared Memory hàng ty=1 (col = tx ^ ty)",
+      "explanation": "32 luồng ghi vào hàng ty=1 bắt đầu từ offset 0x080 (chia hết 16B cho LDS.128). Mọi phần tử nằm trên 32 bank phân biệt (tx=0→B1, tx=1→B0, tx=2→B3) nên ghi xong trong đúng 1 chu kỳ.",
+      "asm": "STS.32 [smem + (1*32 + tx^1)*4], R4  // 1 giao dịch SRAM",
+      "status": "ok",
+      "statusLabel": "WRITE: 0 CONFLICT (1 TX)",
+      "phase": "smem_write",
+      "bankCounts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "maxWay": 1,
+      "txns": 1,
+      "align16": true,
+      "row1Addr": "0x080",
+      "activeCells": [
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          1,
+          4
+        ],
+        [
+          1,
+          7
+        ],
+        [
+          1,
+          6
+        ]
+      ],
+      "rows": [
+        {
+          "name": "Công thức cột ghi",
+          "val": "swizzled_col_w = tx ^ ty",
+          "note": "ty=1: tx=0..3 ghi vào cột [1, 0, 3, 2]"
+        },
+        {
+          "name": "Ánh xạ Bank (tx=0..3)",
+          "val": "tx0→B1, tx1→B0, tx2→B3, tx3→B2",
+          "note": "32/32 bank phân biệt (0 conflict)"
+        },
+        {
+          "name": "Căn chỉnh Hàng 1",
+          "val": "0x080 (128 B % 16 = 0)",
+          "note": "Đủ chuẩn float4 / LDS.128"
+        },
+        {
+          "name": "Số giao dịch SRAM",
+          "val": "1 chu kỳ (128 B/cycle)",
+          "note": "Dung lượng SRAM: 4096 B"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Bước 3: Đồng bộ toàn khối bằng __syncthreads()",
+      "explanation": "Lệnh rào cản BAR.SYNC 0 buộc toàn bộ 32 warp (1.024 luồng) hoàn thành phép ghi vào Shared Memory trước khi bước sang pha đọc chuyển vị. Nhờ vậy, không có warp nào đọc nhầm giá trị cũ hoặc gây điều kiện tranh chấp (RAW hazard) trên SRAM.",
+      "asm": "BAR.SYNC 0x0  // __syncthreads() đồng bộ 1024 luồng trong CTA",
+      "status": "ok",
+      "statusLabel": "BARRIER: 32 WARPS ĐỒNG BỘ",
+      "phase": "barrier",
+      "bankCounts": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "maxWay": 0,
+      "txns": 0,
+      "align16": true,
+      "row1Addr": "0x080",
+      "activeCells": [],
+      "rows": [
+        {
+          "name": "Lệnh đồng bộ",
+          "val": "__syncthreads() -> BAR.SYNC 0",
+          "note": "Chờ 32 warps hoàn tất STS vào SRAM"
+        },
+        {
+          "name": "Bố cục dữ liệu",
+          "val": "Sẵn sàng đọc theo trục dọc",
+          "note": "Chuẩn bị hoán đổi vai trò tx ↔ ty"
+        },
+        {
+          "name": "Hàng 1 Align 16B",
+          "val": "Đạt (0x080 % 16 == 0)",
+          "note": "Stride = 32 floats (128 B)"
+        },
+        {
+          "name": "Rủi ro nếu thiếu",
+          "val": "Data Race giữa các Warp",
+          "note": "Đọc trước khi warp khác ghi xong"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Bước 4: Đọc chuyển vị smem[tx][ty^tx] — 0 Conflict!",
+      "explanation": "Khi warp đọc theo cột dọc (tx=0..31, ty=1), phép XOR chuyển vị sang bank (1^tx) rải đều 32 luồng ra đủ 32 bank để đọc trọn trong 1 chu kỳ.",
+      "asm": "LDS.32 R8, [smem + (tx*32 + 1^tx)*4]  // 1 tx (0 conflict)",
+      "status": "ok",
+      "statusLabel": "READ: 0 CONFLICT (1 TX)",
+      "phase": "smem_read",
+      "bankCounts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "maxWay": 1,
+      "txns": 1,
+      "align16": true,
+      "row1Addr": "0x080",
+      "activeCells": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          7,
+          6
+        ]
+      ],
+      "rows": [
+        {
+          "name": "Chỉ số cột đọc",
+          "val": "swizzled_col_r = ty ^ tx",
+          "note": "tx=0..31 chạy theo chiều dọc"
+        },
+        {
+          "name": "Ánh xạ Bank (tx=0..3)",
+          "val": "tx0→B1, tx1→B0, tx2→B3, tx3→B2",
+          "note": "32/32 bank hoạt động"
+        },
+        {
+          "name": "Xung đột Bank",
+          "val": "1-way (1 chu kỳ)",
+          "note": "Thông lượng 128 B/cycle"
+        },
+        {
+          "name": "Đa năng LDS.128",
+          "val": "Hỗ trợ 100% (Align 16B)",
+          "note": "Hàng 1 tại 0x080"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Bước 5: Coalesced Global Store ra mảng out[out_y * width + out_x]",
+      "explanation": "Cuối cùng, 32 luồng ghi 32 phần tử đã chuyển vị từ thanh ghi ra Global HBM theo 4 sector liên tiếp (100% coalesced). XOR Swizzling đạt hiệu năng tối đa với 1 chu kỳ SRAM, 4.096 B và giữ nguyên căn chỉnh 16-byte.",
+      "asm": "STG.E.SYS [out + (out_y*width + out_x)*4], R8  // 4 sectors coalesced",
+      "status": "ok",
+      "statusLabel": "HOÀN TẤT: 1 TX + ALIGN 16B",
+      "phase": "global_store",
+      "bankCounts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "maxWay": 1,
+      "txns": 1,
+      "align16": true,
+      "row1Addr": "0x080",
+      "activeCells": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          7,
+          6
+        ]
+      ],
+      "rows": [
+        {
+          "name": "Ghi Global HBM",
+          "val": "4 sectors (128 B coalesced)",
+          "note": "Không còn ghi nhảy cóc ra HBM"
+        },
+        {
+          "name": "Tổng giao dịch SRAM",
+          "val": "1 ghi + 1 đọc = 2 TX",
+          "note": "Tối ưu tuyệt đối = 2 TX"
+        },
+        {
+          "name": "Dung lượng & Align",
+          "val": "4096 B | Align 16B OK",
+          "note": "Chuẩn CUTLASS / Triton"
+        },
+        {
+          "name": "Kết luận kiến trúc",
+          "val": "Đạt đỉnh (0 conflict + 16B)",
+          "note": "Xem lại Bước 4 để so Bank"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderLabSpecific(mode, st) {
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.statusKind || "ok");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = st.statusLabel;
+  stBadge.className = "badge " + (st.status || "ok");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  const svg = document.getElementById("diagram");
+  let out = "";
+
+  // Left: 8x8 Top-Left Physical SRAM Window
+  out += `<text x="36" y="22" font-size="10.5" font-weight="700" fill="var(--muted)">SRAM VẬT LÝ [0..7][0..7] (BANK B0..B31)</text>`;
+  for (let c = 0; c < 8; c++) {
+    out += `<text x="${36 + c * 29 + 13}" y="38" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">c${c}</text>`;
+  }
+
+  const activeSet = new Set((st.activeCells || []).map((rc) => rc[0] + "," + rc[1]));
+  const grid = mode.grid8x8 || [];
+  for (let r = 0; r < 8; r++) {
+    const y = 44 + r * 29;
+    out += `<text x="28" y="${y + 18}" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--muted)">r${r}</text>`;
+    for (let c = 0; c < 8; c++) {
+      const x = 36 + c * 29;
+      const cell = grid[r][c];
+      const isAct = activeSet.has(r + "," + c);
+      let fill = "var(--surface)";
+      let stroke = "var(--border)";
+      let sw = 1;
+      let txtCol = "var(--muted)";
+      if (isAct) {
+        if (st.maxWay > 1) {
+          fill = "var(--err-bg)";
+          stroke = "var(--err)";
+          txtCol = "var(--err)";
+        } else if (!st.align16) {
+          fill = "var(--warn-bg)";
+          stroke = "var(--warn)";
+          txtCol = "var(--warn)";
+        } else {
+          fill = "var(--ok-bg)";
+          stroke = "var(--ok)";
+          txtCol = "var(--ok)";
+        }
+        sw = 2;
+      }
+      out += `<rect x="${x}" y="${y}" width="27" height="27" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      out += `<text x="${x + 13.5}" y="${y + 17}" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${txtCol}">B${cell.bank}</text>`;
+    }
+  }
+
+  // Bottom Left Alignment Ribbon
+  const alignCol = st.align16 ? "var(--ok)" : "var(--warn)";
+  out += `<rect x="36" y="280" width="230" height="24" rx="5" fill="var(--surface)" stroke="${alignCol}"/>`;
+  out += `<text x="151" y="296" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${alignCol}">Hàng 1: ${escHtml(st.row1Addr)} (${st.align16 ? "Align 16B OK" : "Lệch 16B: %16=4"})</text>`;
+
+  // Right Top: All 32 Banks (4x8 Grid)
+  out += `<rect x="276" y="12" width="154" height="190" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="353" y="30" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--muted)">32 HARDWARE BANKS</text>`;
+  const counts = st.bankCounts || [];
+  for (let b = 0; b < 32; b++) {
+    const col = b % 4;
+    const row = Math.floor(b / 4);
+    const bx = 284 + col * 35;
+    const by = 38 + row * 20;
+    const cnt = counts[b] || 0;
+    let bFill = "var(--bg)";
+    let bStroke = "var(--border)";
+    let bTxt = "var(--muted)";
+    if (cnt === 1) {
+      bFill = "var(--ok-bg)";
+      bStroke = "var(--ok)";
+      bTxt = "var(--ok)";
+    } else if (cnt > 1) {
+      bFill = "var(--err-bg)";
+      bStroke = "var(--err)";
+      bTxt = "var(--err)";
+    }
+    out += `<rect x="${bx}" y="${by}" width="32" height="17" rx="3" fill="${bFill}" stroke="${bStroke}" stroke-width="${cnt > 1 ? 1.8 : 1}"/>`;
+    const lbl = cnt > 1 ? `B${b}:${cnt}` : `B${b}`;
+    out += `<text x="${bx + 16}" y="${by + 12}" font-size="9" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${bTxt}">${lbl}</text>`;
+  }
+
+  // Right Bottom: Summary Card
+  const sumCol = st.status === "err" ? "var(--err)" : (st.status === "warn" ? "var(--warn)" : "var(--ok)");
+  out += `<rect x="276" y="210" width="154" height="94" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="353" y="229" font-size="10" font-weight="700" text-anchor="middle" fill="var(--muted)">THÔNG LƯỢNG SRAM</text>`;
+  out += `<text x="353" y="253" font-size="14" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="${sumCol}">${st.txns} TX</text>`;
+  out += `<text x="353" y="272" font-size="10.5" font-weight="700" text-anchor="middle" fill="${sumCol}">${st.maxWay > 1 ? st.maxWay + "-way Conflict!" : (st.phase === "smem_read" || st.phase === "smem_write" || st.phase === "global_store" ? "0 Bank Conflict" : "Chưa đọc/ghi SRAM")}</text>`;
+  out += `<text x="353" y="292" font-size="10" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">${mode.smemBytes} B • ${mode.align16 ? "LDS.128 OK" : "No LDS.128"}</text>`;
+
+  svg.innerHTML = out;
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = st.rows.map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.name)}</strong></td><td class="mono">${escHtml(r.val)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+function renderShell() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const st = steps[state.stepIdx];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepExplain").textContent = st.explanation;
+  document.getElementById("stepAsm").textContent = st.asm || "";
+
+  renderLabSpecific(mode, st, steps);
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  const steps = currentSteps();
+  if (state.stepIdx < steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < currentSteps().length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

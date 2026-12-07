@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lab: Bất biến PromQL sum(rate(...)) vs rate(sum(...))</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #1F6E4A;
+  --ok-soft: rgba(31, 110, 74, 0.12);
+  --warn: #9A5B13;
+  --warn-soft: rgba(154, 91, 19, 0.12);
+  --err: #B42318;
+  --err-soft: rgba(180, 35, 24, 0.12);
+  --chip-bg: rgba(38, 33, 27, 0.06);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-color-mode="dark"] {
+  --ok: #4ADE80;
+  --ok-soft: rgba(74, 222, 128, 0.14);
+  --warn: #FBBF24;
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.14);
+  --chip-bg: rgba(255, 255, 255, 0.08);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.lab-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.mode-summary {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.step-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.step-nav-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-btn.primary:hover:not(:disabled) {
+  opacity: 0.92;
+  color: #FFFFFF;
+}
+.step-badge {
+  min-height: 42px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.step-dots {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.step-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.step-dot.active {
+  background: var(--accent);
+  transform: scale(1.2);
+}
+.step-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.step-heading {
+  margin: 0 0 5px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.svg-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+table.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+table.state-table th,
+table.state-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+table.state-table th {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--chip-bg);
+}
+.pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+}
+.pill-ok { background: var(--ok-soft); color: var(--ok); }
+.pill-warn { background: var(--warn-soft); color: var(--warn); }
+.pill-err { background: var(--err-soft); color: var(--err); }
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+}
+.kpi-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.kpi-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.kpi-val {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 2px;
+  color: var(--text);
+}
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; gap: 9px; }
+  .lab-title { font-size: 15.5px; }
+  .ctrl-btn { padding: 8px 9px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <div class="lab-kicker">Google SRE · Ch.04 · Time-Series Invariant</div>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <section class="mode-bar" id="mode-bar" aria-label="Chọn kịch bản"></section>
+  <div class="mode-summary" id="mode-summary"></div>
+
+  <section class="card">
+    <div class="step-controls">
+      <div class="step-nav-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+        <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+      </div>
+      <div class="step-dots" id="step-dots" aria-hidden="true"></div>
+    </div>
+    <div class="step-box">
+      <h2 class="step-heading" id="step-title"></h2>
+      <p class="step-exp" id="step-exp"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="svg-wrap" id="svg-stage"></div>
+  </section>
+
+  <section class="kpi-grid" id="kpi-grid"></section>
+
+  <section class="card">
+    <div class="table-scroll" id="table-wrap"></div>
+  </section>
+</main>
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Bất biến Chuỗi thời gian: sum(rate(...)) vs. rate(sum(...))",
+  "subtitle": "Ch.04 · Block 12 · Mô phỏng Prometheus/Borgmon counter reset trên 3 pod trong cửa sổ 100 giây",
+  "modes": [
+    {
+      "id": "phantom_spike",
+      "label": "Bẫy Gai ảo (+263.2%)",
+      "summary": "3 pod tải vừa (100–25 req/s): khi pod-1 OOM-kill reset từ 525 về 10, tổng cụm tụt từ 1275 xuống 810 khiến rate(sum) cộng nhầm +1275 yêu cầu ảo.",
+      "timestamps": [
+        0,
+        25,
+        50,
+        75,
+        100
+      ],
+      "dt": 100,
+      "pods": {
+        "pod-0": [
+          400,
+          425,
+          450,
+          475,
+          500
+        ],
+        "pod-1": [
+          500,
+          525,
+          10,
+          35,
+          60
+        ],
+        "pod-2": [
+          300,
+          325,
+          350,
+          375,
+          400
+        ]
+      },
+      "sumSeries": [
+        1200,
+        1275,
+        810,
+        885,
+        960
+      ],
+      "perPodEval": {
+        "pod-0": {
+          "first": 400,
+          "last": 500,
+          "offset": 0,
+          "resets": 0,
+          "resetEvents": [],
+          "delta": 100,
+          "rate": 1.0
+        },
+        "pod-1": {
+          "first": 500,
+          "last": 60,
+          "offset": 525,
+          "resets": 1,
+          "resetEvents": [
+            {
+              "index": 2,
+              "prev": 525,
+              "curr": 10,
+              "addedOffset": 525
+            }
+          ],
+          "delta": 85,
+          "rate": 0.85
+        },
+        "pod-2": {
+          "first": 300,
+          "last": 400,
+          "offset": 0,
+          "resets": 0,
+          "resetEvents": [],
+          "delta": 100,
+          "rate": 1.0
+        }
+      },
+      "sumOfRate": {
+        "totalDelta": 285,
+        "totalRate": 2.85
+      },
+      "rateOfSum": {
+        "first": 1200,
+        "last": 960,
+        "offset": 1275,
+        "resets": 1,
+        "resetEvents": [
+          {
+            "index": 2,
+            "prev": 1275,
+            "curr": 810,
+            "addedOffset": 1275
+          }
+        ],
+        "delta": 1035,
+        "rate": 10.35
+      },
+      "errorPct": 263.16
+    },
+    {
+      "id": "masked_reset",
+      "label": "Bẫy Che khuất (-21.1%)",
+      "summary": "Pod-0 & pod-2 tăng +300/tick nên tổng cụm vẫn tăng (5125 -> 5210) dù pod-1 vừa reset; rate(sum) bỏ sót hoàn toàn 525 yêu cầu đã phục vụ trước khi crash.",
+      "timestamps": [
+        0,
+        25,
+        50,
+        75,
+        100
+      ],
+      "dt": 100,
+      "pods": {
+        "pod-0": [
+          2000,
+          2300,
+          2600,
+          2900,
+          3200
+        ],
+        "pod-1": [
+          500,
+          525,
+          10,
+          35,
+          60
+        ],
+        "pod-2": [
+          2000,
+          2300,
+          2600,
+          2900,
+          3200
+        ]
+      },
+      "sumSeries": [
+        4500,
+        5125,
+        5210,
+        5835,
+        6460
+      ],
+      "perPodEval": {
+        "pod-0": {
+          "first": 2000,
+          "last": 3200,
+          "offset": 0,
+          "resets": 0,
+          "resetEvents": [],
+          "delta": 1200,
+          "rate": 12.0
+        },
+        "pod-1": {
+          "first": 500,
+          "last": 60,
+          "offset": 525,
+          "resets": 1,
+          "resetEvents": [
+            {
+              "index": 2,
+              "prev": 525,
+              "curr": 10,
+              "addedOffset": 525
+            }
+          ],
+          "delta": 85,
+          "rate": 0.85
+        },
+        "pod-2": {
+          "first": 2000,
+          "last": 3200,
+          "offset": 0,
+          "resets": 0,
+          "resetEvents": [],
+          "delta": 1200,
+          "rate": 12.0
+        }
+      },
+      "sumOfRate": {
+        "totalDelta": 2485,
+        "totalRate": 24.85
+      },
+      "rateOfSum": {
+        "first": 4500,
+        "last": 6460,
+        "offset": 0,
+        "resets": 0,
+        "resetEvents": [],
+        "delta": 1960,
+        "rate": 19.6
+      },
+      "errorPct": -21.13
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Thu thập mẫu bình thường (t = 0s → 25s)",
+      "explanation": "Cả 3 pod đều xuất bộ đếm tăng đơn điệu theo chu kỳ scrape 25 giây trên cửa sổ 100 giây. Tại thời điểm này chưa có pod nào khởi động lại nên cả sum(rate) và rate(sum) đều thấy đúng tốc độ tăng.",
+      "activeTick": 1,
+      "highlightOp": "collect",
+      "modes": {
+        "phantom_spike": {
+          "pod1State": "500 -> 525 (+25)",
+          "sumDeltaTick": "1200 -> 1275 (+75)",
+          "sumRateNow": "3.00 req/s",
+          "rateSumNow": "3.00 req/s",
+          "status": "Khớp nhau tại t=25s"
+        },
+        "masked_reset": {
+          "pod1State": "500 -> 525 (+25)",
+          "sumDeltaTick": "4500 -> 5125 (+625)",
+          "sumRateNow": "25.00 req/s",
+          "rateSumNow": "25.00 req/s",
+          "status": "Khớp nhau tại t=25s"
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Pod-1 OOM-Kill & Counter Reset (t = 50s)",
+      "explanation": "Ngay sau t=25s, pod-1 bị OOM-kill và bộ đếm trong RAM quay về 0 trước khi phục vụ thêm 10 yêu cầu tới t=50s. Trên chuỗi riêng của pod-1, giá trị tụt mạnh 525 -> 10 để lộ rõ một sự kiện counter reset.",
+      "activeTick": 2,
+      "highlightOp": "reset",
+      "modes": {
+        "phantom_spike": {
+          "pod1State": "525 -> 10 (RESET!)",
+          "sumDeltaTick": "1275 -> 810 (-465)",
+          "sumRateNow": "2.70 req/s (tính tới 50s)",
+          "rateSumNow": "17.70 req/s (ảo +1275!)",
+          "status": "Cộng tổng trước làm đứt gãy chuỗi tổng"
+        },
+        "masked_reset": {
+          "pod1State": "525 -> 10 (RESET!)",
+          "sumDeltaTick": "5125 -> 5210 (+85)",
+          "sumRateNow": "24.70 req/s (tính tới 50s)",
+          "rateSumNow": "14.20 req/s (mất 525!)",
+          "status": "Tổng vẫn tăng nên reset bị che khuất"
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Đánh giá sum(rate(c_i[100s])) — Đúng chuẩn SRE",
+      "explanation": "Hàm rate() chạy độc lập trên từng chuỗi pod_i nên phát hiện chính xác bước tụt 525 -> 10 của pod-1 và cộng bù offset = +525. Các pod-0 và pod-2 không bị ảnh hưởng trước khi phép sum() cộng tổng tốc độ toàn cụm.",
+      "activeTick": 4,
+      "highlightOp": "sum_rate",
+      "modes": {
+        "phantom_spike": {
+          "pod1State": "delta = 60 + 525 - 500 = 85",
+          "sumDeltaTick": "100 + 85 + 100 = 285 req",
+          "sumRateNow": "2.85 req/s",
+          "rateSumNow": "Chưa dùng",
+          "status": "Chính xác 100% (offset pod-1 = 525)"
+        },
+        "masked_reset": {
+          "pod1State": "delta = 60 + 525 - 500 = 85",
+          "sumDeltaTick": "1200 + 85 + 1200 = 2485 req",
+          "sumRateNow": "24.85 req/s",
+          "rateSumNow": "Chưa dùng",
+          "status": "Chính xác 100% (offset pod-1 = 525)"
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Đánh giá rate(sum(c_i)[100s]) — Sai lầm toán học",
+      "explanation": "Phép sum() chạy trước đã trộn bộ đếm của cả 3 pod thành một chuỗi tổng duy nhất trước khi rate() kịp soi từng instance. Tùy độ lớn lưu lượng các pod còn lại, rate() sẽ hoặc cộng nhầm cả tổng cụm làm offset, hoặc bỏ sót hoàn toàn lần reset.",
+      "activeTick": 4,
+      "highlightOp": "rate_sum",
+      "modes": {
+        "phantom_spike": {
+          "pod1State": "Bị gộp vào S=[1200..960]",
+          "sumDeltaTick": "960 + 1275 - 1200 = 1035 req",
+          "sumRateNow": "2.85 req/s",
+          "rateSumNow": "10.35 req/s",
+          "status": "SAI +263.16% (cộng offset 1275 của cả cụm!)"
+        },
+        "masked_reset": {
+          "pod1State": "Bị nuốt trong S=[4500..6460]",
+          "sumDeltaTick": "6460 - 4500 = 1960 req",
+          "sumRateNow": "24.85 req/s",
+          "rateSumNow": "19.60 req/s",
+          "status": "SAI -21.13% (mất 525 req vì offset = 0!)"
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Đối chiếu Kết quả & Bất biến PromQL",
+      "explanation": "Toán tử rate() trên bộ đếm tích lũy là toán tử phi tuyến vì nó chứa nhánh bù reset theo từng nhãn series. Luôn thực thi rate() trước ở tầng nhãn gốc rồi mới tổng hợp sum() (hoặc tách recording rule chuẩn level:metric:operations).",
+      "activeTick": 4,
+      "highlightOp": "compare",
+      "modes": {
+        "phantom_spike": {
+          "pod1State": "offset thật=525 vs offset giả=1275",
+          "sumDeltaTick": "Thật=285 vs Giả=1035 req",
+          "sumRateNow": "2.85 req/s",
+          "rateSumNow": "10.35 req/s",
+          "status": "Báo động PagerDuty giả (+263.2%)"
+        },
+        "masked_reset": {
+          "pod1State": "offset thật=525 vs offset giả=0",
+          "sumDeltaTick": "Thật=2485 vs Giả=1960 req",
+          "sumRateNow": "24.85 req/s",
+          "rateSumNow": "19.60 req/s",
+          "status": "Hụt sản lượng & sai Error Budget (-21.1%)"
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+function renderSvg(mode, step) {
+  const ticks = mode.timestamps;
+  const activeTick = step.activeTick;
+  const podNames = Object.keys(mode.pods);
+  const podColors = { "pod-0": "#2563EB", "pod-1": "#D9381E", "pod-2": "#0F766E" };
+
+  // Chart 1: Individual pod series (x: 58..398, y: 52..154)
+  const x0 = 58, x1 = 398, y1Top = 52, y1Bot = 154;
+  const maxPod = Math.max(...podNames.flatMap((p) => mode.pods[p]));
+  const px = (i) => x0 + (i / (ticks.length - 1)) * (x1 - x0);
+  const py1 = (v) => y1Bot - (v / (maxPod * 1.15)) * (y1Bot - y1Top);
+
+  // Chart 2: Aggregated sum(c_i) (x: 58..398, y: 206..320)
+  const y2Top = 206, y2Bot = 320;
+  const sumVals = mode.sumSeries;
+  const minSum = Math.min(...sumVals) * 0.72;
+  const maxSum = Math.max(...sumVals) * 1.08;
+  const py2 = (v) => y2Bot - ((v - minSum) / Math.max(1, maxSum - minSum)) * (y2Bot - y2Top);
+
+  let gridLines = "";
+  for (let i = 0; i < ticks.length; i++) {
+    const gx = px(i).toFixed(1);
+    const isAct = i === activeTick;
+    gridLines += `<line x1="${gx}" y1="${y1Top}" x2="${gx}" y2="${y1Bot}" stroke="${isAct ? "var(--accent)" : "var(--border)"}" stroke-width="${isAct ? 2 : 1}" stroke-dasharray="${isAct ? "none" : "3 3"}" opacity="${isAct ? 0.85 : 0.6}"/>`;
+    gridLines += `<line x1="${gx}" y1="${y2Top}" x2="${gx}" y2="${y2Bot}" stroke="${isAct ? "var(--accent)" : "var(--border)"}" stroke-width="${isAct ? 2 : 1}" stroke-dasharray="${isAct ? "none" : "3 3"}" opacity="${isAct ? 0.85 : 0.6}"/>`;
+    gridLines += `<text x="${gx}" y="342" text-anchor="middle" font-size="11" font-weight="${isAct ? 700 : 500}" fill="${isAct ? "var(--accent)" : "var(--muted)"}">t=${ticks[i]}s</text>`;
+  }
+
+  let podPaths = "";
+  for (const p of podNames) {
+    const vals = mode.pods[p];
+    const upto = Math.max(1, activeTick);
+    const ptsFull = vals.map((v, i) => `${px(i).toFixed(1)},${py1(v).toFixed(1)}`).join(" ");
+    const ptsAct = vals.slice(0, upto + 1).map((v, i) => `${px(i).toFixed(1)},${py1(v).toFixed(1)}`).join(" ");
+    const col = podColors[p] || "var(--accent)";
+    podPaths += `<polyline points="${ptsFull}" fill="none" stroke="${col}" stroke-width="1.5" opacity="0.24"/>`;
+    podPaths += `<polyline points="${ptsAct}" fill="none" stroke="${col}" stroke-width="2.6"/>`;
+    for (let i = 0; i <= upto; i++) {
+      const cx = px(i).toFixed(1);
+      const cy = py1(vals[i]).toFixed(1);
+      podPaths += `<circle cx="${cx}" cy="${cy}" r="${i === activeTick ? 4.5 : 3}" fill="${col}"/>`;
+      if (p === "pod-1" && (i === 1 || i === 2 || i === upto)) {
+        const dy = i === 1 ? -10 : 15;
+        podPaths += `<text x="${cx}" y="${(Number(cy) + dy).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${col}">${vals[i]}</text>`;
+      }
+    }
+  }
+
+  // Highlight pod-1 reset between t=25s and t=50s
+  let resetBadge = "";
+  if (activeTick >= 2) {
+    const rx = ((px(1) + px(2)) / 2).toFixed(1);
+    const ry = ((py1(525) + py1(10)) / 2).toFixed(1);
+    resetBadge = `
+      <rect x="${Number(rx) - 44}" y="${Number(ry) - 12}" width="88" height="20" rx="5" fill="var(--err)" opacity="0.92"/>
+      <text x="${rx}" y="${Number(ry) + 2}" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">RESET 525→10</text>
+    `;
+  }
+
+  // Sum curve
+  const sumPtsFull = sumVals.map((v, i) => `${px(i).toFixed(1)},${py2(v).toFixed(1)}`).join(" ");
+  const sumPtsAct = sumVals.slice(0, activeTick + 1).map((v, i) => `${px(i).toFixed(1)},${py2(v).toFixed(1)}`).join(" ");
+  let sumDots = "";
+  for (let i = 0; i <= activeTick; i++) {
+    const cx = px(i).toFixed(1);
+    const cy = py2(sumVals[i]).toFixed(1);
+    const isDrop = i === 2 && sumVals[2] < sumVals[1];
+    sumDots += `<circle cx="${cx}" cy="${cy}" r="4.2" fill="${isDrop ? "var(--err)" : "var(--warn)"}"/>`;
+    sumDots += `<text x="${cx}" y="${(Number(cy) - 9).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${isDrop ? "var(--err)" : "var(--text)"}">${sumVals[i]}</text>`;
+  }
+
+  // Right-side AST evaluation cards
+  const op = step.highlightOp;
+  const okBorder = op === "sum_rate" || op === "compare" ? "var(--ok)" : "var(--border)";
+  const errBorder = op === "rate_sum" || op === "compare" ? "var(--err)" : "var(--border)";
+  const okW = op === "sum_rate" || op === "compare" ? 2.4 : 1.2;
+  const errW = op === "rate_sum" || op === "compare" ? 2.4 : 1.2;
+
+  const stepMode = step.modes[mode.id];
+  const srVal = mode.sumOfRate.totalRate.toFixed(2);
+  const rsVal = mode.rateOfSum.rate.toFixed(2);
+  const rsOff = mode.rateOfSum.offset;
+  const errLabel = mode.errorPct > 0 ? `+${mode.errorPct}%` : `${mode.errorPct}%`;
+
+  const svg = `
+  <svg viewBox="0 0 660 356">
+    <rect x="1" y="1" width="658" height="354" rx="10" fill="var(--bg)" stroke="var(--border)"/>
+
+    <text x="16" y="21" font-size="12" font-weight="700" fill="var(--text)">1. Chuỗi bộ đếm riêng từng Pod (http_requests_total)</text>
+    <rect x="44" y="28" width="370" height="134" rx="7" fill="var(--surface)" stroke="var(--border)"/>
+
+    <text x="16" y="185" font-size="12" font-weight="700" fill="var(--text)">2. Chuỗi tổng hợp trước: S(t) = Σ c_i(t) [khi gọi sum() trước]</text>
+    <rect x="44" y="191" width="370" height="136" rx="7" fill="var(--surface)" stroke="var(--border)"/>
+
+    ${gridLines}
+    ${podPaths}
+    ${resetBadge}
+
+    <polyline points="${sumPtsFull}" fill="none" stroke="var(--warn)" stroke-width="1.5" opacity="0.25"/>
+    <polyline points="${sumPtsAct}" fill="none" stroke="var(--warn)" stroke-width="2.6"/>
+    ${sumDots}
+
+    <text x="52" y="40" font-size="10" font-weight="700" fill="#2563EB">● pod-0</text>
+    <text x="108" y="40" font-size="10" font-weight="700" fill="#D9381E">● pod-1 (crash)</text>
+    <text x="204" y="40" font-size="10" font-weight="700" fill="#0F766E">● pod-2</text>
+
+    <!-- Right Panel: AST Evaluation -->
+    <text x="428" y="21" font-size="12" font-weight="700" fill="var(--text)">3. Thứ tự Thực thi PromQL</text>
+
+    <rect x="428" y="30" width="216" height="145" rx="9" fill="var(--surface)" stroke="${okBorder}" stroke-width="${okW}"/>
+    <rect x="438" y="40" width="196" height="24" rx="5" fill="var(--ok-soft)"/>
+    <text x="536" y="56" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--ok)">sum(rate(c_i[100s]))</text>
+    <text x="440" y="82" font-size="11" fill="var(--muted)">1. rate() từng pod:</text>
+    <text x="440" y="99" font-size="11" font-weight="700" fill="var(--text)">pod-1 phát hiện 525→10</text>
+    <text x="440" y="116" font-size="11" fill="var(--ok)">+ bù offset = +525</text>
+    <text x="440" y="135" font-size="11" fill="var(--muted)">2. sum() cộng kết quả:</text>
+    <text x="440" y="156" font-size="13.5" font-weight="700" fill="var(--ok)">ĐÚNG = ${srVal} req/s</text>
+
+    <rect x="428" y="187" width="216" height="145" rx="9" fill="var(--surface)" stroke="${errBorder}" stroke-width="${errW}"/>
+    <rect x="438" y="197" width="196" height="24" rx="5" fill="var(--err-soft)"/>
+    <text x="536" y="213" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--err)">rate(sum(c_i)[100s])</text>
+    <text x="440" y="239" font-size="11" fill="var(--muted)">1. sum() trộn 3 chuỗi:</text>
+    <text x="440" y="256" font-size="11" font-weight="700" fill="var(--text)">${mode.id === "phantom_spike" ? "S tụt 1275→810 (reset giả)" : "S tăng 5125→5210 (che mất)"}</text>
+    <text x="440" y="273" font-size="11" fill="var(--err)">${rsOff > 0 ? "offset giả = +" + rsOff + "!" : "offset = 0 (mất 525 req!)"}</text>
+    <text x="440" y="292" font-size="11" fill="var(--muted)">2. rate() tính sai:</text>
+    <text x="440" y="313" font-size="13.5" font-weight="700" fill="var(--err)">SAI = ${rsVal} req/s (${errLabel})</text>
+  </svg>
+  `;
+  document.getElementById("svg-stage").innerHTML = svg;
+}
+
+function renderKpisAndTable(mode, step) {
+  const sm = step.modes[mode.id];
+  const kpis = [
+    { label: "Pod-1 tại bước này", val: sm.pod1State },
+    { label: "Chuỗi tổng S(t)", val: sm.sumDeltaTick },
+    { label: "sum(rate(...))", val: sm.sumRateNow },
+    { label: "rate(sum(...))", val: sm.rateSumNow },
+    { label: "Chẩn đoán", val: sm.status },
+  ];
+  document.getElementById("kpi-grid").innerHTML = kpis
+    .map((k) => `<div class="kpi-card"><div class="kpi-label">${esc(k.label)}</div><div class="kpi-val">${esc(k.val)}</div></div>`)
+    .join("");
+
+  const ticks = mode.timestamps;
+  const rows = [];
+  for (const p of Object.keys(mode.pods)) {
+    const vals = mode.pods[p];
+    const ev = mode.perPodEval[p];
+    const cells = vals.map((v, i) => `<td style="${i === step.activeTick ? "font-weight:700;color:var(--accent);" : ""}">${v}</td>`).join("");
+    const badge = ev.resets > 0 ? `<span class="pill pill-warn">${ev.resets} (+${ev.offset})</span>` : `<span class="pill pill-ok">0</span>`;
+    rows.push(`<tr><td><strong>${esc(p)}</strong></td>${cells}<td>${badge}</td><td>${ev.delta}</td><td><strong>${ev.rate.toFixed(2)} req/s</strong></td></tr>`);
+  }
+  const rs = mode.rateOfSum;
+  const sumCells = mode.sumSeries.map((v, i) => `<td style="${i === step.activeTick ? "font-weight:700;color:var(--err);" : ""}">${v}</td>`).join("");
+  const rsBadge = `<span class="pill pill-err">${rs.resets} (offset ${rs.offset})</span>`;
+  rows.push(`<tr><td><strong>Σ(c_i) [SAI]</strong></td>${sumCells}<td>${rsBadge}</td><td>${rs.delta}</td><td><strong style="color:var(--err);">${rs.rate.toFixed(2)} req/s</strong></td></tr>`);
+
+  document.getElementById("table-wrap").innerHTML = `
+    <table class="state-table">
+      <thead>
+        <tr>
+          <th>Chuỗi</th>
+          ${ticks.map((t) => `<th>t=${t}s</th>`).join("")}
+          <th>Reset phát hiện</th>
+          <th>Delta (100s)</th>
+          <th>Rate kết quả</th>
+        </tr>
+      </thead>
+      <tbody>${rows.join("")}</tbody>
+    </table>
+  `;
+}
+
+function render() {
+  const mode = getMode();
+  const step = getStep();
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx === state.modeIdx);
+  });
+  document.getElementById("mode-summary").textContent = mode.summary;
+  document.getElementById("step-badge").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-title").textContent = step.title;
+  document.getElementById("step-exp").textContent = step.explanation;
+
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+  document.getElementById("step-dots").innerHTML = LAB_DATA.steps
+    .map((_, i) => `<span class="step-dot ${i === state.stepIdx ? "active" : ""}"></span>`)
+    .join("");
+
+  renderSvg(mode, step);
+  renderKpisAndTable(mode, step);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn ${i === 0 ? "active" : ""}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest(".mode-btn");
+    if (!b) return;
+    state.modeIdx = Number(b.dataset.idx);
+    render();
+  });
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    render();
+  });
+  render();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+</script>
+</body>
+</html>

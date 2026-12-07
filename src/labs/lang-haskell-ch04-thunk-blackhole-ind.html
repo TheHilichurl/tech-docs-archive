@@ -1,0 +1,1655 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đánh giá Thunk: Update Frame, Blackholing & Indirection (IND)</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.14);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.15);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-color-mode="dark"] {
+  --bg: #171411;
+  --surface: #211C17;
+  --card: #2A231D;
+  --text: #F2ECE1;
+  --muted: #C2B6A3;
+  --accent: #D98254;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --border: #473D32;
+  --code-bg: #120F0C;
+  --code-fg: #F2ECE1;
+  --ok: #5EC28E;
+  --ok-soft: rgba(94, 194, 142, 0.16);
+  --warn: #E0AF68;
+  --warn-soft: rgba(224, 175, 104, 0.16);
+  --danger: #F07178;
+  --danger-soft: rgba(240, 113, 120, 0.16);
+  --blue: #7AA2F7;
+  --blue-soft: rgba(122, 162, 247, 0.16);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.lab-kicker {
+  margin: 0 0 3px 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mode-btn {
+  flex: 1 1 155px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.mode-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+.svg-wrap {
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+}
+@media (min-width: 500px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  min-height: 42px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.explain-box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.asm-box {
+  margin: 0;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 42%;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+.svg-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.svg-sans {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+  </style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">Haskell · GHC 9.10 / 9.12 STG Runtime</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+
+  <section class="stage-card">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <span class="mode-badge" id="mode-badge"></span>
+    </div>
+
+    <div class="svg-wrap">
+      <svg id="diagram" viewBox="0 0 540 405" role="img" aria-label="Sơ đồ vòng đời Thunk, Update Frame trên STG Stack, Blackholing và Indirection IND"></svg>
+    </div>
+
+    <div class="controls">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box"></div>
+    <div class="pills-grid" id="pills-grid"></div>
+    <pre class="asm-box" id="asm-box"></pre>
+    <div class="table-wrap">
+      <table class="state-table" id="state-table"></table>
+    </div>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Đánh giá Thunk: Update Frame, Blackholing & Indirection (IND)",
+  "subtitle": "Theo dõi vòng đời z = expensive x y: đẩy stg_upd_frame, ghi đè stg_BLACKHOLE, cập nhật IND và nén thẳng ở Minor GC.",
+  "modes": [
+    {
+      "id": "call_by_need",
+      "label": "Call-by-Need: BLACKHOLE → IND → GC",
+      "badge": "Vòng đời chuẩn: Thunk → IND → GC",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Khởi tạo Thunk z = expensive x y",
+          "explanation": "Biểu thức lười z được cấp phát 32 byte tại 0x42001040 mang header z_thunk_info và giữ chặt hai con trỏ x (0x42001001), y (0x42001021). Cả hai tham chiếu refA và refB trong cặp (z, z) đều trỏ về cùng 0x42001040 với Tag = 000.",
+          "zState": "THUNK",
+          "zSlots": [
+            {
+              "off": "+0x00",
+              "label": "InfoPtr",
+              "val": "z_thunk_info",
+              "kind": "warn"
+            },
+            {
+              "off": "+0x08",
+              "label": "SMP/Ind",
+              "val": "0x0 (trống)",
+              "kind": "muted"
+            },
+            {
+              "off": "+0x10",
+              "label": "FreeVar x",
+              "val": "0x42001001 (I# 10)",
+              "kind": "live"
+            },
+            {
+              "off": "+0x18",
+              "label": "FreeVar y",
+              "val": "0x42001021 (I# 32)",
+              "kind": "live"
+            }
+          ],
+          "sp": "0x42003ff0",
+          "stackPushed": false,
+          "refATarget": "0x42001040",
+          "refBTarget": "0x42001040",
+          "whnfState": "none",
+          "tso2State": "none",
+          "regs": {
+            "Sp (Stack)": "0x42003ff0",
+            "z (+0x00)": "z_thunk_info",
+            "refA / refB": "0x42001040",
+            "x, y GC": "Đang bị giữ sống"
+          },
+          "asm": "; let z = expensive x y in (z, z)\n; z @ 0x42001040 [Tag 000], refA = refB = 0x42001040",
+          "stateRows": [
+            {
+              "k": "Header z (0x42001040)",
+              "v": "z_thunk_info (ptrs=2: x, y)"
+            },
+            {
+              "k": "STG Stack Sp",
+              "v": "0x42003ff0 (chỉ có case_ret_info)"
+            },
+            {
+              "k": "Tham chiếu refA, refB",
+              "v": "Cùng trỏ tới 0x42001040"
+            },
+            {
+              "k": "Nguy cơ Space Leak",
+              "v": "x, y chưa thể thu hồi khi z còn là THUNK"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Enter Thunk & đẩy stg_upd_frame (-16 B)",
+          "explanation": "Khi refA bị ép đánh giá, mã entry giảm Sp 16 byte từ 0x42003ff0 xuống 0x42003fe0 để đẩy một Update Frame chứa địa chỉ updatee = 0x42001040. Đồng thời nó nạp x và y vào thanh ghi để chuẩn bị chạy thân expensive.",
+          "zState": "ENTERING",
+          "zSlots": [
+            {
+              "off": "+0x00",
+              "label": "InfoPtr",
+              "val": "z_thunk_info",
+              "kind": "warn"
+            },
+            {
+              "off": "+0x08",
+              "label": "SMP/Ind",
+              "val": "0x0 (trống)",
+              "kind": "muted"
+            },
+            {
+              "off": "+0x10",
+              "label": "FreeVar x",
+              "val": "0x42001001 (Đã nạp)",
+              "kind": "live"
+            },
+            {
+              "off": "+0x18",
+              "label": "FreeVar y",
+              "val": "0x42001021 (Đã nạp)",
+              "kind": "live"
+            }
+          ],
+          "sp": "0x42003fe0",
+          "stackPushed": true,
+          "refATarget": "0x42001040",
+          "refBTarget": "0x42001040",
+          "whnfState": "none",
+          "tso2State": "none",
+          "regs": {
+            "Sp (Stack)": "0x42003fe0 (-16B)",
+            "[Sp + 0x00]": "stg_upd_frame_info",
+            "[Sp + 0x08]": "updatee = 0x42001040",
+            "R14 / R15": "Nạp x, y"
+          },
+          "asm": "sub rbp, 16           ; Sp: 0x42003ff0 -> 0x42003fe0\nmov [rbp], stg_upd_frame_info\nmov [rbp+8], 0x42001040 ; Lưu địa chỉ z để cập nhật sau",
+          "stateRows": [
+            {
+              "k": "Dịch chuyển Sp",
+              "v": "0x42003ff0 -> 0x42003fe0 (-16 byte)"
+            },
+            {
+              "k": "Update Frame [+0x00]",
+              "v": "stg_upd_frame_info (0x400900)"
+            },
+            {
+              "k": "Update Frame [+0x08]",
+              "v": "updatee = 0x42001040"
+            },
+            {
+              "k": "Biến tự do x, y",
+              "v": "Đã chép vào thanh ghi tính toán"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Blackholing: ghi đè stg_BLACKHOLE_info",
+          "explanation": "RTS ghi đè header tại 0x42001040 thành stg_BLACKHOLE_info và ghi chủ sở hữu 0x42003000 vào +0x08. Vì Info Table của BLACKHOLE không còn quét payload cũ (+0x10, +0x18), bộ thu gom rác lập tức giải phóng được x và y nếu hết chỗ dùng!",
+          "zState": "BLACKHOLE",
+          "zSlots": [
+            {
+              "off": "+0x00",
+              "label": "InfoPtr",
+              "val": "stg_BLACKHOLE_info",
+              "kind": "dark"
+            },
+            {
+              "off": "+0x08",
+              "label": "Owner TSO",
+              "val": "0x42003000 (TSO#1)",
+              "kind": "dark"
+            },
+            {
+              "off": "+0x10",
+              "label": "Cũ (x)",
+              "val": "GC ngừng quét!",
+              "kind": "dead"
+            },
+            {
+              "off": "+0x18",
+              "label": "Cũ (y)",
+              "val": "GC ngừng quét!",
+              "kind": "dead"
+            }
+          ],
+          "sp": "0x42003fe0",
+          "stackPushed": true,
+          "refATarget": "0x42001040",
+          "refBTarget": "0x42001040",
+          "whnfState": "evaluating",
+          "tso2State": "none",
+          "regs": {
+            "Sp (Stack)": "0x42003fe0",
+            "z (+0x00)": "stg_BLACKHOLE_info",
+            "z (+0x08)": "0x42003000",
+            "x, y GC": "Đã thả (An toàn RAM)"
+          },
+          "asm": "mov qword ptr [0x42001040], stg_BLACKHOLE_info\nmov qword ptr [0x42001048], 0x42003000 ; Khóa bởi TSO#1",
+          "stateRows": [
+            {
+              "k": "Header z (+0x00)",
+              "v": "stg_BLACKHOLE_info (ptrs=0 cho x, y)"
+            },
+            {
+              "k": "Slot +0x08",
+              "v": "0x42003000 (chỉ TSO #1 đang tính)"
+            },
+            {
+              "k": "Giải phóng Space Leak",
+              "v": "x và y tại +0x10/+0x18 không còn bị ghim"
+            },
+            {
+              "k": "Bảo vệ đồng thời",
+              "v": "Chặn <<loop>> hoặc luồng khác tính trùng"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Tính ra I# 42 (0x42001081) & cập nhật IND",
+          "explanation": "Thân hàm cấp phát I# 42 tại 0x42001080 (con trỏ thẻ 0x42001081) rồi trả về qua stg_upd_frame. RTS ghi đè 0x42001040 thành stg_IND_info trỏ indirectee = 0x42001081, pop Sp về 0x42003ff0 để refB dùng chung ngay kết quả.",
+          "zState": "IND",
+          "zSlots": [
+            {
+              "off": "+0x00",
+              "label": "InfoPtr",
+              "val": "stg_IND_info",
+              "kind": "blue"
+            },
+            {
+              "off": "+0x08",
+              "label": "Indirectee",
+              "val": "0x42001081 (I# 42)",
+              "kind": "ok"
+            },
+            {
+              "off": "+0x10",
+              "label": "(Bỏ qua)",
+              "val": "—",
+              "kind": "dead"
+            },
+            {
+              "off": "+0x18",
+              "label": "(Bỏ qua)",
+              "val": "—",
+              "kind": "dead"
+            }
+          ],
+          "sp": "0x42003ff0",
+          "stackPushed": false,
+          "refATarget": "0x42001081",
+          "refBTarget": "0x42001040 -> 0x42001081",
+          "whnfState": "nursery",
+          "tso2State": "none",
+          "regs": {
+            "Sp (Stack)": "0x42003ff0 (Pop +16B)",
+            "R1 (RBX)": "0x42001081 (Tag 001)",
+            "z (+0x00)": "stg_IND_info",
+            "z (+0x08)": "0x42001081"
+          },
+          "asm": "; stg_upd_frame_entry:\nmov qword ptr [0x42001040], stg_IND_info\nmov qword ptr [0x42001048], 0x42001081\nadd rbp, 16           ; Pop Update Frame -> 0x42003ff0",
+          "stateRows": [
+            {
+              "k": "WHNF mới (Nursery)",
+              "v": "0x42001080 (I# 42), thẻ 0x42001081"
+            },
+            {
+              "k": "Header z (+0x00)",
+              "v": "stg_IND_info (Indirection)"
+            },
+            {
+              "k": "Indirectee (+0x08)",
+              "v": "0x42001081"
+            },
+            {
+              "k": "refB đọc z",
+              "v": "Theo IND 1 bước lấy 42, 0 lần tính lại"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Minor GC bẻ thẳng con trỏ & thu hồi IND",
+          "explanation": "Ở chu kỳ Minor Copying GC, GC chép I# 42 sang To-Space (0x42010021) và bẻ thẳng mọi tham chiếu trỏ tới 0x42001040 (như refB) sang trực tiếp 0x42010021. Nhờ vậy ô nhớ 32 byte của IND tại 0x42001040 bị xóa sạch không để lại chi phí truy cập gián tiếp.",
+          "zState": "RECLAIMED",
+          "zSlots": [
+            {
+              "off": "+0x00",
+              "label": "Thu hồi",
+              "val": "Ô nhớ 32 B trống",
+              "kind": "dead"
+            },
+            {
+              "off": "+0x08",
+              "label": "Đã chuyển",
+              "val": "-> 0x42010021",
+              "kind": "dead"
+            },
+            {
+              "off": "+0x10",
+              "label": "—",
+              "val": "—",
+              "kind": "dead"
+            },
+            {
+              "off": "+0x18",
+              "label": "—",
+              "val": "—",
+              "kind": "dead"
+            }
+          ],
+          "sp": "0x42003ff0",
+          "stackPushed": false,
+          "refATarget": "0x42010021",
+          "refBTarget": "0x42010021",
+          "whnfState": "tospace",
+          "tso2State": "none",
+          "regs": {
+            "refA": "0x42010021 (Tag 001)",
+            "refB": "0x42010021 (Bẻ thẳng!)",
+            "IND 0x42001040": "Đã thu hồi (0 byte)",
+            "Chi phí đọc": "0 bước gián tiếp"
+          },
+          "asm": "; Minor GC evacuate(ptr):\n; case IND -> follow indirectee, forward to 0x42010021\n; refB := 0x42010021  (Tag = 001)",
+          "stateRows": [
+            {
+              "k": "Địa chỉ mới I# 42",
+              "v": "0x42010020 (thẻ 0x42010021)"
+            },
+            {
+              "k": "refB sau GC",
+              "v": "0x42010021 (trỏ thẳng WHNF!)"
+            },
+            {
+              "k": "Cell IND cũ",
+              "v": "0x42001040 được thu hồi hoàn toàn"
+            },
+            {
+              "k": "Hiệu quả dài hạn",
+              "v": "0% độ trễ IND sau chu kỳ Minor GC"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blackhole_race",
+      "label": "Đụng BLACKHOLE: <<loop>> vs Chờ TSO #2",
+      "badge": "Phát hiện <<loop>> & Đồng bộ ngầm",
+      "steps": [
+        {
+          "step": 1,
+          "title": "TSO #1 (Cap 0) bắt đầu tính z tại 0x42001040",
+          "explanation": "Luồng TSO #1 trên Capability 0 bước vào đánh giá thunk z (0x42001040) và đẩy stg_upd_frame xuống Sp = 0x42003fe0. Trong khi đó, một cấu trúc chia sẻ khác cũng đang giữ tham chiếu đến 0x42001040.",
+          "zState": "ENTERING",
+          "zSlots": [
+            {
+              "off": "+0x00",
+              "label": "InfoPtr",
+              "val": "z_thunk_info",
+              "kind": "warn"
+            },
+            {
+              "off": "+0x08",
+              "label": "SMP/Ind",
+              "val": "0x0",
+              "kind": "muted"
+            },
+            {
+              "off": "+0x10",
+              "label": "FreeVar x",
+              "val": "0x42001001",
+              "kind": "live"
+            },
+            {
+              "off": "+0x18",
+              "label": "FreeVar y",
+              "val": "0x42001021",
+              "kind": "live"
+            }
+          ],
+          "sp": "0x42003fe0",
+          "stackPushed": true,
+          "refATarget": "0x42001040",
+          "refBTarget": "0x42001040",
+          "whnfState": "none",
+          "tso2State": "ready",
+          "regs": {
+            "Cap 0": "TSO #1 (Đang vào z)",
+            "Cap 1": "TSO #2 (Chuẩn bị đọc z)",
+            "Sp (TSO#1)": "0x42003fe0",
+            "z (+0x00)": "z_thunk_info"
+          },
+          "asm": "; Cap 0 (TSO #1) enters 0x42001040\nsub rbp, 16 ; push stg_upd_frame(0x42001040)",
+          "stateRows": [
+            {
+              "k": "TSO #1 (Cap 0)",
+              "v": "0x42003000 — giữ quyền tính z"
+            },
+            {
+              "k": "TSO #2 (Cap 1)",
+              "v": "0x42004000 — sắp chạm z"
+            },
+            {
+              "k": "STG Stack TSO#1",
+              "v": "Sp = 0x42003fe0"
+            },
+            {
+              "k": "Trạng thái z",
+              "v": "Chưa ghi BLACKHOLE"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Ghi đè stg_BLACKHOLE_info (Chủ = TSO #1)",
+          "explanation": "TSO #1 ghi nguyên tử tiêu đề z thành stg_BLACKHOLE_info và ghi địa chỉ chủ sở hữu 0x42003000 vào +0x08. Từ khoảnh khắc này, bất kỳ luồng nào nhảy vào 0x42001040 đều chạy mã entry của BLACKHOLE thay vì tính lại thân Thunk.",
+          "zState": "BLACKHOLE",
+          "zSlots": [
+            {
+              "off": "+0x00",
+              "label": "InfoPtr",
+              "val": "stg_BLACKHOLE_info",
+              "kind": "dark"
+            },
+            {
+              "off": "+0x08",
+              "label": "Owner",
+              "val": "0x42003000 (TSO#1)",
+              "kind": "dark"
+            },
+            {
+              "off": "+0x10",
+              "label": "Cũ (x)",
+              "val": "Đã thả GC",
+              "kind": "dead"
+            },
+            {
+              "off": "+0x18",
+              "label": "Cũ (y)",
+              "val": "Đã thả GC",
+              "kind": "dead"
+            }
+          ],
+          "sp": "0x42003fe0",
+          "stackPushed": true,
+          "refATarget": "0x42001040",
+          "refBTarget": "0x42001040",
+          "whnfState": "evaluating",
+          "tso2State": "entering",
+          "regs": {
+            "z (+0x00)": "stg_BLACKHOLE_info",
+            "z (+0x08)": "0x42003000",
+            "TSO #1": "Đang tính body",
+            "TSO #2": "Nhảy vào 0x42001040"
+          },
+          "asm": "; TSO #1 đánh dấu BLACKHOLE; TSO #2 enter 0x42001040\njmp [0x42001040] -> stg_BLACKHOLE_entry",
+          "stateRows": [
+            {
+              "k": "Header z (+0x00)",
+              "v": "stg_BLACKHOLE_info"
+            },
+            {
+              "k": "Owner tại +0x08",
+              "v": "0x42003000"
+            },
+            {
+              "k": "So sánh chủ sở hữu",
+              "v": "Kiểm tra CurrentTSO == [z + 0x08]"
+            },
+            {
+              "k": "Ý nghĩa",
+              "v": "Phân biệt vòng lặp vô hạn vs đa luồng"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Kiểm tra CurrentTSO vs Owner: <<loop>> hay chờ?",
+          "explanation": "Nếu chính TSO #1 tự quay lại 0x42001040 (ví dụ let z = z + 1), CurrentTSO khớp chủ sở hữu nên RTS ném ngay ngoại lệ NonTermination (<<loop>>). Còn nếu là TSO #2 từ Capability 1 chạm phải, nó nhận ra chủ sở hữu khác đang tính!",
+          "zState": "BLACKHOLE_CHECK",
+          "zSlots": [
+            {
+              "off": "+0x00",
+              "label": "InfoPtr",
+              "val": "stg_BLACKHOLE_info",
+              "kind": "dark"
+            },
+            {
+              "off": "+0x08",
+              "label": "Owner",
+              "val": "0x42003000 (TSO#1)",
+              "kind": "dark"
+            },
+            {
+              "off": "+0x10",
+              "label": "Nhánh 1",
+              "val": "TSO#1 -> <<loop>>",
+              "kind": "err"
+            },
+            {
+              "off": "+0x18",
+              "label": "Nhánh 2",
+              "val": "TSO#2 -> Ngủ chờ",
+              "kind": "blue"
+            }
+          ],
+          "sp": "0x42003fe0",
+          "stackPushed": true,
+          "refATarget": "0x42001040",
+          "refBTarget": "0x42001040",
+          "whnfState": "evaluating",
+          "tso2State": "checking",
+          "regs": {
+            "Owner": "TSO #1 (0x42003000)",
+            "Nếu Caller=TSO#1": "Throw <<loop>>!",
+            "Nếu Caller=TSO#2": "Tạo BlockingQueue",
+            "Lock tường minh": "0 (Không cần Mutex)"
+          },
+          "asm": "; Bên trong stg_BLACKHOLE_entry:\n; if (CurrentTSO == owner) throw NonTermination;\n; else messageBlackHole(Cap0, TSO#2, 0x42001040);",
+          "stateRows": [
+            {
+              "k": "Kịch bản A (TSO#1 == Owner)",
+              "v": "Bắt lỗi phụ thuộc vòng -> <<loop>>"
+            },
+            {
+              "k": "Kịch bản B (TSO#2 != Owner)",
+              "v": "Tránh tính trùng trên 2 lõi CPU"
+            },
+            {
+              "k": "Kỹ thuật đồng bộ",
+              "v": "RTS tự biến lazy eval thành hàng đợi"
+            },
+            {
+              "k": "Chi phí CPU khi chờ",
+              "v": "0% (không spin-wait)"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Treo TSO #2 vào stg_BLOCKING_QUEUE (0x420010C0)",
+          "explanation": "Trong kịch bản đa luồng, RTS cấp phát BlockingQueue tại 0x420010c0 gắn vào z (+0x08) và treo TSO #2 sang trạng thái BlockedOnBlackHole. Capability 1 ngay lập tức nhả TSO #2 để chuyển sang chạy các green thread khác với 0% lãng phí CPU.",
+          "zState": "BQ",
+          "zSlots": [
+            {
+              "off": "+0x00",
+              "label": "InfoPtr",
+              "val": "stg_BLACKHOLE_info",
+              "kind": "dark"
+            },
+            {
+              "off": "+0x08",
+              "label": "Indirectee",
+              "val": "0x420010c0 (BQ)",
+              "kind": "blue"
+            },
+            {
+              "off": "+0x10",
+              "label": "BQ.owner",
+              "val": "0x42003000",
+              "kind": "muted"
+            },
+            {
+              "off": "+0x18",
+              "label": "BQ.queue",
+              "val": "[0x42004000]",
+              "kind": "blue"
+            }
+          ],
+          "sp": "0x42003fe0",
+          "stackPushed": true,
+          "refATarget": "0x42001040",
+          "refBTarget": "0x420010c0",
+          "whnfState": "evaluating",
+          "tso2State": "blocked",
+          "regs": {
+            "z (+0x08)": "0x420010c0 (BlockingQueue)",
+            "TSO #2": "BlockedOnBlackHole",
+            "Cap 1": "Chạy task khác (0% idle)",
+            "TSO #1": "Sắp trả về I# 42"
+          },
+          "asm": "; BQ @ 0x420010c0: owner=TSO#1, queue=[TSO#2]\n; TSO#2->why_blocked = BlockedOnBlackHole; yield Capability 1",
+          "stateRows": [
+            {
+              "k": "BlockingQueue",
+              "v": "0x420010c0 (gắn tại z+0x08)"
+            },
+            {
+              "k": "Trạng thái TSO #2",
+              "v": "Ngủ trên hàng đợi (BlockedOnBlackHole)"
+            },
+            {
+              "k": "Capability 1",
+              "v": "Tự do lập lịch các TSO sẵn sàng khác"
+            },
+            {
+              "k": "TSO #1 (Cap 0)",
+              "v": "Tiếp tục tính xong body"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Ghi IND (0x42001081) & đánh thức TSO #2",
+          "explanation": "Khi TSO #1 tính xong I# 42 (0x42001081), nó ghi đè 0x42001040 thành stg_IND_info trỏ tới 0x42001081 và gọi wakeBlockingQueue(0x420010c0). TSO #2 thức dậy vào RunQueue của Cap 1 và đọc thẳng 42 mà không tính toán lại!",
+          "zState": "IND",
+          "zSlots": [
+            {
+              "off": "+0x00",
+              "label": "InfoPtr",
+              "val": "stg_IND_info",
+              "kind": "blue"
+            },
+            {
+              "off": "+0x08",
+              "label": "Indirectee",
+              "val": "0x42001081 (I# 42)",
+              "kind": "ok"
+            },
+            {
+              "off": "+0x10",
+              "label": "BQ cũ",
+              "val": "Đã đánh thức xong",
+              "kind": "dead"
+            },
+            {
+              "off": "+0x18",
+              "label": "TSO #2",
+              "val": "Đọc chung 42",
+              "kind": "ok"
+            }
+          ],
+          "sp": "0x42003ff0",
+          "stackPushed": false,
+          "refATarget": "0x42001081",
+          "refBTarget": "0x42001081",
+          "whnfState": "nursery",
+          "tso2State": "woken",
+          "regs": {
+            "z (+0x00)": "stg_IND_info",
+            "z (+0x08)": "0x42001081",
+            "TSO #2": "Awoken -> RunQueue",
+            "Kết quả chung": "I# 42 (tính 1 lần duy nhất)"
+          },
+          "asm": "; TSO #1 return via stg_upd_frame:\nmov [0x42001040], stg_IND_info ; mov [0x42001048], 0x42001081\ncall wakeBlockingQueue(0x420010c0) ; TSO#2 nhận I# 42",
+          "stateRows": [
+            {
+              "k": "Cập nhật z",
+              "v": "stg_IND_info -> 0x42001081"
+            },
+            {
+              "k": "Đánh thức TSO #2",
+              "v": "unblockOne từ 0x420010c0 về RunQueue"
+            },
+            {
+              "k": "Số lần chạy body",
+              "v": "Đúng 1 lần trên TSO #1"
+            },
+            {
+              "k": "STG Stack TSO#1",
+              "v": "Sp khôi phục về 0x42003ff0"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Khởi tạo Thunk z = expensive x y",
+      "explanation": "Biểu thức lười z được cấp phát 32 byte tại 0x42001040 mang header z_thunk_info và giữ chặt hai con trỏ x (0x42001001), y (0x42001021). Cả hai tham chiếu refA và refB trong cặp (z, z) đều trỏ về cùng 0x42001040 với Tag = 000.",
+      "zState": "THUNK",
+      "zSlots": [
+        {
+          "off": "+0x00",
+          "label": "InfoPtr",
+          "val": "z_thunk_info",
+          "kind": "warn"
+        },
+        {
+          "off": "+0x08",
+          "label": "SMP/Ind",
+          "val": "0x0 (trống)",
+          "kind": "muted"
+        },
+        {
+          "off": "+0x10",
+          "label": "FreeVar x",
+          "val": "0x42001001 (I# 10)",
+          "kind": "live"
+        },
+        {
+          "off": "+0x18",
+          "label": "FreeVar y",
+          "val": "0x42001021 (I# 32)",
+          "kind": "live"
+        }
+      ],
+      "sp": "0x42003ff0",
+      "stackPushed": false,
+      "refATarget": "0x42001040",
+      "refBTarget": "0x42001040",
+      "whnfState": "none",
+      "tso2State": "none",
+      "regs": {
+        "Sp (Stack)": "0x42003ff0",
+        "z (+0x00)": "z_thunk_info",
+        "refA / refB": "0x42001040",
+        "x, y GC": "Đang bị giữ sống"
+      },
+      "asm": "; let z = expensive x y in (z, z)\n; z @ 0x42001040 [Tag 000], refA = refB = 0x42001040",
+      "stateRows": [
+        {
+          "k": "Header z (0x42001040)",
+          "v": "z_thunk_info (ptrs=2: x, y)"
+        },
+        {
+          "k": "STG Stack Sp",
+          "v": "0x42003ff0 (chỉ có case_ret_info)"
+        },
+        {
+          "k": "Tham chiếu refA, refB",
+          "v": "Cùng trỏ tới 0x42001040"
+        },
+        {
+          "k": "Nguy cơ Space Leak",
+          "v": "x, y chưa thể thu hồi khi z còn là THUNK"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Enter Thunk & đẩy stg_upd_frame (-16 B)",
+      "explanation": "Khi refA bị ép đánh giá, mã entry giảm Sp 16 byte từ 0x42003ff0 xuống 0x42003fe0 để đẩy một Update Frame chứa địa chỉ updatee = 0x42001040. Đồng thời nó nạp x và y vào thanh ghi để chuẩn bị chạy thân expensive.",
+      "zState": "ENTERING",
+      "zSlots": [
+        {
+          "off": "+0x00",
+          "label": "InfoPtr",
+          "val": "z_thunk_info",
+          "kind": "warn"
+        },
+        {
+          "off": "+0x08",
+          "label": "SMP/Ind",
+          "val": "0x0 (trống)",
+          "kind": "muted"
+        },
+        {
+          "off": "+0x10",
+          "label": "FreeVar x",
+          "val": "0x42001001 (Đã nạp)",
+          "kind": "live"
+        },
+        {
+          "off": "+0x18",
+          "label": "FreeVar y",
+          "val": "0x42001021 (Đã nạp)",
+          "kind": "live"
+        }
+      ],
+      "sp": "0x42003fe0",
+      "stackPushed": true,
+      "refATarget": "0x42001040",
+      "refBTarget": "0x42001040",
+      "whnfState": "none",
+      "tso2State": "none",
+      "regs": {
+        "Sp (Stack)": "0x42003fe0 (-16B)",
+        "[Sp + 0x00]": "stg_upd_frame_info",
+        "[Sp + 0x08]": "updatee = 0x42001040",
+        "R14 / R15": "Nạp x, y"
+      },
+      "asm": "sub rbp, 16           ; Sp: 0x42003ff0 -> 0x42003fe0\nmov [rbp], stg_upd_frame_info\nmov [rbp+8], 0x42001040 ; Lưu địa chỉ z để cập nhật sau",
+      "stateRows": [
+        {
+          "k": "Dịch chuyển Sp",
+          "v": "0x42003ff0 -> 0x42003fe0 (-16 byte)"
+        },
+        {
+          "k": "Update Frame [+0x00]",
+          "v": "stg_upd_frame_info (0x400900)"
+        },
+        {
+          "k": "Update Frame [+0x08]",
+          "v": "updatee = 0x42001040"
+        },
+        {
+          "k": "Biến tự do x, y",
+          "v": "Đã chép vào thanh ghi tính toán"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Blackholing: ghi đè stg_BLACKHOLE_info",
+      "explanation": "RTS ghi đè header tại 0x42001040 thành stg_BLACKHOLE_info và ghi chủ sở hữu 0x42003000 vào +0x08. Vì Info Table của BLACKHOLE không còn quét payload cũ (+0x10, +0x18), bộ thu gom rác lập tức giải phóng được x và y nếu hết chỗ dùng!",
+      "zState": "BLACKHOLE",
+      "zSlots": [
+        {
+          "off": "+0x00",
+          "label": "InfoPtr",
+          "val": "stg_BLACKHOLE_info",
+          "kind": "dark"
+        },
+        {
+          "off": "+0x08",
+          "label": "Owner TSO",
+          "val": "0x42003000 (TSO#1)",
+          "kind": "dark"
+        },
+        {
+          "off": "+0x10",
+          "label": "Cũ (x)",
+          "val": "GC ngừng quét!",
+          "kind": "dead"
+        },
+        {
+          "off": "+0x18",
+          "label": "Cũ (y)",
+          "val": "GC ngừng quét!",
+          "kind": "dead"
+        }
+      ],
+      "sp": "0x42003fe0",
+      "stackPushed": true,
+      "refATarget": "0x42001040",
+      "refBTarget": "0x42001040",
+      "whnfState": "evaluating",
+      "tso2State": "none",
+      "regs": {
+        "Sp (Stack)": "0x42003fe0",
+        "z (+0x00)": "stg_BLACKHOLE_info",
+        "z (+0x08)": "0x42003000",
+        "x, y GC": "Đã thả (An toàn RAM)"
+      },
+      "asm": "mov qword ptr [0x42001040], stg_BLACKHOLE_info\nmov qword ptr [0x42001048], 0x42003000 ; Khóa bởi TSO#1",
+      "stateRows": [
+        {
+          "k": "Header z (+0x00)",
+          "v": "stg_BLACKHOLE_info (ptrs=0 cho x, y)"
+        },
+        {
+          "k": "Slot +0x08",
+          "v": "0x42003000 (chỉ TSO #1 đang tính)"
+        },
+        {
+          "k": "Giải phóng Space Leak",
+          "v": "x và y tại +0x10/+0x18 không còn bị ghim"
+        },
+        {
+          "k": "Bảo vệ đồng thời",
+          "v": "Chặn <<loop>> hoặc luồng khác tính trùng"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Tính ra I# 42 (0x42001081) & cập nhật IND",
+      "explanation": "Thân hàm cấp phát I# 42 tại 0x42001080 (con trỏ thẻ 0x42001081) rồi trả về qua stg_upd_frame. RTS ghi đè 0x42001040 thành stg_IND_info trỏ indirectee = 0x42001081, pop Sp về 0x42003ff0 để refB dùng chung ngay kết quả.",
+      "zState": "IND",
+      "zSlots": [
+        {
+          "off": "+0x00",
+          "label": "InfoPtr",
+          "val": "stg_IND_info",
+          "kind": "blue"
+        },
+        {
+          "off": "+0x08",
+          "label": "Indirectee",
+          "val": "0x42001081 (I# 42)",
+          "kind": "ok"
+        },
+        {
+          "off": "+0x10",
+          "label": "(Bỏ qua)",
+          "val": "—",
+          "kind": "dead"
+        },
+        {
+          "off": "+0x18",
+          "label": "(Bỏ qua)",
+          "val": "—",
+          "kind": "dead"
+        }
+      ],
+      "sp": "0x42003ff0",
+      "stackPushed": false,
+      "refATarget": "0x42001081",
+      "refBTarget": "0x42001040 -> 0x42001081",
+      "whnfState": "nursery",
+      "tso2State": "none",
+      "regs": {
+        "Sp (Stack)": "0x42003ff0 (Pop +16B)",
+        "R1 (RBX)": "0x42001081 (Tag 001)",
+        "z (+0x00)": "stg_IND_info",
+        "z (+0x08)": "0x42001081"
+      },
+      "asm": "; stg_upd_frame_entry:\nmov qword ptr [0x42001040], stg_IND_info\nmov qword ptr [0x42001048], 0x42001081\nadd rbp, 16           ; Pop Update Frame -> 0x42003ff0",
+      "stateRows": [
+        {
+          "k": "WHNF mới (Nursery)",
+          "v": "0x42001080 (I# 42), thẻ 0x42001081"
+        },
+        {
+          "k": "Header z (+0x00)",
+          "v": "stg_IND_info (Indirection)"
+        },
+        {
+          "k": "Indirectee (+0x08)",
+          "v": "0x42001081"
+        },
+        {
+          "k": "refB đọc z",
+          "v": "Theo IND 1 bước lấy 42, 0 lần tính lại"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Minor GC bẻ thẳng con trỏ & thu hồi IND",
+      "explanation": "Ở chu kỳ Minor Copying GC, GC chép I# 42 sang To-Space (0x42010021) và bẻ thẳng mọi tham chiếu trỏ tới 0x42001040 (như refB) sang trực tiếp 0x42010021. Nhờ vậy ô nhớ 32 byte của IND tại 0x42001040 bị xóa sạch không để lại chi phí truy cập gián tiếp.",
+      "zState": "RECLAIMED",
+      "zSlots": [
+        {
+          "off": "+0x00",
+          "label": "Thu hồi",
+          "val": "Ô nhớ 32 B trống",
+          "kind": "dead"
+        },
+        {
+          "off": "+0x08",
+          "label": "Đã chuyển",
+          "val": "-> 0x42010021",
+          "kind": "dead"
+        },
+        {
+          "off": "+0x10",
+          "label": "—",
+          "val": "—",
+          "kind": "dead"
+        },
+        {
+          "off": "+0x18",
+          "label": "—",
+          "val": "—",
+          "kind": "dead"
+        }
+      ],
+      "sp": "0x42003ff0",
+      "stackPushed": false,
+      "refATarget": "0x42010021",
+      "refBTarget": "0x42010021",
+      "whnfState": "tospace",
+      "tso2State": "none",
+      "regs": {
+        "refA": "0x42010021 (Tag 001)",
+        "refB": "0x42010021 (Bẻ thẳng!)",
+        "IND 0x42001040": "Đã thu hồi (0 byte)",
+        "Chi phí đọc": "0 bước gián tiếp"
+      },
+      "asm": "; Minor GC evacuate(ptr):\n; case IND -> follow indirectee, forward to 0x42010021\n; refB := 0x42010021  (Tag = 001)",
+      "stateRows": [
+        {
+          "k": "Địa chỉ mới I# 42",
+          "v": "0x42010020 (thẻ 0x42010021)"
+        },
+        {
+          "k": "refB sau GC",
+          "v": "0x42010021 (trỏ thẳng WHNF!)"
+        },
+        {
+          "k": "Cell IND cũ",
+          "v": "0x42001040 được thu hồi hoàn toàn"
+        },
+        {
+          "k": "Hiệu quả dài hạn",
+          "v": "0% độ trễ IND sau chu kỳ Minor GC"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      document.documentElement.setAttribute("data-color-mode", "dark");
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--accent-soft", "rgba(217, 130, 84, 0.18)");
+    } else {
+      document.documentElement.removeAttribute("data-color-mode");
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.14)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.15)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.13)");
+    }
+  });
+  function notifyReady() {
+    window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+var state = { modeIdx: 0, stepIdx: 0 };
+  var SVG_NS = document.getElementById("diagram").namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) {
+      el.setAttribute(k, String(attrs[k]));
+    }
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function addArrowDefs(svg) {
+    var defs = svgEl("defs", {});
+    function mk(id, color) {
+      var m = svgEl("marker", { id: id, viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse" });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mk("arr-accent", "var(--accent)"));
+    defs.appendChild(mk("arr-ok", "var(--ok)"));
+    defs.appendChild(mk("arr-blue", "var(--blue)"));
+    defs.appendChild(mk("arr-warn", "var(--warn)"));
+    defs.appendChild(mk("arr-danger", "var(--danger)"));
+    defs.appendChild(mk("arr-muted", "var(--muted)"));
+    svg.appendChild(defs);
+  }
+
+function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addArrowDefs(svg);
+
+    // Panel 1 (Top-Left): Heap Closure z @ 0x42001040
+    var zColor = st.zState === "BLACKHOLE" || st.zState === "BLACKHOLE_CHECK" || st.zState === "BQ" ? "var(--accent)" :
+                 st.zState === "IND" ? "var(--blue)" :
+                 st.zState === "RECLAIMED" ? "var(--muted)" : "var(--warn)";
+    svg.appendChild(svgEl("rect", {
+      x: 12, y: 12, width: 266, height: 196, rx: 9,
+      fill: "var(--surface)", stroke: zColor, "stroke-width": 1.6,
+      "stroke-dasharray": st.zState === "RECLAIMED" ? "5 3" : "none"
+    }));
+    svg.appendChild(svgEl("text", { x: 22, y: 31, fill: "var(--text)", "font-size": 11.5, "font-weight": 700, class: "svg-sans" },
+      "Heap z @ 0x42001040 (32 B)"));
+    svg.appendChild(svgEl("text", { x: 268, y: 31, "text-anchor": "end", fill: zColor, "font-size": 10.5, "font-weight": 700, class: "svg-mono" },
+      st.zState));
+
+    st.zSlots.forEach(function (sl, idx) {
+      var sy = 41 + idx * 40;
+      var fill = "var(--card)";
+      var stroke = "var(--border)";
+      var txt = "var(--text)";
+      if (sl.kind === "warn") { fill = "var(--warn-soft)"; stroke = "var(--warn)"; }
+      if (sl.kind === "dark") { fill = "var(--code-bg)"; stroke = "var(--accent)"; txt = "var(--code-fg)"; }
+      if (sl.kind === "blue") { fill = "var(--blue-soft)"; stroke = "var(--blue)"; }
+      if (sl.kind === "ok") { fill = "var(--ok-soft)"; stroke = "var(--ok)"; }
+      if (sl.kind === "err") { fill = "var(--danger-soft)"; stroke = "var(--danger)"; }
+      if (sl.kind === "dead") { fill = "var(--bg)"; stroke = "var(--border)"; txt = "var(--muted)"; }
+      svg.appendChild(svgEl("rect", {
+        x: 22, y: sy, width: 246, height: 34, rx: 6,
+        fill: fill, stroke: stroke, "stroke-width": 1.2
+      }));
+      svg.appendChild(svgEl("text", { x: 29, y: sy + 21, fill: txt, "font-size": 10.2, "font-weight": 700, class: "svg-mono" },
+        sl.off + " " + sl.label));
+      svg.appendChild(svgEl("text", { x: 261, y: sy + 21, "text-anchor": "end", fill: txt, "font-size": 10.2, "font-weight": 600, class: "svg-mono" },
+        sl.val));
+    });
+
+    // Panel 2 (Top-Right): STG Stack (TSO #1)
+    svg.appendChild(svgEl("rect", {
+      x: 292, y: 12, width: 236, height: 196, rx: 9,
+      fill: "var(--surface)", stroke: st.stackPushed ? "var(--accent)" : "var(--border)", "stroke-width": st.stackPushed ? 1.6 : 1.2
+    }));
+    svg.appendChild(svgEl("text", { x: 302, y: 31, fill: "var(--text)", "font-size": 11.5, "font-weight": 700, class: "svg-sans" },
+      "STG Stack (TSO #1)"));
+    svg.appendChild(svgEl("text", { x: 518, y: 31, "text-anchor": "end", fill: "var(--accent)", "font-size": 10.5, "font-weight": 700, class: "svg-mono" },
+      "Sp=" + st.sp));
+
+    // Update Frame slot (top of stack at 0x42003FE0)
+    svg.appendChild(svgEl("rect", {
+      x: 302, y: 44, width: 216, height: 68, rx: 6,
+      fill: st.stackPushed ? "var(--accent-soft)" : "var(--bg)",
+      stroke: st.stackPushed ? "var(--accent)" : "var(--border)",
+      "stroke-width": st.stackPushed ? 1.6 : 1,
+      "stroke-dasharray": st.stackPushed ? "none" : "4 3"
+    }));
+    svg.appendChild(svgEl("text", { x: 310, y: 63, fill: st.stackPushed ? "var(--accent)" : "var(--muted)", "font-size": 10.5, "font-weight": 700, class: "svg-mono" },
+      st.stackPushed ? "0x42003FE0: stg_upd_frame" : "0x42003FE0: (Trống / Đã pop)"));
+    svg.appendChild(svgEl("text", { x: 310, y: 82, fill: st.stackPushed ? "var(--text)" : "var(--muted)", "font-size": 10.2, class: "svg-mono" },
+      st.stackPushed ? "0x42003FE8: updatee = 0x42001040" : "Chưa đẩy Update Frame"));
+    svg.appendChild(svgEl("text", { x: 310, y: 100, fill: "var(--muted)", "font-size": 9.8, class: "svg-sans" },
+      st.stackPushed ? "◄── Sp trỏ vào đỉnh khung mới" : "Stack trên Heap (TSO #1)"));
+
+    // Caller Frame slot (0x42003FF0)
+    svg.appendChild(svgEl("rect", {
+      x: 302, y: 124, width: 216, height: 48, rx: 6,
+      fill: "var(--card)", stroke: st.stackPushed ? "var(--border)" : "var(--ok)", "stroke-width": 1.2
+    }));
+    svg.appendChild(svgEl("text", { x: 310, y: 144, fill: "var(--text)", "font-size": 10.5, "font-weight": 700, class: "svg-mono" },
+      "0x42003FF0: case_ret_info"));
+    svg.appendChild(svgEl("text", { x: 310, y: 162, fill: "var(--muted)", "font-size": 10, class: "svg-sans" },
+      st.stackPushed ? "Khung chờ trả kết quả" : "◄── Sp hiện tại (trả về caller)"));
+
+    svg.appendChild(svgEl("text", { x: 410, y: 194, "text-anchor": "middle", fill: "var(--muted)", "font-size": 10, class: "svg-sans" },
+      "Stack tăng về địa chỉ thấp (Sp -= 16)"));
+
+    // Panel 3 (Bottom-Left): References / TSO #2
+    svg.appendChild(svgEl("rect", {
+      x: 12, y: 222, width: 266, height: 96, rx: 9,
+      fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.3
+    }));
+    svg.appendChild(svgEl("text", { x: 22, y: 242, fill: "var(--text)", "font-size": 11.5, "font-weight": 700, class: "svg-sans" },
+      mode.id === "call_by_need" ? "Chia sẻ (z, z) & Minor GC" : "Va chạm BLACKHOLE (TSO #1 / #2)"));
+
+    svg.appendChild(svgEl("rect", { x: 22, y: 251, width: 246, height: 26, rx: 5, fill: "var(--card)", stroke: "var(--border)" }));
+    svg.appendChild(svgEl("text", { x: 29, y: 268, fill: "var(--text)", "font-size": 10.3, "font-weight": 600, class: "svg-mono" },
+      "refA -> " + st.refATarget));
+
+    var refBColor = st.zState === "RECLAIMED" || st.tso2State === "woken" ? "var(--ok)" :
+                    (st.tso2State === "blocked" ? "var(--blue)" : "var(--text)");
+    svg.appendChild(svgEl("rect", { x: 22, y: 283, width: 246, height: 26, rx: 5, fill: "var(--card)", stroke: refBColor === "var(--text)" ? "var(--border)" : refBColor }));
+    svg.appendChild(svgEl("text", { x: 29, y: 300, fill: refBColor, "font-size": 10.3, "font-weight": 700, class: "svg-mono" },
+      mode.id === "call_by_need" ? ("refB -> " + st.refBTarget) : ("TSO#2: " + st.tso2State + " -> " + st.refBTarget)));
+
+    // Panel 4 (Bottom-Right): WHNF Result / BlockingQueue
+    var whnfStroke = st.whnfState === "nursery" || st.whnfState === "tospace" ? "var(--ok)" :
+                     (st.zState === "BQ" ? "var(--blue)" : "var(--border)");
+    var whnfFill = st.whnfState === "nursery" || st.whnfState === "tospace" ? "var(--ok-soft)" :
+                   (st.zState === "BQ" ? "var(--blue-soft)" : "var(--surface)");
+    svg.appendChild(svgEl("rect", {
+      x: 292, y: 222, width: 236, height: 96, rx: 9,
+      fill: whnfFill, stroke: whnfStroke, "stroke-width": 1.5
+    }));
+    svg.appendChild(svgEl("text", { x: 302, y: 242, fill: "var(--text)", "font-size": 11.5, "font-weight": 700, class: "svg-sans" },
+      st.zState === "BQ" ? "BlockingQueue (0x420010C0)" : "Đối tượng WHNF (I# 42)"));
+
+    var whnfLine1 = "Chưa cấp phát kết quả";
+    var whnfLine2 = "Đang chuẩn bị / đánh giá...";
+    if (st.whnfState === "evaluating") {
+      whnfLine1 = "Đang chạy expensive x y";
+      whnfLine2 = st.zState === "BQ" ? "queue = [TSO #2 @ 0x42004000]" : "x, y đã thoát khỏi Heap cell z";
+    } else if (st.whnfState === "nursery") {
+      whnfLine1 = "Nursery: 0x42001080 (I# 42)";
+      whnfLine2 = "Tagged Ptr: 0x42001081 (001)";
+    } else if (st.whnfState === "tospace") {
+      whnfLine1 = "To-Space: 0x42010020 (I# 42)";
+      whnfLine2 = "Tagged Ptr: 0x42010021 (GC dời)";
+    }
+    svg.appendChild(svgEl("text", { x: 302, y: 268, fill: "var(--text)", "font-size": 10.6, "font-weight": 700, class: "svg-mono" }, whnfLine1));
+    svg.appendChild(svgEl("text", { x: 302, y: 290, fill: "var(--muted)", "font-size": 10.3, "font-weight": 600, class: "svg-mono" }, whnfLine2));
+
+    // Connectors
+    if (st.stackPushed) {
+      svg.appendChild(svgEl("path", {
+        d: "M 302 78 L 278 58", fill: "none", stroke: "var(--accent)", "stroke-width": 2, "marker-end": "url(#arr-accent)"
+      }));
+    }
+    if (st.zState === "IND") {
+      svg.appendChild(svgEl("path", {
+        d: "M 268 98 C 282 98, 282 262, 292 262", fill: "none", stroke: "var(--ok)", "stroke-width": 2.2, "marker-end": "url(#arr-ok)"
+      }));
+    } else if (st.zState === "RECLAIMED") {
+      svg.appendChild(svgEl("path", {
+        d: "M 268 296 L 292 268", fill: "none", stroke: "var(--ok)", "stroke-width": 2.4, "marker-end": "url(#arr-ok)"
+      }));
+    } else if (st.zState === "BQ") {
+      svg.appendChild(svgEl("path", {
+        d: "M 268 98 C 282 98, 282 262, 292 262", fill: "none", stroke: "var(--blue)", "stroke-width": 2.2, "marker-end": "url(#arr-blue)"
+      }));
+    }
+
+    // Bottom Summary Banner
+    svg.appendChild(svgEl("rect", {
+      x: 12, y: 332, width: 516, height: 60, rx: 9,
+      fill: "var(--surface)", stroke: zColor, "stroke-width": 1.4
+    }));
+    var sum1 = "Call-by-Need: Mỗi Thunk tối đa tính 1 lần -> chuyển sang IND -> GC xóa dấu vết IND.";
+    var sum2 = "BLACKHOLE vừa thả free vars (chống Space Leak) vừa bắt <<loop>> / chặn luồng khác.";
+    if (st.zState === "BLACKHOLE_CHECK") {
+      sum1 = "Nếu CurrentTSO == [z+0x08] (TSO #1): ném NonTermination (<<loop>>) ngay lập tức!";
+      sum2 = "Nếu CurrentTSO != [z+0x08] (TSO #2): gắn vào BlockingQueue, ngủ 0% CPU chờ TSO #1.";
+    } else if (st.zState === "RECLAIMED") {
+      sum1 = "Minor GC bẻ thẳng refB -> 0x42010021; ô nhớ IND cũ tại 0x42001040 được thu hồi hoàn toàn.";
+      sum2 = "Tất cả lần đọc về sau đều dùng Tagged Ptr 0x42010021 (Tag 001, 0 bước gián tiếp).";
+    }
+    svg.appendChild(svgEl("text", { x: 22, y: 355, fill: "var(--text)", "font-size": 10.6, "font-weight": 700, class: "svg-sans" }, sum1));
+    svg.appendChild(svgEl("text", { x: 22, y: 376, fill: "var(--muted)", "font-size": 10.3, class: "svg-sans" }, sum2));
+  }
+
+function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = mode.steps;
+    var st = steps[state.stepIdx];
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("step-heading").textContent = "Bước " + st.step + ": " + st.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        state.stepIdx = 0;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    for (var rk in st.regs) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span");
+      pk.className = "pill-k";
+      pk.textContent = rk;
+      var pv = document.createElement("span");
+      pv.className = "pill-v";
+      pv.textContent = st.regs[rk];
+      p.appendChild(pk);
+      p.appendChild(pv);
+      pills.appendChild(p);
+    }
+
+    var asmEl = document.getElementById("asm-box");
+    asmEl.textContent = st.asm;
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    st.stateRows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th");
+      th.textContent = r.k;
+      var td = document.createElement("td");
+      td.textContent = r.v;
+      tr.appendChild(th);
+      tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    var steps = LAB_DATA.modes[state.modeIdx].steps;
+    if (state.stepIdx < steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+
+</script>
+</body>
+</html>

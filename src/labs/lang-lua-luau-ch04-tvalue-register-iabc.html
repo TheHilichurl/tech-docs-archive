@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Byte Layout TValue (16B/8B) &amp; Bộ lệnh 32-bit Register VM iABC</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 9px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">LUA 5.4 & LUAU · REGISTER VM & TVALUE LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 336" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+      <code class="code-pill" id="explain-code"></code>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Địa chỉ</th><th>Ký hiệu / Vai trò</th><th>Giá trị / Trạng thái</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Byte Layout TValue (16B/8B) & Bộ lệnh 32-bit Register VM iABC",
+  "subtitle": "Giải phẫu 16 byte TValue (Lua 5.4 vs Luau Vector inline), NaN-Boxing 8B và tách bit lệnh iABC trên Register Stack.",
+  "modes": [
+    {
+      "id": "lua54_iabc",
+      "label": "Lua 5.4: TValue 16B & iABC",
+      "note": "Lua 5.4 dùng TValue 16 B (8B value_ + 1B tt_ + 7B padding) và mã hóa 32-bit iABC (Op 7b | A 8b | k 1b | B 8b | C 8b)."
+    },
+    {
+      "id": "luau_vec",
+      "label": "Luau: Vector Inline 16B & LOP_ADD",
+      "note": "Luau tận dụng 4 B extra[0] + 4 B tt để nhúng thẳng vector 3×float32 (12 B) trong TValue 16 B mà không cần cấp phát Heap."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bố cục Byte TValue trên thanh ghi nguồn R1, R2",
+      "explanation": "Mỗi thanh ghi ảo trên stack VM là một struct TValue 16 byte liên tục tại base+0x10 và base+0x20. Cách xếp đặt trường tt và vùng trống 7 byte quyết định trực tiếp khả năng nhúng dữ liệu không qua heap.",
+      "byMode": {
+        "lua54_iabc": {
+          "title": "Lua 5.4: TValue 16B (8B value_ + 1B tt_ + 7B padding)",
+          "explanation": "Thanh ghi R1 (a=10) chứa int64 0x0A và tt_=0x03 (LUA_VNUMINT), còn R2 (b=2.5) chứa double 0x4004000000000000 và tt_=0x13 (LUA_VNUMFLT). Cả hai đều bỏ trống 7 byte padding [9..15] để giữ căn chỉnh 8 byte.",
+          "stage": "tvalue_layout",
+          "insnHex": "0x020101A2",
+          "fields": {
+            "Op": "0x22 (OP_ADD)",
+            "A": "3",
+            "k": "0",
+            "B": "1",
+            "C": "2"
+          },
+          "tvalueBytes": [
+            {
+              "off": "0..7",
+              "name": "value_ (8B)",
+              "val": "0x000000000000000A",
+              "kind": "payload"
+            },
+            {
+              "off": "8",
+              "name": "tt_ (1B)",
+              "val": "0x03 (INT)",
+              "kind": "tag"
+            },
+            {
+              "off": "9..15",
+              "name": "padding (7B)",
+              "val": "unused (7B)",
+              "kind": "pad"
+            }
+          ],
+          "regs": [
+            {
+              "r": "R1 (a)",
+              "off": "+0x10",
+              "tt": "0x03 INT",
+              "val": "10 (0x0A)",
+              "state": "src"
+            },
+            {
+              "r": "R2 (b)",
+              "off": "+0x20",
+              "tt": "0x13 FLT",
+              "val": "2.5 (0x4004..)",
+              "state": "src"
+            },
+            {
+              "r": "R3 (c)",
+              "off": "+0x30",
+              "tt": "0x00 NIL",
+              "val": "nil",
+              "state": "idle"
+            },
+            {
+              "r": "R4 (t)",
+              "off": "+0x40",
+              "tt": "0x45 TBL",
+              "val": "0x55A01000",
+              "state": "idle"
+            }
+          ],
+          "code": "R1: [value_=0x000000000000000A | tt_=0x03 | pad(7B)] | R2: [value_=0x4004000000000000 | tt_=0x13 | pad(7B)]",
+          "table": [
+            [
+              "R1 (base+0x10)",
+              "tt_ = 0x03 (LUA_VNUMINT)",
+              "0x000000000000000A (int64 = 10)"
+            ],
+            [
+              "R2 (base+0x20)",
+              "tt_ = 0x13 (LUA_VNUMFLT)",
+              "0x4004000000000000 (float64 = 2.5)"
+            ],
+            [
+              "Byte 9..15",
+              "7 byte padding",
+              "Bắt buộc căn chỉnh 8-byte struct TValue (16 B)"
+            ],
+            [
+              "BIT_ISCOLLECTABLE",
+              "Bit 6 (0x40) của tt_",
+              "Tắt (0) cho số nguyên/thực -> GC bỏ qua"
+            ]
+          ]
+        },
+        "luau_vec": {
+          "title": "Luau: Nhúng Vector 3×float32 (12B) vào TValue 16B",
+          "explanation": "Luau tổ chức TValue 16 byte thành val.v[0..1] (8 B), extra[0] (4 B) và tt (4 B) để nhét khít vector 3 chiều (x, y, z) vào đúng 12 byte đầu. Nhờ vậy v1 và v2 nằm hoàn toàn trên stack mà không tốn 1 byte Heap hay GC.",
+          "stage": "tvalue_layout",
+          "insnHex": "0x02010321",
+          "fields": {
+            "Op": "0x21 (LOP_ADD)",
+            "A": "3",
+            "k": "—",
+            "B": "1",
+            "C": "2"
+          },
+          "tvalueBytes": [
+            {
+              "off": "0..3",
+              "name": "v[0] x (4B)",
+              "val": "0x3FC00000",
+              "kind": "payload"
+            },
+            {
+              "off": "4..7",
+              "name": "v[1] y (4B)",
+              "val": "0x40000000",
+              "kind": "payload"
+            },
+            {
+              "off": "8..11",
+              "name": "extra[0] z",
+              "val": "0x40400000",
+              "kind": "extra"
+            },
+            {
+              "off": "12..15",
+              "name": "tt (4B)",
+              "val": "0x04 (VEC)",
+              "kind": "tag"
+            }
+          ],
+          "regs": [
+            {
+              "r": "R1 (v1)",
+              "off": "+0x10",
+              "tt": "0x04 VEC",
+              "val": "(1.5, 2.0, 3.0)",
+              "state": "src"
+            },
+            {
+              "r": "R2 (v2)",
+              "off": "+0x20",
+              "tt": "0x04 VEC",
+              "val": "(0.5, 4.0, -1.0)",
+              "state": "src"
+            },
+            {
+              "r": "R3 (v3)",
+              "off": "+0x30",
+              "tt": "0x00 NIL",
+              "val": "nil",
+              "state": "idle"
+            },
+            {
+              "r": "R4 (t)",
+              "off": "+0x40",
+              "tt": "0x07 TBL",
+              "val": "0x7F102000",
+              "state": "idle"
+            }
+          ],
+          "code": "R1: [v0=0x3FC00000 | v1=0x40000000 | extra0=0x40400000 | tt=0x00000004] (0 B Heap!)",
+          "table": [
+            [
+              "R1 (base+0x10)",
+              "v1 = vector(1.5, 2.0, 3.0)",
+              "[0x3FC00000, 0x40000000, 0x40400000] | tt=4"
+            ],
+            [
+              "R2 (base+0x20)",
+              "v2 = vector(0.5, 4.0, -1.0)",
+              "[0x3F000000, 0x40800000, 0xBF800000] | tt=4"
+            ],
+            [
+              "Tận dụng 4B extra",
+              "extra[0] @ offset 8..11",
+              "Biến 7B padding chết thành thành phần z (float32)"
+            ],
+            [
+              "Chi phí cấp phát",
+              "0 byte trên Heap",
+              "Value-semantic, không cần GC quét vector"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Nạp & Giải mã Bit lệnh 32-bit Register VM",
+      "explanation": "Thay vì tốn 4 lệnh PUSH/ADD/STORE như Stack VM, Register VM nén cả mã lệnh lẫn 3 chỉ số thanh ghi đích/nguồn vào một từ 32 bit duy nhất. Vòng lặp dispatch chỉ cần dịch bit một lần để trỏ thẳng tới R3, R1 và R2.",
+      "byMode": {
+        "lua54_iabc": {
+          "title": "Lua 5.4: Tách bit iABC từ 0x020101A2",
+          "explanation": "Từ máy 0x020101A2 được tách thành Op[6:0]=0x22 (OP_ADD), A[14:7]=3, k[15]=0, B[23:16]=1 và C[31:24]=2. Cờ k=0 báo cho VM lấy cả hai toán hạng từ mảng thanh ghi R(1) và R(2) thay vì bảng hằng K.",
+          "stage": "decode_insn",
+          "insnHex": "0x020101A2",
+          "fields": {
+            "Op": "0x22 (OP_ADD)",
+            "A": "3",
+            "k": "0",
+            "B": "1",
+            "C": "2"
+          },
+          "tvalueBytes": [
+            {
+              "off": "0..6",
+              "name": "Op (7b)",
+              "val": "0x22 (34)",
+              "kind": "tag"
+            },
+            {
+              "off": "7..14",
+              "name": "A (8b)",
+              "val": "3 (R3)",
+              "kind": "payload"
+            },
+            {
+              "off": "15",
+              "name": "k (1b)",
+              "val": "0 (reg)",
+              "kind": "extra"
+            },
+            {
+              "off": "16..31",
+              "name": "B=1 | C=2",
+              "val": "R1, R2",
+              "kind": "payload"
+            }
+          ],
+          "regs": [
+            {
+              "r": "R1 (a)",
+              "off": "+0x10",
+              "tt": "0x03 INT",
+              "val": "10 (0x0A)",
+              "state": "src"
+            },
+            {
+              "r": "R2 (b)",
+              "off": "+0x20",
+              "tt": "0x13 FLT",
+              "val": "2.5 (0x4004..)",
+              "state": "src"
+            },
+            {
+              "r": "R3 (c)",
+              "off": "+0x30",
+              "tt": "0x00 NIL",
+              "val": "target A=3",
+              "state": "target"
+            },
+            {
+              "r": "R4 (t)",
+              "off": "+0x40",
+              "tt": "0x45 TBL",
+              "val": "0x55A01000",
+              "state": "idle"
+            }
+          ],
+          "code": "word = (2<<24)|(1<<16)|(0<<15)|(3<<7)|0x22 = 0x020101A2 -> OP_ADD R3, R1, R2",
+          "table": [
+            [
+              "Từ lệnh 32-bit",
+              "0x020101A2",
+              "1 lệnh thay cho 4 lệnh LOAD/LOAD/ADD/STORE"
+            ],
+            [
+              "Op [6:0] (7 bit)",
+              "0x22 (34)",
+              "OP_ADD: R(A) := R(B) + R(C)"
+            ],
+            [
+              "A [14:7] & k [15]",
+              "A = 3, k = 0",
+              "Ghi đích R(3); k=0 không bật cờ hằng số"
+            ],
+            [
+              "B [23:16] & C [31:24]",
+              "B = 1, C = 2",
+              "Đọc trực tiếp R(1) và R(2) trên stack"
+            ]
+          ]
+        },
+        "luau_vec": {
+          "title": "Luau: Giải mã Byte-Aligned ABC từ 0x02010321",
+          "explanation": "Luau căn chỉnh mỗi trường đúng 8 bit (Op[7:0]=0x21, A[15:8]=3, B[23:16]=1, C[31:24]=2) tạo thành từ lệnh 0x02010321. Thiết kế tròn byte giúp trình thông dịch đọc trực tiếp từng byte bằng phép dịch bit 8/16/24 tối giản.",
+          "stage": "decode_insn",
+          "insnHex": "0x02010321",
+          "fields": {
+            "Op": "0x21 (LOP_ADD)",
+            "A": "3",
+            "k": "—",
+            "B": "1",
+            "C": "2"
+          },
+          "tvalueBytes": [
+            {
+              "off": "0..7",
+              "name": "Op (8b)",
+              "val": "0x21 (ADD)",
+              "kind": "tag"
+            },
+            {
+              "off": "8..15",
+              "name": "A (8b)",
+              "val": "3 (R3)",
+              "kind": "payload"
+            },
+            {
+              "off": "16..23",
+              "name": "B (8b)",
+              "val": "1 (R1)",
+              "kind": "extra"
+            },
+            {
+              "off": "24..31",
+              "name": "C (8b)",
+              "val": "2 (R2)",
+              "kind": "payload"
+            }
+          ],
+          "regs": [
+            {
+              "r": "R1 (v1)",
+              "off": "+0x10",
+              "tt": "0x04 VEC",
+              "val": "(1.5, 2.0, 3.0)",
+              "state": "src"
+            },
+            {
+              "r": "R2 (v2)",
+              "off": "+0x20",
+              "tt": "0x04 VEC",
+              "val": "(0.5, 4.0, -1.0)",
+              "state": "src"
+            },
+            {
+              "r": "R3 (v3)",
+              "off": "+0x30",
+              "tt": "0x00 NIL",
+              "val": "target A=3",
+              "state": "target"
+            },
+            {
+              "r": "R4 (t)",
+              "off": "+0x40",
+              "tt": "0x07 TBL",
+              "val": "0x7F102000",
+              "state": "idle"
+            }
+          ],
+          "code": "word = (2<<24)|(1<<16)|(3<<8)|0x21 = 0x02010321 -> LOP_ADD R3, R1, R2",
+          "table": [
+            [
+              "Từ lệnh 32-bit",
+              "0x02010321",
+              "Byte-aligned: mỗi trường chẵn 1 byte"
+            ],
+            [
+              "Op [7:0] (8 bit)",
+              "0x21",
+              "LOP_ADD (tách riêng với LOP_ADDK cho hằng)"
+            ],
+            [
+              "A [15:8] (8 bit)",
+              "3",
+              "Đích ghi R(3) tại base+0x30"
+            ],
+            [
+              "B [23:16] & C [31:24]",
+              "B = 1, C = 2",
+              "Toán hạng R(1) và R(2)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Kiểm tra Thẻ tt & Rẽ nhánh Fast-Path của VM",
+      "explanation": "Trước khi tính toán, VM đọc thẻ kiểu tại byte tag của R1 và R2 để chọn đường thực thi phù hợp mà không đụng tới metatable. Tùy hai thẻ là int/float hay cùng là vector, VM ép kiểu hoặc cộng thẳng trên thanh ghi.",
+      "byMode": {
+        "lua54_iabc": {
+          "title": "Lua 5.4: Phát hiện int64 + float64 -> Ép kiểu 10 sang 10.0",
+          "explanation": "OP_ADD kiểm tra thấy R1.tt_=0x03 (INT) và R2.tt_=0x13 (FLT), vì khác subtype nên không đi nhánh cộng nguyên thuần túy. VM chuyển R1 thành double 10.0 (0x4024000000000000) trong thanh ghi tạm CPU mà không gọi __add.",
+          "stage": "tag_dispatch",
+          "insnHex": "0x020101A2",
+          "fields": {
+            "Op": "0x22 (OP_ADD)",
+            "A": "3",
+            "k": "0",
+            "B": "1",
+            "C": "2"
+          },
+          "tvalueBytes": [
+            {
+              "off": "R1.tt_",
+              "name": "0x03 (INT)",
+              "val": "-> 10.0",
+              "kind": "extra"
+            },
+            {
+              "off": "R2.tt_",
+              "name": "0x13 (FLT)",
+              "val": "2.5",
+              "kind": "tag"
+            },
+            {
+              "off": "ALU",
+              "name": "10.0 + 2.5",
+              "val": "12.5 f64",
+              "kind": "payload"
+            },
+            {
+              "off": "__add",
+              "name": "Metamethod",
+              "val": "Skipped",
+              "kind": "pad"
+            }
+          ],
+          "regs": [
+            {
+              "r": "R1 (a)",
+              "off": "+0x10",
+              "tt": "0x03 INT",
+              "val": "10 -> 10.0 (tmp)",
+              "state": "src"
+            },
+            {
+              "r": "R2 (b)",
+              "off": "+0x20",
+              "tt": "0x13 FLT",
+              "val": "2.5 (double)",
+              "state": "src"
+            },
+            {
+              "r": "R3 (c)",
+              "off": "+0x30",
+              "tt": "0x00 NIL",
+              "val": "chuẩn bị ghi...",
+              "state": "target"
+            },
+            {
+              "r": "R4 (t)",
+              "off": "+0x40",
+              "tt": "0x45 TBL",
+              "val": "0x55A01000",
+              "state": "idle"
+            }
+          ],
+          "code": "ttisinteger(R1) && ttisfloat(R2) -> n1 = (double)10 (0x4024000000000000); n2 = 2.5 -> fadd",
+          "table": [
+            [
+              "R1.tt_ & R2.tt_",
+              "0x03 (INT) vs 0x13 (FLT)",
+              "Không trùng subtype -> rẽ nhánh float"
+            ],
+            [
+              "Ép kiểu tạm",
+              "10 -> 0x4024000000000000",
+              "Chuyển int64 sang IEEE-754 double 10.0"
+            ],
+            [
+              "Metamethod __add",
+              "Không kích hoạt",
+              "Cả hai đều là số nguyên thủy (luaT_trybinTM bỏ qua)"
+            ],
+            [
+              "Với --!native Luau",
+              "Không áp dụng Lua 5.4",
+              "Lua 5.4 luôn kiểm tra thẻ tt_ động mỗi lệnh"
+            ]
+          ]
+        },
+        "luau_vec": {
+          "title": "Luau: Fast-Path cùng tt == LUA_TVECTOR (0x04)",
+          "explanation": "LOP_ADD kiểm tra R1.tt == 4 và R2.tt == 4 nên kích hoạt ngay fast-path vector mà không tra cứu metatable hay chạm vào bộ cấp phát GC. Nếu bật --!native, Luau IR giữ thẳng 3 float32 trong thanh ghi XMM/SIMD.",
+          "stage": "tag_dispatch",
+          "insnHex": "0x02010321",
+          "fields": {
+            "Op": "0x21 (LOP_ADD)",
+            "A": "3",
+            "k": "—",
+            "B": "1",
+            "C": "2"
+          },
+          "tvalueBytes": [
+            {
+              "off": "R1.tt",
+              "name": "0x04 (VEC)",
+              "val": "x,y,z f32",
+              "kind": "tag"
+            },
+            {
+              "off": "R2.tt",
+              "name": "0x04 (VEC)",
+              "val": "x,y,z f32",
+              "kind": "tag"
+            },
+            {
+              "off": "SIMD",
+              "name": "3×f32 add",
+              "val": "12B inline",
+              "kind": "payload"
+            },
+            {
+              "off": "GC/MT",
+              "name": "Barrier/MT",
+              "val": "0 overhead",
+              "kind": "pad"
+            }
+          ],
+          "regs": [
+            {
+              "r": "R1 (v1)",
+              "off": "+0x10",
+              "tt": "0x04 VEC",
+              "val": "(1.5, 2.0, 3.0)",
+              "state": "src"
+            },
+            {
+              "r": "R2 (v2)",
+              "off": "+0x20",
+              "tt": "0x04 VEC",
+              "val": "(0.5, 4.0, -1.0)",
+              "state": "src"
+            },
+            {
+              "r": "R3 (v3)",
+              "off": "+0x30",
+              "tt": "0x00 NIL",
+              "val": "chuẩn bị ghi...",
+              "state": "target"
+            },
+            {
+              "r": "R4 (t)",
+              "off": "+0x40",
+              "tt": "0x07 TBL",
+              "val": "0x7F102000",
+              "state": "idle"
+            }
+          ],
+          "code": "if (ttisvector(ra) && ttisvector(rb)) -> v3 = (1.5+0.5, 2.0+4.0, 3.0-1.0) // No GC, no __add",
+          "table": [
+            [
+              "R1.tt & R2.tt",
+              "0x04 == 0x04 (VEC)",
+              "Khớp fast-path vector nội tuyến"
+            ],
+            [
+              "Kiểm tra GC",
+              "iscollectable(4) == 0",
+              "Không phát sinh đối tượng Heap mới"
+            ],
+            [
+              "Metamethod __add",
+              "Bỏ qua hoàn toàn",
+              "Chỉ nhảy fallback nếu một bên không phải vector"
+            ],
+            [
+              "Tối ưu --!native",
+              "Kiểu vector tĩnh",
+              "Có thể hạ xuống lệnh SIMD xmm không cần tag check lặp"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Ghi kết quả trực tiếp vào TValue đích R3",
+      "explanation": "Kết quả được ghi thẳng vào ô TValue thứ 3 trên ngăn xếp VM tại base+0x30 kèm thẻ kiểu mới. Không có thao tác pop hai toán hạng hay push kết quả trung gian nào như kiến trúc Stack VM.",
+      "byMode": {
+        "lua54_iabc": {
+          "title": "Lua 5.4: Ghi R3 = 12.5 (0x4029000000000000), tt_ = 0x13",
+          "explanation": "VM ghi chuỗi byte IEEE-754 double 0x4029000000000000 vào value_ của R3 (base+0x30) và đặt thẻ tt_ = 0x13 (LUA_VNUMFLT). Thanh ghi R1 và R2 vẫn giữ nguyên giá trị để các lệnh sau tái sử dụng.",
+          "stage": "write_dest",
+          "insnHex": "0x020101A2",
+          "fields": {
+            "Op": "0x22 (OP_ADD)",
+            "A": "3",
+            "k": "0",
+            "B": "1",
+            "C": "2"
+          },
+          "tvalueBytes": [
+            {
+              "off": "0..7",
+              "name": "value_ (8B)",
+              "val": "0x4029000000000000",
+              "kind": "payload"
+            },
+            {
+              "off": "8",
+              "name": "tt_ (1B)",
+              "val": "0x13 (FLT)",
+              "kind": "tag"
+            },
+            {
+              "off": "9..15",
+              "name": "padding (7B)",
+              "val": "unused (7B)",
+              "kind": "pad"
+            }
+          ],
+          "regs": [
+            {
+              "r": "R1 (a)",
+              "off": "+0x10",
+              "tt": "0x03 INT",
+              "val": "10 (0x0A)",
+              "state": "idle"
+            },
+            {
+              "r": "R2 (b)",
+              "off": "+0x20",
+              "tt": "0x13 FLT",
+              "val": "2.5 (0x4004..)",
+              "state": "idle"
+            },
+            {
+              "r": "R3 (c)",
+              "off": "+0x30",
+              "tt": "0x13 FLT",
+              "val": "12.5 (0x4029..)",
+              "state": "done"
+            },
+            {
+              "r": "R4 (t)",
+              "off": "+0x40",
+              "tt": "0x45 TBL",
+              "val": "0x55A01000",
+              "state": "idle"
+            }
+          ],
+          "code": "R3 @ base+0x30 <- value_=0x4029000000000000 (12.5), tt_=0x13 (LUA_VNUMFLT)",
+          "table": [
+            [
+              "R3 (base+0x30)",
+              "tt_ = 0x13 (LUA_VNUMFLT)",
+              "0x4029000000000000 (double = 12.5)"
+            ],
+            [
+              "R1 & R2 sau lệnh",
+              "Vẫn giữ nguyên",
+              "Không bị POP mất khỏi thanh ghi"
+            ],
+            [
+              "Tổng số lệnh VM",
+              "1 lệnh (OP_ADD)",
+              "Tiết kiệm 75% số lần dispatch so với Stack VM"
+            ],
+            [
+              "Heap cấp phát thêm",
+              "0 byte",
+              "Hoàn toàn trên TValue stack frame"
+            ]
+          ]
+        },
+        "luau_vec": {
+          "title": "Luau: Ghi R3 = vector(2.0, 6.0, 2.0) trực tiếp lên Stack",
+          "explanation": "Ba thành phần float32 được ghi thẳng vào R3 tại base+0x30: v[0]=0x40000000 (2.0), v[1]=0x40C00000 (6.0), extra[0]=0x40000000 (2.0) và tt=4. Thao tác cộng 1 triệu vector không tạo ra dù chỉ 1 đối tượng rác cho GC.",
+          "stage": "write_dest",
+          "insnHex": "0x02010321",
+          "fields": {
+            "Op": "0x21 (LOP_ADD)",
+            "A": "3",
+            "k": "—",
+            "B": "1",
+            "C": "2"
+          },
+          "tvalueBytes": [
+            {
+              "off": "0..3",
+              "name": "v[0] = 2.0",
+              "val": "0x40000000",
+              "kind": "payload"
+            },
+            {
+              "off": "4..7",
+              "name": "v[1] = 6.0",
+              "val": "0x40C00000",
+              "kind": "payload"
+            },
+            {
+              "off": "8..11",
+              "name": "extra = 2.0",
+              "val": "0x40000000",
+              "kind": "extra"
+            },
+            {
+              "off": "12..15",
+              "name": "tt (4B)",
+              "val": "0x04 (VEC)",
+              "kind": "tag"
+            }
+          ],
+          "regs": [
+            {
+              "r": "R1 (v1)",
+              "off": "+0x10",
+              "tt": "0x04 VEC",
+              "val": "(1.5, 2.0, 3.0)",
+              "state": "idle"
+            },
+            {
+              "r": "R2 (v2)",
+              "off": "+0x20",
+              "tt": "0x04 VEC",
+              "val": "(0.5, 4.0, -1.0)",
+              "state": "idle"
+            },
+            {
+              "r": "R3 (v3)",
+              "off": "+0x30",
+              "tt": "0x04 VEC",
+              "val": "(2.0, 6.0, 2.0)",
+              "state": "done"
+            },
+            {
+              "r": "R4 (t)",
+              "off": "+0x40",
+              "tt": "0x07 TBL",
+              "val": "0x7F102000",
+              "state": "idle"
+            }
+          ],
+          "code": "R3 @ base+0x30 <- [0x40000000, 0x40C00000, 0x40000000] | tt=4 (vector 2,6,2)",
+          "table": [
+            [
+              "R3 (base+0x30)",
+              "vector(2.0, 6.0, 2.0)",
+              "[0x40000000, 0x40C00000, 0x40000000] | tt=4"
+            ],
+            [
+              "Áp lực Heap / GC",
+              "0 đối tượng Heap",
+              "Tránh hoàn toàn userdata allocation như Lua 5.4"
+            ],
+            [
+              "Tổng kích thước R3",
+              "16 byte khít 100%",
+              "Không lãng phí byte padding"
+            ],
+            [
+              "Tương thích ABI",
+              "2 × 8-byte word",
+              "Nạp/lưu hiệu quả trên CPU 64-bit"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Con trỏ GC (tt_=0x45) & Đối chiếu LuaJIT NaN-Boxing (8B)",
+      "explanation": "Khi thanh ghi R4 giữ một Table*, Lua 5.4 bật bit BIT_ISCOLLECTABLE (0x40 | 0x05 = 0x45) để GC biết cần lần theo value_ tới heap. Ngược lại LuaJIT nén cả thẻ lẫn con trỏ 47-bit vào 8 byte NaN-Boxing nhưng vướng giới hạn không gian địa chỉ mới.",
+      "byMode": {
+        "lua54_iabc": {
+          "title": "Lua 5.4 (16B Khả chuyển) vs LuaJIT NaN-Boxing (8B)",
+          "explanation": "Trong R4, tt_ = 0x45 (bit 6 bật) báo cho GC đọc con trỏ Table* 0x55A01000. So với LuaJIT NaN-Boxing (8 B: nhét tag vào bit NaN của IEEE-754 và chỉ giữ 47 bit địa chỉ), thiết kế 16 B của Lua 5.4 hoàn toàn khả chuyển kể cả trên Intel LA57 (57-bit) hay ARM64 TBI.",
+          "stage": "nan_compare",
+          "insnHex": "0x020101A2",
+          "fields": {
+            "Op": "0x22 (OP_ADD)",
+            "A": "3",
+            "k": "0",
+            "B": "1",
+            "C": "2"
+          },
+          "tvalueBytes": [
+            {
+              "off": "0..7",
+              "name": "GCObject* ptr",
+              "val": "0x000055A01000",
+              "kind": "payload"
+            },
+            {
+              "off": "8",
+              "name": "tt_ = 0x45",
+              "val": "0x40|0x05 TBL",
+              "kind": "tag"
+            },
+            {
+              "off": "9..15",
+              "name": "vs LuaJIT 8B",
+              "val": "NaN-Box 47b",
+              "kind": "extra"
+            }
+          ],
+          "regs": [
+            {
+              "r": "R1 (a)",
+              "off": "+0x10",
+              "tt": "0x03 INT",
+              "val": "10",
+              "state": "idle"
+            },
+            {
+              "r": "R2 (b)",
+              "off": "+0x20",
+              "tt": "0x13 FLT",
+              "val": "2.5",
+              "state": "idle"
+            },
+            {
+              "r": "R3 (c)",
+              "off": "+0x30",
+              "tt": "0x13 FLT",
+              "val": "12.5",
+              "state": "idle"
+            },
+            {
+              "r": "R4 (t)",
+              "off": "+0x40",
+              "tt": "0x45 TBL",
+              "val": "-> Table 0x55A01000",
+              "state": "target"
+            }
+          ],
+          "code": "Lua 5.4: 16B ANSI C safe | LuaJIT NaN-Box: [Sign|Exp=0x7FF|Tag|47-bit Ptr] = 8B (VA <= 47b)",
+          "table": [
+            [
+              "R4 (Lua 5.4 Table*)",
+              "tt_ = 0x45 (0x40|0x05)",
+              "BIT_ISCOLLECTABLE=1 -> GC quét 0x55A01000"
+            ],
+            [
+              "LuaJIT NaN-Boxing",
+              "8 byte (giảm 50% RAM)",
+              "Nén tag + con trỏ 47-bit vào vùng payload NaN"
+            ],
+            [
+              "Nhược điểm NaN-Boxing",
+              "Không có int64 gốc",
+              "Phải giải mã bitmask, đụng trần Intel LA57 57-bit"
+            ],
+            [
+              "Đánh đổi Lua 5.4 / Luau",
+              "16 byte TValue",
+              "Khả chuyển C chuẩn + int64 (Lua) / vector (Luau)"
+            ]
+          ]
+        },
+        "luau_vec": {
+          "title": "Luau (16B Vector + 8B Ptr) vs Lua 5.4 & LuaJIT",
+          "explanation": "Với Table* ở R4, Luau lưu con trỏ 8 byte ở nửa đầu, bỏ trống 4 byte unused và ghi tt = 0x07 (LUA_TTABLE) ở 4 byte cuối. Giữ cùng kích thước 16 B nhưng loại bỏ int64 riêng và tận dụng extra[0] cho vector là đánh đổi cốt lõi của Luau.",
+          "stage": "nan_compare",
+          "insnHex": "0x02010321",
+          "fields": {
+            "Op": "0x21 (LOP_ADD)",
+            "A": "3",
+            "k": "—",
+            "B": "1",
+            "C": "2"
+          },
+          "tvalueBytes": [
+            {
+              "off": "0..7",
+              "name": "GCObject* ptr",
+              "val": "0x00007F102000",
+              "kind": "payload"
+            },
+            {
+              "off": "8..11",
+              "name": "unused (4B)",
+              "val": "(cho Table/f64)",
+              "kind": "pad"
+            },
+            {
+              "off": "12..15",
+              "name": "tt (4B)",
+              "val": "0x07 (TABLE)",
+              "kind": "tag"
+            }
+          ],
+          "regs": [
+            {
+              "r": "R1 (v1)",
+              "off": "+0x10",
+              "tt": "0x04 VEC",
+              "val": "(1.5, 2.0, 3.0)",
+              "state": "idle"
+            },
+            {
+              "r": "R2 (v2)",
+              "off": "+0x20",
+              "tt": "0x04 VEC",
+              "val": "(0.5, 4.0, -1.0)",
+              "state": "idle"
+            },
+            {
+              "r": "R3 (v3)",
+              "off": "+0x30",
+              "tt": "0x04 VEC",
+              "val": "(2.0, 6.0, 2.0)",
+              "state": "idle"
+            },
+            {
+              "r": "R4 (t)",
+              "off": "+0x40",
+              "tt": "0x07 TBL",
+              "val": "-> Table 0x7F102000",
+              "state": "target"
+            }
+          ],
+          "code": "Luau Table TValue: [GCObject* 8B | unused 4B | tt=0x07 4B] | Vector dùng đủ cả 16 B",
+          "table": [
+            [
+              "R4 (Luau Table*)",
+              "tt = 0x07 (LUA_TTABLE)",
+              "Con trỏ 8B ở [0..7], unused ở [8..11], tt ở [12..15]"
+            ],
+            [
+              "So với Lua 5.4",
+              "Cùng 16 B TValue",
+              "Luau không tách int64; đổi chỗ tt xuống cuối để chứa vector"
+            ],
+            [
+              "So với LuaJIT 8B",
+              "Gấp đôi TValue (16B vs 8B)",
+              "Nhưng vector 3D không cần Heap & an toàn trên LA57/ARM64"
+            ],
+            [
+              "Tổng kết thiết kế",
+              "3 triết lý đánh đổi",
+              "Khả chuyển (5.4) · 3D Game/Vector (Luau) · Băng thông (LuaJIT)"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function trunc(s, n) {
+  const str = String(s ?? "");
+  return str.length > n ? str.slice(0, n - 1) + "…" : str;
+}
+
+function renderSvg(svg, mode, step, st) {
+  const isLua54 = mode.id === "lua54_iabc";
+  const fields = st.fields || {};
+  const bytes = st.tvalueBytes || [];
+  const regs = st.regs || [];
+
+  // Instruction Bitfield strip
+  let insnSvg = "";
+  if (isLua54) {
+    const segs = [
+      { lbl: "C [31:24]", val: "C=" + fields.C, x: 18, w: 94, hi: st.stage === "decode_insn" },
+      { lbl: "B [23:16]", val: "B=" + fields.B, x: 116, w: 94, hi: st.stage === "decode_insn" },
+      { lbl: "k [15]", val: "k=" + fields.k, x: 214, w: 46, hi: st.stage === "decode_insn" },
+      { lbl: "A [14:7]", val: "A=" + fields.A, x: 264, w: 86, hi: st.stage === "decode_insn" || st.stage === "write_dest" },
+      { lbl: "Op [6:0]", val: "0x22 ADD", x: 354, w: 88, hi: st.stage === "decode_insn" || st.stage === "tag_dispatch" }
+    ];
+    insnSvg = segs.map((s) => `
+      <rect x="${s.x}" y="72" width="${s.w}" height="38" rx="5" fill="${s.hi ? "var(--accent-soft)" : "var(--card)"}" stroke="${s.hi ? "var(--accent)" : "var(--border)"}" stroke-width="${s.hi ? "1.4" : "1"}"/>
+      <text x="${s.x + s.w / 2}" y="87" font-size="8.6" text-anchor="middle" fill="var(--muted)">${esc(s.lbl)}</text>
+      <text x="${s.x + s.w / 2}" y="102" font-size="10" font-weight="700" text-anchor="middle" fill="${s.hi ? "var(--accent)" : "var(--text)"}">${esc(s.val)}</text>
+    `).join("");
+  } else {
+    const segs = [
+      { lbl: "C [31:24]", val: "C=" + fields.C, x: 18, w: 103, hi: st.stage === "decode_insn" },
+      { lbl: "B [23:16]", val: "B=" + fields.B, x: 125, w: 103, hi: st.stage === "decode_insn" },
+      { lbl: "A [15:8]", val: "A=" + fields.A, x: 232, w: 103, hi: st.stage === "decode_insn" || st.stage === "write_dest" },
+      { lbl: "Op [7:0]", val: "0x21 LOP_ADD", x: 339, w: 103, hi: st.stage === "decode_insn" || st.stage === "tag_dispatch" }
+    ];
+    insnSvg = segs.map((s) => `
+      <rect x="${s.x}" y="72" width="${s.w}" height="38" rx="5" fill="${s.hi ? "var(--accent-soft)" : "var(--card)"}" stroke="${s.hi ? "var(--accent)" : "var(--border)"}" stroke-width="${s.hi ? "1.4" : "1"}"/>
+      <text x="${s.x + s.w / 2}" y="87" font-size="8.8" text-anchor="middle" fill="var(--muted)">${esc(s.lbl)}</text>
+      <text x="${s.x + s.w / 2}" y="102" font-size="9.8" font-weight="700" text-anchor="middle" fill="${s.hi ? "var(--accent)" : "var(--text)"}">${esc(s.val)}</text>
+    `).join("");
+  }
+
+  // TValue 16B Byte Layout strip
+  let tvSvg = "";
+  const tvWidths = bytes.length === 3 ? [208, 90, 118] : [103, 103, 103, 103];
+  let curX = 18;
+  tvSvg = bytes.map((b, i) => {
+    const w = tvWidths[i] || 103;
+    const x = curX;
+    curX += w + 4;
+    let fill = "var(--card)";
+    let stroke = "var(--border)";
+    let vClr = "var(--text)";
+    if (b.kind === "tag") { fill = "var(--accent-soft)"; stroke = "var(--accent)"; vClr = "var(--accent)"; }
+    if (b.kind === "extra") { fill = "var(--ok-bg)"; stroke = "var(--ok-fg)"; vClr = "var(--ok-fg)"; }
+    if (b.kind === "pad") { fill = "var(--warn-bg)"; stroke = "var(--border)"; vClr = "var(--muted)"; }
+    return `
+      <rect x="${x}" y="152" width="${w}" height="44" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>
+      <text x="${x + w / 2}" y="166" font-size="8.5" text-anchor="middle" fill="var(--muted)">[${esc(b.off)}] ${esc(trunc(b.name, 14))}</text>
+      <text x="${x + w / 2}" y="185" font-size="9.4" font-weight="700" text-anchor="middle" fill="${vClr}">${esc(trunc(b.val, 18))}</text>
+    `;
+  }).join("");
+
+  // Register Stack Cards
+  const regSvg = regs.map((rg, i) => {
+    const x = 18 + i * 107;
+    let fill = "var(--surface)";
+    let stroke = "var(--border)";
+    let titleClr = "var(--text)";
+    if (rg.state === "src") { fill = "var(--accent-soft)"; stroke = "var(--accent)"; titleClr = "var(--accent)"; }
+    if (rg.state === "target") { fill = "var(--warn-bg)"; stroke = "var(--warn-fg)"; titleClr = "var(--warn-fg)"; }
+    if (rg.state === "done") { fill = "var(--ok-bg)"; stroke = "var(--ok-fg)"; titleClr = "var(--ok-fg)"; }
+    return `
+      <rect x="${x}" y="238" width="103" height="52" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${rg.state === "idle" ? "1" : "1.5"}"/>
+      <text x="${x + 7}" y="253" font-size="9.6" font-weight="700" fill="${titleClr}">${esc(rg.r)}</text>
+      <text x="${x + 96}" y="253" font-size="8.2" text-anchor="end" fill="var(--muted)">${esc(rg.off)}</text>
+      <text x="${x + 7}" y="267" font-size="8.8" font-weight="700" fill="var(--muted)">${esc(rg.tt)}</text>
+      <text x="${x + 7}" y="282" font-size="8.6" fill="var(--text)">${esc(trunc(rg.val, 15))}</text>
+    `;
+  }).join("");
+
+  svg.innerHTML = `
+    <rect x="10" y="8" width="440" height="28" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1"/>
+    <text x="18" y="26" font-size="10.2" font-weight="700" fill="var(--accent)">${isLua54 ? "Lua 5.4 · iABC 32-bit + TValue 16B" : "Luau · Byte-Aligned ABC + Vector 16B"}</text>
+    <text x="442" y="26" font-size="10" font-weight="700" text-anchor="end" fill="var(--text)">Word: ${esc(st.insnHex)}</text>
+
+    <!-- Instruction -->
+    <rect x="10" y="44" width="440" height="74" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="18" y="61" font-size="10" font-weight="700" fill="var(--text)">[1] Giải mã Lệnh 32-bit Register VM</text>
+    <text x="442" y="61" font-size="9.4" font-weight="700" text-anchor="end" fill="var(--accent)">${esc(fields.Op || "")}</text>
+    ${insnSvg}
+
+    <!-- TValue Layout -->
+    <rect x="10" y="126" width="440" height="80" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="18" y="143" font-size="10" font-weight="700" fill="var(--text)">[2] Bố cục Byte trong 16-Byte TValue (64-bit)</text>
+    <text x="442" y="143" font-size="9" text-anchor="end" fill="var(--muted)">offset 0..15</text>
+    ${tvSvg}
+
+    <!-- Registers -->
+    <rect x="10" y="214" width="440" height="82" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="18" y="230" font-size="10" font-weight="700" fill="var(--text)">[3] Cửa sổ Thanh ghi Stack (16 B / TValue)</text>
+    <text x="442" y="230" font-size="9" text-anchor="end" fill="var(--muted)">Không cần PUSH/POP</text>
+    ${regSvg}
+
+    <!-- Bottom Pill -->
+    <rect x="10" y="302" width="440" height="26" rx="6" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1"/>
+    <text x="18" y="319" font-size="9.3" fill="var(--code-fg)">${esc(trunc(st.code, 68))}</text>
+  `;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const explainCode = document.getElementById("explain-code");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+    explainCode.textContent = st.code || "";
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

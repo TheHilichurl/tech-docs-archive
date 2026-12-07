@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Giải phẫu JWS &amp; Nhầm lẫn Thuật toán JWT</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #1F6E4A;
+  --ok-soft: rgba(31, 110, 74, 0.13);
+  --warn: #9A5B13;
+  --warn-soft: rgba(154, 91, 19, 0.13);
+  --err: #B42318;
+  --err-soft: rgba(180, 35, 24, 0.13);
+  --chip-bg: rgba(38, 33, 27, 0.06);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-color-mode="dark"] {
+  --ok: #4ADE80;
+  --ok-soft: rgba(74, 222, 128, 0.15);
+  --warn: #FBBF24;
+  --warn-soft: rgba(251, 191, 36, 0.15);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.15);
+  --chip-bg: rgba(255, 255, 255, 0.08);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header, .card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.lab-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.mode-summary {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.step-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.step-nav-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-btn.primary:hover:not(:disabled) {
+  opacity: 0.92;
+  color: #FFFFFF;
+}
+.step-badge {
+  min-height: 42px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.step-dots {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.step-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.step-dot.active {
+  background: var(--accent);
+  transform: scale(1.2);
+}
+.step-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.step-heading {
+  margin: 0 0 5px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.svg-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+}
+.kpi-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.kpi-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.kpi-val {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-top: 2px;
+  color: var(--text);
+  word-break: break-word;
+}
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+table.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+table.state-table th,
+table.state-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+table.state-table th {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--chip-bg);
+}
+.row-active td {
+  background: var(--chip-bg);
+  font-weight: 700;
+}
+.pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+}
+.pill-ok { background: var(--ok-soft); color: var(--ok); }
+.pill-warn { background: var(--warn-soft); color: var(--warn); }
+.pill-err { background: var(--err-soft); color: var(--err); }
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; gap: 9px; }
+  .lab-title { font-size: 15.5px; }
+  .ctrl-btn { padding: 8px 9px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <div class="lab-kicker">OWASP WSTG · Ch.03 · WSTG-SESS-10</div>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <section class="mode-bar" id="mode-bar" aria-label="Chọn kịch bản"></section>
+  <div class="mode-summary" id="mode-summary"></div>
+
+  <section class="card">
+    <div class="step-controls">
+      <div class="step-nav-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+        <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+      </div>
+      <div class="step-dots" id="step-dots" aria-hidden="true"></div>
+    </div>
+    <div class="step-box">
+      <h2 class="step-heading" id="step-title"></h2>
+      <p class="step-exp" id="step-exp"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="svg-wrap" id="svg-stage"></div>
+  </section>
+
+  <section class="kpi-grid" id="kpi-grid"></section>
+
+  <section class="card">
+    <div class="table-scroll" id="table-wrap"></div>
+  </section>
+</main>
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Giải phẫu JWS & Nhầm lẫn Thuật toán JWT (RS256 → HS256)",
+  "subtitle": "Ch.03 · Block 37 · Theo dõi từng đoạn Base64URL, nén khóa HMAC từ RSA PEM và ghim algorithms allowlist",
+  "cryptoMeta": {
+    "rsaBits": 2048,
+    "pemBytesLen": 451,
+    "hmacBlockSize": 64,
+    "rsSigBytesLen": 256,
+    "hsSigBytesLen": 32,
+    "pemPreview": "-----BEGIN PUBLIC KEY----- ... -----END PUBLIC KEY-----",
+    "pemHexHead": "2D 2D 2D 2D 2D 42 45 47",
+    "kSha256HexHead": "C2 A3 40 BF A9 AE 0F 8C",
+    "kIpadHexHead": "F4 95 76 89 9F 98 39 BA",
+    "kOpadHexHead": "9E FF 1C E3 F5 F2 53 D0",
+    "headerDiffIndex": 11,
+    "headerDiffEnd": 11,
+    "legit": {
+      "headerJson": "{\"alg\":\"RS256\",\"typ\":\"JWT\"}",
+      "payloadJson": "{\"sub\":\"user42\",\"role\":\"viewer\",\"exp\":1790000000}",
+      "hB64": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9",
+      "pB64": "eyJzdWIiOiJ1c2VyNDIiLCJyb2xlIjoidmlld2VyIiwiZXhwIjoxNzkwMDAwMDAwfQ",
+      "sB64": "i4wLWje5p5gETkuwF4B74JfH7Rb74v4VM8N84vz6A1TU0svEfe2bkrqgB9lf7wJuLA5gqPjLQNi5BKzVe2-uS1nLSuMBzj91CTADxffr5Ornv8mqJt1--vLJuJOEF-IyJAJzQ00YINoZiUtoX4iQ9neXj8FIbxqGnWciVcraoBZ6pqrXN9-wEFi_DjDkXD7nHprF0bLQWQxhegqdyDRVPIzuotEK6B7qDy4eaVolLcmzQTmBhBXT23UicrsC4E4Bbp7iu4weTB1etzM2zLQmf-e_HwayQfjxQuFjJFZzExZ_kIFXSL-LaNW1SnHAmy0alhyBjMZGwkLGzKvd0-ic_w",
+      "sB64Preview": "i4wLWje5p5gETkuwF4B74JfH7R...zKvd0-ic_w",
+      "sLen": 342,
+      "sigHexHead": "8B 8C 0B 5A 37 B9 A7 98",
+      "signingInputLen": 103
+    },
+    "forged": {
+      "headerJson": "{\"alg\":\"HS256\",\"typ\":\"JWT\"}",
+      "payloadJson": "{\"sub\":\"admin\",\"role\":\"admin\",\"exp\":1790000000}",
+      "hB64": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+      "pB64": "eyJzdWIiOiJhZG1pbiIsInJvbGUiOiJhZG1pbiIsImV4cCI6MTc5MDAwMDAwMH0",
+      "sB64": "UAX_IuSgoihiRWF0o7yE2tau7UoRLcebEFs8--rhf7E",
+      "sLen": 43,
+      "sigHexHead": "50 05 FF 22 E4 A0 A2 28",
+      "signingInputLen": 100
+    }
+  },
+  "modes": [
+    {
+      "id": "vuln_hs256",
+      "label": "Lỗ hổng: verify(token, key)",
+      "summary": "Hàm verify() đọc header.alg trước khi kiểm chứng chữ ký: đổi alg sang HS256 khiến máy chủ ép chính 451 byte PEM công khai thành khóa bí mật HMAC.",
+      "verdict": "200 OK · Forged admin",
+      "isSecure": false
+    },
+    {
+      "id": "pinned_rs256",
+      "label": "Phòng thủ: Allowlist RS256",
+      "summary": "Máy chủ ghim cứng algorithms=['RS256'] và tách kiểu RSAPublicKey: mọi token mang alg='HS256' bị từ chối tức thì trước khi chạm vào bộ kiểm tra MAC.",
+      "verdict": "401 InvalidAlgorithmError",
+      "isSecure": true
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Chuẩn JWS gốc: Ký bất đối xứng RS256 (256 byte)",
+      "explanation": "Máy chủ phát hành dùng khóa riêng RSA-2048 ký lên chuỗi Base64URL(Header).Base64URL(Payload), tạo ra chữ ký dài 256 byte (342 ký tự Base64URL). Khóa công khai SPKI PEM dài 451 byte được công bố rộng rãi để xác minh.",
+      "phase": "legit_jws",
+      "modes": {
+        "vuln_hs256": {
+          "activeAlg": "RS256",
+          "activeSub": "user42 / viewer",
+          "keyRole": "RSAPublicKey (451 B)",
+          "sigBytes": "256 B (342 chars)",
+          "branch": "Chưa kiểm tra chữ ký",
+          "status": "Token hợp lệ ban đầu"
+        },
+        "pinned_rs256": {
+          "activeAlg": "RS256",
+          "activeSub": "user42 / viewer",
+          "keyRole": "RSAPublicKey (451 B)",
+          "sigBytes": "256 B (342 chars)",
+          "branch": "Ghim allowlist ['RS256']",
+          "status": "Token hợp lệ ban đầu"
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Đảo Header alg='HS256' & Sửa Payload sub='admin'",
+      "explanation": "Kẻ tấn công sửa header từ RS256 thành HS256 (chỉ đổi đúng ký tự Base64URL tại vị trí 11: 'S'→'I') và nâng cấp payload lên sub='admin', role='admin'. Vì Header và Payload chỉ mã hóa Base64URL chứ không mã hóa bí mật, mọi trường đều chỉnh sửa tự do.",
+      "phase": "mutate_header",
+      "modes": {
+        "vuln_hs256": {
+          "activeAlg": "HS256 (Giả mạo)",
+          "activeSub": "admin / admin",
+          "keyRole": "Chưa gọi verify()",
+          "sigBytes": "Đang dựng H'.P'",
+          "branch": "Đợi tính MAC mới",
+          "status": "Đổi ký tự [11] ('S'→'I')"
+        },
+        "pinned_rs256": {
+          "activeAlg": "HS256 (Giả mạo)",
+          "activeSub": "admin / admin",
+          "keyRole": "RSAPublicKey (Typed)",
+          "sigBytes": "Đang dựng H'.P'",
+          "branch": "Sẵn sàng kiểm tra alg",
+          "status": "Đổi ký tự [11] ('S'→'I')"
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Nén 451 byte PEM công khai thành Khóa HMAC 64 byte",
+      "explanation": "Theo RFC 2104, vì chuỗi PEM khóa công khai (451 byte) lớn hơn kích thước khối SHA-256 (64 byte), HMAC tự động băm K0 = SHA256(PEM) thành 32 byte rồi đệm 32 byte 0x00. Sau đó K0 được XOR lần lượt với ipad (0x36) và opad (0x5C).",
+      "phase": "derive_hmac_key",
+      "modes": {
+        "vuln_hs256": {
+          "activeAlg": "HS256",
+          "activeSub": "admin / admin",
+          "keyRole": "SHA256(PEM) || 0x00*32",
+          "sigBytes": "64 B block (ipad/opad)",
+          "branch": "Nén khóa HMAC từ PEM",
+          "status": "Khóa công khai bị biến thành secret"
+        },
+        "pinned_rs256": {
+          "activeAlg": "HS256",
+          "activeSub": "admin / admin",
+          "keyRole": "SHA256(PEM) || 0x00*32",
+          "sigBytes": "64 B block (chỉ phía attacker)",
+          "branch": "Attacker tự tính MAC",
+          "status": "Server sẽ không dùng nhánh HMAC"
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Gắn chữ ký HMAC 32 byte & Rẽ nhánh hàm verify()",
+      "explanation": "Kẻ tấn công tính ra chữ ký HS256 dài đúng 32 byte (43 ký tự Base64URL) rồi gửi JWT lên API. Ở nhánh lỗ hổng, verify() tin vào header.alg='HS256' trước khi xác minh nên gọi hàm HMAC với buffer byte PEM; nhánh phòng thủ chặn ngay tại allowlist.",
+      "phase": "verify_branch",
+      "modes": {
+        "vuln_hs256": {
+          "activeAlg": "HS256 (Từ header!)",
+          "activeSub": "admin / admin",
+          "keyRole": "PEM dùng làm HMAC key",
+          "sigBytes": "32 B (43 chars)",
+          "branch": "Nhánh HMAC(PEM, H'.P')",
+          "status": "Chạy nhầm thuật toán đối xứng"
+        },
+        "pinned_rs256": {
+          "activeAlg": "HS256 ∉ ['RS256']",
+          "activeSub": "Bị từ chối trước đọc claims",
+          "keyRole": "RSAPublicKey (Cấm HMAC)",
+          "sigBytes": "32 B (43 chars)",
+          "branch": "Allowlist + KeyType Check",
+          "status": "Chặn tại kiểm tra thuật toán"
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Phán quyết Xác thực & Hệ quả Chiếm quyền",
+      "explanation": "Hàm verify() lỗ hổng thấy 32/32 byte HMAC trùng khớp tuyệt đối nên cấp phiên quản trị viên admin cho token giả mạo. Ngược lại, ghim cứng algorithms=['RS256'] và phân tách kiểu RSAPublicKey ném lỗi InvalidAlgorithmError (401) tức thì.",
+      "phase": "verdict",
+      "modes": {
+        "vuln_hs256": {
+          "activeAlg": "HS256 (Chấp nhận)",
+          "activeSub": "admin / admin",
+          "keyRole": "PEM = Secret bị lộ sẵn",
+          "sigBytes": "32/32 B Khớp (100%)",
+          "branch": "Xác thực THÀNH CÔNG",
+          "status": "200 OK — Chiếm quyền admin!"
+        },
+        "pinned_rs256": {
+          "activeAlg": "Bác bỏ HS256",
+          "activeSub": "Không tin cậy claims",
+          "keyRole": "RSAPublicKey bất biến",
+          "sigBytes": "0 B kiểm tra HMAC",
+          "branch": "Throw InvalidAlgorithmError",
+          "status": "401 Unauthorized — An toàn!"
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+let state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+
+function renderSvg(mode, step) {
+  const m = LAB_DATA.cryptoMeta;
+  const phase = step.phase;
+  const isLegit = phase === "legit_jws";
+  const tok = isLegit ? m.legit : m.forged;
+  const isPinned = mode.isSecure;
+  const diffIdx = m.headerDiffIndex;
+  const hPrefix = tok.hB64.slice(0, diffIdx);
+  const hDiff = tok.hB64.slice(diffIdx, diffIdx + 1);
+  const hRest = tok.hB64.slice(diffIdx + 1);
+
+  const hdrStroke = phase === "mutate_header" ? "var(--warn)" : (isLegit ? "var(--ok)" : "var(--err)");
+  const hdrW = phase === "mutate_header" ? 2.4 : 1.4;
+  const hmacActive = phase === "derive_hmac_key" || phase === "verify_branch" || phase === "verdict";
+  const branchActive = phase === "verify_branch" || phase === "verdict";
+
+  const sigLabel = isLegit
+    ? `${m.rsSigBytesLen} B (${tok.sLen} chars)`
+    : (phase === "mutate_header" ? "Chờ ký HMAC..." : `${m.hsSigBytesLen} B (${tok.sLen} chars)`);
+  const sigText = isLegit
+    ? tok.sB64Preview
+    : (phase === "mutate_header" ? "(Chữ ký cũ RS256 bị loại bỏ)" : tok.sB64);
+
+  const kdfStroke = hmacActive ? (isPinned ? "var(--ok)" : "var(--err)") : "var(--border)";
+  const branchBg = !branchActive ? "var(--surface)" : (isPinned ? "var(--ok-soft)" : "var(--err-soft)");
+  const branchColor = !branchActive ? "var(--text)" : (isPinned ? "var(--ok)" : "var(--err)");
+
+  const verdictLine = phase === "verdict"
+    ? (isPinned ? "BLOCKED: HS256 ∉ allowlist ['RS256'] → 401" : "ACCEPTED: 32/32 B HMAC khớp PEM → 200 admin!")
+    : (branchActive
+      ? (isPinned ? "Kiểm tra header.alg trước → Từ chối HS256" : "verify() đọc header.alg='HS256' → gọi HMAC(PEM)")
+      : "Chuẩn bị dữ liệu đầu vào Base64URL(H).Base64URL(P)");
+
+  const svg = `
+  <svg viewBox="0 0 660 368">
+    <rect x="1" y="1" width="658" height="366" rx="10" fill="var(--bg)" stroke="var(--border)"/>
+
+    <text x="14" y="21" font-size="11.5" font-weight="700" fill="var(--text)">1. Bố cục Chuỗi JWS theo Từng Phân đoạn Base64URL</text>
+
+    <!-- Header Box -->
+    <rect x="14" y="29" width="202" height="84" rx="8" fill="var(--surface)" stroke="${hdrStroke}" stroke-width="${hdrW}"/>
+    <text x="24" y="46" font-size="10.5" font-weight="700" fill="var(--accent)">Header (${tok.hB64.length} chars)</text>
+    <text x="24" y="63" font-size="10" font-family="var(--font-mono)" fill="var(--text)">${esc(tok.headerJson)}</text>
+    <text x="24" y="83" font-size="9.5" font-family="var(--font-mono)" fill="var(--muted)">${esc(hPrefix)}<tspan font-weight="700" fill="${isLegit ? "var(--ok)" : "var(--err)"}">${esc(hDiff)}</tspan>${esc(hRest.slice(0, 14))}</text>
+    <text x="24" y="99" font-size="9" fill="var(--muted)">${isLegit ? "RS256 hợp lệ" : `Byte [${diffIdx}] đổi 'S'→'${esc(hDiff)}'`}</text>
+
+    <text x="221" y="75" font-size="15" font-weight="700" fill="var(--muted)">.</text>
+
+    <!-- Payload Box -->
+    <rect x="228" y="29" width="206" height="84" rx="8" fill="var(--surface)" stroke="${phase === "mutate_header" ? "var(--warn)" : "var(--border)"}" stroke-width="1.4"/>
+    <text x="238" y="46" font-size="10.5" font-weight="700" fill="var(--accent)">Payload (${tok.pB64.length} chars)</text>
+    <text x="238" y="63" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">${esc(tok.payloadJson.slice(0, 30))}</text>
+    <text x="238" y="78" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">${esc(tok.payloadJson.slice(30))}</text>
+    <text x="238" y="99" font-size="9.5" font-family="var(--font-mono)" fill="var(--muted)">${esc(tok.pB64.slice(0, 26))}...</text>
+
+    <text x="439" y="75" font-size="15" font-weight="700" fill="var(--muted)">.</text>
+
+    <!-- Signature Box -->
+    <rect x="446" y="29" width="200" height="84" rx="8" fill="var(--surface)" stroke="${hmacActive ? (isPinned ? "var(--warn)" : "var(--err)") : "var(--border)"}" stroke-width="1.4"/>
+    <text x="456" y="46" font-size="10.5" font-weight="700" fill="var(--accent)">Signature (${esc(sigLabel)})</text>
+    <text x="456" y="64" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">${esc(sigText.slice(0, 27))}</text>
+    <text x="456" y="80" font-size="9.5" font-family="var(--font-mono)" fill="var(--muted)">${esc(sigText.slice(27, 54))}</text>
+    <text x="456" y="99" font-size="9" font-family="var(--font-mono)" fill="var(--muted)">Hex: ${isLegit ? esc(m.legit.sigHexHead) : (phase === "mutate_header" ? "--" : esc(m.forged.sigHexHead))}</text>
+
+    <!-- Row 2: Key Compression & verify() Dispatch -->
+    <text x="14" y="135" font-size="11.5" font-weight="700" fill="var(--text)">2. Chuẩn bị Khóa Công khai PEM (${m.pemBytesLen} B) &amp; Rẽ nhánh verify(token, key)</text>
+
+    <rect x="14" y="144" width="202" height="106" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="24" y="162" font-size="10.5" font-weight="700" fill="var(--text)">SPKI Public Key (${m.pemBytesLen} B)</text>
+    <text x="24" y="179" font-size="9" font-family="var(--font-mono)" fill="var(--muted)">-----BEGIN PUBLIC KEY-----</text>
+    <text x="24" y="195" font-size="9" font-family="var(--font-mono)" fill="var(--muted)">Hex: ${esc(m.pemHexHead)}</text>
+    <text x="24" y="213" font-size="9.5" fill="${isPinned ? "var(--ok)" : "var(--warn)"}">${isPinned ? "Kiểu đối tượng: RSAPublicKey" : "Công khai tại /.well-known/jwks"}</text>
+    <text x="24" y="232" font-size="9.5" font-weight="700" fill="var(--text)">Độ dài ${m.pemBytesLen} B &gt; ${m.hmacBlockSize} B (SHA-256)</text>
+
+    <line x1="216" y1="197" x2="236" y2="197" stroke="${kdfStroke}" stroke-width="2"/>
+    <polygon points="236,193 244,197 236,201" fill="${kdfStroke}"/>
+
+    <rect x="244" y="144" width="200" height="106" rx="8" fill="var(--surface)" stroke="${kdfStroke}" stroke-width="${hmacActive ? 2 : 1.2}"/>
+    <text x="254" y="162" font-size="10.5" font-weight="700" fill="${hmacActive ? "var(--accent)" : "var(--muted)"}">Nén Khóa HMAC (RFC 2104)</text>
+    <text x="254" y="180" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">K0 = SHA256(PEM) || 0x00*32</text>
+    <text x="254" y="197" font-size="9" font-family="var(--font-mono)" fill="var(--muted)">K0: ${esc(m.kSha256HexHead)}...</text>
+    <text x="254" y="213" font-size="9" font-family="var(--font-mono)" fill="var(--muted)">ipad(⊕36): ${esc(m.kIpadHexHead)}</text>
+    <text x="254" y="229" font-size="9" font-family="var(--font-mono)" fill="var(--muted)">opad(⊕5C): ${esc(m.kOpadHexHead)}</text>
+
+    <line x1="444" y1="197" x2="462" y2="197" stroke="${kdfStroke}" stroke-width="2"/>
+    <polygon points="462,193 470,197 462,201" fill="${kdfStroke}"/>
+
+    <rect x="470" y="144" width="176" height="106" rx="8" fill="${branchBg}" stroke="${branchActive ? branchColor : "var(--border)"}" stroke-width="${branchActive ? 2 : 1.2}"/>
+    <text x="480" y="162" font-size="10.5" font-weight="700" fill="${branchColor}">${isPinned ? "Cổng Allowlist" : "Hàm verify(tok, key)"}</text>
+    <text x="480" y="181" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">${isPinned ? "algorithms=['RS256']" : "Đọc header.alg trước!"}</text>
+    <text x="480" y="199" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">alg = ${esc(tok.headerJson.slice(8, 13))}</text>
+    <text x="480" y="219" font-size="9.5" font-weight="700" fill="${branchColor}">${isPinned ? (isLegit ? "Cho phép RS256" : "Từ chối HS256!") : (isLegit ? "Nhánh RSA-PSS/PKCS1" : "Rẽ vào nhánh HMAC!")}</text>
+    <text x="480" y="236" font-size="9" fill="var(--muted)">${isPinned ? "Chặn trước verify MAC" : "Dùng PEM làm secret"}</text>
+
+    <!-- Row 3: Verdict Banner -->
+    <rect x="14" y="264" width="632" height="88" rx="9" fill="${phase === "verdict" ? branchBg : "var(--surface)"}" stroke="${phase === "verdict" ? branchColor : "var(--border)"}" stroke-width="${phase === "verdict" ? 2.2 : 1.2}"/>
+    <text x="26" y="286" font-size="11" font-weight="700" fill="var(--accent)">3. Phán quyết Xác minh Chữ ký &amp; Trạng thái Phiên</text>
+    <text x="26" y="308" font-size="11" font-family="var(--font-mono)" fill="var(--text)">Signing Input (${tok.signingInputLen} B): ${esc(tok.hB64.slice(0, 18))}... . ${esc(tok.pB64.slice(0, 20))}...</text>
+    <text x="26" y="330" font-size="12" font-weight="700" fill="${phase === "verdict" ? branchColor : "var(--text)"}">${esc(verdictLine)}</text>
+  </svg>
+  `;
+  document.getElementById("svg-stage").innerHTML = svg;
+}
+
+function renderKpisAndTable(mode, step) {
+  const sm = step.modes[mode.id];
+  const kpis = [
+    { label: "Thuật toán xử lý", val: sm.activeAlg },
+    { label: "Danh tính Claims", val: sm.activeSub },
+    { label: "Vai trò Khóa", val: sm.keyRole },
+    { label: "Kích thước Chữ ký / Khối", val: sm.sigBytes },
+    { label: "Kết quả Bước này", val: sm.status },
+  ];
+  document.getElementById("kpi-grid").innerHTML = kpis
+    .map((k) => `<div class="kpi-card"><div class="kpi-label">${esc(k.label)}</div><div class="kpi-val">${esc(k.val)}</div></div>`)
+    .join("");
+
+  const rows = LAB_DATA.steps.map((st, idx) => {
+    const row = st.modes[mode.id];
+    const isAct = idx === state.stepIdx;
+    const pillCls = isAct ? (mode.isSecure ? "pill-ok" : "pill-err") : "pill-warn";
+    return `<tr class="${isAct ? "row-active" : ""}">
+      <td>Bước ${st.step}</td>
+      <td>${esc(row.activeAlg)}</td>
+      <td>${esc(row.keyRole)}</td>
+      <td>${esc(row.sigBytes)}</td>
+      <td>${esc(row.branch)}</td>
+      <td><span class="pill ${pillCls}">${esc(row.status)}</span></td>
+    </tr>`;
+  }).join("");
+
+  document.getElementById("table-wrap").innerHTML = `
+    <table class="state-table">
+      <thead>
+        <tr>
+          <th>Bước</th>
+          <th>Header alg</th>
+          <th>Khóa nạp vào verify()</th>
+          <th>Chữ ký / Khối</th>
+          <th>Nhánh thực thi</th>
+          <th>Trạng thái</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+
+function render() {
+  const mode = getMode();
+  const step = getStep();
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx === state.modeIdx);
+  });
+  document.getElementById("mode-summary").textContent = mode.summary;
+  document.getElementById("step-badge").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-title").textContent = step.title;
+  document.getElementById("step-exp").textContent = step.explanation;
+
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+  document.getElementById("step-dots").innerHTML = LAB_DATA.steps
+    .map((_, i) => `<span class="step-dot ${i === state.stepIdx ? "active" : ""}"></span>`)
+    .join("");
+
+  renderSvg(mode, step);
+  renderKpisAndTable(mode, step);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn ${i === 0 ? "active" : ""}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest(".mode-btn");
+    if (!b) return;
+    state.modeIdx = Number(b.dataset.idx);
+    render();
+  });
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    render();
+  });
+  render();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+
+</script>
+</body>
+</html>

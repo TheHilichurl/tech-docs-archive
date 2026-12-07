@@ -1,0 +1,1794 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Existential Container 40B (any Protocol) &amp; Ngưỡng 24B</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--bg); color: var(--text);
+  font-family: var(--font-sans); line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%; max-width: 780px;
+  margin: 0 auto; padding: 12px;
+}
+.lab-header {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+}
+.lab-title {
+  margin: 0 0 4px 0; font-size: 16px; font-weight: 700;
+  color: var(--text); line-height: 1.3;
+}
+.lab-subtitle { margin: 0; font-size: 13px; color: var(--muted); }
+.mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.mode-btn {
+  flex: 1 1 150px; min-height: 42px; padding: 8px 10px;
+  border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text);
+  font-family: var(--font-sans); font-size: 12.5px; font-weight: 600;
+  cursor: pointer; text-align: center;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent); border-color: var(--accent); color: #FAF6EF;
+}
+.stage-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 10px; margin-bottom: 10px;
+}
+.stage-meta {
+  display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 6px; margin-bottom: 8px;
+}
+.badge {
+  display: inline-block; padding: 3px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border);
+}
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.mode-summary { font-size: 12.5px; color: var(--muted); margin: 0 0 8px 0; }
+.svg-frame {
+  width: 100%; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 9px;
+  padding: 4px; overflow: hidden;
+}
+.svg-frame svg {
+  display: block; width: 100%; max-width: 100%; height: auto;
+  font-family: var(--font-sans);
+}
+.controls {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 8px; margin-bottom: 10px;
+}
+.ctrl-btn {
+  min-height: 42px; padding: 8px 12px;
+  border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text);
+  font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent); border-color: var(--accent); color: #FAF6EF;
+}
+.ctrl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.step-counter {
+  flex: 1 1 80px; text-align: center;
+  font-size: 13px; font-weight: 700; color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.explain-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-left: 4px solid var(--accent); border-radius: 10px;
+  padding: 10px 12px; margin-bottom: 10px;
+}
+.explain-title { margin: 0 0 4px 0; font-size: 14px; font-weight: 700; color: var(--text); }
+.explain-text { margin: 0 0 8px 0; font-size: 13px; color: var(--text); }
+.code-pill {
+  display: block; width: 100%; background: var(--code-bg); color: var(--code-text);
+  font-family: var(--font-mono); font-size: 11.5px;
+  padding: 7px 10px; border-radius: 7px; overflow-x: auto; white-space: nowrap;
+}
+.table-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden;
+}
+.table-wrap { width: 100%; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td {
+  padding: 8px 10px; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: top;
+}
+th {
+  background: var(--surface-alt); color: var(--muted);
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+}
+tr:last-child td { border-bottom: none; }
+.mono {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; word-break: break-word;
+}
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 500 370" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thành phần</th><th>Giá trị</th><th>Ý nghĩa Bộ nhớ & Dispatch</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Existential Container 40B (any Protocol) & Ngưỡng 24B",
+  "subtitle": "So sánh 3-word Inline Buffer (SmallShape 24B) vs Heap Box 48B (LargeShape 32B) và Generic Specialization",
+  "modes": [
+    {
+      "id": "small-inline",
+      "label": "SmallShape 24B (Vừa Inline)",
+      "badge": "40B CONTAINER • 0B HEAP BOX",
+      "tone": "ok",
+      "summary": "SmallShape (3 Double = 24B, align 8B) nằm gọn trong 3 từ đầu của Existential Container; không gọi swift_allocObject hay ARC."
+    },
+    {
+      "id": "large-boxed",
+      "label": "LargeShape 32B (Tràn Heap Box!)",
+      "badge": "40B + 48B BOX • 100K ARC",
+      "tone": "err",
+      "summary": "Chỉ vượt 24B thêm 1 Double (32B), VWT cấp phát Heap Box 48B (16B header + 32B) và đặt con trỏ vào Word 0 kèm ARC nguyên tử."
+    },
+    {
+      "id": "some-generic",
+      "label": "some / <S: Drawable> (32B)",
+      "badge": "0B CONTAINER • INLINED",
+      "tone": "info",
+      "summary": "Generic Specialization sinh render_LargeShape riêng biệt: bỏ sạch 40B container, bỏ Heap Box 48B và inline trực tiếp draw()."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Khởi tạo & Bố cục 5-Word (40 Byte)",
+      "explanation": "Biến kiểu any Drawable phải có kích thước đồng nhất 5 từ máy (40B) dù bọc kiểu 24B hay 32B; mỗi protocol ghép thêm (any P & Q) tốn thêm 1 word PWT (+8B). Ngược lại, tham số generic mang trực tiếp kiểu cụ thể trên thanh ghi/stack.",
+      "byMode": {
+        "small-inline": {
+          "explanation": "SmallShape (24B <= 24B, align 8 <= 8) được chép thẳng vào Word 0..2 (+0x00..+0x17) ngay trên Stack. Word 3 giữ VWT_SmallShape* và Word 4 giữ PWT_Small_Drawable*; tổng Heap cấp phát thêm là 0B.",
+          "headerBadge": "40B Container • 0B Box",
+          "statusBadge": "Inline Hit (24B <= 24B)",
+          "statusTone": "ok",
+          "codeLine": "let s: any Drawable = SmallShape(x: 1, y: 2, z: 3) // 24B -> Inline Word 0..2",
+          "containerTitle": "Existential Container (40 B)",
+          "words": [
+            {
+              "off": "+0x00",
+              "label": "Word 0: Inline[0..7]",
+              "val": "x: Double = 1.0 (8B)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x08",
+              "label": "Word 1: Inline[8..15]",
+              "val": "y: Double = 2.0 (8B)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x10",
+              "label": "Word 2: Inline[16..23]",
+              "val": "z: Double = 3.0 (8B)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x18",
+              "label": "Word 3: VWT*",
+              "val": "0x104020100 (VWT_Small)",
+              "tone": "info",
+              "arrow": "vwt"
+            },
+            {
+              "off": "+0x20",
+              "label": "Word 4: PWT*",
+              "val": "0x104020280 (PWT_Small)",
+              "tone": "accent",
+              "arrow": "pwt"
+            }
+          ],
+          "heapBox": {
+            "active": false,
+            "title": "Heap Box: KHÔNG CẦN (0 B)",
+            "sub": "24B <= 24B nên không gọi swift_allocObject",
+            "rows": [
+              "0 B cấp phát trên Heap",
+              "strongRC: Không sử dụng"
+            ],
+            "tone": "ok"
+          },
+          "witness": {
+            "vwt": "VWT_Small: copy=24B, destroy=no-op",
+            "pwt": "PWT_Small[0] -> SmallShape.draw()",
+            "tone": "info"
+          },
+          "scale": {
+            "line1": "100k phần tử: 4,000,000 B (3.81 MiB)",
+            "line2": "0 Heap Box • 0 ARC retain/release",
+            "tone": "ok"
+          },
+          "table": [
+            {
+              "k": "Word 0..2 (+0x00..+0x17)",
+              "v": "24 B Inline Buffer",
+              "note": "Chứa trực tiếp x, y, z của SmallShape"
+            },
+            {
+              "k": "Word 3 (+0x18)",
+              "v": "VWT_SmallShape* (8B)",
+              "note": "Quản lý size=24, stride=24, align=8, copy, destroy"
+            },
+            {
+              "k": "Word 4 (+0x20)",
+              "v": "PWT_Small* (8B)",
+              "note": "Con trỏ bảng chứng thực Drawable (thêm Q = +8B)"
+            },
+            {
+              "k": "Heap Box phụ",
+              "v": "0 B",
+              "note": "Đạt chuẩn Inline 3-word"
+            }
+          ]
+        },
+        "large-boxed": {
+          "explanation": "LargeShape (32B > 24B) vừa khít vượt ngưỡng 1 Double (8B), buộc VWT gọi swift_allocObject cấp phát Heap Box 48B tại 0x600002000000 (16B HeapObject Header + 32B payload). Word 0 chỉ lưu 8B con trỏ tới Box, bỏ phí Word 1..2.",
+          "headerBadge": "40B + 48B Heap Box",
+          "statusBadge": "TRÀN 24B -> Heap Box 48B!",
+          "statusTone": "err",
+          "codeLine": "let l: any Drawable = LargeShape(a:1,b:2,c:3,d:4) // 32B > 24B -> Heap!",
+          "containerTitle": "Existential Container (40 B)",
+          "words": [
+            {
+              "off": "+0x00",
+              "label": "Word 0: HeapBox*",
+              "val": "0x600002000000 (8B Ptr)",
+              "tone": "err",
+              "arrow": "heap"
+            },
+            {
+              "off": "+0x08",
+              "label": "Word 1: (Bỏ trống)",
+              "val": "0x0000000000000000",
+              "tone": "meta",
+              "arrow": null
+            },
+            {
+              "off": "+0x10",
+              "label": "Word 2: (Bỏ trống)",
+              "val": "0x0000000000000000",
+              "tone": "meta",
+              "arrow": null
+            },
+            {
+              "off": "+0x18",
+              "label": "Word 3: VWT*",
+              "val": "0x104020400 (VWT_Large)",
+              "tone": "info",
+              "arrow": "vwt"
+            },
+            {
+              "off": "+0x20",
+              "label": "Word 4: PWT*",
+              "val": "0x104020580 (PWT_Large)",
+              "tone": "accent",
+              "arrow": "pwt"
+            }
+          ],
+          "heapBox": {
+            "active": true,
+            "title": "Heap Box @ 0x600002000000 (48 B)",
+            "sub": "swift_allocObject(48B) • strongRC = 1",
+            "rows": [
+              "+0x00 Header (16B): isa* + strongRC=1",
+              "+0x10 Payload (32B): a, b, c, d:Double"
+            ],
+            "tone": "err"
+          },
+          "witness": {
+            "vwt": "VWT_Large: alloc(48B), copy=retain",
+            "pwt": "PWT_Large[0] -> LargeShape.draw()",
+            "tone": "warn"
+          },
+          "scale": {
+            "line1": "1 phần tử: 40B + 48B Heap = 88B",
+            "line2": "100k phần tử -> 100k malloc + ARC!",
+            "tone": "err"
+          },
+          "table": [
+            {
+              "k": "Word 0 (+0x00)",
+              "v": "0x600002000000 (8B)",
+              "note": "Trỏ tới Heap Box chứa LargeShape"
+            },
+            {
+              "k": "Word 1..2 (+0x08..+0x17)",
+              "v": "16 B lãng phí",
+              "note": "Không dùng tới nhưng vẫn chiếm 40B container"
+            },
+            {
+              "k": "Heap Box (+0x00..+0x2F)",
+              "v": "48 B (16B hdr + 32B)",
+              "note": "Cấp phát riêng trên Heap kèm bộ đếm ARC"
+            },
+            {
+              "k": "Word 3..4",
+              "v": "VWT_Large* + PWT_Large*",
+              "note": "VWT quản lý retain/release trên Heap Box"
+            }
+          ]
+        },
+        "some-generic": {
+          "explanation": "Với func render<S: Drawable>(_ s: S) hoặc some Drawable, LargeShape (32B) nằm thẳng trên Stack/thanh ghi của hàm gọi mà không đóng gói vào 40B Existential Container. Trình biên dịch không tốn byte nào cho VWT/PWT trong dữ liệu và 0B Heap Box.",
+          "headerBadge": "0B Container • 0B Box",
+          "statusBadge": "Static Type (32B Stack)",
+          "statusTone": "ok",
+          "codeLine": "func render<S: Drawable>(_ s: S) // Truyền trực tiếp LargeShape 32B",
+          "containerTitle": "LargeShape Stack (32 B thuần)",
+          "words": [
+            {
+              "off": "+0x00",
+              "label": "Field a (8B)",
+              "val": "a: Double = 1.0",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x08",
+              "label": "Field b (8B)",
+              "val": "b: Double = 2.0",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x10",
+              "label": "Field c (8B)",
+              "val": "c: Double = 3.0",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x18",
+              "label": "Field d (8B)",
+              "val": "d: Double = 4.0",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "N/A",
+              "label": "VWT* / PWT*",
+              "val": "0 B (Đã xóa ở pha SIL)",
+              "tone": "info",
+              "arrow": null
+            }
+          ],
+          "heapBox": {
+            "active": false,
+            "title": "Heap Box: KHÔNG TỒN TẠI (0 B)",
+            "sub": "Vượt 24B vẫn nằm trên Stack nhờ Generic!",
+            "rows": [
+              "Không bị giới hạn 3-word 24B",
+              "0 lệnh swift_allocObject, 0 ARC"
+            ],
+            "tone": "ok"
+          },
+          "witness": {
+            "vwt": "Đã loại bỏ: biết size=32B lúc biên dịch",
+            "pwt": "Chuyên biệt hóa -> render_LargeShape",
+            "tone": "ok"
+          },
+          "scale": {
+            "line1": "1 phần tử chỉ tốn đúng 32B Stack/mảng",
+            "line2": "Tiết kiệm 56B/item so với Large Boxed!",
+            "tone": "ok"
+          },
+          "table": [
+            {
+              "k": "Stack Layout",
+              "v": "32 B phẳng (a, b, c, d)",
+              "note": "Không có Header 16B hay Word 3..4"
+            },
+            {
+              "k": "Ngưỡng 24B",
+              "v": "Không áp dụng",
+              "note": "Kiểu cụ thể S đã xác định tại biên dịch"
+            },
+            {
+              "k": "VWT / PWT trên dữ liệu",
+              "v": "0 B",
+              "note": "Hoàn toàn bằng không (zero-cost abstraction)"
+            },
+            {
+              "k": "Heap Box",
+              "v": "0 B",
+              "note": "Không cấp phát heap dù struct 32B"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "2. Sao chép giá trị (Copy Semantics & ARC)",
+      "explanation": "Khi gán let copy = shape hoặc mở rộng mảng, Swift gọi hàm initializeWithCopy trong VWT của kiểu động. Nếu nằm ngoài Inline Buffer, thao tác copy struct đơn giản biến thành lệnh nguyên tử swift_retain trên Heap.",
+      "byMode": {
+        "small-inline": {
+          "explanation": "let copy = s gọi VWT_SmallShape.initializeWithCopy chỉ thực hiện memcpy 24B + 2 con trỏ sang khung nhớ mới. Hoàn toàn không đụng tới Heap hay bất kỳ phép tăng bộ đếm nguyên tử ARC nào.",
+          "headerBadge": "40B Copy • 0 ARC",
+          "statusBadge": "Pure Inline Memcpy",
+          "statusTone": "ok",
+          "codeLine": "let copy = s // VWT->initializeWithCopy: chép 40B trực tiếp, 0 ARC",
+          "containerTitle": "Existential Copy (40 B mới)",
+          "words": [
+            {
+              "off": "+0x00",
+              "label": "Word 0: Inline[0..7]",
+              "val": "x = 1.0 (Copied 8B)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x08",
+              "label": "Word 1: Inline[8..15]",
+              "val": "y = 2.0 (Copied 8B)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x10",
+              "label": "Word 2: Inline[16..23]",
+              "val": "z = 3.0 (Copied 8B)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x18",
+              "label": "Word 3: VWT*",
+              "val": "0x104020100 (VWT_Small)",
+              "tone": "info",
+              "arrow": "vwt"
+            },
+            {
+              "off": "+0x20",
+              "label": "Word 4: PWT*",
+              "val": "0x104020280 (PWT_Small)",
+              "tone": "accent",
+              "arrow": "pwt"
+            }
+          ],
+          "heapBox": {
+            "active": false,
+            "title": "Heap Box: 0 B • 0 ARC",
+            "sub": "Hai bản sao hoàn toàn độc lập trên Stack",
+            "rows": [
+              "Số lệnh LOCK XADD / LDADDAL: 0",
+              "Độ trễ sao chép: ~1-2 ns (thanh ghi)"
+            ],
+            "tone": "ok"
+          },
+          "witness": {
+            "vwt": "VWT->initializeWithCopy: 24B inline",
+            "pwt": "Sao chép con trỏ PWT_Small* (8B)",
+            "tone": "info"
+          },
+          "scale": {
+            "line1": "Copy 100k item: memcpy liên tiếp 4MB",
+            "line2": "0 lệnh nguyên tử • thân thiện cache L1",
+            "tone": "ok"
+          },
+          "table": [
+            {
+              "k": "Thao tác sao chép",
+              "v": "memcpy 40 B",
+              "note": "Chép trực tiếp Word 0..4"
+            },
+            {
+              "k": "ARC swift_retain",
+              "v": "0 lượt",
+              "note": "SmallShape không chứa class hay Heap Box"
+            },
+            {
+              "k": "Cô lập giá trị",
+              "v": "Độc lập hoàn toàn",
+              "note": "Sửa copy không đụng tới s"
+            },
+            {
+              "k": "Cấp phát thêm",
+              "v": "0 B Heap",
+              "note": "Nằm trên stack/buffer đích"
+            }
+          ]
+        },
+        "large-boxed": {
+          "explanation": "let copy = l gọi VWT_LargeShape.initializeWithCopy chép con trỏ 0x600002000000 vào Word 0 của bản sao và phát sinh lệnh nguyên tử swift_retain (strongRC: 1 → 2) trên Heap Box. Nếu sau này mutate copy, Swift phải cấp phát thêm Box mới (CoW).",
+          "headerBadge": "40B Copy + ARC Retain!",
+          "statusBadge": "Atomic swift_retain (RC=2)",
+          "statusTone": "warn",
+          "codeLine": "let copy = l // Chép Word0 + LOCK XADD swift_retain => Box strongRC = 2",
+          "containerTitle": "Existential Copy (Chia sẻ Box)",
+          "words": [
+            {
+              "off": "+0x00",
+              "label": "Word 0: HeapBox*",
+              "val": "0x600002000000 (Shared!)",
+              "tone": "warn",
+              "arrow": "heap"
+            },
+            {
+              "off": "+0x08",
+              "label": "Word 1: (Bỏ trống)",
+              "val": "0x0000000000000000",
+              "tone": "meta",
+              "arrow": null
+            },
+            {
+              "off": "+0x10",
+              "label": "Word 2: (Bỏ trống)",
+              "val": "0x0000000000000000",
+              "tone": "meta",
+              "arrow": null
+            },
+            {
+              "off": "+0x18",
+              "label": "Word 3: VWT*",
+              "val": "0x104020400 (VWT_Large)",
+              "tone": "info",
+              "arrow": "vwt"
+            },
+            {
+              "off": "+0x20",
+              "label": "Word 4: PWT*",
+              "val": "0x104020580 (PWT_Large)",
+              "tone": "accent",
+              "arrow": "pwt"
+            }
+          ],
+          "heapBox": {
+            "active": true,
+            "title": "Heap Box @ 0x600002000000 (48 B)",
+            "sub": "swift_retain nguyên tử => strongRC: 1 -> 2!",
+            "rows": [
+              "+0x00 Header (16B): isa* | strongRC = 2",
+              "+0x10 Payload (32B): Chia sẻ l và copy"
+            ],
+            "tone": "warn"
+          },
+          "witness": {
+            "vwt": "VWT->initWithCopy: swift_retain(Word0)",
+            "pwt": "Sao chép PWT_Large* (8B)",
+            "tone": "warn"
+          },
+          "scale": {
+            "line1": "Copy 100k: 100k LOCK XADD / LDADDAL!",
+            "line2": "Gây tắc bus & cache bouncing đa luồng",
+            "tone": "err"
+          },
+          "table": [
+            {
+              "k": "Thao tác sao chép",
+              "v": "Ptr copy + swift_retain",
+              "note": "Cả l và copy cùng trỏ 0x600002000000"
+            },
+            {
+              "k": "Box strongRC",
+              "v": "1 -> 2 (nguyên tử)",
+              "note": "Biến value type vô hình thành có chi phí ARC!"
+            },
+            {
+              "k": "Khi mutate bản sao",
+              "v": "Copy-on-Write Box",
+              "note": "Kiểm tra RC==2 -> cấp phát thêm 48B mới"
+            },
+            {
+              "k": "Chi phí 100k copy",
+              "v": "100,000 lượt retain",
+              "note": "Nhân đôi tổng lệnh ARC kèm release lúc hủy"
+            }
+          ]
+        },
+        "some-generic": {
+          "explanation": "Trong bản chuyên biệt hóa render_LargeShape, nếu cần sao chép struct LargeShape 32B, trình biên dịch chỉ sinh 2 lệnh SIMD 128-bit (vmovups/ldp-stp) chép thanh ghi trực tiếp. Không có VWT call và 0 lệnh nguyên tử ARC.",
+          "headerBadge": "32B SIMD Copy • 0 ARC",
+          "statusBadge": "Chuyên biệt hóa 0 ARC",
+          "statusTone": "ok",
+          "codeLine": "// Specialized: chép 32B bằng thanh ghi SIMD (2x16B), 0 VWT, 0 ARC",
+          "containerTitle": "LargeShape Copy (32 B thuần)",
+          "words": [
+            {
+              "off": "+0x00",
+              "label": "Field a (8B)",
+              "val": "a = 1.0 (Reg/Stack)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x08",
+              "label": "Field b (8B)",
+              "val": "b = 2.0 (Reg/Stack)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x10",
+              "label": "Field c (8B)",
+              "val": "c = 3.0 (Reg/Stack)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x18",
+              "label": "Field d (8B)",
+              "val": "d = 4.0 (Reg/Stack)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "N/A",
+              "label": "ARC / VWT",
+              "val": "0 lệnh nguyên tử",
+              "tone": "ok",
+              "arrow": null
+            }
+          ],
+          "heapBox": {
+            "active": false,
+            "title": "Heap Box: 0 B • 0 ARC",
+            "sub": "SROA giữ thẳng trên thanh ghi XMM/NEON",
+            "rows": [
+              "0 lượt swift_retain / release",
+              "Tốc độ copy gấp hàng chục lần Box"
+            ],
+            "tone": "ok"
+          },
+          "witness": {
+            "vwt": "Đã nội tuyến hoàn toàn ở tầng SIL",
+            "pwt": "Không tồn tại tại thời điểm chạy",
+            "tone": "ok"
+          },
+          "scale": {
+            "line1": "Copy 100k LargeShape: 3.2 MB thuần",
+            "line2": "0 ARC • Tự động vector hóa (SIMD)",
+            "tone": "ok"
+          },
+          "table": [
+            {
+              "k": "Kích thước copy",
+              "v": "32 B (thay vì 40B)",
+              "note": "Nhỏ hơn container 20%"
+            },
+            {
+              "k": "Lệnh sao chép",
+              "v": "SIMD / thanh ghi",
+              "note": "Không gọi gián tiếp hàm VWT"
+            },
+            {
+              "k": "ARC atomic",
+              "v": "0 lượt",
+              "note": "Không có Heap Box nào được tạo"
+            },
+            {
+              "k": "Tối ưu LLVM",
+              "v": "SROA + Loop Vectorize",
+              "note": "Tách trường thẳng vào thanh ghi CPU"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "3. Điều phối phương thức draw() qua PWT vs Inline",
+      "explanation": "Gọi shape.draw() trên biến existential buộc CPU phải đọc Word 4 (PWT*) để tìm địa chỉ hàm và dùng VWT->projectBuffer để xác định địa chỉ dữ liệu. Ngược lại, Generic Specialization xóa bỏ rào cản gọi gián tiếp và inline thân hàm.",
+      "byMode": {
+        "small-inline": {
+          "explanation": "erased.draw() đọc Word 4 (PWT_Small*) lấy slot[0], đồng thời projectBuffer trả thẳng địa chỉ &Word0 trên Stack (không nhảy Heap). Dù không cấp phát Heap, CPU vẫn không inline được thân hàm draw() qua biên giới existential.",
+          "headerBadge": "Dynamic Dispatch qua PWT",
+          "statusBadge": "1 bước gián tiếp (PWT)",
+          "statusTone": "info",
+          "codeLine": "s.draw() // Nạp PWT*[0] (@Word4), truyền &Word0 (Stack) -> call indirect",
+          "containerTitle": "Existential Dispatch (Inline)",
+          "words": [
+            {
+              "off": "+0x00",
+              "label": "Word 0..2",
+              "val": "projectBuffer -> &Word0",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x08",
+              "label": "  (Stack addr)",
+              "val": "0x7FFE00010000 (L1 Hot)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x10",
+              "label": "  (24B inline)",
+              "val": "Không nhảy Heap!",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x18",
+              "label": "Word 3: VWT*",
+              "val": "projectBuffer = no-op",
+              "tone": "info",
+              "arrow": "vwt"
+            },
+            {
+              "off": "+0x20",
+              "label": "Word 4: PWT*",
+              "val": "CALL *PWT[0] -> Small.draw",
+              "tone": "accent",
+              "arrow": "pwt"
+            }
+          ],
+          "heapBox": {
+            "active": false,
+            "title": "Dữ liệu nằm tại Stack (L1 Hit)",
+            "sub": "0 pointer-chasing sang Heap khi đọc x, y, z",
+            "rows": [
+              "Địa chỉ self: 0x7FFE00010000 (Stack)",
+              "Hạn chế: Khó inline qua PWT đa hình"
+            ],
+            "tone": "info"
+          },
+          "witness": {
+            "vwt": "projectBuffer(&container) -> &Word0",
+            "pwt": "PWT_Small[0] -> SmallShape.draw()",
+            "tone": "accent"
+          },
+          "scale": {
+            "line1": "100k draw(): 100k PWT indirect call",
+            "line2": "Dữ liệu liền mạch, mất cơ hội SIMD",
+            "tone": "info"
+          },
+          "table": [
+            {
+              "k": "Chiếu địa chỉ self",
+              "v": "&Word0 (Stack)",
+              "note": "0 pointer-chasing sang Heap"
+            },
+            {
+              "k": "Tìm đích gọi",
+              "v": "Load Word4 -> PWT[0]",
+              "note": "Gọi gián tiếp qua Protocol Witness Table"
+            },
+            {
+              "k": "Khả năng Inline",
+              "v": "Thấp (trừ khi WMO biết)",
+              "note": "Khó inline thân draw() qua mảng hỗn hợp"
+            },
+            {
+              "k": "Cache locality",
+              "v": "Tốt",
+              "note": "Tọa độ x, y, z nằm ngay trong mảng"
+            }
+          ]
+        },
+        "large-boxed": {
+          "explanation": "erased.draw() chịu 2 tầng gián tiếp liên tiếp: đọc Word 4 (PWT_Large*) tìm hàm, rồi giải tham chiếu Word 0 (0x600002000000 + 0x10) nhảy ra Heap đọc 4 Double. Trong vòng lặp, nhảy vào hàng trăm nghìn Heap Box rời rạc gây cache miss nặng.",
+          "headerBadge": "2 Tầng Gián Tiếp + Miss",
+          "statusBadge": "Pointer-Chasing ra Heap!",
+          "statusTone": "err",
+          "codeLine": "l.draw() // Load PWT*[0] + deref *(Word0) + 0x10 -> Heap Cache Miss!",
+          "containerTitle": "Existential Dispatch (Boxed)",
+          "words": [
+            {
+              "off": "+0x00",
+              "label": "Word 0: HeapBox*",
+              "val": "Deref 0x600002000000+0x10",
+              "tone": "err",
+              "arrow": "heap"
+            },
+            {
+              "off": "+0x08",
+              "label": "Word 1",
+              "val": "(Không dùng)",
+              "tone": "meta",
+              "arrow": null
+            },
+            {
+              "off": "+0x10",
+              "label": "Word 2",
+              "val": "(Không dùng)",
+              "tone": "meta",
+              "arrow": null
+            },
+            {
+              "off": "+0x18",
+              "label": "Word 3: VWT*",
+              "val": "projectBuffer = Box+0x10",
+              "tone": "info",
+              "arrow": "vwt"
+            },
+            {
+              "off": "+0x20",
+              "label": "Word 4: PWT*",
+              "val": "CALL *PWT[0] -> Large.draw",
+              "tone": "accent",
+              "arrow": "pwt"
+            }
+          ],
+          "heapBox": {
+            "active": true,
+            "title": "Heap Box @ 0x600002000000 (+0x10)",
+            "sub": "Phải nhảy con trỏ sang Heap để đọc a,b,c,d",
+            "rows": [
+              "Payload @ 0x600002000010 (Xa mảng)",
+              "100k phần tử -> Cache Miss liên tiếp"
+            ],
+            "tone": "err"
+          },
+          "witness": {
+            "vwt": "projectBuffer -> *(Word0) + 0x10",
+            "pwt": "PWT_Large[0] -> LargeShape.draw()",
+            "tone": "err"
+          },
+          "scale": {
+            "line1": "100k draw(): 100k PWT + 100k deref",
+            "line2": "Phân mảnh Heap -> nghẽn băng thông",
+            "tone": "err"
+          },
+          "table": [
+            {
+              "k": "Chiếu địa chỉ self",
+              "v": "0x600002000010 (Heap)",
+              "note": "Nhảy qua Word 0 + bù 16B HeapObject Header"
+            },
+            {
+              "k": "Tìm đích gọi",
+              "v": "Load Word4 -> PWT[0]",
+              "note": "Indirect call không thể inline"
+            },
+            {
+              "k": "Cache locality",
+              "v": "Rất kém",
+              "note": "Dữ liệu rời rạc khỏi mảng 40B"
+            },
+            {
+              "k": "Giải pháp",
+              "v": "Đổi sang <S: Drawable>",
+              "note": "Hoặc gom trường phụ để giữ <= 24B"
+            }
+          ]
+        },
+        "some-generic": {
+          "explanation": "Ở pha Canonical SIL, trình biên dịch thực hiện Generic Specialization + Devirtualization sinh hàm render_LargeShape và inline thẳng mã máy LargeShape.draw() vào vị trí gọi. Hoàn toàn không đọc PWT hay VWT.",
+          "headerBadge": "Devirtualized + Inlined!",
+          "statusBadge": "0 Indirect Call • Vectorized",
+          "statusTone": "ok",
+          "codeLine": "render(large) // Specialized -> Devirtualized -> Inlined trực tiếp!",
+          "containerTitle": "Mã máy sau Specialization",
+          "words": [
+            {
+              "off": "+0x00",
+              "label": "Reg / Stack a",
+              "val": "a = 1.0 (Inline trực tiếp)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x08",
+              "label": "Reg / Stack b",
+              "val": "b = 2.0 (Inline trực tiếp)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x10",
+              "label": "Reg / Stack c",
+              "val": "c = 3.0 (Inline trực tiếp)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x18",
+              "label": "Reg / Stack d",
+              "val": "d = 4.0 (Inline trực tiếp)",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "SIL",
+              "label": "Call Target",
+              "val": "Static + Inlined (0 PWT)",
+              "tone": "ok",
+              "arrow": null
+            }
+          ],
+          "heapBox": {
+            "active": false,
+            "title": "Ghi chú Reified Generics (Resilient)",
+            "sub": "Nếu gọi chéo module không có @inlinable:",
+            "rows": [
+              "Truyền ngầm Metadata* + PWT* qua reg",
+              "Vẫn 0B Container & 0B Heap Box!"
+            ],
+            "tone": "info"
+          },
+          "witness": {
+            "vwt": "Đã xóa khi cùng module / @inlinable",
+            "pwt": "Đã xóa (qua reg nếu resilient)",
+            "tone": "ok"
+          },
+          "scale": {
+            "line1": "100k [LargeShape]: Inlined + SIMD",
+            "line2": "Nhanh hơn nhiều lần so với [any Drawable]",
+            "tone": "ok"
+          },
+          "table": [
+            {
+              "k": "Điều phối phương thức",
+              "v": "Static + Inlined",
+              "note": "SIL Specialization + LLVM Inline"
+            },
+            {
+              "k": "Tra bảng PWT",
+              "v": "0 lượt (cùng module / @inlinable)",
+              "note": "Khử hoàn toàn indirect call"
+            },
+            {
+              "k": "Chế độ Resilient",
+              "v": "Metadata* + PWT* qua thanh ghi",
+              "note": "Vẫn tránh hoàn toàn 40B container + 48B Heap Box"
+            },
+            {
+              "k": "Tối ưu vòng lặp",
+              "v": "SIMD Vectorization",
+              "note": "LLVM gộp tính toán nhiều Double cùng lúc"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "4. Mở rộng 100,000 phần tử: Ngưỡng gãy bộ nhớ (Memory Cliff)",
+      "explanation": "Khối văn bản chỉ rõ mảng 100,000 phần tử [any Drawable] khi vượt ngưỡng 24B sẽ bùng nổ thành 100,000 lần cấp phát Heap Box nhỏ lẻ. Bảng dưới đây tính chính xác tổng dung lượng RAM và lượt ARC giữa 3 thiết kế.",
+      "byMode": {
+        "small-inline": {
+          "explanation": "Mảng [any Drawable] chứa 100,000 SmallShape (24B) chiếm trọn 4,000,000B (3.81 MiB) liên tiếp trong một buffer mảng duy nhất. Không có bất kỳ Heap Box nào phát sinh (0 alloc lẻ, 0 ARC).",
+          "headerBadge": "3.81 MiB • 0 Heap Box",
+          "statusBadge": "4,000,000 B (1 buffer)",
+          "statusTone": "ok",
+          "codeLine": "let items: [any Drawable] = Array(repeating: small, count: 100_000)",
+          "containerTitle": "100,000 × 40B (Liên tiếp)",
+          "words": [
+            {
+              "off": "[0]",
+              "label": "Container #0 (40B)",
+              "val": "24B Inline + VWT + PWT",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "[1]",
+              "label": "Container #1 (40B)",
+              "val": "24B Inline + VWT + PWT",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "...",
+              "label": "99,997 phần tử giữa",
+              "val": "Liên tiếp trên 1 mảng",
+              "tone": "info",
+              "arrow": null
+            },
+            {
+              "off": "[99999]",
+              "label": "Container #99999",
+              "val": "24B Inline + VWT + PWT",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "Tổng",
+              "label": "100,000 × 40B",
+              "val": "4,000,000 B (3.81 MiB)",
+              "tone": "ok",
+              "arrow": null
+            }
+          ],
+          "heapBox": {
+            "active": false,
+            "title": "Số Heap Box lẻ: 0 (0 B)",
+            "sub": "Chỉ 1 lần cấp phát buffer mảng 4.0 MB",
+            "rows": [
+              "Số lần swift_allocObject phụ: 0",
+              "Số lượt ARC retain/release: 0"
+            ],
+            "tone": "ok"
+          },
+          "witness": {
+            "vwt": "Phụ trội VWT+PWT: 1.6 MB (16B × 100k)",
+            "pwt": "Đổi lại chứa được đa dạng kiểu <= 24B",
+            "tone": "info"
+          },
+          "scale": {
+            "line1": "4,000,000 B (3.81 MiB) • Giảm 54.5%",
+            "line2": "0 Heap Box • 0 ARC • 1 mảng liên tiếp",
+            "tone": "ok"
+          },
+          "table": [
+            {
+              "k": "Buffer mảng [any Drawable]",
+              "v": "4,000,000 B (3.81 MiB)",
+              "note": "100,000 × 40B liên tiếp"
+            },
+            {
+              "k": "100,000 Heap Box phụ",
+              "v": "0 B",
+              "note": "SmallShape 24B nằm gọn trong Word 0..2"
+            },
+            {
+              "k": "Số lần malloc() / ARC",
+              "v": "0 Box / 0 ARC",
+              "note": "Không làm nặng allocator khi tạo hay copy"
+            },
+            {
+              "k": "So với LargeShape Boxed",
+              "v": "Nhẹ hơn 4,800,000 B",
+              "note": "Chỉ nhỏ hơn 8B struct nhưng tránh được 4.8 MB Box!"
+            }
+          ]
+        },
+        "large-boxed": {
+          "explanation": "Chỉ vượt 24B đúng 8 byte (32B), mảng 100,000 [any Drawable] tốn 4,000,000B cho mảng container CỘNG THÊM 4,800,000B cho 100,000 Heap Box = 8,800,000B (8.39 MiB). Mỗi lần sao chép mảng kích hoạt thêm 100,000 lượt retain và 100,000 lượt release!",
+          "headerBadge": "8.39 MiB • 100k Heap Box!",
+          "statusBadge": "8,800,000 B • 100k Malloc!",
+          "statusTone": "err",
+          "codeLine": "let items: [any Drawable] = Array(repeating: large, count: 100_000) // Cliff!",
+          "containerTitle": "100,000 × 40B + 100,000 Box",
+          "words": [
+            {
+              "off": "[0]",
+              "label": "Container #0 (40B)",
+              "val": "Word0 -> Box#0 (48B)",
+              "tone": "err",
+              "arrow": "heap"
+            },
+            {
+              "off": "[1]",
+              "label": "Container #1 (40B)",
+              "val": "Word0 -> Box#1 (48B)",
+              "tone": "err",
+              "arrow": null
+            },
+            {
+              "off": "...",
+              "label": "99,997 phần tử giữa",
+              "val": "99,997 Heap Box rời rạc!",
+              "tone": "warn",
+              "arrow": null
+            },
+            {
+              "off": "[99999]",
+              "label": "Container #99999",
+              "val": "Word0 -> Box#99999 (48B)",
+              "tone": "err",
+              "arrow": null
+            },
+            {
+              "off": "Tổng",
+              "label": "4.0 MB + 4.8 MB",
+              "val": "8,800,000 B (8.39 MiB)",
+              "tone": "err",
+              "arrow": null
+            }
+          ],
+          "heapBox": {
+            "active": true,
+            "title": "100k Heap Box × 48B = 4,800,000 B",
+            "sub": "Gấp 2.2x RAM vs SmallShape • Phân mảnh",
+            "rows": [
+              "100k lần swift_allocObject (> 24B!)",
+              "100k cặp ARC retain/release khi copy"
+            ],
+            "tone": "err"
+          },
+          "witness": {
+            "vwt": "16B Header × 100k = 1.6 MB Box Header",
+            "pwt": "+ 1.6 MB Word 1..2 bỏ trống vô ích!",
+            "tone": "err"
+          },
+          "scale": {
+            "line1": "8,800,000 B (8.39 MiB) vs 3.05 MiB!",
+            "line2": "Lãng phí 5,600,000 B (63.6%) do Box!",
+            "tone": "err"
+          },
+          "table": [
+            {
+              "k": "Buffer mảng [any Drawable]",
+              "v": "4,000,000 B (3.81 MiB)",
+              "note": "100,000 × 40B (Word 1..2 bỏ trống 1.6 MB!)"
+            },
+            {
+              "k": "100,000 Heap Box (48B)",
+              "v": "4,800,000 B (4.58 MiB)",
+              "note": "1.6 MB HeapObject Header + 3.2 MB payload"
+            },
+            {
+              "k": "Tổng RAM thực tế",
+              "v": "8,800,000 B (8.39 MiB)",
+              "note": "100,000 lần malloc + 100,000 ARC cặp retain/release"
+            },
+            {
+              "k": "Bất ngờ về ngưỡng 24B",
+              "v": "+8B struct => +4.8 MB RAM",
+              "note": "Thêm 1 trường Double có thể đánh sập hiệu năng"
+            }
+          ]
+        },
+        "some-generic": {
+          "explanation": "Mảng đồng nhất [LargeShape] (hoặc struct Generic <S: Drawable>) chỉ chiếm đúng 100,000 × 32B = 3,200,000B (3.05 MiB) liên tiếp, tiết kiệm 5,600,000B (63.6%) so với [any Drawable]. Hoàn toàn 0 Heap Box và 0 ARC.",
+          "headerBadge": "3.05 MiB • Giảm 63.6%!",
+          "statusBadge": "3,200,000 B • 0 ARC",
+          "statusTone": "ok",
+          "codeLine": "let items: [LargeShape] = Array(repeating: large, count: 100_000) // 3.05 MiB",
+          "containerTitle": "100,000 × 32B (Phẳng hoàn toàn)",
+          "words": [
+            {
+              "off": "[0]",
+              "label": "LargeShape #0 (32B)",
+              "val": "a, b, c, d khít nhau",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "[1]",
+              "label": "LargeShape #1 (32B)",
+              "val": "a, b, c, d khít nhau",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "...",
+              "label": "99,997 phần tử giữa",
+              "val": "1 buffer liên tiếp 100%",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "[99999]",
+              "label": "LargeShape #99999",
+              "val": "a, b, c, d khít nhau",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "Tổng",
+              "label": "100,000 × 32B",
+              "val": "3,200,000 B (3.05 MiB)",
+              "tone": "ok",
+              "arrow": null
+            }
+          ],
+          "heapBox": {
+            "active": false,
+            "title": "Tiết kiệm 5,600,000 B (63.6%)!",
+            "sub": "0 Heap Box • 0 VWT/PWT • 0 ARC atomic",
+            "rows": [
+              "2 struct vừa khít 1 cache line 64B",
+              "Tối ưu cho mọi đường nóng đồng nhất"
+            ],
+            "tone": "ok"
+          },
+          "witness": {
+            "vwt": "Đã loại 100% chi phí Existential 40B",
+            "pwt": "Ưu tiên some / Generic trước any",
+            "tone": "ok"
+          },
+          "scale": {
+            "line1": "3,200,000 B (3.05 MiB) — nhỏ nhất!",
+            "line2": "Nhanh gấp nhiều lần trong vòng lặp nóng",
+            "tone": "ok"
+          },
+          "table": [
+            {
+              "k": "Buffer mảng [LargeShape]",
+              "v": "3,200,000 B (3.05 MiB)",
+              "note": "100,000 × 32B liên tiếp 100%"
+            },
+            {
+              "k": "Heap Box / Header phụ",
+              "v": "0 B",
+              "note": "Loại bỏ sạch 4.8 MB Box + 0.8 MB Container thừa"
+            },
+            {
+              "k": "Tiết kiệm vs [any Drawable]",
+              "v": "5,600,000 B (63.6%)",
+              "note": "Từ 8,800,000 B xuống còn 3,200,000 B"
+            },
+            {
+              "k": "Khuyến nghị Swift 6",
+              "v": "Ưu tiên some / Generic",
+              "note": "Chỉ dùng any khi thực sự cần mảng hỗn hợp kiểu"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "5. Giải phóng (VWT->destroy) & Quy tắc chọn Kiến trúc",
+      "explanation": "Khi vòng đời kết thúc, SmallShape và bản Generic không cần bất kỳ lệnh giải phóng nào (0 ARC), còn LargeShape Boxed phải chạy 100,000 lượt swift_release và free(). Nhớ mốc 24B và ưu tiên some/Generic sẽ giúp tránh ngưỡng gãy hiệu năng này.",
+      "byMode": {
+        "small-inline": {
+          "explanation": "VWT_SmallShape.destroy là no-op hoàn toàn nên giải phóng mảng 100,000 phần tử chỉ tốn đúng 1 lệnh free() cho mảng chính. Nếu cần thêm protocol (any Drawable & Hashable), container phình lên 48B (+8B PWT) nhưng Inline Buffer vẫn giữ nguyên 24B.",
+          "headerBadge": "Destroy: 1 free() • 0 ARC",
+          "statusBadge": "Thu hồi O(1) không ARC",
+          "statusTone": "ok",
+          "codeLine": "// VWT->destroy = no-op; any P & Q thêm +8B PWT (48B), Inline vẫn 24B!",
+          "containerTitle": "Mở rộng: any P & Q (48 B)",
+          "words": [
+            {
+              "off": "+0x00",
+              "label": "Word 0..2 (24B)",
+              "val": "Ngưỡng Inline luôn = 24B",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "+0x18",
+              "label": "Word 3: VWT*",
+              "val": "destroy = no-op",
+              "tone": "info",
+              "arrow": "vwt"
+            },
+            {
+              "off": "+0x20",
+              "label": "Word 4: PWT #1*",
+              "val": "Drawable Witness",
+              "tone": "accent",
+              "arrow": "pwt"
+            },
+            {
+              "off": "+0x28",
+              "label": "Word 5: PWT #2*",
+              "val": "Hashable Witness (+8B!)",
+              "tone": "warn",
+              "arrow": null
+            },
+            {
+              "off": "Tổng",
+              "label": "any P & Q = 48 B",
+              "val": "Mỗi protocol +8B (1 word)",
+              "tone": "info",
+              "arrow": null
+            }
+          ],
+          "heapBox": {
+            "active": false,
+            "title": "Thu hồi xong: 0 B • 0 ARC",
+            "sub": "Mảng 100k hủy chỉ qua 1 lệnh free() gốc",
+            "rows": [
+              "VWT->destroy không duyệt từng phần tử",
+              "Chỉ cần giữ struct <= 24B khi dùng any"
+            ],
+            "tone": "ok"
+          },
+          "witness": {
+            "vwt": "IsPOD = true => destroy là no-op",
+            "pwt": "any Drawable & Hashable = 48B container",
+            "tone": "ok"
+          },
+          "scale": {
+            "line1": "Quy tắc: giữ <= 24B nếu bỏ vào any",
+            "line2": "Hoặc chuyển sang some / Generic",
+            "tone": "ok"
+          },
+          "table": [
+            {
+              "k": "Chi phí destroy 100k",
+              "v": "1 free() buffer chính",
+              "note": "VWT biết SmallShape là POD, bỏ qua vòng lặp hủy"
+            },
+            {
+              "k": "any P & Q (2 protocol)",
+              "v": "48 B (6 words)",
+              "note": "Mỗi protocol ghép thêm tăng container +8B"
+            },
+            {
+              "k": "Ngưỡng Inline Buffer",
+              "v": "Luôn cố định 24 B",
+              "note": "3 từ máy 64-bit, căn lề tối đa 8B"
+            },
+            {
+              "k": "Khi nào dùng any",
+              "v": "Mảng hỗn hợp nhiều kiểu",
+              "note": "Khi SmallShape + Circle + Rect cần chung 1 mảng"
+            }
+          ]
+        },
+        "large-boxed": {
+          "explanation": "VWT_LargeShape.destroy buộc mảng phải lặp qua toàn bộ 100,000 phần tử để gọi swift_release và free() 100,000 Heap Box rời rạc. Chỉ cần đưa các trường phụ vào storage hoặc đổi hàm sang some Drawable là tránh triệt để ngưỡng gãy này.",
+          "headerBadge": "Destroy: 100k ARC + free",
+          "statusBadge": "O(N) Release + Free chậm!",
+          "statusTone": "err",
+          "codeLine": "// VWT->destroy lặp 100,000 lần gọi swift_release + free(HeapBox)",
+          "containerTitle": "Hủy 100,000 Heap Box",
+          "words": [
+            {
+              "off": "+0x00",
+              "label": "Word 0: HeapBox*",
+              "val": "VWT->destroy gọi release",
+              "tone": "err",
+              "arrow": "heap"
+            },
+            {
+              "off": "+0x08",
+              "label": "Word 1..2",
+              "val": "1.6 MB container bỏ trống",
+              "tone": "meta",
+              "arrow": null
+            },
+            {
+              "off": "+0x18",
+              "label": "Word 3: VWT*",
+              "val": "Buộc duyệt O(N) khi hủy!",
+              "tone": "warn",
+              "arrow": "vwt"
+            },
+            {
+              "off": "+0x20",
+              "label": "Word 4: PWT*",
+              "val": "Đã giải phóng",
+              "tone": "meta",
+              "arrow": "pwt"
+            },
+            {
+              "off": "Chi phí",
+              "label": "100,000 free()",
+              "val": "Tốn CPU gấp nhiều lần!",
+              "tone": "err",
+              "arrow": null
+            }
+          ],
+          "heapBox": {
+            "active": false,
+            "title": "Chạy 100k swift_release + free()",
+            "sub": "Hủy mảng cũng chậm vì Heap Box rời rạc!",
+            "rows": [
+              "Không phải POD -> free 100k block",
+              "Dấu hiệu: struct > 24B nằm trong any"
+            ],
+            "tone": "warn"
+          },
+          "witness": {
+            "vwt": "IsPOD = false (bọc HeapBox có ARC)",
+            "pwt": "Mọi copy/destroy đều dính ARC",
+            "tone": "err"
+          },
+          "scale": {
+            "line1": "Khắc phục: <S: Drawable> hoặc some",
+            "line2": "Giảm 8.39 MiB -> 3.05 MiB (-63.6%)",
+            "tone": "warn"
+          },
+          "table": [
+            {
+              "k": "Chi phí destroy 100k",
+              "v": "100k release + 100k free()",
+              "note": "O(N) do phải trả từng Heap Box về allocator"
+            },
+            {
+              "k": "Nguyên nhân gốc",
+              "v": "32 B > 24 B (vượt 8B)",
+              "note": "Thêm 1 trường Double vượt qua ranh giới 3-word"
+            },
+            {
+              "k": "Cách kiểm tra nhanh",
+              "v": "MemoryLayout<T>.size <= 24",
+              "note": "Và MemoryLayout<T>.alignment <= 8"
+            },
+            {
+              "k": "Cách xử lý triệt để",
+              "v": "some / Generic / CoW box",
+              "note": "Hoặc enum kín nếu chỉ có vài hình cố định"
+            }
+          ]
+        },
+        "some-generic": {
+          "explanation": "Với Generic Specialization và [LargeShape], trình biên dịch biết đây là kiểu POD thuần (không chứa class), nên giải phóng 100,000 phần tử cũng chỉ tốn 1 lần free() cho mảng 3.05 MiB. Kết hợp @inlinable qua ranh giới module giúp giữ nguyên sức mạnh chuyên biệt hóa này.",
+          "headerBadge": "Destroy: 1 free() • 0 ARC",
+          "statusBadge": "Zero-Cost Abstraction",
+          "statusTone": "ok",
+          "codeLine": "@inlinable public func render<S: Drawable>(_ s: S) // Chuyên biệt hóa chéo module",
+          "containerTitle": "Tổng kết some vs any",
+          "words": [
+            {
+              "off": "some",
+              "label": "Opaque (some Protocol)",
+              "val": "0B Container, 0B Box, Inline",
+              "tone": "ok",
+              "arrow": null
+            },
+            {
+              "off": "any<=24",
+              "label": "Existential <= 24B",
+              "val": "40B Container, 0B Box, PWT",
+              "tone": "info",
+              "arrow": null
+            },
+            {
+              "off": "any>24",
+              "label": "Existential > 24B",
+              "val": "40B + 48B Heap Box + ARC!",
+              "tone": "err",
+              "arrow": null
+            },
+            {
+              "off": "Module",
+              "label": "@inlinable (nếu cần)",
+              "val": "Mở khóa specialization chéo",
+              "tone": "accent",
+              "arrow": null
+            },
+            {
+              "off": "Tổng",
+              "label": "0 B Heap rò rỉ",
+              "val": "1 lần free() duy nhất",
+              "tone": "ok",
+              "arrow": null
+            }
+          ],
+          "heapBox": {
+            "active": false,
+            "title": "Tổng kết hiệu năng (Zero-Cost)",
+            "sub": "Swift 6 tách `some` vs `any` vì lý do này",
+            "rows": [
+              "some: đồng nhất tĩnh, tối ưu tối đa",
+              "any: đa hình động, chú ý ngưỡng 24B"
+            ],
+            "tone": "ok"
+          },
+          "witness": {
+            "vwt": "Không cần VWT trong chế độ chuyên biệt",
+            "pwt": "Không cần PWT runtime khi đã inline",
+            "tone": "ok"
+          },
+          "scale": {
+            "line1": "3.05 MiB • 0 Heap Box • 0 ARC • Inline",
+            "line2": "Kiến trúc mặc định nên ưu tiên Swift 6",
+            "tone": "ok"
+          },
+          "table": [
+            {
+              "k": "Chi phí destroy 100k",
+              "v": "1 free() buffer chính",
+              "note": "Tức thì O(1), không vòng lặp ARC"
+            },
+            {
+              "k": "some Protocol (Swift 6)",
+              "v": "0 B Container / 0 B Box",
+              "note": "Kiểu cụ thể duy nhất, trình biên dịch biết rõ"
+            },
+            {
+              "k": "any Protocol (Swift 6)",
+              "v": "40 B Container (+Heap >24B)",
+              "note": "Chứa được nhiều kiểu khác nhau cùng lúc"
+            },
+            {
+              "k": "Chéo module Resilient",
+              "v": "Dùng @inlinable ở đường nóng",
+              "note": "Tránh rơi về reified generics không inline"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function renderDiagram(mode, stepObj, m) {
+  const svg = document.getElementById("diagram");
+  const out = [];
+
+  out.push(`<rect x="8" y="8" width="484" height="34" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="29" font-size="11" font-weight="700" fill="var(--text)">STACK / CONTAINER</text>`);
+  out.push(`<text x="242" y="29" font-size="11" font-weight="700" fill="var(--text)">HEAP &amp; WITNESS</text>`);
+  out.push(`<text x="484" y="29" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--accent)">${escHtml(clipText(m.headerBadge, 26))}</text>`);
+
+  out.push(`<rect x="8" y="50" width="218" height="312" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="16" y="69" font-size="10.2" font-weight="700" fill="var(--text)">${escHtml(clipText(m.containerTitle, 32))}</text>`);
+
+  const arrowSrc = {};
+  let wy = 78;
+  (m.words || []).forEach((w) => {
+    const tc = toneColors(w.tone);
+    const wh = 48;
+    if (w.arrow) {
+      arrowSrc[w.arrow] = { x: 218, y: wy + wh / 2, color: tc.stroke };
+    }
+    out.push(`<rect x="14" y="${wy}" width="206" height="${wh}" rx="6" fill="${tc.fill}" stroke="${tc.stroke}" stroke-width="1.2"/>`);
+    out.push(`<rect x="19" y="${wy + 5}" width="45" height="14" rx="4" fill="var(--bg)" stroke="var(--border)"/>`);
+    out.push(`<text x="41.5" y="${wy + 15}" font-size="8.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${escHtml(w.off)}</text>`);
+    out.push(`<text x="70" y="${wy + 15}" font-size="9.5" font-weight="700" fill="var(--text)">${escHtml(clipText(w.label, 25))}</text>`);
+    out.push(`<text x="21" y="${wy + 38}" font-size="9.3" font-weight="700" font-family="var(--font-mono)" fill="${tc.text}">${escHtml(clipText(w.val, 32))}</text>`);
+    wy += wh + 6;
+  });
+
+  out.push(`<rect x="238" y="50" width="254" height="312" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+
+  const hb = m.heapBox;
+  const hbTc = toneColors(hb.tone);
+  const hbDash = hb.active ? '' : 'stroke-dasharray="5,4"';
+  out.push(`<rect x="245" y="60" width="240" height="114" rx="8" fill="${hb.active ? hbTc.fill : 'var(--bg)'}" stroke="${hbTc.stroke}" stroke-width="1.4" ${hbDash}/>`);
+  out.push(`<text x="252" y="79" font-size="9.8" font-weight="700" fill="${hb.active ? hbTc.text : 'var(--text)'}">${escHtml(clipText(hb.title, 36))}</text>`);
+  out.push(`<text x="252" y="96" font-size="8.8" fill="var(--muted)">${escHtml(clipText(hb.sub, 44))}</text>`);
+  let rY = 114;
+  (hb.rows || []).forEach((line) => {
+    out.push(`<rect x="251" y="${rY}" width="228" height="22" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+    out.push(`<text x="257" y="${rY + 14}" font-size="8.6" font-family="var(--font-mono)" fill="var(--text)">${escHtml(clipText(line, 40))}</text>`);
+    rY += 27;
+  });
+
+  const wt = m.witness;
+  const wtTc = toneColors(wt.tone);
+  out.push(`<rect x="245" y="184" width="240" height="86" rx="8" fill="var(--surface-alt)" stroke="${wtTc.stroke}" stroke-width="1.2"/>`);
+  out.push(`<text x="252" y="202" font-size="9.8" font-weight="700" fill="var(--text)">VWT &amp; PWT DISPATCH</text>`);
+  out.push(`<rect x="251" y="210" width="228" height="24" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="257" y="225" font-size="8.4" font-family="var(--font-mono)" fill="var(--info)">${escHtml(clipText(wt.vwt, 41))}</text>`);
+  out.push(`<rect x="251" y="239" width="228" height="24" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="257" y="254" font-size="8.4" font-family="var(--font-mono)" fill="var(--accent)">${escHtml(clipText(wt.pwt, 41))}</text>`);
+
+  const sc = m.scale;
+  const scTc = toneColors(sc.tone);
+  out.push(`<rect x="245" y="280" width="240" height="72" rx="8" fill="${scTc.fill}" stroke="${scTc.stroke}" stroke-width="1.3"/>`);
+  out.push(`<text x="252" y="298" font-size="9.5" font-weight="700" fill="var(--text)">QUY MÔ 100,000 PHẦN TỬ</text>`);
+  out.push(`<text x="252" y="318" font-size="9" font-weight="700" font-family="var(--font-mono)" fill="${scTc.text}">${escHtml(clipText(sc.line1, 40))}</text>`);
+  out.push(`<text x="252" y="337" font-size="8.8" fill="var(--muted)">${escHtml(clipText(sc.line2, 43))}</text>`);
+
+  if (arrowSrc.heap) {
+    const s = arrowSrc.heap;
+    out.push(`<path d="M ${s.x} ${s.y} C 228 ${s.y}, 231 108, 243 108" fill="none" stroke="${s.color}" stroke-width="2.1"/>`);
+    out.push(`<polygon points="239,104 245,108 239,112" fill="${s.color}"/>`);
+  }
+  if (arrowSrc.vwt) {
+    const s = arrowSrc.vwt;
+    out.push(`<path d="M ${s.x} ${s.y} C 228 ${s.y}, 231 222, 243 222" fill="none" stroke="${s.color}" stroke-width="1.8"/>`);
+    out.push(`<polygon points="239,218 245,222 239,226" fill="${s.color}"/>`);
+  }
+  if (arrowSrc.pwt) {
+    const s = arrowSrc.pwt;
+    out.push(`<path d="M ${s.x} ${s.y} C 228 ${s.y}, 231 251, 243 251" fill="none" stroke="${s.color}" stroke-width="1.8"/>`);
+    out.push(`<polygon points="239,247 245,251 239,255" fill="${s.color}"/>`);
+  }
+
+  svg.innerHTML = out.join("");
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "--surface-alt", "bgElevated", "bgCard", "surfaceAlt");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  switch (tone) {
+    case "ok": return { fill: "var(--ok-bg)", stroke: "var(--ok)", text: "var(--ok)" };
+    case "warn": return { fill: "var(--warn-bg)", stroke: "var(--warn)", text: "var(--warn)" };
+    case "err": return { fill: "var(--err-bg)", stroke: "var(--err)", text: "var(--err)" };
+    case "info": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "accent": return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+    case "meta": return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--muted)" };
+    default: return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+  }
+}
+
+function clipText(s, maxLen) {
+  const str = String(s || "");
+  return str.length > maxLen ? str.slice(0, maxLen - 1) + "…" : str;
+}
+
+const state = { modeIdx: 0, stepIdx: 0 };
+
+function renderShell() {
+  const mode = LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+  const steps = LAB_DATA.steps;
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const stepObj = steps[state.stepIdx];
+  const mData = stepObj.byMode[mode.id];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.tone || "info");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = mData.statusBadge;
+  stBadge.className = "badge " + (mData.statusTone || "info");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = stepObj.title;
+  document.getElementById("stepExplain").textContent = mData.explanation || stepObj.explanation;
+  document.getElementById("stepCode").textContent = mData.codeLine || "";
+
+  renderDiagram(mode, stepObj, mData);
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = (mData.table || []).map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.k)}</strong></td><td class="mono">${escHtml(r.v)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

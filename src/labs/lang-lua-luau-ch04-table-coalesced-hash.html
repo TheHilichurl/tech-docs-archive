@@ -1,0 +1,2032 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Table Lai: Mảng 1-Based, Coalesced Hashing (Brent) &amp; Rehash</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 9px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">LUA 5.4 & LUAU · TABLE INTERNALS LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 336" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+      <code class="code-pill" id="explain-code"></code>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Địa chỉ</th><th>Ký hiệu / Vai trò</th><th>Giá trị / Trạng thái</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Table Lai: Mảng 1-Based, Coalesced Hashing (Brent) & Rehash",
+  "subtitle": "Theo dõi kiểm tra biên (unsigned)(i-1) < alimit, chuỗi next nội mảng node và phép dời Brent khi va chạm.",
+  "modes": [
+    {
+      "id": "lua54",
+      "label": "Lua 5.4 (Node = 24 B)",
+      "nodeBytes": 24,
+      "arrBytes": 16,
+      "note": "Lua 5.4 nén key_tt và next vào khoảng padding của TValue nên mỗi Node chỉ tốn 24 byte (0x18); 8 Node = 192 B."
+    },
+    {
+      "id": "luau",
+      "label": "Luau (LuaNode = 32 B)",
+      "nodeBytes": 32,
+      "arrBytes": 16,
+      "note": "Luau giữ extra[0] (4 B) trong TValue để nhúng vector 3×float32 nên mỗi LuaNode tốn 32 byte (0x20); 8 Node = 256 B."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Truy cập phần Mảng 1-Based: t[2] vs t[0]",
+      "explanation": "Khóa nguyên dương t[2] thỏa mãn phép ép kiểu không dấu (unsigned)(2 - 1) = 1 < 4 nên đọc thẳng array[1] mà không cần băm. Ngược lại t[0] tạo ra 0xFFFFFFFF >= 4 nên bị đẩy sang phần băm node.",
+      "byMode": {
+        "lua54": {
+          "title": "Lua 5.4: Fast-path Array t[2] = 42 vs t[0]",
+          "explanation": "Khóa t[2] thỏa (unsigned)(2 - 1) = 1 < alimit (4) nên truy cập thẳng 0x55A01110 (array[1]) với 0 lần băm. Khóa t[0] quay vòng bit thành 0xFFFFFFFF >= 4 nên phải đi đường bảng băm node.",
+          "phase": "array_hit",
+          "alimit": 4,
+          "lsizenode": 3,
+          "nodeSize": 24,
+          "arrBase": "0x55A01100",
+          "nodeBase": "0x55A01200",
+          "lastFreeAddr": "0x55A012C0",
+          "lastFreeIdx": 8,
+          "arraySlots": [
+            "10",
+            "42",
+            "30",
+            "40"
+          ],
+          "activeArrayIdx": 1,
+          "nodes": [
+            {
+              "idx": 0,
+              "addr": "0x55A01200",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x55A01218",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x55A01230",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x55A01248",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x55A01260",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x55A01278",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x55A01290",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x55A012A8",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            }
+          ],
+          "code": "check: (unsigned)(2 - 1) = 1 < alimit(4) -> array[1] @ 0x55A01110 | t[0]: 0xFFFFFFFF >= 4 -> hash!",
+          "table": [
+            [
+              "Cấu trúc Table",
+              "0x55A01000",
+              "alimit = 4, lsizenode = 3 (8 Node)"
+            ],
+            [
+              "array[1] (t[2])",
+              "0x55A01110",
+              "42 (1 phép so sánh không dấu, 0 hash)"
+            ],
+            [
+              "Khóa t[0]",
+              "(unsigned)(0 - 1)",
+              "0xFFFFFFFF >= 4 -> rẽ sang node*"
+            ],
+            [
+              "Vùng node* (8×24B)",
+              "0x55A01200..0x55A012BF",
+              "192 B liên tục; lastfree = Node[8] (0x55A012C0)"
+            ]
+          ]
+        },
+        "luau": {
+          "title": "Luau: Fast-path sizearray t[2] = 42 vs t[0]",
+          "explanation": "Trong Luau, t[2] kiểm tra (unsigned)(2 - 1) = 1 < sizearray (4) rồi đọc thẳng 0x7F102110. Tương tự Lua 5.4, t[0] không nằm trong đoạn [1..sizearray] nên rơi vào mảng LuaNode 32 byte.",
+          "phase": "array_hit",
+          "alimit": 4,
+          "lsizenode": 3,
+          "nodeSize": 32,
+          "arrBase": "0x7F102100",
+          "nodeBase": "0x7F102200",
+          "lastFreeAddr": "0x7F102300",
+          "lastFreeIdx": 8,
+          "arraySlots": [
+            "10",
+            "42",
+            "30",
+            "40"
+          ],
+          "activeArrayIdx": 1,
+          "nodes": [
+            {
+              "idx": 0,
+              "addr": "0x7F102200",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x7F102220",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x7F102240",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x7F102260",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x7F102280",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x7F1022A0",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x7F1022C0",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x7F1022E0",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            }
+          ],
+          "code": "check: (unsigned)(2 - 1) = 1 < sizearray(4) -> array[1] @ 0x7F102110 | LuaNode stride = 32 B",
+          "table": [
+            [
+              "Cấu trúc Table",
+              "0x7F102000",
+              "sizearray = 4, lsizenode = 3 (8 LuaNode)"
+            ],
+            [
+              "array[1] (t[2])",
+              "0x7F102110",
+              "42 (1 phép so sánh không dấu, 0 hash)"
+            ],
+            [
+              "Khóa t[0]",
+              "(unsigned)(0 - 1)",
+              "0xFFFFFFFF >= 4 -> rẽ sang node*"
+            ],
+            [
+              "Vùng node* (8×32B)",
+              "0x7F102200..0x7F1022FF",
+              "256 B liên tục; lastfree = Node[8] (0x7F102300)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Chèn khóa \"id\" = 7 vào vị trí chính mp = 2",
+      "explanation": "Hàm băm tính mainposition(\"id\") = hash(\"id\") & 7 = 2 và thấy Node[2] đang trống (nil). VM ghi thẳng cặp khóa-giá trị vào Node[2] với next = 0 mà chưa cần dịch con trỏ lastfree.",
+      "byMode": {
+        "lua54": {
+          "title": "Lua 5.4: Đặt thẳng \"id\" vào Node[2] (0x55A01230)",
+          "explanation": "Do Node[2] tại 0x55A01230 đang trống, VM ghi trực tiếp \"id\" = 7 ngay tại vị trí chính mp = 2. Trường next giữ nguyên 0 và con trỏ lastfree chưa phải lùi xuống từ 0x55A012C0.",
+          "phase": "direct_insert",
+          "alimit": 4,
+          "lsizenode": 3,
+          "nodeSize": 24,
+          "arrBase": "0x55A01100",
+          "nodeBase": "0x55A01200",
+          "lastFreeAddr": "0x55A012C0",
+          "lastFreeIdx": 8,
+          "arraySlots": [
+            "10",
+            "42",
+            "30",
+            "40"
+          ],
+          "activeArrayIdx": -1,
+          "nodes": [
+            {
+              "idx": 0,
+              "addr": "0x55A01200",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x55A01218",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x55A01230",
+              "key": "\"id\"",
+              "val": "7",
+              "mp": 2,
+              "next": 0,
+              "state": "home",
+              "isHighlight": true,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x55A01248",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x55A01260",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x55A01278",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x55A01290",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x55A012A8",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            }
+          ],
+          "code": "mp = hash(\"id\") & 7 = 2 -> Node[2] @ 0x55A01230 free -> write (\"id\", 7), next = 0",
+          "table": [
+            [
+              "mainposition(\"id\")",
+              "hash & (2^3 - 1)",
+              "mp = 2 (Node[2] trống)"
+            ],
+            [
+              "Node[2] (24 B)",
+              "0x55A01230",
+              "key=\"id\", val=7, next=0"
+            ],
+            [
+              "Con trỏ lastfree*",
+              "0x55A012C0",
+              "Chưa lùi (không có va chạm)"
+            ],
+            [
+              "Độ dài chuỗi dò",
+              "1 slot",
+              "Truy cập \"id\" đọc ngay tại mp = 2"
+            ]
+          ]
+        },
+        "luau": {
+          "title": "Luau: Đặt thẳng \"id\" vào LuaNode[2] (0x7F102240)",
+          "explanation": "Do LuaNode[2] tại 0x7F102240 (bước nhảy 32 byte) đang trống, VM ghi trực tiếp \"id\" = 7 ngay tại mp = 2. Trường next bằng 0 và lastfree vẫn đứng ở 0x7F102300.",
+          "phase": "direct_insert",
+          "alimit": 4,
+          "lsizenode": 3,
+          "nodeSize": 32,
+          "arrBase": "0x7F102100",
+          "nodeBase": "0x7F102200",
+          "lastFreeAddr": "0x7F102300",
+          "lastFreeIdx": 8,
+          "arraySlots": [
+            "10",
+            "42",
+            "30",
+            "40"
+          ],
+          "activeArrayIdx": -1,
+          "nodes": [
+            {
+              "idx": 0,
+              "addr": "0x7F102200",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x7F102220",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x7F102240",
+              "key": "\"id\"",
+              "val": "7",
+              "mp": 2,
+              "next": 0,
+              "state": "home",
+              "isHighlight": true,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x7F102260",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x7F102280",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x7F1022A0",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x7F1022C0",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x7F1022E0",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            }
+          ],
+          "code": "mp = hash(\"id\") & 7 = 2 -> Node[2] @ 0x7F102240 free -> write (\"id\", 7), next = 0",
+          "table": [
+            [
+              "mainposition(\"id\")",
+              "hash & (2^3 - 1)",
+              "mp = 2 (LuaNode[2] trống)"
+            ],
+            [
+              "LuaNode[2] (32 B)",
+              "0x7F102240",
+              "key=\"id\", val=7, next=0"
+            ],
+            [
+              "Con trỏ lastfree*",
+              "0x7F102300",
+              "Chưa lùi (không có va chạm)"
+            ],
+            [
+              "Độ dài chuỗi dò",
+              "1 slot",
+              "Truy cập \"id\" đọc ngay tại mp = 2"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Va chạm cùng mp = 2: Chèn \"port\" = 8080 qua lastfree--",
+      "explanation": "Khóa \"port\" cũng băm về mp = 2 nhưng Node[2] đang chứa \"id\" có đúng mp = 2 nên \"id\" giữ nguyên chỗ. VM lùi lastfree xuống Node[7], đặt \"port\" tại đó và nối Node[2].next = +5 (độ lệch chỉ số).",
+      "byMode": {
+        "lua54": {
+          "title": "Lua 5.4: Coalesced Chain Node[2] --(+5)--> Node[7]",
+          "explanation": "Vì chủ nhà \"id\" tại Node[2] có mainposition(\"id\") == 2, VM giữ nguyên \"id\" và lùi lastfree xuống Node[7] (0x55A012A8). Node[2].next lưu độ lệch nguyên +5 thay vì con trỏ 8 byte để nối tới \"port\".",
+          "phase": "collide_chain",
+          "alimit": 4,
+          "lsizenode": 3,
+          "nodeSize": 24,
+          "arrBase": "0x55A01100",
+          "nodeBase": "0x55A01200",
+          "lastFreeAddr": "0x55A012A8",
+          "lastFreeIdx": 7,
+          "arraySlots": [
+            "10",
+            "42",
+            "30",
+            "40"
+          ],
+          "activeArrayIdx": -1,
+          "nodes": [
+            {
+              "idx": 0,
+              "addr": "0x55A01200",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x55A01218",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x55A01230",
+              "key": "\"id\"",
+              "val": "7",
+              "mp": 2,
+              "next": 5,
+              "state": "chain",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x55A01248",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x55A01260",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x55A01278",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x55A01290",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x55A012A8",
+              "key": "\"port\"",
+              "val": "8080",
+              "mp": 2,
+              "next": 0,
+              "state": "displaced",
+              "isHighlight": true,
+              "isMovedFrom": false,
+              "isLastFree": true
+            }
+          ],
+          "code": "mp(\"port\")=2; mp(Node[2])==2 -> lastfree-- to Node[7]; Node[2].next = 7 - 2 = +5",
+          "table": [
+            [
+              "Kiểm tra chủ nhà",
+              "mp(\"id\") == 2",
+              "Trùng mp=2 -> giữ \"id\" ở Node[2]"
+            ],
+            [
+              "Cấp slot va chạm",
+              "lastfree-- -> Node[7]",
+              "0x55A012A8 (chứa \"port\"=8080)"
+            ],
+            [
+              "Liên kết Coalesced",
+              "Node[2].next = +5",
+              "Khoảng cách int32 (+5 × 24B), không tốn 8B ptr"
+            ],
+            [
+              "Tra cứu \"port\"",
+              "Node[2] -> Node[2+5]",
+              "2 bước trong cùng cache line liên tục"
+            ]
+          ]
+        },
+        "luau": {
+          "title": "Luau: Coalesced Chain LuaNode[2] --(+5)--> LuaNode[7]",
+          "explanation": "Chủ nhà \"id\" có mp == 2 giữ nguyên LuaNode[2] (0x7F102240), còn lastfree lùi về LuaNode[7] (0x7F1022E0). Độ lệch next = +5 giúp nhảy thẳng +5 × 32 B mà không cần malloc node rời.",
+          "phase": "collide_chain",
+          "alimit": 4,
+          "lsizenode": 3,
+          "nodeSize": 32,
+          "arrBase": "0x7F102100",
+          "nodeBase": "0x7F102200",
+          "lastFreeAddr": "0x7F1022E0",
+          "lastFreeIdx": 7,
+          "arraySlots": [
+            "10",
+            "42",
+            "30",
+            "40"
+          ],
+          "activeArrayIdx": -1,
+          "nodes": [
+            {
+              "idx": 0,
+              "addr": "0x7F102200",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x7F102220",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x7F102240",
+              "key": "\"id\"",
+              "val": "7",
+              "mp": 2,
+              "next": 5,
+              "state": "chain",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x7F102260",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x7F102280",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x7F1022A0",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x7F1022C0",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x7F1022E0",
+              "key": "\"port\"",
+              "val": "8080",
+              "mp": 2,
+              "next": 0,
+              "state": "displaced",
+              "isHighlight": true,
+              "isMovedFrom": false,
+              "isLastFree": true
+            }
+          ],
+          "code": "mp(\"port\")=2; mp(Node[2])==2 -> lastfree-- to Node[7]; Node[2].next = 7 - 2 = +5",
+          "table": [
+            [
+              "Kiểm tra chủ nhà",
+              "mp(\"id\") == 2",
+              "Trùng mp=2 -> giữ \"id\" ở LuaNode[2]"
+            ],
+            [
+              "Cấp slot va chạm",
+              "lastfree-- -> Node[7]",
+              "0x7F1022E0 (chứa \"port\"=8080)"
+            ],
+            [
+              "Liên kết Coalesced",
+              "Node[2].next = +5",
+              "Độ lệch +5 × 32B trong cùng mảng node*"
+            ],
+            [
+              "Tra cứu \"port\"",
+              "Node[2] -> Node[2+5]",
+              "2 bước không có heap fragmentation"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Phép dời Brent: Chèn t[99] = 1 vào mp = 7 đang bị chiếm",
+      "explanation": "Khóa 99 có mp = 7 nhưng Node[7] đang bị khóa ngoại lai \"port\" (vốn có mp = 2 != 7) chiếm chỗ. Biến thể Brent di dời \"port\" sang Node[6], sửa Node[2].next thành +4 rồi đặt 99 đúng vào Node[7].",
+      "byMode": {
+        "lua54": {
+          "title": "Lua 5.4: Dời ngoại lai \"port\" (7→6) & Đặt 99 tại mp = 7",
+          "explanation": "Vì mp(\"port\") = 2 != 7, VM lùi lastfree sang Node[6] (0x55A01290), chép \"port\" sang Node[6] và vá Node[2].next thành +4. Nhờ đó khóa 99 luôn nằm đúng ở vị trí chính Node[7] (0x55A012A8) theo bất biến Brent.",
+          "phase": "brent_relocate",
+          "alimit": 4,
+          "lsizenode": 3,
+          "nodeSize": 24,
+          "arrBase": "0x55A01100",
+          "nodeBase": "0x55A01200",
+          "lastFreeAddr": "0x55A01290",
+          "lastFreeIdx": 6,
+          "arraySlots": [
+            "10",
+            "42",
+            "30",
+            "40"
+          ],
+          "activeArrayIdx": -1,
+          "nodes": [
+            {
+              "idx": 0,
+              "addr": "0x55A01200",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x55A01218",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x55A01230",
+              "key": "\"id\"",
+              "val": "7",
+              "mp": 2,
+              "next": 4,
+              "state": "chain",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x55A01248",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x55A01260",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x55A01278",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x55A01290",
+              "key": "\"port\"",
+              "val": "8080",
+              "mp": 2,
+              "next": 0,
+              "state": "relocated",
+              "isHighlight": false,
+              "isMovedFrom": true,
+              "isLastFree": true
+            },
+            {
+              "idx": 7,
+              "addr": "0x55A012A8",
+              "key": "99",
+              "val": "1",
+              "mp": 7,
+              "next": 0,
+              "state": "home",
+              "isHighlight": true,
+              "isMovedFrom": false,
+              "isLastFree": false
+            }
+          ],
+          "code": "mp(99)=7; mp(\"port\")=2!=7 -> move \"port\" Node[7]->Node[6]; Node[2].next=+4; Node[7]=(99,1)",
+          "table": [
+            [
+              "Phát hiện ngoại lai",
+              "Node[7]: \"port\" (mp=2)",
+              "mp(\"port\") = 2 != 7 -> kích hoạt Brent"
+            ],
+            [
+              "Di dời \"port\"",
+              "Node[7] -> Node[6]",
+              "0x55A01290 (lastfree lùi 1 slot)"
+            ],
+            [
+              "Vá tiền nhiệm",
+              "Node[2].next: +5 -> +4",
+              "Chuỗi vẫn trọn vẹn: Node[2] -> Node[2+4]"
+            ],
+            [
+              "Chủ mới tại mp=7",
+              "Node[7] (0x55A012A8)",
+              "key=99, val=1, next=0 (O(1) tại mp)"
+            ]
+          ]
+        },
+        "luau": {
+          "title": "Luau: Dời ngoại lai \"port\" (7→6) & Đặt 99 tại mp = 7",
+          "explanation": "Phát hiện mp(\"port\") = 2 != 7 tại LuaNode[7], VM chép \"port\" sang LuaNode[6] (0x7F1022C0) và cập nhật LuaNode[2].next = +4. Khóa 99 nằm ngay tại LuaNode[7] (0x7F1022E0) giúp mọi khóa luôn khởi đầu đúng từ mp.",
+          "phase": "brent_relocate",
+          "alimit": 4,
+          "lsizenode": 3,
+          "nodeSize": 32,
+          "arrBase": "0x7F102100",
+          "nodeBase": "0x7F102200",
+          "lastFreeAddr": "0x7F1022C0",
+          "lastFreeIdx": 6,
+          "arraySlots": [
+            "10",
+            "42",
+            "30",
+            "40"
+          ],
+          "activeArrayIdx": -1,
+          "nodes": [
+            {
+              "idx": 0,
+              "addr": "0x7F102200",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x7F102220",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x7F102240",
+              "key": "\"id\"",
+              "val": "7",
+              "mp": 2,
+              "next": 4,
+              "state": "chain",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x7F102260",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x7F102280",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x7F1022A0",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x7F1022C0",
+              "key": "\"port\"",
+              "val": "8080",
+              "mp": 2,
+              "next": 0,
+              "state": "relocated",
+              "isHighlight": false,
+              "isMovedFrom": true,
+              "isLastFree": true
+            },
+            {
+              "idx": 7,
+              "addr": "0x7F1022E0",
+              "key": "99",
+              "val": "1",
+              "mp": 7,
+              "next": 0,
+              "state": "home",
+              "isHighlight": true,
+              "isMovedFrom": false,
+              "isLastFree": false
+            }
+          ],
+          "code": "mp(99)=7; mp(\"port\")=2!=7 -> move \"port\" Node[7]->Node[6]; Node[2].next=+4; Node[7]=(99,1)",
+          "table": [
+            [
+              "Phát hiện ngoại lai",
+              "Node[7]: \"port\" (mp=2)",
+              "mp(\"port\") = 2 != 7 -> kích hoạt Brent"
+            ],
+            [
+              "Di dời \"port\"",
+              "Node[7] -> Node[6]",
+              "0x7F1022C0 (lastfree lùi 1 slot)"
+            ],
+            [
+              "Vá tiền nhiệm",
+              "Node[2].next: +5 -> +4",
+              "Chuỗi vẫn trọn vẹn: Node[2] -> Node[2+4]"
+            ],
+            [
+              "Chủ mới tại mp=7",
+              "Node[7] (0x7F1022E0)",
+              "key=99, val=1, next=0 (O(1) tại mp)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Rehash Lũy thừa 2 (>50%): Chặn bẫy t[1000000] = 1",
+      "explanation": "Khi hết chỗ trống và chèn t[1000000] = 1, rehash() đếm khóa nguyên theo từng bin 2^p và chọn kích thước mảng lớn nhất đạt >50% lấp đầy. Vì 6 khóa / 2^20 chỉ đạt 0.00057%, array giữ nguyên 4 phần tử (tiết kiệm 16 MiB) còn 1000000 đi vào hash.",
+      "byMode": {
+        "lua54": {
+          "title": "Lua 5.4: Rehash array=4 (64B) & node=16 (384B)",
+          "explanation": "Bin 2^2=4 đạt 4/4 = 100% (>50%) nên alimit giữ 4 (64 B), còn bin 2^20=1,048,576 chỉ có 6 khóa (0.00057%) nên bị bác bỏ, tránh cấp phát 16 MiB. Toàn bộ 1000000 và 99 dồn sang mảng node mới 16 slot (384 B).",
+          "phase": "rehash_sparse",
+          "alimit": 4,
+          "lsizenode": 4,
+          "nodeSize": 24,
+          "arrBase": "0x55A01100",
+          "nodeBase": "0x55A01400",
+          "lastFreeAddr": "0x55A01580",
+          "lastFreeIdx": 16,
+          "arraySlots": [
+            "10",
+            "42",
+            "30",
+            "40"
+          ],
+          "activeArrayIdx": -1,
+          "nodes": [
+            {
+              "idx": 0,
+              "addr": "0x55A01200",
+              "key": "1000000",
+              "val": "1",
+              "mp": 0,
+              "next": 0,
+              "state": "home",
+              "isHighlight": true,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x55A01218",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x55A01230",
+              "key": "\"id\"",
+              "val": "7",
+              "mp": 2,
+              "next": 0,
+              "state": "home",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x55A01248",
+              "key": "99",
+              "val": "1",
+              "mp": 3,
+              "next": 0,
+              "state": "home",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x55A01260",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x55A01278",
+              "key": "\"port\"",
+              "val": "8080",
+              "mp": 5,
+              "next": 0,
+              "state": "home",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x55A01290",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x55A012A8",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            }
+          ],
+          "code": "rehash(): bin[2^2]=4/4 (100% > 50%) -> alimit=4 (64B); bin[2^20]=6/1048576 (0.00057%) -> hash 16×24B=384B",
+          "table": [
+            [
+              "Bin 2^2 = 4",
+              "4 / 4 = 100.0%",
+              "Đạt > 50% -> alimit = 4 (64 B)"
+            ],
+            [
+              "Bin 2^20 = 1,048,576",
+              "6 / 1,048,576 = 0.00057%",
+              "Loại! Tránh lãng phí 16,777,152 B (16 MiB)"
+            ],
+            [
+              "Phần node* mới",
+              "lsizenode = 4 (16×24B)",
+              "384 B (chứa \"id\", \"port\", 99, 1000000)"
+            ],
+            [
+              "Tổng RAM Table",
+              "64 B + 384 B = 448 B",
+              "Giảm 99.997% RAM so với mảng dày 16 MiB"
+            ]
+          ]
+        },
+        "luau": {
+          "title": "Luau: Rehash array=4 (64B) & LuaNode=16 (512B)",
+          "explanation": "Luau áp dụng cùng quy tắc mật độ >50% trên bin lũy thừa 2: sizearray giữ nguyên 4 (64 B), đẩy t[1000000]=1 vào vùng LuaNode 16 slot (16 × 32 B = 512 B). Tổng bộ nhớ chỉ 576 B thay vì phình thành 16 MiB.",
+          "phase": "rehash_sparse",
+          "alimit": 4,
+          "lsizenode": 4,
+          "nodeSize": 32,
+          "arrBase": "0x7F102100",
+          "nodeBase": "0x7F102400",
+          "lastFreeAddr": "0x7F102600",
+          "lastFreeIdx": 16,
+          "arraySlots": [
+            "10",
+            "42",
+            "30",
+            "40"
+          ],
+          "activeArrayIdx": -1,
+          "nodes": [
+            {
+              "idx": 0,
+              "addr": "0x7F102200",
+              "key": "1000000",
+              "val": "1",
+              "mp": 0,
+              "next": 0,
+              "state": "home",
+              "isHighlight": true,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x7F102220",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x7F102240",
+              "key": "\"id\"",
+              "val": "7",
+              "mp": 2,
+              "next": 0,
+              "state": "home",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x7F102260",
+              "key": "99",
+              "val": "1",
+              "mp": 3,
+              "next": 0,
+              "state": "home",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x7F102280",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x7F1022A0",
+              "key": "\"port\"",
+              "val": "8080",
+              "mp": 5,
+              "next": 0,
+              "state": "home",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x7F1022C0",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x7F1022E0",
+              "key": "nil",
+              "val": "—",
+              "mp": -1,
+              "next": 0,
+              "state": "free",
+              "isHighlight": false,
+              "isMovedFrom": false,
+              "isLastFree": false
+            }
+          ],
+          "code": "rehash(): bin[2^2]=4/4 (100% > 50%) -> sizearray=4; bin[2^20]=6/1048576 -> LuaNode 16×32B=512B",
+          "table": [
+            [
+              "Bin 2^2 = 4",
+              "4 / 4 = 100.0%",
+              "Đạt > 50% -> sizearray = 4 (64 B)"
+            ],
+            [
+              "Bin 2^20 = 1,048,576",
+              "6 / 1,048,576 = 0.00057%",
+              "Loại! Tránh lãng phí 16,777,152 B (16 MiB)"
+            ],
+            [
+              "Phần node* mới",
+              "lsizenode = 4 (16×32B)",
+              "512 B (LuaNode 32B hỗ trợ vector inline)"
+            ],
+            [
+              "Tổng RAM Table",
+              "64 B + 512 B = 576 B",
+              "An toàn trước mảng thưa t[1000000] = 1"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function trunc(s, n) {
+  const str = String(s ?? "");
+  return str.length > n ? str.slice(0, n - 1) + "…" : str;
+}
+
+function renderSvg(svg, mode, step, st) {
+  const isRehash = st.phase === "rehash_sparse";
+  const isBrent = st.phase === "brent_relocate";
+  const isChain = st.phase === "collide_chain";
+  const slots = st.nodes || [];
+  const arr = st.arraySlots || [];
+
+  const arrCards = arr.map((val, idx) => {
+    const y = 92 + idx * 36;
+    const isHit = idx === st.activeArrayIdx;
+    const fill = isHit ? "var(--ok-bg)" : "var(--surface)";
+    const stroke = isHit ? "var(--ok-fg)" : "var(--border)";
+    return `
+      <rect x="18" y="${y}" width="114" height="30" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${isHit ? "1.6" : "1"}"/>
+      <text x="24" y="${y + 13}" font-size="9.2" font-weight="700" fill="var(--muted)">t[${idx + 1}]</text>
+      <text x="24" y="${y + 24}" font-size="8.4" fill="var(--muted)">arr[${idx}]</text>
+      <text x="125" y="${y + 19}" font-size="10.5" font-weight="700" text-anchor="end" fill="${isHit ? "var(--ok-fg)" : "var(--text)"}">${esc(val)}</text>
+    `;
+  }).join("");
+
+  const nodeRows = slots.map((n, idx) => {
+    const y = 78 + idx * 25;
+    let fill = "var(--surface)";
+    let stroke = "var(--border)";
+    let keyClr = "var(--muted)";
+    if (n.isHighlight) {
+      fill = "var(--ok-bg)";
+      stroke = "var(--ok-fg)";
+      keyClr = "var(--ok-fg)";
+    } else if (n.isMovedFrom) {
+      fill = "var(--warn-bg)";
+      stroke = "var(--accent)";
+      keyClr = "var(--accent)";
+    } else if (n.key !== "nil") {
+      fill = "var(--accent-soft)";
+      stroke = "var(--accent)";
+      keyClr = "var(--text)";
+    }
+    const addrShort = n.addr.slice(-4);
+    const kv = n.key === "nil" ? "nil (trống)" : `${n.key}: ${n.val}`;
+    const meta = n.key === "nil"
+      ? (n.idx === st.lastFreeIdx ? "<- lastfree" : "mp=—")
+      : `mp=${n.mp} next=${n.next > 0 ? "+" + n.next : n.next}`;
+
+    return `
+      <rect x="160" y="${y}" width="268" height="22" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${n.isHighlight ? "1.5" : "0.9"}"/>
+      <text x="166" y="${y + 14.5}" font-size="9" font-weight="700" fill="var(--muted)">N[${n.idx}] ${esc(addrShort)}</text>
+      <text x="232" y="${y + 14.5}" font-size="9.5" font-weight="700" fill="${keyClr}">${esc(trunc(kv, 16))}</text>
+      <text x="422" y="${y + 14.5}" font-size="8.8" text-anchor="end" fill="${n.next > 0 ? "var(--accent)" : "var(--muted)"}">${esc(meta)}</text>
+    `;
+  }).join("");
+
+  const arrows = [];
+  if (isChain) {
+    // Node[2] (y=78+2*25+11=139) -> Node[7] (y=78+7*25+11=264)
+    arrows.push('<path d="M 429 139 C 446 139, 446 264, 430 264" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-acc)"/>');
+  }
+  if (isBrent) {
+    // Node[2] -> Node[6] (y=239)
+    arrows.push('<path d="M 429 139 C 447 139, 447 239, 430 239" fill="none" stroke="var(--accent)" stroke-width="1.9" marker-end="url(#arr-acc)"/>');
+    // Brent move Node[7] -> Node[6]
+    arrows.push('<path d="M 429 264 C 441 264, 441 244, 430 244" fill="none" stroke="var(--ok-fg)" stroke-width="1.8" stroke-dasharray="3 2" marker-end="url(#arr-ok)"/>');
+  }
+
+  const noteFill = isRehash ? "var(--ok-bg)" : "var(--warn-bg)";
+  const noteStroke = isRehash ? "var(--ok-fg)" : "var(--accent)";
+  const noteL1 = isRehash ? "Bin 2^20: 0.00057%" : (st.phase === "array_hit" ? "t[0] -> 0xFFFFFFFF" : "(unsigned)(i-1) < 4");
+  const noteL2 = isRehash ? "Tiết kiệm 16 MiB!" : (st.phase === "array_hit" ? ">= 4 -> sang node*" : "-> O(1) trực tiếp");
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+      <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok-fg)"/>
+      </marker>
+    </defs>
+
+    <rect x="10" y="8" width="440" height="28" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1"/>
+    <text x="18" y="26" font-size="10.2" font-weight="700" fill="var(--accent)">alimit=${st.alimit} · Node=${st.nodeSize}B · 2^${st.lsizenode} slots</text>
+    <text x="442" y="26" font-size="9.6" font-weight="700" text-anchor="end" fill="var(--text)">lastfree: ${esc(st.lastFreeAddr)}</text>
+
+    <!-- Array Panel -->
+    <rect x="10" y="44" width="130" height="250" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="18" y="61" font-size="10" font-weight="700" fill="var(--text)">array* (1-based)</text>
+    <text x="18" y="75" font-size="8.8" fill="var(--muted)">${esc(st.arrBase)} (64B)</text>
+    ${arrCards}
+    <rect x="18" y="242" width="114" height="42" rx="6" fill="${noteFill}" stroke="${noteStroke}" stroke-width="1"/>
+    <text x="24" y="259" font-size="8.8" font-weight="700" fill="${noteStroke}">${esc(noteL1)}</text>
+    <text x="24" y="274" font-size="8.6" fill="var(--text)">${esc(noteL2)}</text>
+
+    <!-- Node Panel -->
+    <rect x="150" y="44" width="300" height="250" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="160" y="61" font-size="10" font-weight="700" fill="var(--text)">node* (${esc(st.nodeBase)})</text>
+    <text x="428" y="61" font-size="9" text-anchor="end" fill="var(--muted)">${isRehash ? "16 slots (hiện 0..7)" : "8 slots · coalesced"}</text>
+    ${nodeRows}
+    <text x="160" y="287" font-size="8.4" fill="var(--muted)">${isRehash ? "... Node[8..15] trống (sẵn sàng cho rehash mở rộng)" : "next = khoảng cách chỉ số (không dùng con trỏ 8B)"}</text>
+
+    ${arrows.join("")}
+
+    <!-- Bottom Pill -->
+    <rect x="10" y="302" width="440" height="26" rx="6" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1"/>
+    <text x="18" y="319" font-size="9.3" fill="var(--code-fg)">${esc(trunc(st.code, 68))}</text>
+  `;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const explainCode = document.getElementById("explain-code");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+    explainCode.textContent = st.code || "";
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

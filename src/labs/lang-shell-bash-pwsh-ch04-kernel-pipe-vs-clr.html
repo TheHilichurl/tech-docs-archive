@@ -1,0 +1,1746 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đường ống Kernel Pipe (fork/execve) vs .NET CLR Pipeline</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F2ECE1;
+  --card-bg: #FFFDF9;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #1A1612;
+  --surface: #231E19;
+  --text: #F2ECE1;
+  --muted: #B9AE9E;
+  --accent: #D98254;
+  --border: #3E352B;
+  --code-bg: #14110E;
+  --code-text: #F2ECE1;
+  --card-bg: #2A241E;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 2px;
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.pitfall-box {
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child th,
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.state-table th {
+  width: 44%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--card-bg);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 36px;
+  }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">Interactive Technical Lab</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ tham số"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <svg id="lab-svg" viewBox="0 0 420 340" role="img" aria-label="Đường ống Kernel Pipe (fork/execve) vs .NET CLR Pipeline"></svg>
+    </section>
+
+    <div class="controls-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-pill" id="step-pill" aria-live="polite">Bước 1 / 5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+      <div class="pitfall-box" id="pitfall-box"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Đường ống Kernel Pipe (fork/execve) vs .NET CLR Pipeline",
+  "subtitle": "Theo dõi bảng File Descriptor, bộ đệm vòng 64 KiB (16 trang 4 KiB) và 2× copy so với truyền con trỏ 8 byte trong pwsh.",
+  "modes": [
+    {
+      "id": "bash-normal",
+      "label": "Bash: Pipe Chuẩn (12 KiB)",
+      "note": "grep 'ERR' app.log | wc -l: 3 tiến trình riêng biệt, đóng đúng FD thừa và sao chép 2 lần qua Kernel Ring Buffer 64 KiB.",
+      "kind": "bash",
+      "pipeCapBytes": 65536,
+      "pipePagesTotal": 16,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Cấp phát pipe(fd[2]) & Ring Buffer 64 KiB",
+          "explanation": "Bash cha (PID 1000) gọi syscall pipe(fd[2]), nhân Linux cấp phát bộ đệm vòng 65.536 B (16 trang × 4.096 B). Bảng FD của PID 1000 mở thêm FD 3 (đầu đọc) và FD 4 (đầu ghi).",
+          "code": "pipe(fd[2]) -> fd[0]=3 (read), fd[1]=4 (write); cap = 16 * 4096 B = 65536 B",
+          "misconception": "Ngộ nhận: Bash chạy xong hẳn grep rồi mới lưu chuỗi vào biến tạm cho wc. Thực tế cả hai công đoạn sẽ chạy đồng thời qua bộ đệm vòng 64 KiB trong nhân.",
+          "stage": "pipe",
+          "pidsText": "1 PID (1000)",
+          "copyText": "0 B (0×)",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "Mở FD 3, 4",
+          "parentFds": [
+            "0:tty",
+            "1:tty",
+            "2:tty",
+            "3:pipe[R]",
+            "4:pipe[W]"
+          ],
+          "child1": {
+            "pid": "—",
+            "cmd": "Chưa fork",
+            "fds": [],
+            "state": "idle"
+          },
+          "child2": {
+            "pid": "—",
+            "cmd": "Chưa fork",
+            "fds": [],
+            "state": "idle"
+          },
+          "arrowDir": "none",
+          "stateRows": [
+            {
+              "k": "Syscall vừa chạy",
+              "v": "pipe(fd[2]) trong PID 1000"
+            },
+            {
+              "k": "Dung lượng Kernel Ring Buffer",
+              "v": "65,536 B (16 trang × 4,096 B, 0x0000..0xFFFF)"
+            },
+            {
+              "k": "Bảng FD của PID 1000",
+              "v": "fd[0]=3 (read end), fd[1]=4 (write end)"
+            },
+            {
+              "k": "Số trang đang dùng",
+              "v": "0 / 16 trang (0 B / 65,536 B)"
+            },
+            {
+              "k": "Lần sao chép user↔kernel",
+              "v": "0 B"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "fork() PID 1001 (grep), dup2(4,1) & execve()",
+          "explanation": "PID 1000 gọi fork() tạo PID 1001 dùng bảng trang Copy-on-Write rồi dup2(4, 1) chuyển STDOUT sang đầu ghi pipe. Sau khi close(3, 4), execve() nạp tệp ELF grep nhưng giữ nguyên bảng FD 0, 1, 2.",
+          "code": "PID 1001: dup2(4, 1); close(3); close(4); execve(\"/usr/bin/grep\", ...)",
+          "misconception": "Ngộ nhận: execve() xóa sạch các file descriptor đang mở. Thực chất execve() thay không gian địa chỉ ảo bằng ELF mới nhưng giữ nguyên các FD (trừ cờ FD_CLOEXEC).",
+          "stage": "fork1",
+          "pidsText": "2 PIDs",
+          "copyText": "0 B (CoW)",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "grep sẵn sàng",
+          "parentFds": [
+            "0:tty",
+            "1:tty",
+            "2:tty",
+            "3:pipe[R]",
+            "4:pipe[W]"
+          ],
+          "child1": {
+            "pid": "PID 1001",
+            "cmd": "ELF: grep",
+            "fds": [
+              "0:app.log",
+              "1:->pipe[W]",
+              "3,4:CLOSED"
+            ],
+            "state": "active"
+          },
+          "child2": {
+            "pid": "—",
+            "cmd": "Chưa fork",
+            "fds": [],
+            "state": "idle"
+          },
+          "arrowDir": "c1-in",
+          "stateRows": [
+            {
+              "k": "Tiến trình con #1",
+              "v": "PID 1001 (CoW page tables -> execve ELF grep)"
+            },
+            {
+              "k": "Ánh xạ FD của PID 1001",
+              "v": "FD 0=app.log, FD 1=pipe[W] (qua dup2(4,1)), FD 3,4=CLOSED"
+            },
+            {
+              "k": "Bộ đệm Ring Buffer",
+              "v": "0 / 16 trang (0 B)"
+            },
+            {
+              "k": "Đầu ghi còn mở trong hệ thống",
+              "v": "2 tham chiếu (PID 1001:FD 1 và PID 1000:FD 4)"
+            },
+            {
+              "k": "Số bản sao user↔kernel",
+              "v": "0 B"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "fork() PID 1002 (wc) & Cha đóng FD 3, 4",
+          "explanation": "PID 1000 tiếp tục fork() PID 1002 cho wc, nối STDIN (FD 0) vào đầu đọc pipe bằng dup2(3, 0) và gọi execve(). Đặc biệt, PID 1000 PHẢI close(3) và close(4) để chỉ còn 1 đầu ghi và 1 đầu đọc hợp lệ.",
+          "code": "PID 1002: dup2(3,0); close(3,4); execve(\"wc\") | PID 1000: close(3); close(4)",
+          "misconception": "Ngộ nhận: Cha không cần đóng FD 4 (đầu ghi). Nếu PID 1000 quên close(4), wc sẽ không bao giờ nhận được EOF khi grep thoát và đường ống bị treo vĩnh viễn!",
+          "stage": "fork2",
+          "pidsText": "3 PIDs",
+          "copyText": "0 B (3 PIDs)",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "2 công đoạn chạy",
+          "parentFds": [
+            "0:tty",
+            "1:tty",
+            "2:tty",
+            "3:CLOSED",
+            "4:CLOSED"
+          ],
+          "child1": {
+            "pid": "PID 1001",
+            "cmd": "ELF: grep",
+            "fds": [
+              "0:app.log",
+              "1:->pipe[W]"
+            ],
+            "state": "ready"
+          },
+          "child2": {
+            "pid": "PID 1002",
+            "cmd": "ELF: wc -l",
+            "fds": [
+              "0:<-pipe[R]",
+              "1:stdout",
+              "3,4:CLOSED"
+            ],
+            "state": "active"
+          },
+          "arrowDir": "ready",
+          "stateRows": [
+            {
+              "k": "Tiến trình hoạt động",
+              "v": "PID 1000 (bash), PID 1001 (grep), PID 1002 (wc)"
+            },
+            {
+              "k": "Ánh xạ FD của PID 1002",
+              "v": "FD 0=pipe[R] (qua dup2(3,0)), FD 1=stdout"
+            },
+            {
+              "k": "Bảng FD của PID 1000",
+              "v": "FD 3=CLOSED, FD 4=CLOSED (bắt buộc để gửi EOF)"
+            },
+            {
+              "k": "Tạo biến trong vòng pipe?",
+              "v": "Các lệnh chạy trong PID 1001/1002 nên KHÔNG đổi được biến của PID 1000"
+            },
+            {
+              "k": "Số trang đang dùng",
+              "v": "0 / 16 trang (0 B)"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Truyền 12 KiB với 2× Copy User ↔ Kernel",
+          "explanation": "grep gọi write(1, buf, 12288) sao chép 12.288 B (3 trang 4 KiB, 18,75% đệm) vào Kernel Pipe Buffer (Copy #1). Ngay sau đó wc gọi read(0, ...) chép 12.288 B sang User Buffer của PID 1002 (Copy #2), nâng tổng lưu lượng copy lên 24.576 B.",
+          "code": "grep: write(1, buf, 12288) -> Kernel (3/16 pages) -> wc: read(0, buf, 12288)",
+          "misconception": "Ngộ nhận: Truyền qua pipe là chia sẻ vùng nhớ zero-copy giữa hai lệnh. Trừ khi dùng splice(2), mọi byte đều qua tối thiểu 2 lần copy qua ranh giới nhân/người dùng.",
+          "stage": "transfer",
+          "pidsText": "3 PIDs",
+          "copyText": "2× (24 KiB)",
+          "ringUsedBytes": 12288,
+          "ringUsedPages": 3,
+          "ringBlocked": false,
+          "statusText": "3/16 trang (18,75%)",
+          "parentFds": [
+            "0:tty",
+            "1:tty",
+            "2:tty",
+            "3:CLOSED",
+            "4:CLOSED"
+          ],
+          "child1": {
+            "pid": "PID 1001",
+            "cmd": "write(1, 12 KiB)",
+            "fds": [
+              "buf: 256 dòng",
+              "12,288 B ->"
+            ],
+            "state": "active"
+          },
+          "child2": {
+            "pid": "PID 1002",
+            "cmd": "read(0, 12 KiB)",
+            "fds": [
+              "<- 12,288 B",
+              "đếm 256 '\\n'"
+            ],
+            "state": "active"
+          },
+          "arrowDir": "both",
+          "stateRows": [
+            {
+              "k": "Dữ liệu truyền thực tế",
+              "v": "256 dòng × 48 B = 12,288 B (12 KiB)"
+            },
+            {
+              "k": "Chiếm dụng Ring Buffer",
+              "v": "3 / 16 trang 4 KiB (18.75%) — không nghẽn"
+            },
+            {
+              "k": "Copy #1 (User A -> Kernel)",
+              "v": "12,288 B (PID 1001 write)"
+            },
+            {
+              "k": "Copy #2 (Kernel -> User B)",
+              "v": "12,288 B (PID 1002 read)"
+            },
+            {
+              "k": "Tổng dữ liệu qua memcpy nhân",
+              "v": "24,576 B (24 KiB)"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Đóng đầu ghi, EOF & Thu ${PIPESTATUS[@]}",
+          "explanation": "Khi grep thoát (exit 0), đầu ghi cuối cùng trên pipe đóng lại nên kernel trả read()==0 (EOF) cho wc. wc in kết quả 256, thoát với mã 0 và PID 1000 thu đủ trạng thái vào ${PIPESTATUS[@]}=(0 0).",
+          "code": "waitpid(-1, ...) -> ${PIPESTATUS[0]}=0, ${PIPESTATUS[1]}=0; stdout=\"256\"",
+          "misconception": "Ngộ nhận: Biến $? phản ánh lỗi của cả đường ống. Không bật pipefail thì $? chỉ lưu mã thoát lệnh cuối (wc=0), che khuất lỗi của grep trừ khi đọc ${PIPESTATUS[@]}.",
+          "stage": "cleanup",
+          "pidsText": "1 PID (1000)",
+          "copyText": "24,576 B",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "PIPESTATUS=(0 0)",
+          "parentFds": [
+            "0:tty",
+            "1:tty",
+            "2:tty",
+            "3:CLOSED",
+            "4:CLOSED"
+          ],
+          "child1": {
+            "pid": "PID 1001",
+            "cmd": "EXITED (0)",
+            "fds": [
+              "FD đóng -> EOF"
+            ],
+            "state": "done"
+          },
+          "child2": {
+            "pid": "PID 1002",
+            "cmd": "EXITED (0)",
+            "fds": [
+              "stdout: 256"
+            ],
+            "state": "done"
+          },
+          "arrowDir": "none",
+          "stateRows": [
+            {
+              "k": "Sự kiện kết thúc đầu ghi",
+              "v": "PID 1001 thoát -> refcount write-end = 0 -> EOF tới PID 1002"
+            },
+            {
+              "k": "Kết quả wc -l",
+              "v": "256 (đã thu hồi toàn bộ 2 tiến trình con qua waitpid)"
+            },
+            {
+              "k": "Mảng ${PIPESTATUS[@]}",
+              "v": "(0 0)"
+            },
+            {
+              "k": "Ring Buffer sau kết thúc",
+              "v": "0 / 16 trang (nhân giải phóng pipe inode)"
+            },
+            {
+              "k": "Tổng lưu lượng copy cả phiên",
+              "v": "24,576 B (2 × 12,288 B)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bash-backpressure",
+      "label": "Bash: Đầy 64 KiB (Backpressure)",
+      "note": "Khi grep ghi 80 KiB (20 trang) nhanh hơn wc đọc, bộ đệm 64 KiB (16/16 trang) đầy cứng khiến write() của grep ngủ chờ trong nhân.",
+      "kind": "bash",
+      "pipeCapBytes": 65536,
+      "pipePagesTotal": 16,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Cấp phát pipe(fd[2]) giới hạn cứng 16 trang",
+          "explanation": "PID 1000 mở pipe(fd[2]) với giới hạn mặc định 65.536 B (16 trang × 4.096 B) trong nhân Linux. Khối dữ liệu sắp tới dài 81.920 B (20 trang) nên chắc chắn vượt sức chứa một lượt ghi.",
+          "code": "pipe(fd[2]) -> capacity = 65536 B (16 pages); input_payload = 81920 B (20 pages)",
+          "misconception": "Ngộ nhận: Bộ đệm pipe phình to vô hạn theo RAM máy để chứa hết đầu ra lệnh trước. Thực tế kích thước mặc định trên Linux bị chặn ở 64 KiB (16 trang 4 KiB).",
+          "stage": "pipe",
+          "pidsText": "1 PID (1000)",
+          "copyText": "0 B",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "Cap 64 KiB",
+          "parentFds": [
+            "0:tty",
+            "1:tty",
+            "2:tty",
+            "3:pipe[R]",
+            "4:pipe[W]"
+          ],
+          "child1": {
+            "pid": "—",
+            "cmd": "Chưa fork",
+            "fds": [],
+            "state": "idle"
+          },
+          "child2": {
+            "pid": "—",
+            "cmd": "Chưa fork",
+            "fds": [],
+            "state": "idle"
+          },
+          "arrowDir": "none",
+          "stateRows": [
+            {
+              "k": "Dung lượng Pipe Ring Buffer",
+              "v": "65,536 B (16 trang × 4,096 B)"
+            },
+            {
+              "k": "Tổng dữ liệu sắp xuất",
+              "v": "81,920 B (20 trang × 4,096 B)"
+            },
+            {
+              "k": "Phần dư vượt sức chứa",
+              "v": "16,384 B (4 trang)"
+            },
+            {
+              "k": "Bảng FD của PID 1000",
+              "v": "fd[0]=3 (read), fd[1]=4 (write)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "fork() & execve() grep (PID 1001)",
+          "explanation": "PID 1001 chuyển STDOUT (FD 1) vào đầu ghi pipe qua dup2(4, 1), đóng FD 3, 4 và nạp ELF grep. Hệ điều hành cô lập hai không gian địa chỉ ảo độc lập cho tiến trình phát và nhận.",
+          "code": "PID 1001: dup2(4, 1); close(3); close(4); execve(\"/usr/bin/grep\", ...)",
+          "misconception": "Ngộ nhận: Lỗi tràn bộ nhớ trong grep có thể làm hỏng stack của shell cha. Cô lập cấp MMU đảm bảo trang bộ nhớ tách biệt hoàn toàn giữa các PID.",
+          "stage": "fork1",
+          "pidsText": "2 PIDs",
+          "copyText": "0 B",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "grep chạy",
+          "parentFds": [
+            "0:tty",
+            "1:tty",
+            "2:tty",
+            "3:pipe[R]",
+            "4:pipe[W]"
+          ],
+          "child1": {
+            "pid": "PID 1001",
+            "cmd": "ELF: grep",
+            "fds": [
+              "1:->pipe[W]",
+              "cần ghi 80 KiB"
+            ],
+            "state": "active"
+          },
+          "child2": {
+            "pid": "—",
+            "cmd": "Chưa fork",
+            "fds": [],
+            "state": "idle"
+          },
+          "arrowDir": "c1-in",
+          "stateRows": [
+            {
+              "k": "PID 1001 (grep)",
+              "v": "FD 1 -> pipe[W], FD 3,4 CLOSED"
+            },
+            {
+              "k": "Ring Buffer",
+              "v": "0 / 16 trang (0 B)"
+            },
+            {
+              "k": "Trạng thái PID 1001",
+              "v": "Runnable (sẵn sàng gọi write)"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "fork() wc (PID 1002) tạm trễ chưa gọi read()",
+          "explanation": "PID 1002 khởi tạo wc với FD 0 nối đầu đọc pipe, còn PID 1000 đóng FD 3, 4. Giả sử PID 1002 đang khởi động nạp thư viện động ld-linux.so nên chưa kịp gọi read(0, ...).",
+          "code": "PID 1002: loading ld-linux.so (chưa read); PID 1000: close(3); close(4)",
+          "misconception": "Ngộ nhận: write() sẽ báo lỗi ENOMEM hoặc làm rơi dữ liệu nếu bên nhận chưa đọc kịp. Nhân hệ điều hành KHÔNG bao giờ làm rơi byte trên pipe.",
+          "stage": "fork2",
+          "pidsText": "3 PIDs",
+          "copyText": "0 B",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "wc đang nạp",
+          "parentFds": [
+            "0:tty",
+            "1:tty",
+            "2:tty",
+            "3:CLOSED",
+            "4:CLOSED"
+          ],
+          "child1": {
+            "pid": "PID 1001",
+            "cmd": "ELF: grep",
+            "fds": [
+              "1:->pipe[W]",
+              "sắp write 80 KiB"
+            ],
+            "state": "active"
+          },
+          "child2": {
+            "pid": "PID 1002",
+            "cmd": "ELF: wc (init)",
+            "fds": [
+              "0:<-pipe[R]",
+              "chưa read()"
+            ],
+            "state": "ready"
+          },
+          "arrowDir": "ready",
+          "stateRows": [
+            {
+              "k": "PID 1001 (Producer)",
+              "v": "Đang đẩy 81,920 B vào FD 1"
+            },
+            {
+              "k": "PID 1002 (Consumer)",
+              "v": "Chưa gọi read(0, ...)"
+            },
+            {
+              "k": "PID 1000 (Parent)",
+              "v": "Đã đóng FD 3 và FD 4"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Đầy 16/16 trang (64 KiB) -> write() bị BLOCK",
+          "explanation": "grep chép 65.536 B đầu tiên lấp đầy toàn bộ 16/16 trang (100% Ring Buffer). Với 16.384 B (4 trang) còn lại, nhân chặn write() và đưa PID 1001 vào trạng thái ngủ (BLOCKED) để tạo backpressure tự động.",
+          "code": "write(1, buf+65536, 16384) -> kernel wait_event: PIPE FULL (16/16 pages)! PID 1001 SLEEP",
+          "misconception": "Ngộ nhận: Backpressure phải tự code bằng tay như queue ở tầng ứng dụng. Chính nhân OS tự động cho tiến trình phát ngủ khi đủ 16 trang đầy và đánh thức khi có chỗ trống.",
+          "stage": "blocked",
+          "pidsText": "3 PIDs",
+          "copyText": "1× (64 KiB)",
+          "ringUsedBytes": 65536,
+          "ringUsedPages": 16,
+          "ringBlocked": true,
+          "statusText": "BLOCKED (16/16)",
+          "parentFds": [
+            "0:tty",
+            "1:tty",
+            "2:tty",
+            "3:CLOSED",
+            "4:CLOSED"
+          ],
+          "child1": {
+            "pid": "PID 1001",
+            "cmd": "SLEEP (BLOCKED)",
+            "fds": [
+              "kẹt 16,384 B",
+              "chờ room!"
+            ],
+            "state": "blocked"
+          },
+          "child2": {
+            "pid": "PID 1002",
+            "cmd": "ELF: wc",
+            "fds": [
+              "0:<-pipe[R]",
+              "sắp read()"
+            ],
+            "state": "ready"
+          },
+          "arrowDir": "c1-in",
+          "stateRows": [
+            {
+              "k": "Đã chép vào Ring Buffer",
+              "v": "65,536 B (16 / 16 trang = 100%)"
+            },
+            {
+              "k": "Phần dữ liệu còn kẹt",
+              "v": "16,384 B (4 trang chờ trống)"
+            },
+            {
+              "k": "Trạng thái PID 1001 (grep)",
+              "v": "BLOCKED in kernel write() (0% CPU)"
+            },
+            {
+              "k": "Cơ chế bảo vệ RAM",
+              "v": "Backpressure chặn tràn RAM người dùng"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "wc rút 64 KiB, đánh thức grep ghi nốt 16 KiB",
+          "explanation": "wc gọi read(0, ...) rút 65.536 B giải phóng bộ đệm; nhân đánh thức PID 1001 ghi nốt 16.384 B rồi đóng đầu ghi phát EOF. Tổng dữ liệu đi qua 2 lần copy nhân là 163.840 B (2 × 81.920 B) và ${PIPESTATUS[@]}=(0 0).",
+          "code": "wc: read(65536) -> wake grep -> write(16384) -> close -> read(16384) -> EOF",
+          "misconception": "Ngộ nhận: Ghi 80 KiB chỉ mất 80 KiB lưu lượng bộ nhớ. Hai lần qua ranh giới nhân ngốn tổng cộng 163.840 B memcpy giữa User space và Kernel space.",
+          "stage": "cleanup",
+          "pidsText": "1 PID (1000)",
+          "copyText": "2× (160 KiB)",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "PIPESTATUS=(0 0)",
+          "parentFds": [
+            "0:tty",
+            "1:tty",
+            "2:tty",
+            "3:CLOSED",
+            "4:CLOSED"
+          ],
+          "child1": {
+            "pid": "PID 1001",
+            "cmd": "EXITED (0)",
+            "fds": [
+              "ghi đủ 80 KiB"
+            ],
+            "state": "done"
+          },
+          "child2": {
+            "pid": "PID 1002",
+            "cmd": "EXITED (0)",
+            "fds": [
+              "đọc đủ 80 KiB"
+            ],
+            "state": "done"
+          },
+          "arrowDir": "none",
+          "stateRows": [
+            {
+              "k": "Tổng dữ liệu gửi",
+              "v": "81,920 B (20 trang × 4,096 B)"
+            },
+            {
+              "k": "Số lần copy user↔kernel",
+              "v": "2 lần (User A -> Kernel -> User B)"
+            },
+            {
+              "k": "Tổng lưu lượng memcpy nhân",
+              "v": "163,840 B (160 KiB)"
+            },
+            {
+              "k": "Mảng ${PIPESTATUS[@]}",
+              "v": "(0 0)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pwsh-inproc",
+      "label": "PowerShell: .NET 9 CLR (0 Fork)",
+      "note": "Get-Content | Where-Object | Measure-Object: Chạy trong 1 tiến trình pwsh duy nhất trên 1 OS thread; truyền con trỏ 8 byte thay vì copy byte qua kernel.",
+      "kind": "pwsh",
+      "pipeCapBytes": 0,
+      "pipePagesTotal": 0,
+      "steps": [
+        {
+          "step": 1,
+          "title": "PipelineProcessor khởi tạo 1 PID, 1 OS Thread",
+          "explanation": "Lệnh chạy hoàn toàn trong 1 tiến trình pwsh (PID 2040) trên một OS thread duy nhất, không gọi fork() hay pipe(). PipelineProcessor kích hoạt BeginProcessing() của cả 3 stage và mở FileStream đọc tệp.",
+          "code": "pwsh (PID 2040, 1 thread): Stage1..3.BeginProcessing() -> open FileStream",
+          "misconception": "Ngộ nhận: Mỗi dấu | trong PowerShell cũng tạo một tiến trình hoặc luồng riêng như Bash. Thực tế mặc định toàn bộ pipeline chạy đồng bộ trên đúng 1 luồng OS.",
+          "stage": "begin",
+          "pidsText": "1 PID / 1 Thr",
+          "copyText": "0 B Kernel",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "BeginProcessing",
+          "ptrAddr": "—",
+          "countVal": 0,
+          "lifecycleIdx": 0,
+          "stageStates": [
+            "active",
+            "ready",
+            "ready"
+          ],
+          "stateRows": [
+            {
+              "k": "Tiến trình & OS Thread",
+              "v": "1 PID (pwsh 2040), 1 OS Thread (PipelineProcessor)"
+            },
+            {
+              "k": "Số lệnh gọi fork() / execve()",
+              "v": "0 / 0"
+            },
+            {
+              "k": "Kernel Pipe Ring Buffer",
+              "v": "0 B (không tạo pipe FD)"
+            },
+            {
+              "k": "Pha vòng đời hiện tại",
+              "v": "BeginProcessing() (mở FileStream)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Stage 1: Cấp phát Gen0 Heap & đẩy Con trỏ 8B",
+          "explanation": "Get-Content gọi ProcessRecord() đọc từng dòng và cấp phát [PSObject -> System.String] trên .NET 9 Gen0 Heap tại 0x00007F2A01004020. Chỉ đúng 8 byte địa chỉ con trỏ được đẩy vào ống dẫn nội bộ.",
+          "code": "Get-Content.ProcessRecord() -> alloc Gen0 @ 0x00007F2A01004020 -> push 8-byte ref",
+          "misconception": "Ngộ nhận: Đọc tệp lớn qua pipeline phải nạp hết vào RAM rồi mới lọc. Thực tế ProcessRecord() truyền từng đối tượng theo luồng (streaming) ngay khi đọc từng dòng.",
+          "stage": "stage1",
+          "pidsText": "1 PID / 1 Thr",
+          "copyText": "8B Ptr (0 Copy)",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "Gen0 Alloc",
+          "ptrAddr": "0x00007F2A01004020",
+          "countVal": 1,
+          "lifecycleIdx": 1,
+          "stageStates": [
+            "active",
+            "idle",
+            "idle"
+          ],
+          "stateRows": [
+            {
+              "k": "Đối tượng trên Gen0 Heap",
+              "v": "[PSObject -> System.String] @ 0x00007F2A01004020"
+            },
+            {
+              "k": "Kích thước dữ liệu truyền qua pipe",
+              "v": "8 B (con trỏ 64-bit, Zero-Copy)"
+            },
+            {
+              "k": "Sao chép qua ranh giới Kernel",
+              "v": "0 B"
+            },
+            {
+              "k": "Pha vòng đời hiện tại",
+              "v": "ProcessRecord() tại Stage 1 (Get-Content)"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Stage 2: Nhận $_ Zero-Copy & Khớp DLR CallSite",
+          "explanation": "Where-Object nhận trực tiếp con trỏ 8 byte qua biến $_ mà không có syscall hay giải tuần tự hóa văn bản. Bộ máy DLR CallSite đối chiếu Regex 'ERR' ngay trên vùng nhớ Gen0 Heap rồi chuyển tiếp con trỏ đó.",
+          "code": "Where-Object.ProcessRecord(): $_ = 0x00007F2A01004020; ($_ -match 'ERR') == $true",
+          "misconception": "Ngộ nhận: PowerShell tuần tự hóa đối tượng sang văn bản rồi parse lại ở lệnh sau. Chỉ Start-Job (CLIXML) mới tuần tự hóa; pipeline cùng tiến trình chỉ truyền con trỏ 64-bit.",
+          "stage": "stage2",
+          "pidsText": "1 PID / 1 Thr",
+          "copyText": "0 B Copy",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "DLR Match",
+          "ptrAddr": "0x00007F2A01004020",
+          "countVal": 256,
+          "lifecycleIdx": 1,
+          "stageStates": [
+            "done",
+            "active",
+            "idle"
+          ],
+          "stateRows": [
+            {
+              "k": "Tham chiếu $_ nhận được",
+              "v": "0x00007F2A01004020 (cùng địa chỉ Heap, 0 copy)"
+            },
+            {
+              "k": "Cơ chế kiểm tra biểu thức",
+              "v": "DLR CallSite<T> (in-process)"
+            },
+            {
+              "k": "Số dòng khớp qua Stage 2",
+              "v": "256 đối tượng (truyền tiếp con trỏ 8 B)"
+            },
+            {
+              "k": "Độ trễ chuyển ngữ cảnh kernel",
+              "v": "0 context switch giữa các stage"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Stage 3: Count++ trên Stack & EndProcessing()",
+          "explanation": "Measure-Object nhận tham chiếu 8 byte, tăng bộ đếm Count++ (lên 256) ngay trên biến cục bộ mà không cấp phát tiến trình mới. Khi hết luồng, EndProcessing() xuất 1 đối tượng [GenericMeasureInfo] có thuộc tính Count = 256.",
+          "code": "Measure-Object: ProcessRecord() { Count++ } -> EndProcessing() -> [GenericMeasureInfo]{ Count=256 }",
+          "misconception": "Ngộ nhận: Measure-Object chỉ trả về con số văn bản '256' như wc -l. Nó trả về một .NET Object có kiểu và trường Count kiểu Int32.",
+          "stage": "stage3",
+          "pidsText": "1 PID / 1 Thr",
+          "copyText": "0 B Kernel",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "Count = 256",
+          "ptrAddr": "0x00007F2A01004020",
+          "countVal": 256,
+          "lifecycleIdx": 2,
+          "stageStates": [
+            "done",
+            "done",
+            "active"
+          ],
+          "stateRows": [
+            {
+              "k": "Thao tác tại Stage 3",
+              "v": "Count++ trên struct/stack (256 lần)"
+            },
+            {
+              "k": "Kết quả EndProcessing()",
+              "v": "1 × [GenericMeasureInfo] (Count = 256)"
+            },
+            {
+              "k": "Tổng số fork() / pipe()",
+              "v": "0 / 0"
+            },
+            {
+              "k": "Tổng byte copy qua Kernel",
+              "v": "0 B (chỉ truyền 8-byte reference)"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Clean() giải phóng tài nguyên kể cả khi ngắt sớm",
+          "explanation": "Khối Clean() (có từ PowerShell 7.3+) luôn chạy để gọi FileStream.Dispose() ngay cả khi pipeline bị Select-Object -First 1 ngắt giữa chừng. Toàn bộ chuỗi xử lý hoàn tất trong 1 tiến trình không rò handle.",
+          "code": "Clean() { $stream?.Dispose() } # Chạy kể cả khi ngắt sớm PipelineStoppedException",
+          "misconception": "Ngộ nhận: Khối end{} luôn chạy để dọn file handle. Khi lệnh sau dùng Select-Object -First 1, end{} bị bỏ qua hoàn toàn; chỉ clean{} mới bảo đảm đóng tài nguyên.",
+          "stage": "clean",
+          "pidsText": "1 PID / 1 Thr",
+          "copyText": "0 B Kernel",
+          "ringUsedBytes": 0,
+          "ringUsedPages": 0,
+          "ringBlocked": false,
+          "statusText": "Clean() OK",
+          "ptrAddr": "Disposed",
+          "countVal": 256,
+          "lifecycleIdx": 3,
+          "stageStates": [
+            "done",
+            "done",
+            "done"
+          ],
+          "stateRows": [
+            {
+              "k": "Pha cuối vòng đời 4 khối",
+              "v": "Clean() -> FileStream.Dispose()"
+            },
+            {
+              "k": "An toàn khi ngắt sớm?",
+              "v": "Có (luôn thực thi dù gặp Select-Object -First 1)"
+            },
+            {
+              "k": "Đối chiếu Bash (12 KiB)",
+              "v": "Bash: 2× 12,288 B kernel copy vs pwsh: 0 B kernel copy"
+            },
+            {
+              "k": "Chi phí đánh đổi của pwsh",
+              "v": "Cấp phát Gen0 Heap & áp lực GC thay cho fork()"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấp phát pipe(fd[2]) & Ring Buffer 64 KiB",
+      "explanation": "Bash cha (PID 1000) gọi syscall pipe(fd[2]), nhân Linux cấp phát bộ đệm vòng 65.536 B (16 trang × 4.096 B). Bảng FD của PID 1000 mở thêm FD 3 (đầu đọc) và FD 4 (đầu ghi).",
+      "code": "pipe(fd[2]) -> fd[0]=3 (read), fd[1]=4 (write); cap = 16 * 4096 B = 65536 B",
+      "misconception": "Ngộ nhận: Bash chạy xong hẳn grep rồi mới lưu chuỗi vào biến tạm cho wc. Thực tế cả hai công đoạn sẽ chạy đồng thời qua bộ đệm vòng 64 KiB trong nhân.",
+      "stage": "pipe",
+      "pidsText": "1 PID (1000)",
+      "copyText": "0 B (0×)",
+      "ringUsedBytes": 0,
+      "ringUsedPages": 0,
+      "ringBlocked": false,
+      "statusText": "Mở FD 3, 4",
+      "parentFds": [
+        "0:tty",
+        "1:tty",
+        "2:tty",
+        "3:pipe[R]",
+        "4:pipe[W]"
+      ],
+      "child1": {
+        "pid": "—",
+        "cmd": "Chưa fork",
+        "fds": [],
+        "state": "idle"
+      },
+      "child2": {
+        "pid": "—",
+        "cmd": "Chưa fork",
+        "fds": [],
+        "state": "idle"
+      },
+      "arrowDir": "none",
+      "stateRows": [
+        {
+          "k": "Syscall vừa chạy",
+          "v": "pipe(fd[2]) trong PID 1000"
+        },
+        {
+          "k": "Dung lượng Kernel Ring Buffer",
+          "v": "65,536 B (16 trang × 4,096 B, 0x0000..0xFFFF)"
+        },
+        {
+          "k": "Bảng FD của PID 1000",
+          "v": "fd[0]=3 (read end), fd[1]=4 (write end)"
+        },
+        {
+          "k": "Số trang đang dùng",
+          "v": "0 / 16 trang (0 B / 65,536 B)"
+        },
+        {
+          "k": "Lần sao chép user↔kernel",
+          "v": "0 B"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "fork() PID 1001 (grep), dup2(4,1) & execve()",
+      "explanation": "PID 1000 gọi fork() tạo PID 1001 dùng bảng trang Copy-on-Write rồi dup2(4, 1) chuyển STDOUT sang đầu ghi pipe. Sau khi close(3, 4), execve() nạp tệp ELF grep nhưng giữ nguyên bảng FD 0, 1, 2.",
+      "code": "PID 1001: dup2(4, 1); close(3); close(4); execve(\"/usr/bin/grep\", ...)",
+      "misconception": "Ngộ nhận: execve() xóa sạch các file descriptor đang mở. Thực chất execve() thay không gian địa chỉ ảo bằng ELF mới nhưng giữ nguyên các FD (trừ cờ FD_CLOEXEC).",
+      "stage": "fork1",
+      "pidsText": "2 PIDs",
+      "copyText": "0 B (CoW)",
+      "ringUsedBytes": 0,
+      "ringUsedPages": 0,
+      "ringBlocked": false,
+      "statusText": "grep sẵn sàng",
+      "parentFds": [
+        "0:tty",
+        "1:tty",
+        "2:tty",
+        "3:pipe[R]",
+        "4:pipe[W]"
+      ],
+      "child1": {
+        "pid": "PID 1001",
+        "cmd": "ELF: grep",
+        "fds": [
+          "0:app.log",
+          "1:->pipe[W]",
+          "3,4:CLOSED"
+        ],
+        "state": "active"
+      },
+      "child2": {
+        "pid": "—",
+        "cmd": "Chưa fork",
+        "fds": [],
+        "state": "idle"
+      },
+      "arrowDir": "c1-in",
+      "stateRows": [
+        {
+          "k": "Tiến trình con #1",
+          "v": "PID 1001 (CoW page tables -> execve ELF grep)"
+        },
+        {
+          "k": "Ánh xạ FD của PID 1001",
+          "v": "FD 0=app.log, FD 1=pipe[W] (qua dup2(4,1)), FD 3,4=CLOSED"
+        },
+        {
+          "k": "Bộ đệm Ring Buffer",
+          "v": "0 / 16 trang (0 B)"
+        },
+        {
+          "k": "Đầu ghi còn mở trong hệ thống",
+          "v": "2 tham chiếu (PID 1001:FD 1 và PID 1000:FD 4)"
+        },
+        {
+          "k": "Số bản sao user↔kernel",
+          "v": "0 B"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "fork() PID 1002 (wc) & Cha đóng FD 3, 4",
+      "explanation": "PID 1000 tiếp tục fork() PID 1002 cho wc, nối STDIN (FD 0) vào đầu đọc pipe bằng dup2(3, 0) và gọi execve(). Đặc biệt, PID 1000 PHẢI close(3) và close(4) để chỉ còn 1 đầu ghi và 1 đầu đọc hợp lệ.",
+      "code": "PID 1002: dup2(3,0); close(3,4); execve(\"wc\") | PID 1000: close(3); close(4)",
+      "misconception": "Ngộ nhận: Cha không cần đóng FD 4 (đầu ghi). Nếu PID 1000 quên close(4), wc sẽ không bao giờ nhận được EOF khi grep thoát và đường ống bị treo vĩnh viễn!",
+      "stage": "fork2",
+      "pidsText": "3 PIDs",
+      "copyText": "0 B (3 PIDs)",
+      "ringUsedBytes": 0,
+      "ringUsedPages": 0,
+      "ringBlocked": false,
+      "statusText": "2 công đoạn chạy",
+      "parentFds": [
+        "0:tty",
+        "1:tty",
+        "2:tty",
+        "3:CLOSED",
+        "4:CLOSED"
+      ],
+      "child1": {
+        "pid": "PID 1001",
+        "cmd": "ELF: grep",
+        "fds": [
+          "0:app.log",
+          "1:->pipe[W]"
+        ],
+        "state": "ready"
+      },
+      "child2": {
+        "pid": "PID 1002",
+        "cmd": "ELF: wc -l",
+        "fds": [
+          "0:<-pipe[R]",
+          "1:stdout",
+          "3,4:CLOSED"
+        ],
+        "state": "active"
+      },
+      "arrowDir": "ready",
+      "stateRows": [
+        {
+          "k": "Tiến trình hoạt động",
+          "v": "PID 1000 (bash), PID 1001 (grep), PID 1002 (wc)"
+        },
+        {
+          "k": "Ánh xạ FD của PID 1002",
+          "v": "FD 0=pipe[R] (qua dup2(3,0)), FD 1=stdout"
+        },
+        {
+          "k": "Bảng FD của PID 1000",
+          "v": "FD 3=CLOSED, FD 4=CLOSED (bắt buộc để gửi EOF)"
+        },
+        {
+          "k": "Tạo biến trong vòng pipe?",
+          "v": "Các lệnh chạy trong PID 1001/1002 nên KHÔNG đổi được biến của PID 1000"
+        },
+        {
+          "k": "Số trang đang dùng",
+          "v": "0 / 16 trang (0 B)"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Truyền 12 KiB với 2× Copy User ↔ Kernel",
+      "explanation": "grep gọi write(1, buf, 12288) sao chép 12.288 B (3 trang 4 KiB, 18,75% đệm) vào Kernel Pipe Buffer (Copy #1). Ngay sau đó wc gọi read(0, ...) chép 12.288 B sang User Buffer của PID 1002 (Copy #2), nâng tổng lưu lượng copy lên 24.576 B.",
+      "code": "grep: write(1, buf, 12288) -> Kernel (3/16 pages) -> wc: read(0, buf, 12288)",
+      "misconception": "Ngộ nhận: Truyền qua pipe là chia sẻ vùng nhớ zero-copy giữa hai lệnh. Trừ khi dùng splice(2), mọi byte đều qua tối thiểu 2 lần copy qua ranh giới nhân/người dùng.",
+      "stage": "transfer",
+      "pidsText": "3 PIDs",
+      "copyText": "2× (24 KiB)",
+      "ringUsedBytes": 12288,
+      "ringUsedPages": 3,
+      "ringBlocked": false,
+      "statusText": "3/16 trang (18,75%)",
+      "parentFds": [
+        "0:tty",
+        "1:tty",
+        "2:tty",
+        "3:CLOSED",
+        "4:CLOSED"
+      ],
+      "child1": {
+        "pid": "PID 1001",
+        "cmd": "write(1, 12 KiB)",
+        "fds": [
+          "buf: 256 dòng",
+          "12,288 B ->"
+        ],
+        "state": "active"
+      },
+      "child2": {
+        "pid": "PID 1002",
+        "cmd": "read(0, 12 KiB)",
+        "fds": [
+          "<- 12,288 B",
+          "đếm 256 '\\n'"
+        ],
+        "state": "active"
+      },
+      "arrowDir": "both",
+      "stateRows": [
+        {
+          "k": "Dữ liệu truyền thực tế",
+          "v": "256 dòng × 48 B = 12,288 B (12 KiB)"
+        },
+        {
+          "k": "Chiếm dụng Ring Buffer",
+          "v": "3 / 16 trang 4 KiB (18.75%) — không nghẽn"
+        },
+        {
+          "k": "Copy #1 (User A -> Kernel)",
+          "v": "12,288 B (PID 1001 write)"
+        },
+        {
+          "k": "Copy #2 (Kernel -> User B)",
+          "v": "12,288 B (PID 1002 read)"
+        },
+        {
+          "k": "Tổng dữ liệu qua memcpy nhân",
+          "v": "24,576 B (24 KiB)"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Đóng đầu ghi, EOF & Thu ${PIPESTATUS[@]}",
+      "explanation": "Khi grep thoát (exit 0), đầu ghi cuối cùng trên pipe đóng lại nên kernel trả read()==0 (EOF) cho wc. wc in kết quả 256, thoát với mã 0 và PID 1000 thu đủ trạng thái vào ${PIPESTATUS[@]}=(0 0).",
+      "code": "waitpid(-1, ...) -> ${PIPESTATUS[0]}=0, ${PIPESTATUS[1]}=0; stdout=\"256\"",
+      "misconception": "Ngộ nhận: Biến $? phản ánh lỗi của cả đường ống. Không bật pipefail thì $? chỉ lưu mã thoát lệnh cuối (wc=0), che khuất lỗi của grep trừ khi đọc ${PIPESTATUS[@]}.",
+      "stage": "cleanup",
+      "pidsText": "1 PID (1000)",
+      "copyText": "24,576 B",
+      "ringUsedBytes": 0,
+      "ringUsedPages": 0,
+      "ringBlocked": false,
+      "statusText": "PIPESTATUS=(0 0)",
+      "parentFds": [
+        "0:tty",
+        "1:tty",
+        "2:tty",
+        "3:CLOSED",
+        "4:CLOSED"
+      ],
+      "child1": {
+        "pid": "PID 1001",
+        "cmd": "EXITED (0)",
+        "fds": [
+          "FD đóng -> EOF"
+        ],
+        "state": "done"
+      },
+      "child2": {
+        "pid": "PID 1002",
+        "cmd": "EXITED (0)",
+        "fds": [
+          "stdout: 256"
+        ],
+        "state": "done"
+      },
+      "arrowDir": "none",
+      "stateRows": [
+        {
+          "k": "Sự kiện kết thúc đầu ghi",
+          "v": "PID 1001 thoát -> refcount write-end = 0 -> EOF tới PID 1002"
+        },
+        {
+          "k": "Kết quả wc -l",
+          "v": "256 (đã thu hồi toàn bộ 2 tiến trình con qua waitpid)"
+        },
+        {
+          "k": "Mảng ${PIPESTATUS[@]}",
+          "v": "(0 0)"
+        },
+        {
+          "k": "Ring Buffer sau kết thúc",
+          "v": "0 / 16 trang (nhân giải phóng pipe inode)"
+        },
+        {
+          "k": "Tổng lưu lượng copy cả phiên",
+          "v": "24,576 B (2 × 12,288 B)"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function renderDiagram(mode, st) {
+  const svg = document.getElementById("lab-svg");
+  let out = `
+    <defs>
+      <marker id="arr-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--border)"/>
+      </marker>
+      <marker id="arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+      <marker id="arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok)"/>
+      </marker>
+      <marker id="arr-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warn)"/>
+      </marker>
+    </defs>
+  `;
+
+  // Top KPI bar (4 cards across 420px)
+  const kpis = [
+    { label: mode.kind === "bash" ? "Tiến trình" : "Runtime", val: st.pidsText, hi: st.stage === "fork1" || st.stage === "fork2" || st.stage === "begin" },
+    { label: "Syscall Copy", val: st.copyText, hi: st.stage === "transfer" || st.stage === "stage1" || st.stage === "stage2" },
+    { label: mode.kind === "bash" ? "Pipe 64 KiB" : "Con trỏ Heap", val: mode.kind === "bash" ? `${st.ringUsedPages}/16 trang` : "8B Ref", hi: st.ringBlocked || st.stage === "transfer", warn: st.ringBlocked },
+    { label: "Trạng thái", val: st.statusText, hi: st.stage === "cleanup" || st.stage === "clean", ok: st.stage === "cleanup" || st.stage === "clean" }
+  ];
+  const kpiX = [8, 110, 212, 314];
+  const kpiW = [96, 96, 96, 98];
+  kpis.forEach((k, i) => {
+    const stroke = k.warn ? "var(--warn)" : (k.ok ? "var(--ok)" : (k.hi ? "var(--accent)" : "var(--border)"));
+    const fill = k.warn ? "var(--warn-soft)" : (k.ok ? "var(--ok-soft)" : (k.hi ? "var(--accent-soft)" : "var(--card-bg)"));
+    const cx = kpiX[i] + kpiW[i] / 2;
+    out += `<rect x="${kpiX[i]}" y="8" width="${kpiW[i]}" height="44" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${k.hi || k.warn || k.ok ? 1.8 : 1}"/>`;
+    out += `<text x="${cx}" y="23" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)" font-family="var(--font-sans)">${esc(k.label)}</text>`;
+    out += `<text x="${cx}" y="41" text-anchor="middle" font-size="9.5" font-weight="700" fill="${k.warn ? 'var(--warn)' : (k.ok ? 'var(--ok)' : (k.hi ? 'var(--accent)' : 'var(--text)'))}" font-family="var(--font-mono)">${esc(k.val)}</text>`;
+  });
+
+  if (mode.kind === "bash") {
+    const c1 = st.child1 || { pid: "—", cmd: "Chưa fork", fds: [], state: "idle" };
+    const c2 = st.child2 || { pid: "—", cmd: "Chưa fork", fds: [], state: "idle" };
+    const stateColors = (state) => {
+      if (state === "blocked") return { fill: "var(--warn-soft)", stroke: "var(--warn)", text: "var(--warn)" };
+      if (state === "active") return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+      if (state === "done") return { fill: "var(--ok-soft)", stroke: "var(--ok)", text: "var(--ok)" };
+      return { fill: "var(--card-bg)", stroke: "var(--border)", text: "var(--text)" };
+    };
+
+    // Child 1 Box (x=8, y=64, w=118, h=182)
+    const c1Col = stateColors(c1.state);
+    out += `<rect x="8" y="64" width="118" height="182" rx="8" fill="${c1Col.fill}" stroke="${c1Col.stroke}" stroke-width="${c1.state !== 'idle' ? 1.8 : 1}"/>`;
+    out += `<rect x="8" y="64" width="118" height="23" rx="7" fill="var(--code-bg)"/>`;
+    out += `<text x="67" y="79" text-anchor="middle" font-size="10" font-weight="700" fill="var(--code-text)" font-family="var(--font-mono)">${esc(c1.pid)}</text>`;
+    out += `<text x="67" y="105" text-anchor="middle" font-size="10.5" font-weight="700" fill="${c1Col.text}" font-family="var(--font-mono)">${esc(c1.cmd)}</text>`;
+    (c1.fds || []).forEach((line, idx) => {
+      out += `<text x="67" y="${127 + idx * 18}" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--text)" font-family="var(--font-mono)">${esc(line)}</text>`;
+    });
+    out += `<rect x="16" y="210" width="102" height="26" rx="5" fill="var(--surface)" stroke="var(--border)"/>`;
+    out += `<text x="67" y="226" text-anchor="middle" font-size="9" font-weight="700" fill="var(--muted)" font-family="var(--font-sans)">User Space (A)</text>`;
+
+    // Center Kernel Pipe Ring Buffer (x=144, y=64, w=132, h=182)
+    const ringStroke = st.ringBlocked ? "var(--warn)" : (st.ringUsedPages > 0 || st.stage === "pipe" ? "var(--accent)" : "var(--border)");
+    out += `<rect x="144" y="64" width="132" height="182" rx="8" fill="var(--card-bg)" stroke="${ringStroke}" stroke-width="1.8"/>`;
+    out += `<rect x="144" y="64" width="132" height="23" rx="7" fill="var(--code-bg)"/>`;
+    out += `<text x="210" y="79" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--code-text)" font-family="var(--font-mono)">Kernel Ring (64 KiB)</text>`;
+    out += `<text x="210" y="100" text-anchor="middle" font-size="9" font-weight="600" fill="var(--muted)" font-family="var(--font-sans)">16 trang × 4 KiB</text>`;
+
+    for (let p = 0; p < 16; p++) {
+      const col = p % 4;
+      const row = Math.floor(p / 4);
+      const px = 156 + col * 28;
+      const py = 109 + row * 24;
+      const used = p < st.ringUsedPages;
+      const pFill = used ? (st.ringBlocked ? "var(--warn)" : "var(--accent)") : "var(--surface)";
+      const pStroke = used ? (st.ringBlocked ? "var(--warn)" : "var(--accent)") : "var(--border)";
+      const pText = used ? "#FFFFFF" : "var(--muted)";
+      out += `<rect x="${px}" y="${py}" width="24" height="20" rx="3" fill="${pFill}" stroke="${pStroke}"/>`;
+      out += `<text x="${px + 12}" y="${py + 13}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${pText}" font-family="var(--font-mono)">P${p}</text>`;
+    }
+
+    const badgeFill = st.ringBlocked ? "var(--warn-soft)" : (st.ringUsedPages > 0 ? "var(--accent-soft)" : "var(--surface)");
+    const badgeText = st.ringBlocked ? "ĐẦY 16/16 — BLOCKED" : `${st.ringUsedPages}/16 trang (${Math.round(st.ringUsedBytes / 1024)} KiB)`;
+    out += `<rect x="152" y="210" width="116" height="26" rx="5" fill="${badgeFill}" stroke="${ringStroke}"/>`;
+    out += `<text x="210" y="226" text-anchor="middle" font-size="9" font-weight="700" fill="${st.ringBlocked ? 'var(--warn)' : 'var(--text)'}" font-family="var(--font-mono)">${esc(badgeText)}</text>`;
+
+    // Child 2 Box (x=294, y=64, w=118, h=182)
+    const c2Col = stateColors(c2.state);
+    out += `<rect x="294" y="64" width="118" height="182" rx="8" fill="${c2Col.fill}" stroke="${c2Col.stroke}" stroke-width="${c2.state !== 'idle' ? 1.8 : 1}"/>`;
+    out += `<rect x="294" y="64" width="118" height="23" rx="7" fill="var(--code-bg)"/>`;
+    out += `<text x="353" y="79" text-anchor="middle" font-size="10" font-weight="700" fill="var(--code-text)" font-family="var(--font-mono)">${esc(c2.pid)}</text>`;
+    out += `<text x="353" y="105" text-anchor="middle" font-size="10.5" font-weight="700" fill="${c2Col.text}" font-family="var(--font-mono)">${esc(c2.cmd)}</text>`;
+    (c2.fds || []).forEach((line, idx) => {
+      out += `<text x="353" y="${127 + idx * 18}" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--text)" font-family="var(--font-mono)">${esc(line)}</text>`;
+    });
+    out += `<rect x="302" y="210" width="102" height="26" rx="5" fill="var(--surface)" stroke="var(--border)"/>`;
+    out += `<text x="353" y="226" text-anchor="middle" font-size="9" font-weight="700" fill="var(--muted)" font-family="var(--font-sans)">User Space (B)</text>`;
+
+    // Connecting Arrows
+    const leftOn = st.arrowDir === "c1-in" || st.arrowDir === "both";
+    const rightOn = st.arrowDir === "both";
+    const leftMarker = st.ringBlocked ? "url(#arr-w)" : (leftOn ? "url(#arr-a)" : "url(#arr-m)");
+    const leftColor = st.ringBlocked ? "var(--warn)" : (leftOn ? "var(--accent)" : "var(--border)");
+    out += `<line x1="126" y1="155" x2="142" y2="155" stroke="${leftColor}" stroke-width="${leftOn ? 2.4 : 1.4}" marker-end="${leftMarker}"/>`;
+    out += `<line x1="276" y1="155" x2="292" y2="155" stroke="${rightOn ? 'var(--ok)' : 'var(--border)'}" stroke-width="${rightOn ? 2.4 : 1.4}" marker-end="${rightOn ? 'url(#arr-o)' : 'url(#arr-m)'}"/>`;
+
+    // Bottom Parent FD Table (x=8, y=258, w=404, h=74)
+    out += `<rect x="8" y="258" width="404" height="74" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+    out += `<text x="18" y="276" font-size="10" font-weight="700" fill="var(--muted)" font-family="var(--font-sans)">PID 1000 (Bash Parent) — Bảng File Descriptor</text>`;
+    const fds = st.parentFds || [];
+    fds.forEach((f, idx) => {
+      const fx = 16 + idx * 78;
+      const closed = f.includes("CLOSED");
+      const pipeFd = f.includes("pipe[");
+      const fStroke = pipeFd ? "var(--accent)" : (closed ? "var(--ok)" : "var(--border)");
+      const fFill = pipeFd ? "var(--accent-soft)" : (closed ? "var(--ok-soft)" : "var(--card-bg)");
+      out += `<rect x="${fx}" y="286" width="72" height="36" rx="5" fill="${fFill}" stroke="${fStroke}"/>`;
+      out += `<text x="${fx + 36}" y="308" text-anchor="middle" font-size="9.5" font-weight="700" fill="${closed ? 'var(--ok)' : (pipeFd ? 'var(--accent)' : 'var(--text)')}" font-family="var(--font-mono)">${esc(f)}</text>`;
+    });
+  } else {
+    // PowerShell In-Process .NET 9 CLR Diagram
+    const stages = [
+      { title: "Stage 1", cmd: "Get-Content", sub1: "Đọc FileStream", sub2: "Alloc Gen0 Heap", pill: st.ptrAddr || "0x...4020", x: 8, w: 122 },
+      { title: "Stage 2", cmd: "Where-Obj", sub1: "Nhận $_ (8B Ref)", sub2: "DLR CallSite Regex", pill: "0 Copy / 0 Fork", x: 149, w: 122 },
+      { title: "Stage 3", cmd: "Measure-Obj", sub1: "Count++ trên stack", sub2: "GenericMeasureInfo", pill: `Count = ${st.countVal}`, x: 290, w: 122 }
+    ];
+    const stStates = st.stageStates || ["idle", "idle", "idle"];
+    stages.forEach((sg, i) => {
+      const sMode = stStates[i];
+      const sStroke = sMode === "active" ? "var(--accent)" : (sMode === "done" ? "var(--ok)" : "var(--border)");
+      const sFill = sMode === "active" ? "var(--accent-soft)" : (sMode === "done" ? "var(--ok-soft)" : "var(--card-bg)");
+      const cx = sg.x + sg.w / 2;
+      out += `<rect x="${sg.x}" y="64" width="${sg.w}" height="182" rx="8" fill="${sFill}" stroke="${sStroke}" stroke-width="${sMode !== 'idle' ? 1.8 : 1}"/>`;
+      out += `<rect x="${sg.x}" y="64" width="${sg.w}" height="23" rx="7" fill="var(--code-bg)"/>`;
+      out += `<text x="${cx}" y="79" text-anchor="middle" font-size="9" font-weight="700" fill="var(--code-text)" font-family="var(--font-mono)">${esc(sg.title)}: ${esc(sg.cmd)}</text>`;
+      out += `<text x="${cx}" y="114" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text)" font-family="var(--font-sans)">${esc(sg.sub1)}</text>`;
+      out += `<text x="${cx}" y="136" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--muted)" font-family="var(--font-sans)">${esc(sg.sub2)}</text>`;
+      out += `<rect x="${sg.x + 8}" y="194" width="${sg.w - 16}" height="38" rx="6" fill="var(--surface)" stroke="${sStroke}"/>`;
+      out += `<text x="${cx}" y="217" text-anchor="middle" font-size="9.5" font-weight="700" fill="${sMode === 'active' ? 'var(--accent)' : 'var(--text)'}" font-family="var(--font-mono)">${esc(sg.pill)}</text>`;
+    });
+
+    const p1On = st.stage === "stage1" || st.stage === "stage2" || st.stage === "stage3";
+    const p2On = st.stage === "stage2" || st.stage === "stage3";
+    out += `<line x1="130" y1="155" x2="147" y2="155" stroke="${p1On ? 'var(--accent)' : 'var(--border)'}" stroke-width="${p1On ? 2.4 : 1.4}" marker-end="${p1On ? 'url(#arr-a)' : 'url(#arr-m)'}"/>`;
+    out += `<text x="139" y="146" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">8B</text>`;
+    out += `<line x1="271" y1="155" x2="288" y2="155" stroke="${p2On ? 'var(--ok)' : 'var(--border)'}" stroke-width="${p2On ? 2.4 : 1.4}" marker-end="${p2On ? 'url(#arr-o)' : 'url(#arr-m)'}"/>`;
+    out += `<text x="280" y="146" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--ok)" font-family="var(--font-mono)">8B</text>`;
+
+    // Bottom 4-Block Lifecycle Bar
+    out += `<rect x="8" y="258" width="404" height="74" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+    out += `<text x="18" y="276" font-size="10" font-weight="700" fill="var(--muted)" font-family="var(--font-sans)">PID 2040 (pwsh .NET 9 CLR) — 1 OS Thread, Vòng đời 4 Khối</text>`;
+    const phases = ["BeginProcessing", "ProcessRecord", "EndProcessing", "Clean()"];
+    phases.forEach((ph, idx) => {
+      const px = 16 + idx * 97;
+      const isCur = idx === st.lifecycleIdx;
+      const isDone = idx < st.lifecycleIdx;
+      const pStroke = isCur ? "var(--accent)" : (isDone ? "var(--ok)" : "var(--border)");
+      const pFill = isCur ? "var(--accent-soft)" : (isDone ? "var(--ok-soft)" : "var(--card-bg)");
+      out += `<rect x="${px}" y="286" width="91" height="36" rx="5" fill="${pFill}" stroke="${pStroke}" stroke-width="${isCur ? 1.8 : 1}"/>`;
+      out += `<text x="${px + 45.5}" y="308" text-anchor="middle" font-size="8.5" font-weight="700" fill="${isCur ? 'var(--accent)' : (isDone ? 'var(--ok)' : 'var(--text)')}" font-family="var(--font-mono)">${esc(ph)}</text>`;
+    });
+  }
+
+  svg.innerHTML = out;
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement;
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark" || colorMode === "light") {
+    root.setAttribute("data-color-mode", colorMode);
+  }
+
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (typeof cssVars[k] === "string" && cssVars[k].trim()) return cssVars[k].trim();
+      if (typeof tokens[k] === "string" && tokens[k].trim()) return tokens[k].trim();
+    }
+    return null;
+  };
+
+  const map = {
+    "--bg": pick("--bg", "--bg-base", "bg", "bgBase"),
+    "--surface": pick("--surface", "--bg-surface", "surface", "bgSurface"),
+    "--card-bg": pick("--card-bg", "--bg-card", "cardBg", "bgCard"),
+    "--text": pick("--text", "--text-primary", "text", "textPrimary"),
+    "--muted": pick("--muted", "--text-muted", "muted", "textMuted"),
+    "--accent": pick("--accent", "accent"),
+    "--accent-soft": pick("--accent-soft", "accentSoft"),
+    "--border": pick("--border", "--border-subtle", "border", "borderSubtle"),
+    "--code-bg": pick("--code-bg", "codeBg"),
+    "--code-text": pick("--code-text", "codeText"),
+    "--font-sans": pick("--font-sans", "fontSans"),
+    "--font-mono": pick("--font-mono", "fontMono")
+  };
+
+  for (const [k, v] of Object.entries(map)) {
+    if (v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e && e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+let modeIdx = 0;
+let stepIdx = 0;
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderApp() {
+  const mode = LAB_DATA.modes[modeIdx] || LAB_DATA.modes[0];
+  const steps = mode && Array.isArray(mode.steps) ? mode.steps : LAB_DATA.steps;
+  const total = steps.length;
+  if (stepIdx >= total) stepIdx = total - 1;
+  if (stepIdx < 0) stepIdx = 0;
+  const st = steps[stepIdx];
+
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      modeIdx = Number(btn.dataset.mode);
+      renderApp();
+    });
+  });
+
+  document.getElementById("mode-note").textContent = mode.note || "";
+  document.getElementById("step-pill").textContent = `Bước ${stepIdx + 1} / ${total}`;
+  document.getElementById("btn-prev").disabled = stepIdx === 0;
+  document.getElementById("btn-next").disabled = stepIdx === total - 1;
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-text").textContent = st.explanation;
+  document.getElementById("code-strip").textContent = st.code || "";
+  document.getElementById("pitfall-box").textContent = st.misconception || "";
+
+  const tbody = document.getElementById("state-tbody");
+  tbody.innerHTML = (st.stateRows || [])
+    .map((r) => `<tr><th>${esc(r.k)}</th><td>${esc(r.v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, st);
+}
+
+document.getElementById("btn-prev").addEventListener("click", () => {
+  if (stepIdx > 0) {
+    stepIdx--;
+    renderApp();
+  }
+});
+
+document.getElementById("btn-next").addEventListener("click", () => {
+  const mode = LAB_DATA.modes[modeIdx] || LAB_DATA.modes[0];
+  const total = (mode && mode.steps ? mode.steps : LAB_DATA.steps).length;
+  if (stepIdx < total - 1) {
+    stepIdx++;
+    renderApp();
+  }
+});
+
+document.getElementById("btn-reset").addEventListener("click", () => {
+  modeIdx = 0;
+  stepIdx = 0;
+  renderApp();
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft") document.getElementById("btn-prev").click();
+  if (e.key === "ArrowRight") document.getElementById("btn-next").click();
+});
+
+renderApp();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

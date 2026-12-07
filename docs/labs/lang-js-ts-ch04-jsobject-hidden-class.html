@@ -1,0 +1,1689 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Bố cục JSObject & Hidden Class</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+
+.mode-summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 440 340" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Khe / Chỉ số</th><th>Giá trị</th><th>Ghi chú V8 Internals</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Bố cục JSObject, Hidden Class (Map) & Transition Tree",
+  "subtitle": "Theo dõi 5 khe 32-bit nén của JSObject, nhánh chuyển tiếp Map_M0 → M1 → M2 và bẫy Dictionary Mode",
+  "modes": [
+    {
+      "id": "same-order",
+      "label": "Khởi tạo cùng thứ tự {x, y} (Monomorphic)",
+      "badge": "FAST IN-OBJECT • MONOMORPHIC IC",
+      "summary": "Hai đối tượng a, b thêm thuộc tính cùng thứ tự đi chung nhánh Map_M0 → M1 → M2 và chia sẻ đúng 1 offset",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Khởi tạo a = {} → Trỏ Map_M0 {}",
+          "explanation": "V8 cấp phát JSObject 20 byte tại offset +0x00140000 gồm 12 byte Header và 2 khe in-object dự trữ. Trường +0x00 trỏ tới Map_M0 rỗng (0x00081001), còn Properties và Elements trỏ EmptyFixedArray.",
+          "code": "const a = {}; // Map_M0 {}, in-object slack: 2 slots (+0x0C, +0x10)",
+          "status": "OK_FAST",
+          "statusLabel": "Map_M0 • 0 thuộc tính",
+          "activeMap": "M0",
+          "icState": "Uninitialized",
+          "objName": "a @ +0x00140000",
+          "slots": [
+            {
+              "off": "+0x00",
+              "size": "4B",
+              "name": "Map ptr",
+              "val": 528385,
+              "kind": "map"
+            },
+            {
+              "off": "+0x04",
+              "size": "4B",
+              "name": "Properties",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "Elements",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "In-obj #0",
+              "val": "0x00000111 (slack)",
+              "kind": "slack"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "In-obj #1",
+              "val": "0x00000111 (slack)",
+              "kind": "slack"
+            }
+          ],
+          "descriptors": [
+            "(DescriptorArray rỗng)"
+          ],
+          "rows": [
+            {
+              "item": "JSObject a (+0x00 Map)",
+              "val": 528385,
+              "note": "Map_M0 (0 thuộc tính)"
+            },
+            {
+              "item": "Khe +0x0C / +0x10",
+              "val": "Slack (2 khe chờ)",
+              "note": "Cấp sẵn trong đối tượng"
+            },
+            {
+              "item": "Properties (+0x04)",
+              "val": 513,
+              "note": "EmptyFixedArray (không tốn hash)"
+            },
+            {
+              "item": "Trạng thái IC",
+              "val": "Uninitialized",
+              "note": "Chưa có call-site đọc p.y"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Gán a.x = 10 → Chuyển Map_M0 ──\"x\"──► Map_M1",
+          "explanation": "Khi thêm a.x = 10, V8 đi theo cạnh \"x\" trên Transition Tree tạo (hoặc tái sử dụng) Map_M1 và cập nhật +0x00 thành 0x00081041. Giá trị Smi 10 (0x00000014) được ghi trực tiếp vào +0x0C.",
+          "code": "a.x = 10; // Map_M0 -> Map_M1 {x: +0x0C}, slot[+0x0C] = 0x00000014",
+          "status": "OK_FAST",
+          "statusLabel": "Map_M1 • x tại +0x0C",
+          "activeMap": "M1",
+          "icState": "Transition +x",
+          "objName": "a @ +0x00140000",
+          "slots": [
+            {
+              "off": "+0x00",
+              "size": "4B",
+              "name": "Map ptr",
+              "val": 528449,
+              "kind": "map"
+            },
+            {
+              "off": "+0x04",
+              "size": "4B",
+              "name": "Properties",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "Elements",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "In-obj #0 (x)",
+              "val": "0x00000014 (10)",
+              "kind": "val"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "In-obj #1",
+              "val": "0x00000111 (slack)",
+              "kind": "slack"
+            }
+          ],
+          "descriptors": [
+            "x: Smi @ +0x0C (in-object #0)"
+          ],
+          "rows": [
+            {
+              "item": "JSObject a (+0x00 Map)",
+              "val": 528449,
+              "note": "Chuyển từ Map_M0 -> Map_M1"
+            },
+            {
+              "item": "Slot +0x0C (x)",
+              "val": "0x00000014",
+              "note": "Smi 10 = (10 << 1)"
+            },
+            {
+              "item": "DescriptorArray(M1)",
+              "val": "x -> +0x0C",
+              "note": "Siêu dữ liệu dùng chung, không lưu trên a"
+            },
+            {
+              "item": "Số lần tìm hash",
+              "val": "0",
+              "note": "Ghi thẳng vào bộ nhớ kề header"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Gán a.y = 20 → Chuyển Map_M1 ──\"y\"──► Map_M2",
+          "explanation": "Thêm a.y = 20 đẩy Map của a sang Map_M2 (0x00081081) với DescriptorArray ghi nhận x tại +0x0C và y tại +0x10. Khe +0x10 chứa trực tiếp Smi 20 (0x00000028) nằm sát ngay sau x.",
+          "code": "a.y = 20; // Map_M1 -> Map_M2 {x:+0x0C, y:+0x10}, slot[+0x10] = 0x00000028",
+          "status": "OK_FAST",
+          "statusLabel": "Map_M2 • {x, y} chuẩn",
+          "activeMap": "M2",
+          "icState": "Transition +y",
+          "objName": "a @ +0x00140000",
+          "slots": [
+            {
+              "off": "+0x00",
+              "size": "4B",
+              "name": "Map ptr",
+              "val": 528513,
+              "kind": "map"
+            },
+            {
+              "off": "+0x04",
+              "size": "4B",
+              "name": "Properties",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "Elements",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "In-obj #0 (x)",
+              "val": "0x00000014 (10)",
+              "kind": "val"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "In-obj #1 (y)",
+              "val": "0x00000028 (20)",
+              "kind": "val"
+            }
+          ],
+          "descriptors": [
+            "x: Smi @ +0x0C (in-object #0)",
+            "y: Smi @ +0x10 (in-object #1)"
+          ],
+          "rows": [
+            {
+              "item": "JSObject a (+0x00 Map)",
+              "val": 528513,
+              "note": "Map_M2 {x, y}"
+            },
+            {
+              "item": "Slot +0x0C (x)",
+              "val": "0x00000014",
+              "note": "Smi 10"
+            },
+            {
+              "item": "Slot +0x10 (y)",
+              "val": "0x00000028",
+              "note": "Smi 20 = (20 << 1)"
+            },
+            {
+              "item": "Tổng kích thước a",
+              "val": "20 byte",
+              "note": "12B header + 8B dữ liệu liền kề"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Tạo b với cùng thứ tự → Tái sử dụng Map_M2",
+          "explanation": "Khi tạo b = {}; b.x = 30; b.y = 40; theo đúng thứ tự đó, V8 không sinh Hidden Class mới mà tái sử dụng nhánh M0 → M1 → M2. Cả a và b đều trỏ cùng Map_M2 (0x00081081).",
+          "code": "const b = {}; b.x = 30; b.y = 40; // a.[+0] === b.[+0] === 0x00081081 (Map_M2)",
+          "status": "OK_FAST",
+          "statusLabel": "Chia sẻ Map_M2",
+          "activeMap": "M2",
+          "icState": "Monomorphic (1 Map)",
+          "objName": "b @ +0x00140020",
+          "slots": [
+            {
+              "off": "+0x00",
+              "size": "4B",
+              "name": "Map ptr",
+              "val": 528513,
+              "kind": "map"
+            },
+            {
+              "off": "+0x04",
+              "size": "4B",
+              "name": "Properties",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "Elements",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "In-obj #0 (x)",
+              "val": "0x0000003C (30)",
+              "kind": "val"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "In-obj #1 (y)",
+              "val": "0x00000050 (40)",
+              "kind": "val"
+            }
+          ],
+          "descriptors": [
+            "Dùng chung Map_M2 (0x00081081)",
+            "x @ +0x0C, y @ +0x10 trên cả a & b"
+          ],
+          "rows": [
+            {
+              "item": "JSObject b (+0x00 Map)",
+              "val": 528513,
+              "note": "Trùng khít Map_M2 của a!"
+            },
+            {
+              "item": "Slot +0x0C (b.x)",
+              "val": "0x0000003C",
+              "note": "Smi 30 = (30 << 1)"
+            },
+            {
+              "item": "Slot +0x10 (b.y)",
+              "val": "0x00000050",
+              "note": "Smi 40 = (40 << 1)"
+            },
+            {
+              "item": "Không nhân bản Descriptor",
+              "val": "1 Map cho N đối tượng",
+              "note": "Tối ưu L1/L2 cache"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Đọc p.y qua Inline Cache Monomorphic (O(1))",
+          "explanation": "Call-site đọc p.y chỉ từng thấy duy nhất Map_M2 nên JIT sinh đúng 1 phép so sánh CheckMaps và đọc thẳng offset +0x10. Tốc độ truy cập thuộc tính JS lúc này tương đương đọc struct C.",
+          "code": "cmp [obj+0], 528513 ; mov eax, [obj + 0x10] ; -> 0x00000028 / 0x00000050",
+          "status": "OK_MONO",
+          "statusLabel": "Monomorphic • 1 lệnh đọc",
+          "activeMap": "M2",
+          "icState": "Monomorphic (1 Map)",
+          "objName": "p ∈ {a, b} (Map_M2)",
+          "slots": [
+            {
+              "off": "+0x00",
+              "size": "4B",
+              "name": "Map ptr",
+              "val": 528513,
+              "kind": "map"
+            },
+            {
+              "off": "+0x04",
+              "size": "4B",
+              "name": "Properties",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "Elements",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "In-obj #0 (x)",
+              "val": "a:10 | b:30",
+              "kind": "val"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "In-obj #1 (y) [HIT]",
+              "val": "a:20 | b:40",
+              "kind": "hit"
+            }
+          ],
+          "descriptors": [
+            "IC Cache: Map == 0x00081081 -> đọc [obj + 0x10]"
+          ],
+          "rows": [
+            {
+              "item": "Lệnh CheckMaps",
+              "val": "cmp [obj+0], 528513",
+              "note": "1 nhánh rẽ dự đoán đúng 100%"
+            },
+            {
+              "item": "Lệnh tải dữ liệu",
+              "val": "mov eax, [obj + 0x10]",
+              "note": "Offset cứng +0x10 không tra bảng"
+            },
+            {
+              "item": "Trạng thái Feedback",
+              "val": "Monomorphic",
+              "note": "TurboFan/Maglev inline trực tiếp"
+            },
+            {
+              "item": "Bài học thiết kế",
+              "val": "Khởi tạo đủ trường theo 1 thứ tự",
+              "note": "Dùng class hoặc literal đồng nhất"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reorder-delete",
+      "label": "Đảo thứ tự {y, x} & delete a.x (Dictionary)",
+      "badge": "PHÂN NHÁNH MAP & DICTIONARY MODE",
+      "summary": "Đảo thứ tự thuộc tính tách nhánh Map mới (lệch offset); gọi delete a.x ép JSObject rơi xuống bảng băm NameDictionary",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Khởi tạo a = {x: 10, y: 20} (Nhánh Map_M2)",
+          "explanation": "Đối tượng a được tạo theo thứ tự x trước y sau nên mang Map_M2 (0x00081081). Trong bố cục bộ nhớ của a, x nằm ở +0x0C và y nằm ở +0x10.",
+          "code": "const a = { x: 10, y: 20 }; // Map_M2: x @ +0x0C, y @ +0x10",
+          "status": "OK_FAST",
+          "statusLabel": "Map_M2 • {x:+0C, y:+10}",
+          "activeMap": "M2",
+          "icState": "Monomorphic (M2)",
+          "objName": "a @ +0x00140000",
+          "slots": [
+            {
+              "off": "+0x00",
+              "size": "4B",
+              "name": "Map ptr",
+              "val": 528513,
+              "kind": "map"
+            },
+            {
+              "off": "+0x04",
+              "size": "4B",
+              "name": "Properties",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "Elements",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "In-obj #0 (x)",
+              "val": "0x00000014 (10)",
+              "kind": "val"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "In-obj #1 (y)",
+              "val": "0x00000028 (20)",
+              "kind": "val"
+            }
+          ],
+          "descriptors": [
+            "Map_M2: x @ +0x0C, y @ +0x10"
+          ],
+          "rows": [
+            {
+              "item": "JSObject a (+0x00 Map)",
+              "val": 528513,
+              "note": "Map_M2 {x, y}"
+            },
+            {
+              "item": "Offset của x trên a",
+              "val": "+0x0C",
+              "note": "Smi 10"
+            },
+            {
+              "item": "Offset của y trên a",
+              "val": "+0x10",
+              "note": "Smi 20"
+            },
+            {
+              "item": "Trạng thái hiện tại",
+              "val": "Fast In-object",
+              "note": "Chưa có phân nhánh hay delete"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Tạo b = {}; b.y = 20; b.x = 10; → Rẽ nhánh Map_M2_alt",
+          "explanation": "Vì gán y trước x, đối tượng b tách khỏi gốc Map_M0 sang một nhánh hoàn toàn khác là Map_M1_alt → Map_M2_alt (0x00081101). Lúc này vị trí byte bị đảo ngược: y ở +0x0C còn x ở +0x10!",
+          "code": "const b = {}; b.y = 20; b.x = 10; // Map_M2_alt: y @ +0x0C, x @ +0x10",
+          "status": "WARN_POLY",
+          "statusLabel": "Rẽ nhánh • Lệch offset",
+          "activeMap": "M2_alt",
+          "icState": "2 Maps khác nhau!",
+          "objName": "b @ +0x00140020",
+          "slots": [
+            {
+              "off": "+0x00",
+              "size": "4B",
+              "name": "Map ptr",
+              "val": 528641,
+              "kind": "map"
+            },
+            {
+              "off": "+0x04",
+              "size": "4B",
+              "name": "Properties",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "Elements",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "In-obj #0 (y!)",
+              "val": "0x00000028 (20)",
+              "kind": "warn"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "In-obj #1 (x!)",
+              "val": "0x00000014 (10)",
+              "kind": "warn"
+            }
+          ],
+          "descriptors": [
+            "Map_M2_alt: y @ +0x0C (đảo!), x @ +0x10"
+          ],
+          "rows": [
+            {
+              "item": "JSObject b (+0x00 Map)",
+              "val": 528641,
+              "note": "KHÁC Map_M2 dù cùng type TS!"
+            },
+            {
+              "item": "Offset của x trên b",
+              "val": "+0x10 (khác a!)",
+              "note": "Trên a nằm ở +0x0C"
+            },
+            {
+              "item": "Offset của y trên b",
+              "val": "+0x0C (khác a!)",
+              "note": "Trên a nằm ở +0x10"
+            },
+            {
+              "item": "Lưu ý TypeScript",
+              "val": "Đều khớp {x, y}",
+              "note": "TS không thấy thứ tự khởi tạo"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Call-site p.x tụt xuống Polymorphic IC",
+          "explanation": "Khi một hàm đọc p.x nhận cả a (Map_M2) lẫn b (Map_M2_alt), Feedback Vector chuyển từ Monomorphic sang Polymorphic. JIT phải phát chuỗi rẽ nhánh kiểm tra từng Map để chọn +0x0C hoặc +0x10.",
+          "code": "if (map == 528513) eax=[p+0x0C]; else if (map == 528641) eax=[p+0x10];",
+          "status": "WARN_POLY",
+          "statusLabel": "Polymorphic • 2 Maps",
+          "activeMap": "BOTH",
+          "icState": "Polymorphic (2 Maps)",
+          "objName": "Call-site: p.x",
+          "slots": [
+            {
+              "off": "+0x00",
+              "size": "4B",
+              "name": "Map ptr",
+              "val": "528513 / 528641",
+              "kind": "map"
+            },
+            {
+              "off": "+0x04",
+              "size": "4B",
+              "name": "Properties",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "Elements",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "+0x0C: a.x | b.y",
+              "val": "Lệch offset!",
+              "kind": "warn"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "+0x10: a.y | b.x",
+              "val": "Cần nhánh rẽ",
+              "kind": "warn"
+            }
+          ],
+          "descriptors": [
+            "Nếu > 4 Maps khác nhau -> Megamorphic (chậm 5x-20x)"
+          ],
+          "rows": [
+            {
+              "item": "Trạng thái IC",
+              "val": "Polymorphic (2/4)",
+              "note": "Chèn thêm lệnh so sánh & nhảy"
+            },
+            {
+              "item": "Nhánh 1 (Map_M2)",
+              "val": "[p + 0x0C]",
+              "note": "Lấy a.x"
+            },
+            {
+              "item": "Nhánh 2 (Map_M2_alt)",
+              "val": "[p + 0x10]",
+              "note": "Lấy b.x"
+            },
+            {
+              "item": "Ngưỡng sập (Cliff)",
+              "val": "> 4 Maps -> Megamorphic",
+              "note": "Rơi vào Global Stub Cache"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Gọi delete a.x → Giáng cấp sang Dictionary Mode",
+          "explanation": "Thao tác delete phá vỡ tính đơn điệu của Transition Tree, buộc V8 gán Map_Dict (0x00081201) cho a. V8 cấp phát bảng băm NameDictionary tại +0x00185000 và gắn vào trường Properties (+0x04).",
+          "code": "delete a.x; // a.Map = 528897 (Dictionary), a.Properties = 1593345",
+          "status": "ERR_DICT",
+          "statusLabel": "Dictionary Mode • Chậm",
+          "activeMap": "DICT",
+          "icState": "Slow Properties",
+          "objName": "a @ +0x00140000",
+          "slots": [
+            {
+              "off": "+0x00",
+              "size": "4B",
+              "name": "Map ptr",
+              "val": 528897,
+              "kind": "map"
+            },
+            {
+              "off": "+0x04",
+              "size": "4B",
+              "name": "Properties",
+              "val": 1593345,
+              "kind": "dict"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "Elements",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "In-obj #0",
+              "val": "Bị bỏ trống (stale)",
+              "kind": "dead"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "In-obj #1",
+              "val": "Chuyển sang Hash",
+              "kind": "dead"
+            }
+          ],
+          "descriptors": [
+            "NameDictionary @ +0x00185000: hash('y') -> bucket -> Smi 20"
+          ],
+          "rows": [
+            {
+              "item": "JSObject a (+0x00 Map)",
+              "val": 528897,
+              "note": "Cờ is_dictionary_map = 1"
+            },
+            {
+              "item": "Properties (+0x04)",
+              "val": 1593345,
+              "note": "Trỏ tới bảng băm NameDictionary"
+            },
+            {
+              "item": "Khe +0x0C / +0x10",
+              "val": "Không còn dùng",
+              "note": "Dữ liệu chuyển ra bảng băm"
+            },
+            {
+              "item": "Tồn tại ngoài đối tượng",
+              "val": "Cấp phát thêm Heap",
+              "note": "Phá vỡ hoàn toàn fast in-object"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Đọc a.y qua NameDictionary (Tra bảng băm tốn kém)",
+          "explanation": "Thay vì 1 lệnh đọc offset trực tiếp, mọi phép đọc a.y phải giải nén Properties (+0x04), tính băm tên \"y\" và dò bucket trong NameDictionary. Cách khắc phục chuẩn là gán a.x = undefined thay cho delete.",
+          "code": "a.y -> deref(+0x04 NameDictionary) -> hash(\"y\") -> probe bucket -> 20",
+          "status": "ERR_DICT",
+          "statusLabel": "Hash Lookup • Tụt 5x–20x",
+          "activeMap": "DICT",
+          "icState": "Dictionary Lookup",
+          "objName": "a -> NameDictionary",
+          "slots": [
+            {
+              "off": "+0x00",
+              "size": "4B",
+              "name": "Map ptr",
+              "val": 528897,
+              "kind": "map"
+            },
+            {
+              "off": "+0x04",
+              "size": "4B",
+              "name": "Properties",
+              "val": 1593345,
+              "kind": "dict"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "Elements",
+              "val": 513,
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "Hash(\"y\") -> slot",
+              "val": "Smi 20 (Out-of-obj)",
+              "kind": "dict"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "Thay thế an toàn",
+              "val": "a.x = undefined",
+              "kind": "slack"
+            }
+          ],
+          "descriptors": [
+            "Khuyến nghị: gán = undefined giữ nguyên Map fast mode!"
+          ],
+          "rows": [
+            {
+              "item": "Kiểm tra Map",
+              "val": 528897,
+              "note": "Nhận diện Dictionary Mode"
+            },
+            {
+              "item": "Bước 2 đọc a.y",
+              "val": "Deref +0x04 -> 1593345",
+              "note": "Nhảy con trỏ sang NameDictionary"
+            },
+            {
+              "item": "Bước 3 đọc a.y",
+              "val": "Hash(\"y\") + dò tuyến tính",
+              "note": "Chậm hơn hàng chục chu kỳ CPU"
+            },
+            {
+              "item": "Giải pháp đúng",
+              "val": "a.x = undefined",
+              "note": "Giữ nguyên Map & offset in-object"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Khởi tạo a = {} → Trỏ Map_M0 {}",
+      "explanation": "V8 cấp phát JSObject 20 byte tại offset +0x00140000 gồm 12 byte Header và 2 khe in-object dự trữ. Trường +0x00 trỏ tới Map_M0 rỗng (0x00081001), còn Properties và Elements trỏ EmptyFixedArray.",
+      "code": "const a = {}; // Map_M0 {}, in-object slack: 2 slots (+0x0C, +0x10)",
+      "status": "OK_FAST",
+      "statusLabel": "Map_M0 • 0 thuộc tính",
+      "activeMap": "M0",
+      "icState": "Uninitialized",
+      "objName": "a @ +0x00140000",
+      "slots": [
+        {
+          "off": "+0x00",
+          "size": "4B",
+          "name": "Map ptr",
+          "val": 528385,
+          "kind": "map"
+        },
+        {
+          "off": "+0x04",
+          "size": "4B",
+          "name": "Properties",
+          "val": 513,
+          "kind": "hdr"
+        },
+        {
+          "off": "+0x08",
+          "size": "4B",
+          "name": "Elements",
+          "val": 513,
+          "kind": "hdr"
+        },
+        {
+          "off": "+0x0C",
+          "size": "4B",
+          "name": "In-obj #0",
+          "val": "0x00000111 (slack)",
+          "kind": "slack"
+        },
+        {
+          "off": "+0x10",
+          "size": "4B",
+          "name": "In-obj #1",
+          "val": "0x00000111 (slack)",
+          "kind": "slack"
+        }
+      ],
+      "descriptors": [
+        "(DescriptorArray rỗng)"
+      ],
+      "rows": [
+        {
+          "item": "JSObject a (+0x00 Map)",
+          "val": 528385,
+          "note": "Map_M0 (0 thuộc tính)"
+        },
+        {
+          "item": "Khe +0x0C / +0x10",
+          "val": "Slack (2 khe chờ)",
+          "note": "Cấp sẵn trong đối tượng"
+        },
+        {
+          "item": "Properties (+0x04)",
+          "val": 513,
+          "note": "EmptyFixedArray (không tốn hash)"
+        },
+        {
+          "item": "Trạng thái IC",
+          "val": "Uninitialized",
+          "note": "Chưa có call-site đọc p.y"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "2. Gán a.x = 10 → Chuyển Map_M0 ──\"x\"──► Map_M1",
+      "explanation": "Khi thêm a.x = 10, V8 đi theo cạnh \"x\" trên Transition Tree tạo (hoặc tái sử dụng) Map_M1 và cập nhật +0x00 thành 0x00081041. Giá trị Smi 10 (0x00000014) được ghi trực tiếp vào +0x0C.",
+      "code": "a.x = 10; // Map_M0 -> Map_M1 {x: +0x0C}, slot[+0x0C] = 0x00000014",
+      "status": "OK_FAST",
+      "statusLabel": "Map_M1 • x tại +0x0C",
+      "activeMap": "M1",
+      "icState": "Transition +x",
+      "objName": "a @ +0x00140000",
+      "slots": [
+        {
+          "off": "+0x00",
+          "size": "4B",
+          "name": "Map ptr",
+          "val": 528449,
+          "kind": "map"
+        },
+        {
+          "off": "+0x04",
+          "size": "4B",
+          "name": "Properties",
+          "val": 513,
+          "kind": "hdr"
+        },
+        {
+          "off": "+0x08",
+          "size": "4B",
+          "name": "Elements",
+          "val": 513,
+          "kind": "hdr"
+        },
+        {
+          "off": "+0x0C",
+          "size": "4B",
+          "name": "In-obj #0 (x)",
+          "val": "0x00000014 (10)",
+          "kind": "val"
+        },
+        {
+          "off": "+0x10",
+          "size": "4B",
+          "name": "In-obj #1",
+          "val": "0x00000111 (slack)",
+          "kind": "slack"
+        }
+      ],
+      "descriptors": [
+        "x: Smi @ +0x0C (in-object #0)"
+      ],
+      "rows": [
+        {
+          "item": "JSObject a (+0x00 Map)",
+          "val": 528449,
+          "note": "Chuyển từ Map_M0 -> Map_M1"
+        },
+        {
+          "item": "Slot +0x0C (x)",
+          "val": "0x00000014",
+          "note": "Smi 10 = (10 << 1)"
+        },
+        {
+          "item": "DescriptorArray(M1)",
+          "val": "x -> +0x0C",
+          "note": "Siêu dữ liệu dùng chung, không lưu trên a"
+        },
+        {
+          "item": "Số lần tìm hash",
+          "val": "0",
+          "note": "Ghi thẳng vào bộ nhớ kề header"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "3. Gán a.y = 20 → Chuyển Map_M1 ──\"y\"──► Map_M2",
+      "explanation": "Thêm a.y = 20 đẩy Map của a sang Map_M2 (0x00081081) với DescriptorArray ghi nhận x tại +0x0C và y tại +0x10. Khe +0x10 chứa trực tiếp Smi 20 (0x00000028) nằm sát ngay sau x.",
+      "code": "a.y = 20; // Map_M1 -> Map_M2 {x:+0x0C, y:+0x10}, slot[+0x10] = 0x00000028",
+      "status": "OK_FAST",
+      "statusLabel": "Map_M2 • {x, y} chuẩn",
+      "activeMap": "M2",
+      "icState": "Transition +y",
+      "objName": "a @ +0x00140000",
+      "slots": [
+        {
+          "off": "+0x00",
+          "size": "4B",
+          "name": "Map ptr",
+          "val": 528513,
+          "kind": "map"
+        },
+        {
+          "off": "+0x04",
+          "size": "4B",
+          "name": "Properties",
+          "val": 513,
+          "kind": "hdr"
+        },
+        {
+          "off": "+0x08",
+          "size": "4B",
+          "name": "Elements",
+          "val": 513,
+          "kind": "hdr"
+        },
+        {
+          "off": "+0x0C",
+          "size": "4B",
+          "name": "In-obj #0 (x)",
+          "val": "0x00000014 (10)",
+          "kind": "val"
+        },
+        {
+          "off": "+0x10",
+          "size": "4B",
+          "name": "In-obj #1 (y)",
+          "val": "0x00000028 (20)",
+          "kind": "val"
+        }
+      ],
+      "descriptors": [
+        "x: Smi @ +0x0C (in-object #0)",
+        "y: Smi @ +0x10 (in-object #1)"
+      ],
+      "rows": [
+        {
+          "item": "JSObject a (+0x00 Map)",
+          "val": 528513,
+          "note": "Map_M2 {x, y}"
+        },
+        {
+          "item": "Slot +0x0C (x)",
+          "val": "0x00000014",
+          "note": "Smi 10"
+        },
+        {
+          "item": "Slot +0x10 (y)",
+          "val": "0x00000028",
+          "note": "Smi 20 = (20 << 1)"
+        },
+        {
+          "item": "Tổng kích thước a",
+          "val": "20 byte",
+          "note": "12B header + 8B dữ liệu liền kề"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "4. Tạo b với cùng thứ tự → Tái sử dụng Map_M2",
+      "explanation": "Khi tạo b = {}; b.x = 30; b.y = 40; theo đúng thứ tự đó, V8 không sinh Hidden Class mới mà tái sử dụng nhánh M0 → M1 → M2. Cả a và b đều trỏ cùng Map_M2 (0x00081081).",
+      "code": "const b = {}; b.x = 30; b.y = 40; // a.[+0] === b.[+0] === 0x00081081 (Map_M2)",
+      "status": "OK_FAST",
+      "statusLabel": "Chia sẻ Map_M2",
+      "activeMap": "M2",
+      "icState": "Monomorphic (1 Map)",
+      "objName": "b @ +0x00140020",
+      "slots": [
+        {
+          "off": "+0x00",
+          "size": "4B",
+          "name": "Map ptr",
+          "val": 528513,
+          "kind": "map"
+        },
+        {
+          "off": "+0x04",
+          "size": "4B",
+          "name": "Properties",
+          "val": 513,
+          "kind": "hdr"
+        },
+        {
+          "off": "+0x08",
+          "size": "4B",
+          "name": "Elements",
+          "val": 513,
+          "kind": "hdr"
+        },
+        {
+          "off": "+0x0C",
+          "size": "4B",
+          "name": "In-obj #0 (x)",
+          "val": "0x0000003C (30)",
+          "kind": "val"
+        },
+        {
+          "off": "+0x10",
+          "size": "4B",
+          "name": "In-obj #1 (y)",
+          "val": "0x00000050 (40)",
+          "kind": "val"
+        }
+      ],
+      "descriptors": [
+        "Dùng chung Map_M2 (0x00081081)",
+        "x @ +0x0C, y @ +0x10 trên cả a & b"
+      ],
+      "rows": [
+        {
+          "item": "JSObject b (+0x00 Map)",
+          "val": 528513,
+          "note": "Trùng khít Map_M2 của a!"
+        },
+        {
+          "item": "Slot +0x0C (b.x)",
+          "val": "0x0000003C",
+          "note": "Smi 30 = (30 << 1)"
+        },
+        {
+          "item": "Slot +0x10 (b.y)",
+          "val": "0x00000050",
+          "note": "Smi 40 = (40 << 1)"
+        },
+        {
+          "item": "Không nhân bản Descriptor",
+          "val": "1 Map cho N đối tượng",
+          "note": "Tối ưu L1/L2 cache"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "5. Đọc p.y qua Inline Cache Monomorphic (O(1))",
+      "explanation": "Call-site đọc p.y chỉ từng thấy duy nhất Map_M2 nên JIT sinh đúng 1 phép so sánh CheckMaps và đọc thẳng offset +0x10. Tốc độ truy cập thuộc tính JS lúc này tương đương đọc struct C.",
+      "code": "cmp [obj+0], 528513 ; mov eax, [obj + 0x10] ; -> 0x00000028 / 0x00000050",
+      "status": "OK_MONO",
+      "statusLabel": "Monomorphic • 1 lệnh đọc",
+      "activeMap": "M2",
+      "icState": "Monomorphic (1 Map)",
+      "objName": "p ∈ {a, b} (Map_M2)",
+      "slots": [
+        {
+          "off": "+0x00",
+          "size": "4B",
+          "name": "Map ptr",
+          "val": 528513,
+          "kind": "map"
+        },
+        {
+          "off": "+0x04",
+          "size": "4B",
+          "name": "Properties",
+          "val": 513,
+          "kind": "hdr"
+        },
+        {
+          "off": "+0x08",
+          "size": "4B",
+          "name": "Elements",
+          "val": 513,
+          "kind": "hdr"
+        },
+        {
+          "off": "+0x0C",
+          "size": "4B",
+          "name": "In-obj #0 (x)",
+          "val": "a:10 | b:30",
+          "kind": "val"
+        },
+        {
+          "off": "+0x10",
+          "size": "4B",
+          "name": "In-obj #1 (y) [HIT]",
+          "val": "a:20 | b:40",
+          "kind": "hit"
+        }
+      ],
+      "descriptors": [
+        "IC Cache: Map == 0x00081081 -> đọc [obj + 0x10]"
+      ],
+      "rows": [
+        {
+          "item": "Lệnh CheckMaps",
+          "val": "cmp [obj+0], 528513",
+          "note": "1 nhánh rẽ dự đoán đúng 100%"
+        },
+        {
+          "item": "Lệnh tải dữ liệu",
+          "val": "mov eax, [obj + 0x10]",
+          "note": "Offset cứng +0x10 không tra bảng"
+        },
+        {
+          "item": "Trạng thái Feedback",
+          "val": "Monomorphic",
+          "note": "TurboFan/Maglev inline trực tiếp"
+        },
+        {
+          "item": "Bài học thiết kế",
+          "val": "Khởi tạo đủ trường theo 1 thứ tự",
+          "note": "Dùng class hoặc literal đồng nhất"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function renderLabSpecific(mode, st) {
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.id === "same-order" ? "ok" : "warn");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = st.statusLabel;
+  const stCls = st.status === "ERR_DICT" ? "err" : (st.status === "WARN_POLY" ? "warn" : "ok");
+  stBadge.className = "badge " + stCls;
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  const slotPalette = {
+    map:   { fill: "var(--accent-soft)", stroke: "var(--accent)", val: "var(--accent)" },
+    hdr:   { fill: "var(--surface-alt)", stroke: "var(--border)", val: "var(--muted)" },
+    slack: { fill: "var(--surface)",     stroke: "var(--border)", val: "var(--muted)" },
+    val:   { fill: "var(--ok-bg)",       stroke: "var(--ok)",     val: "var(--ok)" },
+    hit:   { fill: "var(--info-bg)",     stroke: "var(--info)",   val: "var(--info)" },
+    warn:  { fill: "var(--warn-bg)",     stroke: "var(--warn)",   val: "var(--warn)" },
+    dict:  { fill: "var(--err-bg)",      stroke: "var(--err)",    val: "var(--err)" },
+    dead:  { fill: "var(--surface-alt)", stroke: "var(--err)",    val: "var(--err)" }
+  };
+
+  let out = "";
+  // Left header: JSObject
+  out += `<rect x="10" y="10" width="204" height="28" rx="7" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="18" y="28" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--text)">${escHtml(st.objName)}</text>`;
+
+  // 5 JSObject slots
+  st.slots.forEach((sl, idx) => {
+    const y = 44 + idx * 44;
+    const p = slotPalette[sl.kind] || slotPalette.hdr;
+    const isDash = sl.kind === "slack" || sl.kind === "dead";
+    out += `<rect x="10" y="${y}" width="204" height="38" rx="6" fill="${p.fill}" stroke="${p.stroke}" stroke-width="${sl.kind === "map" || sl.kind === "hit" || sl.kind === "dict" ? 1.8 : 1.1}" ${isDash ? 'stroke-dasharray="4 3"' : ""}/>`;
+    out += `<text x="18" y="${y + 15}" font-size="9.8" font-weight="700" font-family="var(--font-mono)" fill="var(--muted)">${escHtml(sl.off)} (${escHtml(sl.size)})</text>`;
+    out += `<text x="206" y="${y + 15}" font-size="9.8" font-weight="700" text-anchor="end" fill="var(--text)">${escHtml(sl.name)}</text>`;
+    out += `<text x="18" y="${y + 31}" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="${p.val}">${escHtml(sl.val)}</text>`;
+  });
+
+  // Arrow from +0x00 Map ptr to Transition Tree
+  out += `<line x1="214" y1="63" x2="228" y2="63" stroke="var(--accent)" stroke-width="2"/>`;
+  out += `<polygon points="225,59 232,63 225,67" fill="var(--accent)"/>`;
+
+  // Right card: Transition Tree
+  out += `<rect x="232" y="10" width="198" height="248" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="331" y="28" font-size="10" font-weight="700" text-anchor="middle" fill="var(--muted)">TRANSITION TREE (MAPS)</text>`;
+
+  const am = st.activeMap;
+  const nodeStyle = (id) => {
+    const hit = am === id || (am === "BOTH" && (id === "M2" || id === "M2_alt"));
+    if (!hit) return { fill: "var(--surface-alt)", stroke: "var(--border)", txt: "var(--muted)", sw: 1 };
+    if (id === "DICT") return { fill: "var(--err-bg)", stroke: "var(--err)", txt: "var(--err)", sw: 2 };
+    if (id === "M2_alt" || am === "BOTH") return { fill: "var(--warn-bg)", stroke: "var(--warn)", txt: "var(--warn)", sw: 2 };
+    return { fill: "var(--ok-bg)", stroke: "var(--ok)", txt: "var(--ok)", sw: 2 };
+  };
+
+  // Edges M0 -> M1 -> M2 and M0 -> M1_alt -> M2_alt
+  out += `<line x1="316" y1="74" x2="282" y2="104" stroke="var(--border)" stroke-width="1.5"/>`;
+  out += `<text x="288" y="88" font-size="9" font-family="var(--font-mono)" fill="var(--accent)">"x"</text>`;
+  out += `<line x1="280" y1="136" x2="280" y2="164" stroke="var(--border)" stroke-width="1.5"/>`;
+  out += `<text x="285" y="153" font-size="9" font-family="var(--font-mono)" fill="var(--accent)">"y"</text>`;
+
+  out += `<line x1="346" y1="74" x2="380" y2="104" stroke="var(--border)" stroke-width="1.5"/>`;
+  out += `<text x="369" y="88" font-size="9" font-family="var(--font-mono)" fill="var(--warn)">"y"</text>`;
+  out += `<line x1="382" y1="136" x2="382" y2="164" stroke="var(--border)" stroke-width="1.5"/>`;
+  out += `<text x="387" y="153" font-size="9" font-family="var(--font-mono)" fill="var(--warn)">"x"</text>`;
+
+  const nodes = [
+    { id: "M0",     x: 294, y: 42,  w: 74, h: 32, label: "M0 {}" },
+    { id: "M1",     x: 242, y: 104, w: 76, h: 32, label: "M1 {x}" },
+    { id: "M2",     x: 242, y: 164, w: 76, h: 32, label: "M2 {x,y}" },
+    { id: "M1_alt", x: 344, y: 104, w: 76, h: 32, label: "M1' {y}" },
+    { id: "M2_alt", x: 344, y: 164, w: 76, h: 32, label: "M2' {y,x}" }
+  ];
+  nodes.forEach((n) => {
+    const s = nodeStyle(n.id);
+    out += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="6" fill="${s.fill}" stroke="${s.stroke}" stroke-width="${s.sw}"/>`;
+    out += `<text x="${n.x + n.w / 2}" y="${n.y + 20}" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${s.txt}">${escHtml(n.label)}</text>`;
+  });
+
+  // Dictionary fallback box
+  const ds = nodeStyle("DICT");
+  out += `<rect x="242" y="210" width="178" height="36" rx="6" fill="${ds.fill}" stroke="${ds.stroke}" stroke-width="${ds.sw}" ${am === "DICT" ? "" : 'stroke-dasharray="4 3"'}/>`;
+  out += `<text x="331" y="226" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${ds.txt}">Map_Dict (delete fallback)</text>`;
+  out += `<text x="331" y="240" font-size="9" text-anchor="middle" fill="${ds.txt}">NameDictionary Hash @ +0x04</text>`;
+
+  // Bottom strip: IC state + DescriptorArray
+  const icColor = st.status === "ERR_DICT" ? "var(--err)" : (st.status === "WARN_POLY" ? "var(--warn)" : "var(--ok)");
+  out += `<rect x="10" y="268" width="420" height="62" rx="8" fill="var(--surface)" stroke="${icColor}" stroke-width="1.3"/>`;
+  out += `<text x="20" y="287" font-size="10.5" font-weight="700" fill="${icColor}">INLINE CACHE: ${escHtml(st.icState)}</text>`;
+  out += `<text x="20" y="305" font-size="10" font-family="var(--font-mono)" fill="var(--text)">${escHtml(st.descriptors[0] || "")}</text>`;
+  if (st.descriptors[1]) {
+    out += `<text x="20" y="321" font-size="10" font-family="var(--font-mono)" fill="var(--muted)">${escHtml(st.descriptors[1])}</text>`;
+  }
+
+  document.getElementById("diagram").innerHTML = out;
+  document.getElementById("stateRows").innerHTML = st.rows.map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.item)}</strong></td><td class="mono">${escHtml(r.val)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || !payload.tokens) return;
+  const tokens = payload.tokens;
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderShell() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const st = steps[state.stepIdx];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepExplain").textContent = st.explanation;
+  document.getElementById("stepCode").textContent = st.code || "";
+
+  renderLabSpecific(mode, st, steps);
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  const steps = currentSteps();
+  if (state.stepIdx < steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < currentSteps().length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

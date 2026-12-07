@@ -1,0 +1,2231 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đồ thị Tính toán & Backpropagation: VJP Ngược vs. Dual Xuôi</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.inspect-note {
+  margin: 8px 0 0 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.svg-click { cursor: pointer; }
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 310" role="img" aria-label="Đồ thị Tính toán & Backpropagation: VJP Ngược vs. Dual Xuôi"></svg>
+      </div>
+      <p class="inspect-note" id="inspect-note">Mẹo: Nhấn vào từng nút (x, a, b, c, d, e, f) trong đồ thị DAG để xem đạo hàm cục bộ và công thức cộng nhánh.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Đồ thị Tính toán & Backpropagation: VJP Ngược vs. Dual Xuôi",
+  "subtitle": "Theo dõi Example 5.14: hợp luồng đạo hàm tại nút rẽ nhánh và đánh đổi bộ nhớ Tape",
+  "modes": [
+    {
+      "id": "rev-x1",
+      "label": "Reverse-Mode (x = 1.0)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Forward Pass (1/2): Tính a, b, c & Lưu Tape",
+          "explanation": "Với x = 1.0, lượt xuôi đánh giá theo thứ tự tô-pô: a = x² = 1.0000, b = exp(a) = 2.7183 và c = a + b = 3.7183. Giá trị trung gian a và c được đẩy vào Tape vì phép tính đạo hàm cục bộ ở lượt ngược sẽ cần lại chúng.",
+          "phase": "forward",
+          "modeKind": "reverse",
+          "tapeCount": 3,
+          "activeEdges": [
+            "x-a",
+            "a-b",
+            "a-c",
+            "b-c"
+          ],
+          "mergeEdges": [],
+          "nodes": {
+            "x": {
+              "val": 1.0,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "∂a/∂x = 2x = 2.0000"
+            },
+            "a": {
+              "val": 1.0,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "ā = b̄·eᵃ + c̄·1 = +2.1870 + +0.8045"
+            },
+            "b": {
+              "val": 2.71828,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "b = exp(1.000) = 2.7183, b̄ = +0.8045"
+            },
+            "c": {
+              "val": 3.71828,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.2593 + +0.5453"
+            },
+            "d": {
+              "val": 1.92828,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "∂d/∂c = 1/(2√c) = +0.2593"
+            },
+            "e": {
+              "val": -0.83827,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "∂e/∂c = -sin(c) = +0.5453"
+            },
+            "f": {
+              "val": 1.09001,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "f = 1.09001, f̄ = 1.0000"
+            }
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Hướng & Chế độ",
+              "Forward Pass (→) · Reverse-Mode AD"
+            ],
+            [
+              "Giá trị đã tính",
+              "a = 1.00000, b = 2.71828, c = 3.71828"
+            ],
+            [
+              "Tape lưu giữ (VRAM)",
+              "x, a, b, c (chờ dùng ở bước ngược)"
+            ],
+            [
+              "Đạo hàm cục bộ sẵn sàng",
+              "∂a/∂x = 2.0000, ∂b/∂a = 2.7183"
+            ]
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Forward Pass (2/2): Tính d, e, f = d + e",
+          "explanation": "Từ c = 3.7183, đồ thị phân nhánh sang d = √c = 1.9283 và e = cos(c) = -0.8383, rồi cộng tại đầu ra f = 1.09001. Toàn bộ 5 biến trung gian đã nằm trên Tape, tiêu tốn bộ nhớ O(L) trước khi bắt đầu lan truyền ngược.",
+          "phase": "forward",
+          "modeKind": "reverse",
+          "tapeCount": 5,
+          "activeEdges": [
+            "c-d",
+            "c-e",
+            "d-f",
+            "e-f"
+          ],
+          "mergeEdges": [],
+          "nodes": {
+            "x": {
+              "val": 1.0,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "∂a/∂x = 2x = 2.0000"
+            },
+            "a": {
+              "val": 1.0,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "ā = b̄·eᵃ + c̄·1 = +2.1870 + +0.8045"
+            },
+            "b": {
+              "val": 2.71828,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "b = exp(1.000) = 2.7183, b̄ = +0.8045"
+            },
+            "c": {
+              "val": 3.71828,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.2593 + +0.5453"
+            },
+            "d": {
+              "val": 1.92828,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "∂d/∂c = 1/(2√c) = +0.2593"
+            },
+            "e": {
+              "val": -0.83827,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "∂e/∂c = -sin(c) = +0.5453"
+            },
+            "f": {
+              "val": 1.09001,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "f = 1.09001, f̄ = 1.0000"
+            }
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Đầu ra f(x)",
+              "1.090012"
+            ],
+            [
+              "Nhánh c → d, e",
+              "d = √c = 1.92828, e = cos(c) = -0.83827"
+            ],
+            [
+              "Độ lớn Tape",
+              "5 activations (a, b, c, d, e) → O(L) memory"
+            ],
+            [
+              "Đạo hàm cục bộ c",
+              "∂d/∂c = +0.25930, ∂e/∂c = +0.54525"
+            ]
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Reverse Pass (1/3): Cộng hai nhánh tại nút phân nhánh c",
+          "explanation": "Khởi tạo f̄ = 1 cho d̄ = 1 và ē = 1, sau đó cộng hai luồng gradient quay về c: c̄ = +0.2593 + (+0.5453) = +0.8045. Bẫy kinh điển là quên cộng tổng mà chỉ lấy một nhánh khi một nút cấp dữ liệu cho hai phép toán.",
+          "phase": "reverse",
+          "modeKind": "reverse",
+          "tapeCount": 5,
+          "activeEdges": [
+            "d-f",
+            "e-f",
+            "c-d",
+            "c-e"
+          ],
+          "mergeEdges": [
+            "c-d",
+            "c-e"
+          ],
+          "nodes": {
+            "x": {
+              "val": 1.0,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "∂a/∂x = 2x = 2.0000"
+            },
+            "a": {
+              "val": 1.0,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "ā = b̄·eᵃ + c̄·1 = +2.1870 + +0.8045"
+            },
+            "b": {
+              "val": 2.71828,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "b = exp(1.000) = 2.7183, b̄ = +0.8045"
+            },
+            "c": {
+              "val": 3.71828,
+              "grad": 0.80455,
+              "active": true,
+              "fanout": true,
+              "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.2593 + +0.5453"
+            },
+            "d": {
+              "val": 1.92828,
+              "grad": 1.0,
+              "active": true,
+              "fanout": false,
+              "note": "∂d/∂c = 1/(2√c) = +0.2593"
+            },
+            "e": {
+              "val": -0.83827,
+              "grad": 1.0,
+              "active": true,
+              "fanout": false,
+              "note": "∂e/∂c = -sin(c) = +0.5453"
+            },
+            "f": {
+              "val": 1.09001,
+              "grad": 1.0,
+              "active": true,
+              "fanout": false,
+              "note": "f = 1.09001, f̄ = 1.0000"
+            }
+          },
+          "alertBanner": "HỢP LUỒNG TẠI c: c̄ = +0.2593 (từ d) + (+0.5453) (từ e) = +0.80455",
+          "tableRows": [
+            [
+              "f̄, d̄, ē",
+              "f̄ = 1.0000, d̄ = 1.0000, ē = 1.0000"
+            ],
+            [
+              "Luồng từ d về c",
+              "d̄ · (1/(2√c)) = +0.259298"
+            ],
+            [
+              "Luồng từ e về c",
+              "ē · (-sin c) = +0.545252"
+            ],
+            [
+              "Tổng adjoint c̄",
+              "+0.804549"
+            ]
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Reverse Pass (2/3): Hợp luồng tại nút a (b → a và c → a)",
+          "explanation": "Biến b nhận b̄ = c̄·1 = +0.8045, còn nút a nhận đồng thời luồng qua exp (b̄·eᵃ = +2.1870) và luồng tắt từ phép cộng (c̄·1 = +0.8045). Tổng hợp cho ā = +2.99154, tận dụng chính giá trị eᵃ = 2.7183 đã lưu trên Tape.",
+          "phase": "reverse",
+          "modeKind": "reverse",
+          "tapeCount": 5,
+          "activeEdges": [
+            "b-c",
+            "a-b",
+            "a-c"
+          ],
+          "mergeEdges": [
+            "a-b",
+            "a-c"
+          ],
+          "nodes": {
+            "x": {
+              "val": 1.0,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "∂a/∂x = 2x = 2.0000"
+            },
+            "a": {
+              "val": 1.0,
+              "grad": 2.99154,
+              "active": true,
+              "fanout": true,
+              "note": "ā = b̄·eᵃ + c̄·1 = +2.1870 + +0.8045"
+            },
+            "b": {
+              "val": 2.71828,
+              "grad": 0.80455,
+              "active": true,
+              "fanout": false,
+              "note": "b = exp(1.000) = 2.7183, b̄ = +0.8045"
+            },
+            "c": {
+              "val": 3.71828,
+              "grad": 0.80455,
+              "active": true,
+              "fanout": false,
+              "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.2593 + +0.5453"
+            },
+            "d": {
+              "val": 1.92828,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "∂d/∂c = 1/(2√c) = +0.2593"
+            },
+            "e": {
+              "val": -0.83827,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "∂e/∂c = -sin(c) = +0.5453"
+            },
+            "f": {
+              "val": 1.09001,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "f = 1.09001, f̄ = 1.0000"
+            }
+          },
+          "alertBanner": "HỢP LUỒNG TẠI a: ā = +2.1870 (qua exp) + (+0.8045) (nhánh tắt c) = +2.99154",
+          "tableRows": [
+            [
+              "Adjoint b̄",
+              "+0.804549"
+            ],
+            [
+              "Luồng b → a",
+              "b̄ · exp(a) = +2.186992"
+            ],
+            [
+              "Luồng tắt c → a",
+              "c̄ · 1 = +0.804549"
+            ],
+            [
+              "Tổng adjoint ā",
+              "+2.991541"
+            ]
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Reverse Pass (3/3): Hoàn tất x̄ & Kiểm chứng Sai phân số",
+          "explanation": "Nhân cuối cùng cho x̄ = ā · (2x) = +2.9915 · 2.0 = +5.983083, khớp chính xác với sai phân trung tâm +5.983083 (sai lệch 1.2e-10). Chỉ cần đúng 1 lượt ngược cho m = 1 đầu ra, bất kể số tham số đầu vào n lớn tới hàng tỷ.",
+          "phase": "reverse",
+          "modeKind": "reverse",
+          "tapeCount": 5,
+          "activeEdges": [
+            "x-a"
+          ],
+          "mergeEdges": [],
+          "nodes": {
+            "x": {
+              "val": 1.0,
+              "grad": 5.98308,
+              "active": true,
+              "fanout": false,
+              "note": "∂a/∂x = 2x = 2.0000"
+            },
+            "a": {
+              "val": 1.0,
+              "grad": 2.99154,
+              "active": true,
+              "fanout": false,
+              "note": "ā = b̄·eᵃ + c̄·1 = +2.1870 + +0.8045"
+            },
+            "b": {
+              "val": 2.71828,
+              "grad": 0.80455,
+              "active": false,
+              "fanout": false,
+              "note": "b = exp(1.000) = 2.7183, b̄ = +0.8045"
+            },
+            "c": {
+              "val": 3.71828,
+              "grad": 0.80455,
+              "active": false,
+              "fanout": false,
+              "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.2593 + +0.5453"
+            },
+            "d": {
+              "val": 1.92828,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "∂d/∂c = 1/(2√c) = +0.2593"
+            },
+            "e": {
+              "val": -0.83827,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "∂e/∂c = -sin(c) = +0.5453"
+            },
+            "f": {
+              "val": 1.09001,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "f = 1.09001, f̄ = 1.0000"
+            }
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Gradient x̄ = df/dx",
+              "+5.983083"
+            ],
+            [
+              "Kiểm chứng sai phân",
+              "+5.983083 (lệch 1.20e-10)"
+            ],
+            [
+              "Chi phí chạy (m=1)",
+              "1 lượt xuôi + 1 lượt ngược (Baur–Strassen ≤ 5×)"
+            ],
+            [
+              "Chi phí bộ nhớ",
+              "O(L) — bắt buộc lưu activations trên Tape"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rev-x05",
+      "label": "Reverse-Mode (x = 0.5)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Forward Pass (1/2): Tính a, b, c & Lưu Tape",
+          "explanation": "Với x = 0.5, lượt xuôi đánh giá theo thứ tự tô-pô: a = x² = 0.2500, b = exp(a) = 1.2840 và c = a + b = 1.5340. Giá trị trung gian a và c được đẩy vào Tape vì phép tính đạo hàm cục bộ ở lượt ngược sẽ cần lại chúng.",
+          "phase": "forward",
+          "modeKind": "reverse",
+          "tapeCount": 3,
+          "activeEdges": [
+            "x-a",
+            "a-b",
+            "a-c",
+            "b-c"
+          ],
+          "mergeEdges": [],
+          "nodes": {
+            "x": {
+              "val": 0.5,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "∂a/∂x = 2x = 1.0000"
+            },
+            "a": {
+              "val": 0.25,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "ā = b̄·eᵃ + c̄·1 = -0.7648 + -0.5956"
+            },
+            "b": {
+              "val": 1.28403,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "b = exp(0.250) = 1.2840, b̄ = -0.5956"
+            },
+            "c": {
+              "val": 1.53403,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.4037 + -0.9993"
+            },
+            "d": {
+              "val": 1.23856,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "∂d/∂c = 1/(2√c) = +0.4037"
+            },
+            "e": {
+              "val": 0.03676,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "∂e/∂c = -sin(c) = -0.9993"
+            },
+            "f": {
+              "val": 1.27532,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "f = 1.27532, f̄ = 1.0000"
+            }
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Hướng & Chế độ",
+              "Forward Pass (→) · Reverse-Mode AD"
+            ],
+            [
+              "Giá trị đã tính",
+              "a = 0.25000, b = 1.28403, c = 1.53403"
+            ],
+            [
+              "Tape lưu giữ (VRAM)",
+              "x, a, b, c (chờ dùng ở bước ngược)"
+            ],
+            [
+              "Đạo hàm cục bộ sẵn sàng",
+              "∂a/∂x = 1.0000, ∂b/∂a = 1.2840"
+            ]
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Forward Pass (2/2): Tính d, e, f = d + e",
+          "explanation": "Từ c = 1.5340, đồ thị phân nhánh sang d = √c = 1.2386 và e = cos(c) = 0.0368, rồi cộng tại đầu ra f = 1.27532. Toàn bộ 5 biến trung gian đã nằm trên Tape, tiêu tốn bộ nhớ O(L) trước khi bắt đầu lan truyền ngược.",
+          "phase": "forward",
+          "modeKind": "reverse",
+          "tapeCount": 5,
+          "activeEdges": [
+            "c-d",
+            "c-e",
+            "d-f",
+            "e-f"
+          ],
+          "mergeEdges": [],
+          "nodes": {
+            "x": {
+              "val": 0.5,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "∂a/∂x = 2x = 1.0000"
+            },
+            "a": {
+              "val": 0.25,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "ā = b̄·eᵃ + c̄·1 = -0.7648 + -0.5956"
+            },
+            "b": {
+              "val": 1.28403,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "b = exp(0.250) = 1.2840, b̄ = -0.5956"
+            },
+            "c": {
+              "val": 1.53403,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.4037 + -0.9993"
+            },
+            "d": {
+              "val": 1.23856,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "∂d/∂c = 1/(2√c) = +0.4037"
+            },
+            "e": {
+              "val": 0.03676,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "∂e/∂c = -sin(c) = -0.9993"
+            },
+            "f": {
+              "val": 1.27532,
+              "grad": null,
+              "active": true,
+              "fanout": false,
+              "note": "f = 1.27532, f̄ = 1.0000"
+            }
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Đầu ra f(x)",
+              "1.275320"
+            ],
+            [
+              "Nhánh c → d, e",
+              "d = √c = 1.23856, e = cos(c) = 0.03676"
+            ],
+            [
+              "Độ lớn Tape",
+              "5 activations (a, b, c, d, e) → O(L) memory"
+            ],
+            [
+              "Đạo hàm cục bộ c",
+              "∂d/∂c = +0.40370, ∂e/∂c = -0.99932"
+            ]
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Reverse Pass (1/3): Cộng hai nhánh tại nút phân nhánh c",
+          "explanation": "Khởi tạo f̄ = 1 cho d̄ = 1 và ē = 1, sau đó cộng hai luồng gradient quay về c: c̄ = +0.4037 + (-0.9993) = -0.5956. Bẫy kinh điển là quên cộng tổng mà chỉ lấy một nhánh khi một nút cấp dữ liệu cho hai phép toán.",
+          "phase": "reverse",
+          "modeKind": "reverse",
+          "tapeCount": 5,
+          "activeEdges": [
+            "d-f",
+            "e-f",
+            "c-d",
+            "c-e"
+          ],
+          "mergeEdges": [
+            "c-d",
+            "c-e"
+          ],
+          "nodes": {
+            "x": {
+              "val": 0.5,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "∂a/∂x = 2x = 1.0000"
+            },
+            "a": {
+              "val": 0.25,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "ā = b̄·eᵃ + c̄·1 = -0.7648 + -0.5956"
+            },
+            "b": {
+              "val": 1.28403,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "b = exp(0.250) = 1.2840, b̄ = -0.5956"
+            },
+            "c": {
+              "val": 1.53403,
+              "grad": -0.59563,
+              "active": true,
+              "fanout": true,
+              "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.4037 + -0.9993"
+            },
+            "d": {
+              "val": 1.23856,
+              "grad": 1.0,
+              "active": true,
+              "fanout": false,
+              "note": "∂d/∂c = 1/(2√c) = +0.4037"
+            },
+            "e": {
+              "val": 0.03676,
+              "grad": 1.0,
+              "active": true,
+              "fanout": false,
+              "note": "∂e/∂c = -sin(c) = -0.9993"
+            },
+            "f": {
+              "val": 1.27532,
+              "grad": 1.0,
+              "active": true,
+              "fanout": false,
+              "note": "f = 1.27532, f̄ = 1.0000"
+            }
+          },
+          "alertBanner": "HỢP LUỒNG TẠI c: c̄ = +0.4037 (từ d) + (-0.9993) (từ e) = -0.59563",
+          "tableRows": [
+            [
+              "f̄, d̄, ē",
+              "f̄ = 1.0000, d̄ = 1.0000, ē = 1.0000"
+            ],
+            [
+              "Luồng từ d về c",
+              "d̄ · (1/(2√c)) = +0.403695"
+            ],
+            [
+              "Luồng từ e về c",
+              "ē · (-sin c) = -0.999324"
+            ],
+            [
+              "Tổng adjoint c̄",
+              "-0.595629"
+            ]
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Reverse Pass (2/3): Hợp luồng tại nút a (b → a và c → a)",
+          "explanation": "Biến b nhận b̄ = c̄·1 = -0.5956, còn nút a nhận đồng thời luồng qua exp (b̄·eᵃ = -0.7648) và luồng tắt từ phép cộng (c̄·1 = -0.5956). Tổng hợp cho ā = -1.36043, tận dụng chính giá trị eᵃ = 1.2840 đã lưu trên Tape.",
+          "phase": "reverse",
+          "modeKind": "reverse",
+          "tapeCount": 5,
+          "activeEdges": [
+            "b-c",
+            "a-b",
+            "a-c"
+          ],
+          "mergeEdges": [
+            "a-b",
+            "a-c"
+          ],
+          "nodes": {
+            "x": {
+              "val": 0.5,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "∂a/∂x = 2x = 1.0000"
+            },
+            "a": {
+              "val": 0.25,
+              "grad": -1.36043,
+              "active": true,
+              "fanout": true,
+              "note": "ā = b̄·eᵃ + c̄·1 = -0.7648 + -0.5956"
+            },
+            "b": {
+              "val": 1.28403,
+              "grad": -0.59563,
+              "active": true,
+              "fanout": false,
+              "note": "b = exp(0.250) = 1.2840, b̄ = -0.5956"
+            },
+            "c": {
+              "val": 1.53403,
+              "grad": -0.59563,
+              "active": true,
+              "fanout": false,
+              "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.4037 + -0.9993"
+            },
+            "d": {
+              "val": 1.23856,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "∂d/∂c = 1/(2√c) = +0.4037"
+            },
+            "e": {
+              "val": 0.03676,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "∂e/∂c = -sin(c) = -0.9993"
+            },
+            "f": {
+              "val": 1.27532,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "f = 1.27532, f̄ = 1.0000"
+            }
+          },
+          "alertBanner": "HỢP LUỒNG TẠI a: ā = -0.7648 (qua exp) + (-0.5956) (nhánh tắt c) = -1.36043",
+          "tableRows": [
+            [
+              "Adjoint b̄",
+              "-0.595629"
+            ],
+            [
+              "Luồng b → a",
+              "b̄ · exp(a) = -0.764802"
+            ],
+            [
+              "Luồng tắt c → a",
+              "c̄ · 1 = -0.595629"
+            ],
+            [
+              "Tổng adjoint ā",
+              "-1.360431"
+            ]
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Reverse Pass (3/3): Hoàn tất x̄ & Kiểm chứng Sai phân số",
+          "explanation": "Nhân cuối cùng cho x̄ = ā · (2x) = -1.3604 · 1.0 = -1.360431, khớp chính xác với sai phân trung tâm -1.360431 (sai lệch 3.0e-10). Chỉ cần đúng 1 lượt ngược cho m = 1 đầu ra, bất kể số tham số đầu vào n lớn tới hàng tỷ.",
+          "phase": "reverse",
+          "modeKind": "reverse",
+          "tapeCount": 5,
+          "activeEdges": [
+            "x-a"
+          ],
+          "mergeEdges": [],
+          "nodes": {
+            "x": {
+              "val": 0.5,
+              "grad": -1.36043,
+              "active": true,
+              "fanout": false,
+              "note": "∂a/∂x = 2x = 1.0000"
+            },
+            "a": {
+              "val": 0.25,
+              "grad": -1.36043,
+              "active": true,
+              "fanout": false,
+              "note": "ā = b̄·eᵃ + c̄·1 = -0.7648 + -0.5956"
+            },
+            "b": {
+              "val": 1.28403,
+              "grad": -0.59563,
+              "active": false,
+              "fanout": false,
+              "note": "b = exp(0.250) = 1.2840, b̄ = -0.5956"
+            },
+            "c": {
+              "val": 1.53403,
+              "grad": -0.59563,
+              "active": false,
+              "fanout": false,
+              "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.4037 + -0.9993"
+            },
+            "d": {
+              "val": 1.23856,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "∂d/∂c = 1/(2√c) = +0.4037"
+            },
+            "e": {
+              "val": 0.03676,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "∂e/∂c = -sin(c) = -0.9993"
+            },
+            "f": {
+              "val": 1.27532,
+              "grad": 1.0,
+              "active": false,
+              "fanout": false,
+              "note": "f = 1.27532, f̄ = 1.0000"
+            }
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Gradient x̄ = df/dx",
+              "-1.360431"
+            ],
+            [
+              "Kiểm chứng sai phân",
+              "-1.360431 (lệch 3.02e-10)"
+            ],
+            [
+              "Chi phí chạy (m=1)",
+              "1 lượt xuôi + 1 lượt ngược (Baur–Strassen ≤ 5×)"
+            ],
+            [
+              "Chi phí bộ nhớ",
+              "O(L) — bắt buộc lưu activations trên Tape"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "forward-dual",
+      "label": "Forward-Mode Dual (x = 1.0 + ε)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Dual Number (1/5): Khởi tạo x̃ = 1 + 1·ε (ε² = 0) & Tính ã",
+          "explanation": "Ta gắn trực tiếp tiếp tuyến ẋ = 1 vào phần ảo ε (quy ước ε² = 0): x̃ = (1.0, 1.0). Khi bình phương, ã = x̃² = (x², 2x·ẋ) = (1.0000, 2.0000) được tính đồng thời mà không cần ghi Tape.",
+          "phase": "dual",
+          "modeKind": "dual",
+          "tapeCount": 0,
+          "activeEdges": [
+            "x-a"
+          ],
+          "mergeEdges": [],
+          "nodes": {
+            "x": {
+              "val": 1.0,
+              "grad": 1.0,
+              "active": true,
+              "fanout": false,
+              "note": "x̃ = 1.00 + 1.00ε"
+            },
+            "a": {
+              "val": 1.0,
+              "grad": 2.0,
+              "active": true,
+              "fanout": false,
+              "note": "ã = x̃² = (1.0000, 2.0000ε)"
+            },
+            "b": {
+              "val": null,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "b̃ = exp(ã) = (2.7183, 5.4366ε)"
+            },
+            "c": {
+              "val": null,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "c̃ = ã + b̃ = (3.7183, 7.4366ε)"
+            },
+            "d": {
+              "val": null,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "d̃ = √c̃ = (1.9283, 1.9283ε)"
+            },
+            "e": {
+              "val": null,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "ẽ = cos(c̃) = (-0.8383, 4.0548ε)"
+            },
+            "f": {
+              "val": null,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "f̃ = (1.09001, 5.98308ε)"
+            }
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Quy ước Đại số",
+              "Số đối ngẫu u + u̇ε với ε² = 0"
+            ],
+            [
+              "x̃ khởi tạo",
+              "(1.0000, 1.0000ε)"
+            ],
+            [
+              "ã = x̃²",
+              "(1.0000, 2.0000ε)"
+            ],
+            [
+              "Bộ nhớ Tape",
+              "0 byte (O(1) — ghi đè tại chỗ)"
+            ]
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Dual Number (2/5): Lan truyền cặp (val, dot) qua b̃ và c̃",
+          "explanation": "Áp dụng b̃ = exp(ã) = (2.7183, 5.4366) rồi cộng trực tiếp theo thành phần để thu c̃ = ã + b̃ = (3.7183, 7.4366). Mọi phép phân nhánh từ a tự động cộng chính xác vào thành phần ε của c̃ ở chiều xuôi.",
+          "phase": "dual",
+          "modeKind": "dual",
+          "tapeCount": 0,
+          "activeEdges": [
+            "a-b",
+            "a-c",
+            "b-c"
+          ],
+          "mergeEdges": [],
+          "nodes": {
+            "x": {
+              "val": 1.0,
+              "grad": 1.0,
+              "active": true,
+              "fanout": false,
+              "note": "x̃ = 1.00 + 1.00ε"
+            },
+            "a": {
+              "val": 1.0,
+              "grad": 2.0,
+              "active": false,
+              "fanout": false,
+              "note": "ã = x̃² = (1.0000, 2.0000ε)"
+            },
+            "b": {
+              "val": 2.71828,
+              "grad": 5.43656,
+              "active": true,
+              "fanout": false,
+              "note": "b̃ = exp(ã) = (2.7183, 5.4366ε)"
+            },
+            "c": {
+              "val": 3.71828,
+              "grad": 7.43656,
+              "active": true,
+              "fanout": false,
+              "note": "c̃ = ã + b̃ = (3.7183, 7.4366ε)"
+            },
+            "d": {
+              "val": null,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "d̃ = √c̃ = (1.9283, 1.9283ε)"
+            },
+            "e": {
+              "val": null,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "ẽ = cos(c̃) = (-0.8383, 4.0548ε)"
+            },
+            "f": {
+              "val": null,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "f̃ = (1.09001, 5.98308ε)"
+            }
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "b̃ = (eᵃ, eᵃ·ȧ)",
+              "(2.71828, 5.43656ε)"
+            ],
+            [
+              "c̃ = (a+b, ȧ+ḃ)",
+              "(3.71828, 7.43656ε)"
+            ],
+            [
+              "Chi phí bộ nhớ",
+              "O(1) — không lưu activation cũ"
+            ],
+            [
+              "Loại phép tính",
+              "JVP (Jacobian–Vector Product)"
+            ]
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Dual Number (3/5): Lan truyền xuôi qua nhánh d̃ và ẽ",
+          "explanation": "Từ c̃, hai nhánh tính đồng thời d̃ = (1.9283, 1.9283) và ẽ = (-0.8383, 4.0548). Chú ý rằng ngay cả lúc này ta chưa bao giờ cần đi ngược đồ thị hay giải phóng Tape.",
+          "phase": "dual",
+          "modeKind": "dual",
+          "tapeCount": 0,
+          "activeEdges": [
+            "c-d",
+            "c-e"
+          ],
+          "mergeEdges": [],
+          "nodes": {
+            "x": {
+              "val": 1.0,
+              "grad": 1.0,
+              "active": true,
+              "fanout": false,
+              "note": "x̃ = 1.00 + 1.00ε"
+            },
+            "a": {
+              "val": 1.0,
+              "grad": 2.0,
+              "active": false,
+              "fanout": false,
+              "note": "ã = x̃² = (1.0000, 2.0000ε)"
+            },
+            "b": {
+              "val": 2.71828,
+              "grad": 5.43656,
+              "active": false,
+              "fanout": false,
+              "note": "b̃ = exp(ã) = (2.7183, 5.4366ε)"
+            },
+            "c": {
+              "val": 3.71828,
+              "grad": 7.43656,
+              "active": false,
+              "fanout": false,
+              "note": "c̃ = ã + b̃ = (3.7183, 7.4366ε)"
+            },
+            "d": {
+              "val": 1.92828,
+              "grad": 1.92828,
+              "active": true,
+              "fanout": false,
+              "note": "d̃ = √c̃ = (1.9283, 1.9283ε)"
+            },
+            "e": {
+              "val": -0.83827,
+              "grad": 4.0548,
+              "active": true,
+              "fanout": false,
+              "note": "ẽ = cos(c̃) = (-0.8383, 4.0548ε)"
+            },
+            "f": {
+              "val": null,
+              "grad": null,
+              "active": false,
+              "fanout": false,
+              "note": "f̃ = (1.09001, 5.98308ε)"
+            }
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "d̃ = (√c, ċ/(2√c))",
+              "(1.92828, 1.92828ε)"
+            ],
+            [
+              "ẽ = (cos c, -sin c·ċ)",
+              "(-0.83827, 4.05480ε)"
+            ],
+            [
+              "Ghi chú dấu ė",
+              "-sin(3.7183)·7.4366 = +4.05480"
+            ],
+            [
+              "Số lượt đi ngược",
+              "0 lượt"
+            ]
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Dual Number (4/5): Cộng đầu ra f̃ = (1.09001, 5.98308ε)",
+          "explanation": "Cộng d̃ + ẽ cho ngay giá trị hàm f(1.0) = 1.09001 và đạo hàm f'(1.0) = 5.98308 khớp 100% với Reverse-Mode. Với n = 1 đầu vào, chỉ tốn 1 lượt xuôi và bộ nhớ O(1).",
+          "phase": "dual",
+          "modeKind": "dual",
+          "tapeCount": 0,
+          "activeEdges": [
+            "d-f",
+            "e-f"
+          ],
+          "mergeEdges": [],
+          "nodes": {
+            "x": {
+              "val": 1.0,
+              "grad": 1.0,
+              "active": true,
+              "fanout": false,
+              "note": "x̃ = 1.00 + 1.00ε"
+            },
+            "a": {
+              "val": 1.0,
+              "grad": 2.0,
+              "active": false,
+              "fanout": false,
+              "note": "ã = x̃² = (1.0000, 2.0000ε)"
+            },
+            "b": {
+              "val": 2.71828,
+              "grad": 5.43656,
+              "active": false,
+              "fanout": false,
+              "note": "b̃ = exp(ã) = (2.7183, 5.4366ε)"
+            },
+            "c": {
+              "val": 3.71828,
+              "grad": 7.43656,
+              "active": false,
+              "fanout": false,
+              "note": "c̃ = ã + b̃ = (3.7183, 7.4366ε)"
+            },
+            "d": {
+              "val": 1.92828,
+              "grad": 1.92828,
+              "active": false,
+              "fanout": false,
+              "note": "d̃ = √c̃ = (1.9283, 1.9283ε)"
+            },
+            "e": {
+              "val": -0.83827,
+              "grad": 4.0548,
+              "active": false,
+              "fanout": false,
+              "note": "ẽ = cos(c̃) = (-0.8383, 4.0548ε)"
+            },
+            "f": {
+              "val": 1.09001,
+              "grad": 5.98308,
+              "active": true,
+              "fanout": false,
+              "note": "f̃ = (1.09001, 5.98308ε)"
+            }
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Giá trị f(1.0)",
+              "1.090012"
+            ],
+            [
+              "Tiếp tuyến ḟ = f'(1.0)",
+              "5.983083 (khớp Backprop!)"
+            ],
+            [
+              "Chi phí cho n=1",
+              "1 lượt xuôi duy nhất"
+            ],
+            [
+              "Bộ nhớ Tape",
+              "0 activations (O(1))"
+            ]
+          ]
+        },
+        {
+          "step": 5,
+          "title": "So sánh JVP vs VJP: Tại sao m = 1 ≪ n quyết định Backprop?",
+          "explanation": "Với mạng LLM có n = 10⁹ trọng số và m = 1 hàm mất mát vô hướng, Forward-Mode phải chạy 1 tỷ lượt xuôi để lấy đủ từng cột Jacobian. Reverse-Mode chỉ cần đúng 1 lượt xuôi + 1 lượt ngược theo m = 1, đánh đổi bộ nhớ Tape O(L) (VRAM).",
+          "phase": "dual",
+          "modeKind": "dual",
+          "tapeCount": 0,
+          "activeEdges": [
+            "x-a",
+            "a-b",
+            "a-c",
+            "b-c",
+            "c-d",
+            "c-e",
+            "d-f",
+            "e-f"
+          ],
+          "mergeEdges": [],
+          "nodes": {
+            "x": {
+              "val": 1.0,
+              "grad": 1.0,
+              "active": true,
+              "fanout": false,
+              "note": "x̃ = 1.00 + 1.00ε"
+            },
+            "a": {
+              "val": 1.0,
+              "grad": 2.0,
+              "active": false,
+              "fanout": false,
+              "note": "ã = x̃² = (1.0000, 2.0000ε)"
+            },
+            "b": {
+              "val": 2.71828,
+              "grad": 5.43656,
+              "active": false,
+              "fanout": false,
+              "note": "b̃ = exp(ã) = (2.7183, 5.4366ε)"
+            },
+            "c": {
+              "val": 3.71828,
+              "grad": 7.43656,
+              "active": false,
+              "fanout": false,
+              "note": "c̃ = ã + b̃ = (3.7183, 7.4366ε)"
+            },
+            "d": {
+              "val": 1.92828,
+              "grad": 1.92828,
+              "active": false,
+              "fanout": false,
+              "note": "d̃ = √c̃ = (1.9283, 1.9283ε)"
+            },
+            "e": {
+              "val": -0.83827,
+              "grad": 4.0548,
+              "active": false,
+              "fanout": false,
+              "note": "ẽ = cos(c̃) = (-0.8383, 4.0548ε)"
+            },
+            "f": {
+              "val": 1.09001,
+              "grad": 5.98308,
+              "active": true,
+              "fanout": false,
+              "note": "f̃ = (1.09001, 5.98308ε)"
+            }
+          },
+          "alertBanner": "QUY TẮC VÀNG: m ≪ n (Deep Learning) → Reverse-Mode (VJP); n ≪ m (Mô phỏng 10⁶ đầu ra) → Forward-Mode (JVP).",
+          "tableRows": [
+            [
+              "Forward-Mode (JVP)",
+              "O(n) lượt chạy · O(1) bộ nhớ"
+            ],
+            [
+              "Reverse-Mode (VJP)",
+              "O(m) lượt chạy · O(L) bộ nhớ Tape"
+            ],
+            [
+              "LLM (n=10⁹, m=1)",
+              "Reverse thắng 10⁹ lần về thời gian"
+            ],
+            [
+              "Hessian–Vector (Hv)",
+              "Kết hợp Forward-over-Reverse"
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Forward Pass (1/2): Tính a, b, c & Lưu Tape",
+      "explanation": "Với x = 1.0, lượt xuôi đánh giá theo thứ tự tô-pô: a = x² = 1.0000, b = exp(a) = 2.7183 và c = a + b = 3.7183. Giá trị trung gian a và c được đẩy vào Tape vì phép tính đạo hàm cục bộ ở lượt ngược sẽ cần lại chúng.",
+      "phase": "forward",
+      "modeKind": "reverse",
+      "tapeCount": 3,
+      "activeEdges": [
+        "x-a",
+        "a-b",
+        "a-c",
+        "b-c"
+      ],
+      "mergeEdges": [],
+      "nodes": {
+        "x": {
+          "val": 1.0,
+          "grad": null,
+          "active": true,
+          "fanout": false,
+          "note": "∂a/∂x = 2x = 2.0000"
+        },
+        "a": {
+          "val": 1.0,
+          "grad": null,
+          "active": true,
+          "fanout": false,
+          "note": "ā = b̄·eᵃ + c̄·1 = +2.1870 + +0.8045"
+        },
+        "b": {
+          "val": 2.71828,
+          "grad": null,
+          "active": true,
+          "fanout": false,
+          "note": "b = exp(1.000) = 2.7183, b̄ = +0.8045"
+        },
+        "c": {
+          "val": 3.71828,
+          "grad": null,
+          "active": true,
+          "fanout": false,
+          "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.2593 + +0.5453"
+        },
+        "d": {
+          "val": 1.92828,
+          "grad": null,
+          "active": false,
+          "fanout": false,
+          "note": "∂d/∂c = 1/(2√c) = +0.2593"
+        },
+        "e": {
+          "val": -0.83827,
+          "grad": null,
+          "active": false,
+          "fanout": false,
+          "note": "∂e/∂c = -sin(c) = +0.5453"
+        },
+        "f": {
+          "val": 1.09001,
+          "grad": null,
+          "active": false,
+          "fanout": false,
+          "note": "f = 1.09001, f̄ = 1.0000"
+        }
+      },
+      "alertBanner": null,
+      "tableRows": [
+        [
+          "Hướng & Chế độ",
+          "Forward Pass (→) · Reverse-Mode AD"
+        ],
+        [
+          "Giá trị đã tính",
+          "a = 1.00000, b = 2.71828, c = 3.71828"
+        ],
+        [
+          "Tape lưu giữ (VRAM)",
+          "x, a, b, c (chờ dùng ở bước ngược)"
+        ],
+        [
+          "Đạo hàm cục bộ sẵn sàng",
+          "∂a/∂x = 2.0000, ∂b/∂a = 2.7183"
+        ]
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Forward Pass (2/2): Tính d, e, f = d + e",
+      "explanation": "Từ c = 3.7183, đồ thị phân nhánh sang d = √c = 1.9283 và e = cos(c) = -0.8383, rồi cộng tại đầu ra f = 1.09001. Toàn bộ 5 biến trung gian đã nằm trên Tape, tiêu tốn bộ nhớ O(L) trước khi bắt đầu lan truyền ngược.",
+      "phase": "forward",
+      "modeKind": "reverse",
+      "tapeCount": 5,
+      "activeEdges": [
+        "c-d",
+        "c-e",
+        "d-f",
+        "e-f"
+      ],
+      "mergeEdges": [],
+      "nodes": {
+        "x": {
+          "val": 1.0,
+          "grad": null,
+          "active": false,
+          "fanout": false,
+          "note": "∂a/∂x = 2x = 2.0000"
+        },
+        "a": {
+          "val": 1.0,
+          "grad": null,
+          "active": false,
+          "fanout": false,
+          "note": "ā = b̄·eᵃ + c̄·1 = +2.1870 + +0.8045"
+        },
+        "b": {
+          "val": 2.71828,
+          "grad": null,
+          "active": false,
+          "fanout": false,
+          "note": "b = exp(1.000) = 2.7183, b̄ = +0.8045"
+        },
+        "c": {
+          "val": 3.71828,
+          "grad": null,
+          "active": true,
+          "fanout": false,
+          "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.2593 + +0.5453"
+        },
+        "d": {
+          "val": 1.92828,
+          "grad": null,
+          "active": true,
+          "fanout": false,
+          "note": "∂d/∂c = 1/(2√c) = +0.2593"
+        },
+        "e": {
+          "val": -0.83827,
+          "grad": null,
+          "active": true,
+          "fanout": false,
+          "note": "∂e/∂c = -sin(c) = +0.5453"
+        },
+        "f": {
+          "val": 1.09001,
+          "grad": null,
+          "active": true,
+          "fanout": false,
+          "note": "f = 1.09001, f̄ = 1.0000"
+        }
+      },
+      "alertBanner": null,
+      "tableRows": [
+        [
+          "Đầu ra f(x)",
+          "1.090012"
+        ],
+        [
+          "Nhánh c → d, e",
+          "d = √c = 1.92828, e = cos(c) = -0.83827"
+        ],
+        [
+          "Độ lớn Tape",
+          "5 activations (a, b, c, d, e) → O(L) memory"
+        ],
+        [
+          "Đạo hàm cục bộ c",
+          "∂d/∂c = +0.25930, ∂e/∂c = +0.54525"
+        ]
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Reverse Pass (1/3): Cộng hai nhánh tại nút phân nhánh c",
+      "explanation": "Khởi tạo f̄ = 1 cho d̄ = 1 và ē = 1, sau đó cộng hai luồng gradient quay về c: c̄ = +0.2593 + (+0.5453) = +0.8045. Bẫy kinh điển là quên cộng tổng mà chỉ lấy một nhánh khi một nút cấp dữ liệu cho hai phép toán.",
+      "phase": "reverse",
+      "modeKind": "reverse",
+      "tapeCount": 5,
+      "activeEdges": [
+        "d-f",
+        "e-f",
+        "c-d",
+        "c-e"
+      ],
+      "mergeEdges": [
+        "c-d",
+        "c-e"
+      ],
+      "nodes": {
+        "x": {
+          "val": 1.0,
+          "grad": null,
+          "active": false,
+          "fanout": false,
+          "note": "∂a/∂x = 2x = 2.0000"
+        },
+        "a": {
+          "val": 1.0,
+          "grad": null,
+          "active": false,
+          "fanout": false,
+          "note": "ā = b̄·eᵃ + c̄·1 = +2.1870 + +0.8045"
+        },
+        "b": {
+          "val": 2.71828,
+          "grad": null,
+          "active": false,
+          "fanout": false,
+          "note": "b = exp(1.000) = 2.7183, b̄ = +0.8045"
+        },
+        "c": {
+          "val": 3.71828,
+          "grad": 0.80455,
+          "active": true,
+          "fanout": true,
+          "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.2593 + +0.5453"
+        },
+        "d": {
+          "val": 1.92828,
+          "grad": 1.0,
+          "active": true,
+          "fanout": false,
+          "note": "∂d/∂c = 1/(2√c) = +0.2593"
+        },
+        "e": {
+          "val": -0.83827,
+          "grad": 1.0,
+          "active": true,
+          "fanout": false,
+          "note": "∂e/∂c = -sin(c) = +0.5453"
+        },
+        "f": {
+          "val": 1.09001,
+          "grad": 1.0,
+          "active": true,
+          "fanout": false,
+          "note": "f = 1.09001, f̄ = 1.0000"
+        }
+      },
+      "alertBanner": "HỢP LUỒNG TẠI c: c̄ = +0.2593 (từ d) + (+0.5453) (từ e) = +0.80455",
+      "tableRows": [
+        [
+          "f̄, d̄, ē",
+          "f̄ = 1.0000, d̄ = 1.0000, ē = 1.0000"
+        ],
+        [
+          "Luồng từ d về c",
+          "d̄ · (1/(2√c)) = +0.259298"
+        ],
+        [
+          "Luồng từ e về c",
+          "ē · (-sin c) = +0.545252"
+        ],
+        [
+          "Tổng adjoint c̄",
+          "+0.804549"
+        ]
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Reverse Pass (2/3): Hợp luồng tại nút a (b → a và c → a)",
+      "explanation": "Biến b nhận b̄ = c̄·1 = +0.8045, còn nút a nhận đồng thời luồng qua exp (b̄·eᵃ = +2.1870) và luồng tắt từ phép cộng (c̄·1 = +0.8045). Tổng hợp cho ā = +2.99154, tận dụng chính giá trị eᵃ = 2.7183 đã lưu trên Tape.",
+      "phase": "reverse",
+      "modeKind": "reverse",
+      "tapeCount": 5,
+      "activeEdges": [
+        "b-c",
+        "a-b",
+        "a-c"
+      ],
+      "mergeEdges": [
+        "a-b",
+        "a-c"
+      ],
+      "nodes": {
+        "x": {
+          "val": 1.0,
+          "grad": null,
+          "active": false,
+          "fanout": false,
+          "note": "∂a/∂x = 2x = 2.0000"
+        },
+        "a": {
+          "val": 1.0,
+          "grad": 2.99154,
+          "active": true,
+          "fanout": true,
+          "note": "ā = b̄·eᵃ + c̄·1 = +2.1870 + +0.8045"
+        },
+        "b": {
+          "val": 2.71828,
+          "grad": 0.80455,
+          "active": true,
+          "fanout": false,
+          "note": "b = exp(1.000) = 2.7183, b̄ = +0.8045"
+        },
+        "c": {
+          "val": 3.71828,
+          "grad": 0.80455,
+          "active": true,
+          "fanout": false,
+          "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.2593 + +0.5453"
+        },
+        "d": {
+          "val": 1.92828,
+          "grad": 1.0,
+          "active": false,
+          "fanout": false,
+          "note": "∂d/∂c = 1/(2√c) = +0.2593"
+        },
+        "e": {
+          "val": -0.83827,
+          "grad": 1.0,
+          "active": false,
+          "fanout": false,
+          "note": "∂e/∂c = -sin(c) = +0.5453"
+        },
+        "f": {
+          "val": 1.09001,
+          "grad": 1.0,
+          "active": false,
+          "fanout": false,
+          "note": "f = 1.09001, f̄ = 1.0000"
+        }
+      },
+      "alertBanner": "HỢP LUỒNG TẠI a: ā = +2.1870 (qua exp) + (+0.8045) (nhánh tắt c) = +2.99154",
+      "tableRows": [
+        [
+          "Adjoint b̄",
+          "+0.804549"
+        ],
+        [
+          "Luồng b → a",
+          "b̄ · exp(a) = +2.186992"
+        ],
+        [
+          "Luồng tắt c → a",
+          "c̄ · 1 = +0.804549"
+        ],
+        [
+          "Tổng adjoint ā",
+          "+2.991541"
+        ]
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Reverse Pass (3/3): Hoàn tất x̄ & Kiểm chứng Sai phân số",
+      "explanation": "Nhân cuối cùng cho x̄ = ā · (2x) = +2.9915 · 2.0 = +5.983083, khớp chính xác với sai phân trung tâm +5.983083 (sai lệch 1.2e-10). Chỉ cần đúng 1 lượt ngược cho m = 1 đầu ra, bất kể số tham số đầu vào n lớn tới hàng tỷ.",
+      "phase": "reverse",
+      "modeKind": "reverse",
+      "tapeCount": 5,
+      "activeEdges": [
+        "x-a"
+      ],
+      "mergeEdges": [],
+      "nodes": {
+        "x": {
+          "val": 1.0,
+          "grad": 5.98308,
+          "active": true,
+          "fanout": false,
+          "note": "∂a/∂x = 2x = 2.0000"
+        },
+        "a": {
+          "val": 1.0,
+          "grad": 2.99154,
+          "active": true,
+          "fanout": false,
+          "note": "ā = b̄·eᵃ + c̄·1 = +2.1870 + +0.8045"
+        },
+        "b": {
+          "val": 2.71828,
+          "grad": 0.80455,
+          "active": false,
+          "fanout": false,
+          "note": "b = exp(1.000) = 2.7183, b̄ = +0.8045"
+        },
+        "c": {
+          "val": 3.71828,
+          "grad": 0.80455,
+          "active": false,
+          "fanout": false,
+          "note": "c̄ = d̄/(2√c) + ē·(-sin c) = +0.2593 + +0.5453"
+        },
+        "d": {
+          "val": 1.92828,
+          "grad": 1.0,
+          "active": false,
+          "fanout": false,
+          "note": "∂d/∂c = 1/(2√c) = +0.2593"
+        },
+        "e": {
+          "val": -0.83827,
+          "grad": 1.0,
+          "active": false,
+          "fanout": false,
+          "note": "∂e/∂c = -sin(c) = +0.5453"
+        },
+        "f": {
+          "val": 1.09001,
+          "grad": 1.0,
+          "active": false,
+          "fanout": false,
+          "note": "f = 1.09001, f̄ = 1.0000"
+        }
+      },
+      "alertBanner": null,
+      "tableRows": [
+        [
+          "Gradient x̄ = df/dx",
+          "+5.983083"
+        ],
+        [
+          "Kiểm chứng sai phân",
+          "+5.983083 (lệch 1.20e-10)"
+        ],
+        [
+          "Chi phí chạy (m=1)",
+          "1 lượt xuôi + 1 lượt ngược (Baur–Strassen ≤ 5×)"
+        ],
+        [
+          "Chi phí bộ nhớ",
+          "O(L) — bắt buộc lưu activations trên Tape"
+        ]
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+  selectedItem: null,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function currentStep() {
+  const steps = currentSteps();
+  return steps[state.stepIdx] || steps[0];
+}
+
+const DAG_NODES = [
+  { id: "x", label: "x", sub: "input", cx: 34, cy: 156 },
+  { id: "a", label: "a = x²", sub: "square", cx: 103, cy: 156 },
+  { id: "b", label: "b = eᵃ", sub: "exp", cx: 172, cy: 92 },
+  { id: "c", label: "c = a+b", sub: "add", cx: 241, cy: 156 },
+  { id: "d", label: "d = √c", sub: "sqrt", cx: 310, cy: 92 },
+  { id: "e", label: "e = cos c", sub: "cos", cx: 310, cy: 220 },
+  { id: "f", label: "f = d+e", sub: "out", cx: 380, cy: 156 },
+];
+
+const DAG_EDGES = [
+  { id: "x-a", d: "M 59 156 L 78 156" },
+  { id: "a-b", d: "M 122 132 L 152 106" },
+  { id: "a-c", d: "M 128 164 Q 172 206 216 164" },
+  { id: "b-c", d: "M 192 106 L 222 132" },
+  { id: "c-d", d: "M 260 132 L 290 106" },
+  { id: "c-e", d: "M 260 180 L 290 206" },
+  { id: "d-f", d: "M 330 106 L 360 132" },
+  { id: "e-f", d: "M 330 206 L 360 180" },
+];
+
+function fmtNum(v) {
+  if (v === null || v === undefined) return "—";
+  return Number(v).toFixed(3);
+}
+
+function renderDiagram() {
+  const st = currentStep();
+  const svg = document.getElementById("lab-svg");
+  const isDual = st.modeKind === "dual";
+  const isRev = st.phase === "reverse";
+  const parts = [];
+
+  // Header status strip
+  parts.push(`<rect x="8" y="6" width="404" height="28" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  const phaseLabel = isDual
+    ? "FORWARD-MODE DUAL (val, u̇·ε) →"
+    : (isRev ? "← REVERSE PASS (VJP / Adjoint ū)" : "FORWARD PASS (Tính giá trị & ghi Tape) →");
+  parts.push(`<text x="18" y="24" font-size="10" font-weight="700" fill="${isRev ? "var(--accent)" : "var(--text)"}">${phaseLabel}</text>`);
+  const tapeZero = st.tapeCount === 0;
+  parts.push(`<rect x="308" y="10" width="96" height="20" rx="5" fill="${tapeZero ? "var(--ok-bg)" : "var(--accent-soft)"}" stroke="${tapeZero ? "var(--ok-fg)" : "var(--accent)"}"/>`);
+  parts.push(`<text x="356" y="24" text-anchor="middle" font-size="9.5" font-weight="700" font-family="monospace" fill="${tapeZero ? "var(--ok-fg)" : "var(--accent)"}">Tape: ${st.tapeCount} nút</text>`);
+
+  // Graph backdrop
+  parts.push(`<rect x="8" y="40" width="404" height="232" rx="10" fill="var(--card)" stroke="var(--border)"/>`);
+
+  // Edges
+  const activeSet = new Set(st.activeEdges || []);
+  const mergeSet = new Set(st.mergeEdges || []);
+  for (const ed of DAG_EDGES) {
+    const isMerge = mergeSet.has(ed.id);
+    const isAct = activeSet.has(ed.id);
+    const col = isMerge ? "var(--warn-fg)" : (isAct ? "var(--accent)" : "var(--border)");
+    const sw = isMerge || isAct ? "2.6" : "1.5";
+    const dash = isRev && isAct ? ' stroke-dasharray="5 3"' : "";
+    parts.push(`<path d="${ed.d}" fill="none" stroke="${col}" stroke-width="${sw}"${dash}/>`);
+  }
+
+  // Label bypass branch a -> c clearly
+  parts.push(`<text x="172" y="196" text-anchor="middle" font-size="8.5" font-weight="600" fill="${mergeSet.has("a-c") ? "var(--warn-fg)" : "var(--muted)"}">nhánh tắt a→c</text>`);
+
+  // Nodes
+  for (const nd of DAG_NODES) {
+    const info = (st.nodes && st.nodes[nd.id]) || {};
+    const x = nd.cx - 25;
+    const y = nd.cy - 24;
+    const sel = state.selectedItem === nd.id;
+    const fan = Boolean(info.fanout);
+    const act = Boolean(info.active);
+    const fill = fan ? "var(--warn-bg)" : (act ? "var(--accent-soft)" : "var(--surface)");
+    const stroke = sel ? "var(--text)" : (fan ? "var(--warn-fg)" : (act ? "var(--accent)" : "var(--border)"));
+    const sw = sel || fan ? "2.2" : (act ? "1.8" : "1.1");
+    const gradTag = isDual ? "u̇" : "ū";
+
+    parts.push(`<g class="svg-click" data-node="${nd.id}">`);
+    parts.push(`<rect x="${x}" y="${y}" width="50" height="48" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`);
+    parts.push(`<text x="${nd.cx}" y="${y + 13}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--text)">${esc(nd.label)}</text>`);
+    parts.push(`<text x="${nd.cx}" y="${y + 27}" text-anchor="middle" font-size="10" font-family="monospace" fill="var(--text)">${fmtNum(info.val)}</text>`);
+    parts.push(`<rect x="${x + 3}" y="${y + 32}" width="44" height="13" rx="4" fill="${info.grad !== null && info.grad !== undefined ? (fan ? "var(--warn-fg)" : "var(--accent)") : "var(--card)"}"/>`);
+    const gTxt = info.grad !== null && info.grad !== undefined ? `${gradTag}=${fmtNum(info.grad)}` : `${gradTag}=—`;
+    const gCol = info.grad !== null && info.grad !== undefined ? "#FFFFFF" : "var(--muted)";
+    parts.push(`<text x="${nd.cx}" y="${y + 42}" text-anchor="middle" font-size="8.2" font-weight="700" font-family="monospace" fill="${gCol}">${esc(gTxt)}</text>`);
+    if (fan) {
+      parts.push(`<circle cx="${x + 48}" cy="${y + 2}" r="8" fill="var(--warn-fg)"/>`);
+      parts.push(`<text x="${x + 48}" y="${y + 5.5}" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">+</text>`);
+    }
+    parts.push(`</g>`);
+  }
+
+  // Bottom bar
+  parts.push(`<rect x="8" y="278" width="404" height="24" rx="6" fill="var(--code-bg)"/>`);
+  const barMsg = isDual
+    ? "Dual: f(x + ẋε) = f(x) + f'(x)ẋε  |  ε² = 0"
+    : "Quy tắc DAG: ūᵢ = Σ_{j ∈ Ch(i)} ūⱼ · (∂uⱼ / ∂uᵢ)";
+  parts.push(`<text x="210" y="294" text-anchor="middle" font-size="9.5" font-family="monospace" fill="var(--code-text)">${esc(barMsg)}</text>`);
+
+  svg.innerHTML = parts.join("");
+
+  svg.querySelectorAll("[data-node]").forEach((el) => {
+    el.addEventListener("click", () => {
+      state.selectedItem = el.dataset.node;
+      renderDiagram();
+    });
+  });
+
+  const note = document.getElementById("inspect-note");
+  if (state.selectedItem && st.nodes && st.nodes[state.selectedItem]) {
+    const nd = st.nodes[state.selectedItem];
+    const lbl = isDual ? "Dual" : "Adjoint";
+    note.textContent = `Nút ${state.selectedItem}: val = ${fmtNum(nd.val)}, ${lbl} = ${fmtNum(nd.grad)} | ${nd.note || ""}`;
+  } else {
+    note.textContent = "Mẹo: Nhấn vào từng nút (x, a, b, c, d, e, f) trong đồ thị DAG để xem đạo hàm cục bộ và công thức cộng nhánh.";
+  }
+}
+
+function renderCommon() {
+  const modes = LAB_DATA.modes || [];
+  const steps = currentSteps();
+  const st = currentStep();
+
+  document.getElementById("lab-title").textContent = LAB_DATA.title || "";
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle || "";
+
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes.map((m, i) =>
+    `<button type="button" class="mode-btn${i === state.modeIdx ? " active" : ""}" data-mode="${i}">${esc(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.mode);
+      state.stepIdx = 0;
+      state.selectedItem = null;
+      renderAll();
+    });
+  });
+
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+
+  document.getElementById("step-heading").textContent = st.title || "";
+  document.getElementById("step-exp").textContent = st.explanation || "";
+
+  const banner = document.getElementById("alert-banner");
+  if (st.alertBanner) {
+    banner.hidden = false;
+    banner.textContent = st.alertBanner;
+  } else {
+    banner.hidden = true;
+    banner.textContent = "";
+  }
+
+  const tbody = document.getElementById("state-tbody");
+  const rows = Array.isArray(st.tableRows) ? st.tableRows : [];
+  tbody.innerHTML = rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
+}
+
+function renderAll() {
+  renderCommon();
+  renderDiagram();
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      state.selectedItem = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      state.selectedItem = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    state.selectedItem = null;
+    renderAll();
+  });
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

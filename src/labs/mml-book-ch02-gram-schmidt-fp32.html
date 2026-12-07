@@ -1,0 +1,2054 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gram–Schmidt Cổ điển (CGS) vs. Cải tiến (MGS) trong IEEE-754 Float32</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.inspect-note {
+  margin: 8px 0 0 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.svg-click { cursor: pointer; }
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 336" role="img" aria-label="Gram–Schmidt Cổ điển (CGS) vs. Cải tiến (MGS) trong IEEE-754 Float32"></svg>
+      </div>
+      <p class="inspect-note" id="inspect-note">Mẹo: Nhấn vào nút q₁/q₂/q₃ hoặc bất kỳ ô nào trong QᵀQ để xem tọa độ float32 và tích vô hướng.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Gram–Schmidt Cổ điển (CGS) vs. Cải tiến (MGS) trong IEEE-754 Float32",
+  "subtitle": "Theo dõi sự triệt tiêu chữ số có nghĩa, bit mantissa và mất trực giao QᵀQ - I",
+  "modes": [
+    {
+      "id": "cgs-1e-4",
+      "label": "CGS (ε = 10⁻⁴, FP32)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Biểu diễn IEEE-754 Float32 của 1 + ε² (ε = 10⁻⁴)",
+          "explanation": "Ma trận Läuchli có ε = 10⁻⁴ (0x38D1B717), nên 1 + ε² = 1.0000000 (0x3F800000) bị làm tròn cắt mất hoàn toàn phần ε² khỏi 23 bit định trị. Sai số lượng tử hóa ngay từ bước tính chuẩn này sẽ châm ngòi cho triệt tiêu số ở các cột sau.",
+          "activeOp": "one_plus_eps2 = float32(1.0) + float32(0.0001)**2  # 0x3F800000",
+          "colsReady": 0,
+          "focusCol": "b1",
+          "q1": null,
+          "q2": null,
+          "q3": null,
+          "r12": null,
+          "r13": null,
+          "r23": null,
+          "dot23": null,
+          "angle23": 90.0,
+          "errFrob": null,
+          "gram": [
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ]
+          ],
+          "alertBanner": "Mantissa 23-bit: 1 + ε² = 0x3F800000 (CẮT MẤT ε²!)",
+          "tableRows": [
+            [
+              "Tham số đầu vào",
+              "ε = 10⁻⁴ (0x38D1B717), κ(B) ≈ 14140"
+            ],
+            [
+              "1 + ε² (FP32)",
+              "1.0000000  (0x3F800000)"
+            ],
+            [
+              "Mantissa 23-bit",
+              "00000000000000000000000"
+            ],
+            [
+              "Trạng thái làm tròn",
+              "Mất toàn bộ ε² (1+ε² == 1.0)"
+            ]
+          ],
+          "method": "CGS",
+          "epsLabel": "10⁻⁴",
+          "epsHex": "0x38D1B717",
+          "sumFloat32": 1.0,
+          "sumBits": {
+            "hex": "0x3F800000",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000000000",
+            "val": 1.0
+          },
+          "lostBits": true
+        },
+        {
+          "step": 2,
+          "title": "Bước 1 thuật toán: Chuẩn hóa q₁ = u₁ / ||u₁||₂",
+          "explanation": "Chuẩn hóa cột đầu cho ||u₁||₂ = 1.0000000 (0x3F800000) và vector đơn vị q₁ = [1.0000, 1.0e-04, 0, 0]ᵀ. Vì 1 + ε² làm tròn về đúng 1.0 nên thành phần đầu q₁[0] bằng đúng 1.000000.",
+          "activeOp": "q1 = b1 / norm(b1)  # ||b1|| = 1.0000000",
+          "colsReady": 1,
+          "focusCol": "q1",
+          "q1": [
+            1.0,
+            0.0001,
+            0.0,
+            0.0
+          ],
+          "q2": null,
+          "q3": null,
+          "r12": null,
+          "r13": null,
+          "r23": null,
+          "dot23": null,
+          "angle23": 90.0,
+          "errFrob": 0.0,
+          "gram": [
+            [
+              1.0,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ]
+          ],
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "||u₁||₂ (FP32)",
+              "1.0000000 (0x3F800000)"
+            ],
+            [
+              "Vector q₁",
+              "[1.000000, 1.00e-04, 0, 0]ᵀ"
+            ],
+            [
+              "q₁ · q₁",
+              "1.0000000"
+            ],
+            [
+              "Mất mát khởi đầu",
+              "q₁[0] bị kẹt ở 1.000000"
+            ]
+          ],
+          "method": "CGS",
+          "epsLabel": "10⁻⁴",
+          "epsHex": "0x38D1B717",
+          "sumFloat32": 1.0,
+          "sumBits": {
+            "hex": "0x3F800000",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000000000",
+            "val": 1.0
+          },
+          "lostBits": true
+        },
+        {
+          "step": 3,
+          "title": "Bước 2 thuật toán: Chiếu & chuẩn hóa q₂ từ b₂",
+          "explanation": "Chiếu b₂ lên q₁ thu được hệ số r₁₂ = 1.0000000, tạo phần dư u₂ = [0.00e+00, -1.00e-04, 1.00e-04, 0]ᵀ rồi chuẩn hóa thành q₂. Ở cột thứ hai này, cả CGS và MGS mới trừ đúng một thành phần nên góc (q₁, q₂) vẫn đạt 90.0°.",
+          "activeOp": "u2 = b2 - (q1·b2)*q1;  q2 = u2 / norm(u2)",
+          "colsReady": 2,
+          "focusCol": "q2",
+          "q1": [
+            1.0,
+            0.0001,
+            0.0,
+            0.0
+          ],
+          "q2": [
+            0.0,
+            -0.7071068,
+            0.7071068,
+            0.0
+          ],
+          "q3": null,
+          "r12": 1.0,
+          "r13": null,
+          "r23": null,
+          "dot23": null,
+          "angle23": 90.0,
+          "errFrob": 0.00010000007750932127,
+          "gram": [
+            [
+              1.0,
+              -7.071068102959543e-05,
+              null
+            ],
+            [
+              -7.071068102959543e-05,
+              1.0000001192092896,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ]
+          ],
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "r₁₂ = q₁ᵀb₂",
+              "1.0000000 (0x3F800000)"
+            ],
+            [
+              "||u₂||₂",
+              "1.4142e-04"
+            ],
+            [
+              "Vector q₂",
+              "[0.00e+00, -0.7071, 0.7071, 0]ᵀ"
+            ],
+            [
+              "q₁ · q₂",
+              "-7.071e-05 (góc ≈ 90.0°)"
+            ]
+          ],
+          "method": "CGS",
+          "epsLabel": "10⁻⁴",
+          "epsHex": "0x38D1B717",
+          "sumFloat32": 1.0,
+          "sumBits": {
+            "hex": "0x3F800000",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000000000",
+            "val": 1.0
+          },
+          "lostBits": true
+        },
+        {
+          "step": 4,
+          "title": "Bước 3 (CGS): Tính phép chiếu q₂ lên b₃ gốc",
+          "explanation": "CGS tính r₂₃ = q₂ᵀb₃ = 0.000e+00 trên b₃ gốc chưa trừ q₁, nên r₂₃ bị bằng đúng 0 và bỏ qua hoàn toàn phép chiếu lên q₂! Kết quả u₃ vẫn giữ lại thành phần lỗi theo q₂, kéo góc (q₂, q₃) lệch về 60.00°.",
+          "activeOp": "u3 = b3 - (q1·b3)q1 - (q2·b3)q2  [CGS]",
+          "colsReady": 3,
+          "focusCol": "q3",
+          "q1": [
+            1.0,
+            0.0001,
+            0.0,
+            0.0
+          ],
+          "q2": [
+            0.0,
+            -0.7071068,
+            0.7071068,
+            0.0
+          ],
+          "q3": [
+            0.0,
+            -0.7071068,
+            0.0,
+            0.7071068
+          ],
+          "r12": 1.0,
+          "r13": 1.0,
+          "r23": 0.0,
+          "dot23": 0.5000000596046448,
+          "angle23": 59.99999605658837,
+          "errFrob": 0.70710688829422,
+          "gram": [
+            [
+              1.0,
+              -7.071068102959543e-05,
+              -7.071068102959543e-05
+            ],
+            [
+              -7.071068102959543e-05,
+              1.0000001192092896,
+              0.5000000596046448
+            ],
+            [
+              -7.071068102959543e-05,
+              0.5000000596046448,
+              1.0000001192092896
+            ]
+          ],
+          "alertBanner": "CẢNH BÁO CGS: r₂₃ = 0.000e+00 bỏ sót thành phần q₂ → góc(q₂, q₃) = 60.00°!",
+          "tableRows": [
+            [
+              "r₁₃ = q₁ᵀb₃",
+              "1.0000000"
+            ],
+            [
+              "r₂₃ (q₂ᵀb₃)",
+              "+0.0000e+00 (0x00000000)"
+            ],
+            [
+              "Vector q₃",
+              "[0.00e+00, -0.7071, 0.0000, 0.7071]ᵀ"
+            ],
+            [
+              "Góc thực tế ∠(q₂, q₃)",
+              "60.000° (chuẩn lý tưởng: 90.000°)"
+            ]
+          ],
+          "method": "CGS",
+          "epsLabel": "10⁻⁴",
+          "epsHex": "0x38D1B717",
+          "sumFloat32": 1.0,
+          "sumBits": {
+            "hex": "0x3F800000",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000000000",
+            "val": 1.0
+          },
+          "lostBits": true
+        },
+        {
+          "step": 5,
+          "title": "Nghiệm thu Gram Matrix QᵀQ & Sai số Trực giao ||QᵀQ - I||_F",
+          "explanation": "Kiểm tra ma trận Gram QᵀQ cho tích vô hướng q₂·q₃ = +0.500000 (góc 60.00°) và sai số ||QᵀQ - I||_F = 7.071e-01. CGS sụp đổ hoàn toàn tính trực giao theo O(ε_mach·κ²), chứng minh vì sao phải dùng MGS hoặc Householder QR.",
+          "activeOp": "||QᵀQ - I||_F = 7.0711e-01 | q₂·q₃ = +0.500000",
+          "colsReady": 3,
+          "focusCol": "gram",
+          "q1": [
+            1.0,
+            0.0001,
+            0.0,
+            0.0
+          ],
+          "q2": [
+            0.0,
+            -0.7071068,
+            0.7071068,
+            0.0
+          ],
+          "q3": [
+            0.0,
+            -0.7071068,
+            0.0,
+            0.7071068
+          ],
+          "r12": 1.0,
+          "r13": 1.0,
+          "r23": 0.0,
+          "dot23": 0.5000000596046448,
+          "angle23": 59.99999605658837,
+          "errFrob": 0.70710688829422,
+          "gram": [
+            [
+              1.0,
+              -7.071068102959543e-05,
+              -7.071068102959543e-05
+            ],
+            [
+              -7.071068102959543e-05,
+              1.0000001192092896,
+              0.5000000596046448
+            ],
+            [
+              -7.071068102959543e-05,
+              0.5000000596046448,
+              1.0000001192092896
+            ]
+          ],
+          "alertBanner": "SỤP ĐỔ TRỰC GIAO: ||QᵀQ - I||_F = 0.7071 (q₂·q₃ = +0.50000, góc 60.0°)",
+          "tableRows": [
+            [
+              "q₂ · q₃",
+              "+0.5000001  (lý tưởng: 0.0)"
+            ],
+            [
+              "Góc ∠(q₂, q₃)",
+              "60.000°"
+            ],
+            [
+              "||QᵀQ - I||_F",
+              "7.071069e-01"
+            ],
+            [
+              "Kết luận ổn định số",
+              "Thất bại (O(ε·κ²))"
+            ]
+          ],
+          "method": "CGS",
+          "epsLabel": "10⁻⁴",
+          "epsHex": "0x38D1B717",
+          "sumFloat32": 1.0,
+          "sumBits": {
+            "hex": "0x3F800000",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000000000",
+            "val": 1.0
+          },
+          "lostBits": true
+        }
+      ]
+    },
+    {
+      "id": "mgs-1e-4",
+      "label": "MGS (ε = 10⁻⁴, FP32)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Biểu diễn IEEE-754 Float32 của 1 + ε² (ε = 10⁻⁴)",
+          "explanation": "Ma trận Läuchli có ε = 10⁻⁴ (0x38D1B717), nên 1 + ε² = 1.0000000 (0x3F800000) bị làm tròn cắt mất hoàn toàn phần ε² khỏi 23 bit định trị. Sai số lượng tử hóa ngay từ bước tính chuẩn này sẽ châm ngòi cho triệt tiêu số ở các cột sau.",
+          "activeOp": "one_plus_eps2 = float32(1.0) + float32(0.0001)**2  # 0x3F800000",
+          "colsReady": 0,
+          "focusCol": "b1",
+          "q1": null,
+          "q2": null,
+          "q3": null,
+          "r12": null,
+          "r13": null,
+          "r23": null,
+          "dot23": null,
+          "angle23": 90.0,
+          "errFrob": null,
+          "gram": [
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ]
+          ],
+          "alertBanner": "Mantissa 23-bit: 1 + ε² = 0x3F800000 (CẮT MẤT ε²!)",
+          "tableRows": [
+            [
+              "Tham số đầu vào",
+              "ε = 10⁻⁴ (0x38D1B717), κ(B) ≈ 14140"
+            ],
+            [
+              "1 + ε² (FP32)",
+              "1.0000000  (0x3F800000)"
+            ],
+            [
+              "Mantissa 23-bit",
+              "00000000000000000000000"
+            ],
+            [
+              "Trạng thái làm tròn",
+              "Mất toàn bộ ε² (1+ε² == 1.0)"
+            ]
+          ],
+          "method": "MGS",
+          "epsLabel": "10⁻⁴",
+          "epsHex": "0x38D1B717",
+          "sumFloat32": 1.0,
+          "sumBits": {
+            "hex": "0x3F800000",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000000000",
+            "val": 1.0
+          },
+          "lostBits": true
+        },
+        {
+          "step": 2,
+          "title": "Bước 1 thuật toán: Chuẩn hóa q₁ = u₁ / ||u₁||₂",
+          "explanation": "Chuẩn hóa cột đầu cho ||u₁||₂ = 1.0000000 (0x3F800000) và vector đơn vị q₁ = [1.0000, 1.0e-04, 0, 0]ᵀ. Vì 1 + ε² làm tròn về đúng 1.0 nên thành phần đầu q₁[0] bằng đúng 1.000000.",
+          "activeOp": "q1 = b1 / norm(b1)  # ||b1|| = 1.0000000",
+          "colsReady": 1,
+          "focusCol": "q1",
+          "q1": [
+            1.0,
+            0.0001,
+            0.0,
+            0.0
+          ],
+          "q2": null,
+          "q3": null,
+          "r12": null,
+          "r13": null,
+          "r23": null,
+          "dot23": null,
+          "angle23": 90.0,
+          "errFrob": 0.0,
+          "gram": [
+            [
+              1.0,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ]
+          ],
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "||u₁||₂ (FP32)",
+              "1.0000000 (0x3F800000)"
+            ],
+            [
+              "Vector q₁",
+              "[1.000000, 1.00e-04, 0, 0]ᵀ"
+            ],
+            [
+              "q₁ · q₁",
+              "1.0000000"
+            ],
+            [
+              "Mất mát khởi đầu",
+              "q₁[0] bị kẹt ở 1.000000"
+            ]
+          ],
+          "method": "MGS",
+          "epsLabel": "10⁻⁴",
+          "epsHex": "0x38D1B717",
+          "sumFloat32": 1.0,
+          "sumBits": {
+            "hex": "0x3F800000",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000000000",
+            "val": 1.0
+          },
+          "lostBits": true
+        },
+        {
+          "step": 3,
+          "title": "Bước 2 thuật toán: Chiếu & chuẩn hóa q₂ từ b₂",
+          "explanation": "Chiếu b₂ lên q₁ thu được hệ số r₁₂ = 1.0000000, tạo phần dư u₂ = [0.00e+00, -1.00e-04, 1.00e-04, 0]ᵀ rồi chuẩn hóa thành q₂. Ở cột thứ hai này, cả CGS và MGS mới trừ đúng một thành phần nên góc (q₁, q₂) vẫn đạt 90.0°.",
+          "activeOp": "u2 = b2 - (q1·b2)*q1;  q2 = u2 / norm(u2)",
+          "colsReady": 2,
+          "focusCol": "q2",
+          "q1": [
+            1.0,
+            0.0001,
+            0.0,
+            0.0
+          ],
+          "q2": [
+            0.0,
+            -0.7071068,
+            0.7071068,
+            0.0
+          ],
+          "q3": null,
+          "r12": 1.0,
+          "r13": null,
+          "r23": null,
+          "dot23": null,
+          "angle23": 90.0,
+          "errFrob": 0.00010000007750932127,
+          "gram": [
+            [
+              1.0,
+              -7.071068102959543e-05,
+              null
+            ],
+            [
+              -7.071068102959543e-05,
+              1.0000001192092896,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ]
+          ],
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "r₁₂ = q₁ᵀb₂",
+              "1.0000000 (0x3F800000)"
+            ],
+            [
+              "||u₂||₂",
+              "1.4142e-04"
+            ],
+            [
+              "Vector q₂",
+              "[0.00e+00, -0.7071, 0.7071, 0]ᵀ"
+            ],
+            [
+              "q₁ · q₂",
+              "-7.071e-05 (góc ≈ 90.0°)"
+            ]
+          ],
+          "method": "MGS",
+          "epsLabel": "10⁻⁴",
+          "epsHex": "0x38D1B717",
+          "sumFloat32": 1.0,
+          "sumBits": {
+            "hex": "0x3F800000",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000000000",
+            "val": 1.0
+          },
+          "lostBits": true
+        },
+        {
+          "step": 4,
+          "title": "Bước 3 (MGS): Tính phép chiếu q₂ lên v đã cập nhật",
+          "explanation": "MGS trừ q₁ trước tạo v = b₃ - r₁₃q₁ = [0.0e+00, -1.0e-04, 0, 1.0e-04]ᵀ, rồi mới lấy r₂₃ = q₂ᵀv = 7.071e-05. Nhờ giữ lại phần sai số trong v, phép trừ r₂₃q₂ loại sạch thành phần song song q₂ để tạo q₃ chuẩn.",
+          "activeOp": "v = b3 - (q1·b3)q1; u3 = v - (q2·v)q2  [MGS]",
+          "colsReady": 3,
+          "focusCol": "q3",
+          "q1": [
+            1.0,
+            0.0001,
+            0.0,
+            0.0
+          ],
+          "q2": [
+            0.0,
+            -0.7071068,
+            0.7071068,
+            0.0
+          ],
+          "q3": [
+            0.0,
+            -0.4082482,
+            -0.4082484,
+            0.8164966
+          ],
+          "r12": 1.0,
+          "r13": 1.0,
+          "r23": 7.071068102959543e-05,
+          "dot23": -7.722648831531842e-08,
+          "angle23": 90.00000442475185,
+          "errFrob": 0.00011547016765689477,
+          "gram": [
+            [
+              1.0,
+              -7.071068102959543e-05,
+              -4.082482337253168e-05
+            ],
+            [
+              -7.071068102959543e-05,
+              1.0000001192092896,
+              -7.722648831531842e-08
+            ],
+            [
+              -4.082482337253168e-05,
+              -7.722648831531842e-08,
+              1.0
+            ]
+          ],
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "r₁₃ = q₁ᵀb₃",
+              "1.0000000"
+            ],
+            [
+              "r₂₃ (q₂ᵀv)",
+              "+7.0711e-05 (0x38944A82)"
+            ],
+            [
+              "Vector q₃",
+              "[0.00e+00, -0.4082, -0.4082, 0.8165]ᵀ"
+            ],
+            [
+              "Góc thực tế ∠(q₂, q₃)",
+              "90.000° (chuẩn lý tưởng: 90.000°)"
+            ]
+          ],
+          "method": "MGS",
+          "epsLabel": "10⁻⁴",
+          "epsHex": "0x38D1B717",
+          "sumFloat32": 1.0,
+          "sumBits": {
+            "hex": "0x3F800000",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000000000",
+            "val": 1.0
+          },
+          "lostBits": true
+        },
+        {
+          "step": 5,
+          "title": "Nghiệm thu Gram Matrix QᵀQ & Sai số Trực giao ||QᵀQ - I||_F",
+          "explanation": "Kiểm tra ma trận Gram QᵀQ cho tích vô hướng q₂·q₃ = -0.000000 (góc 90.00°) và sai số ||QᵀQ - I||_F = 1.155e-04. Sai số giảm hơn 6.100 lần so với CGS cùng ε nhờ cập nhật tuần tự giữ lại chữ số có nghĩa.",
+          "activeOp": "||QᵀQ - I||_F = 1.1547e-04 | q₂·q₃ = -0.000000",
+          "colsReady": 3,
+          "focusCol": "gram",
+          "q1": [
+            1.0,
+            0.0001,
+            0.0,
+            0.0
+          ],
+          "q2": [
+            0.0,
+            -0.7071068,
+            0.7071068,
+            0.0
+          ],
+          "q3": [
+            0.0,
+            -0.4082482,
+            -0.4082484,
+            0.8164966
+          ],
+          "r12": 1.0,
+          "r13": 1.0,
+          "r23": 7.071068102959543e-05,
+          "dot23": -7.722648831531842e-08,
+          "angle23": 90.00000442475185,
+          "errFrob": 0.00011547016765689477,
+          "gram": [
+            [
+              1.0,
+              -7.071068102959543e-05,
+              -4.082482337253168e-05
+            ],
+            [
+              -7.071068102959543e-05,
+              1.0000001192092896,
+              -7.722648831531842e-08
+            ],
+            [
+              -4.082482337253168e-05,
+              -7.722648831531842e-08,
+              1.0
+            ]
+          ],
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "q₂ · q₃",
+              "-0.0000001  (lý tưởng: 0.0)"
+            ],
+            [
+              "Góc ∠(q₂, q₃)",
+              "90.000°"
+            ],
+            [
+              "||QᵀQ - I||_F",
+              "1.154702e-04"
+            ],
+            [
+              "Kết luận ổn định số",
+              "Đạt chuẩn (O(ε·κ))"
+            ]
+          ],
+          "method": "MGS",
+          "epsLabel": "10⁻⁴",
+          "epsHex": "0x38D1B717",
+          "sumFloat32": 1.0,
+          "sumBits": {
+            "hex": "0x3F800000",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000000000",
+            "val": 1.0
+          },
+          "lostBits": true
+        }
+      ]
+    },
+    {
+      "id": "cgs-1e-3",
+      "label": "CGS (ε = 10⁻³, FP32)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Biểu diễn IEEE-754 Float32 của 1 + ε² (ε = 10⁻³)",
+          "explanation": "Ma trận Läuchli có ε = 10⁻³ (0x3A83126F), nên 1 + ε² = 1.0000010 (0x3F800008) chỉ giữ lại vài bit cuối trong thanh ghi 23-bit mantissa. Sai số lượng tử hóa ngay từ bước tính chuẩn này sẽ châm ngòi cho triệt tiêu số ở các cột sau.",
+          "activeOp": "one_plus_eps2 = float32(1.0) + float32(0.001)**2  # 0x3F800008",
+          "colsReady": 0,
+          "focusCol": "b1",
+          "q1": null,
+          "q2": null,
+          "q3": null,
+          "r12": null,
+          "r13": null,
+          "r23": null,
+          "dot23": null,
+          "angle23": 90.0,
+          "errFrob": null,
+          "gram": [
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ]
+          ],
+          "alertBanner": "Mantissa 23-bit: 1 + ε² = 0x3F800008 (Giữ được bit cuối)",
+          "tableRows": [
+            [
+              "Tham số đầu vào",
+              "ε = 10⁻³ (0x3A83126F), κ(B) ≈ 1414"
+            ],
+            [
+              "1 + ε² (FP32)",
+              "1.0000010  (0x3F800008)"
+            ],
+            [
+              "Mantissa 23-bit",
+              "00000000000000000001000"
+            ],
+            [
+              "Trạng thái làm tròn",
+              "Còn giữ được ~3 bit ε²"
+            ]
+          ],
+          "method": "CGS",
+          "epsLabel": "10⁻³",
+          "epsHex": "0x3A83126F",
+          "sumFloat32": 1.0000009536743164,
+          "sumBits": {
+            "hex": "0x3F800008",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000001000",
+            "val": 1.0000009536743164
+          },
+          "lostBits": false
+        },
+        {
+          "step": 2,
+          "title": "Bước 1 thuật toán: Chuẩn hóa q₁ = u₁ / ||u₁||₂",
+          "explanation": "Chuẩn hóa cột đầu cho ||u₁||₂ = 1.0000005 (0x3F800004) và vector đơn vị q₁ = [1.0000, 1.0e-03, 0, 0]ᵀ. Thành phần q₁[0] = 0.9999995 lệch nhẹ khỏi 1 nhờ 3 bit cuối của ε².",
+          "activeOp": "q1 = b1 / norm(b1)  # ||b1|| = 1.0000005",
+          "colsReady": 1,
+          "focusCol": "q1",
+          "q1": [
+            0.9999995,
+            0.001,
+            0.0,
+            0.0
+          ],
+          "q2": null,
+          "q3": null,
+          "r12": null,
+          "r13": null,
+          "r23": null,
+          "dot23": null,
+          "angle23": 90.0,
+          "errFrob": 0.0,
+          "gram": [
+            [
+              1.0,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ]
+          ],
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "||u₁||₂ (FP32)",
+              "1.0000005 (0x3F800004)"
+            ],
+            [
+              "Vector q₁",
+              "[1.000000, 1.00e-03, 0, 0]ᵀ"
+            ],
+            [
+              "q₁ · q₁",
+              "1.0000000"
+            ],
+            [
+              "Mất mát khởi đầu",
+              "q₁[0] = 0.9999995"
+            ]
+          ],
+          "method": "CGS",
+          "epsLabel": "10⁻³",
+          "epsHex": "0x3A83126F",
+          "sumFloat32": 1.0000009536743164,
+          "sumBits": {
+            "hex": "0x3F800008",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000001000",
+            "val": 1.0000009536743164
+          },
+          "lostBits": false
+        },
+        {
+          "step": 3,
+          "title": "Bước 2 thuật toán: Chiếu & chuẩn hóa q₂ từ b₂",
+          "explanation": "Chiếu b₂ lên q₁ thu được hệ số r₁₂ = 0.9999995, tạo phần dư u₂ = [9.54e-07, -1.00e-03, 1.00e-03, 0]ᵀ rồi chuẩn hóa thành q₂. Ở cột thứ hai này, cả CGS và MGS mới trừ đúng một thành phần nên góc (q₁, q₂) vẫn đạt 90.0°.",
+          "activeOp": "u2 = b2 - (q1·b2)*q1;  q2 = u2 / norm(u2)",
+          "colsReady": 2,
+          "focusCol": "q2",
+          "q1": [
+            0.9999995,
+            0.001,
+            0.0,
+            0.0
+          ],
+          "q2": [
+            0.0006743,
+            -0.7071063,
+            0.7071069,
+            0.0
+          ],
+          "q3": null,
+          "r12": 0.9999995231628418,
+          "r13": null,
+          "r23": null,
+          "dot23": null,
+          "angle23": 90.0,
+          "errFrob": 4.6324941649800166e-05,
+          "gram": [
+            [
+              1.0,
+              -3.275668132118881e-05,
+              null
+            ],
+            [
+              -3.275668132118881e-05,
+              1.0,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ]
+          ],
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "r₁₂ = q₁ᵀb₂",
+              "0.9999995 (0x3F7FFFF8)"
+            ],
+            [
+              "||u₂||₂",
+              "1.4142e-03"
+            ],
+            [
+              "Vector q₂",
+              "[6.74e-04, -0.7071, 0.7071, 0]ᵀ"
+            ],
+            [
+              "q₁ · q₂",
+              "-3.276e-05 (góc ≈ 90.0°)"
+            ]
+          ],
+          "method": "CGS",
+          "epsLabel": "10⁻³",
+          "epsHex": "0x3A83126F",
+          "sumFloat32": 1.0000009536743164,
+          "sumBits": {
+            "hex": "0x3F800008",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000001000",
+            "val": 1.0000009536743164
+          },
+          "lostBits": false
+        },
+        {
+          "step": 4,
+          "title": "Bước 3 (CGS): Tính phép chiếu q₂ lên b₃ gốc",
+          "explanation": "CGS tính r₂₃ = q₂ᵀb₃ = 6.743e-04 trên b₃ gốc chưa trừ q₁, nên đánh mất phần dư âm từ q₁ khiến phép trừ q₂ bị hụt. Kết quả u₃ vẫn giữ lại thành phần lỗi theo q₂, kéo góc (q₂, q₃) lệch về 88.47°.",
+          "activeOp": "u3 = b3 - (q1·b3)q1 - (q2·b3)q2  [CGS]",
+          "colsReady": 3,
+          "focusCol": "q3",
+          "q1": [
+            0.9999995,
+            0.001,
+            0.0,
+            0.0
+          ],
+          "q2": [
+            0.0006743,
+            -0.7071063,
+            0.7071069,
+            0.0
+          ],
+          "q3": [
+            0.0003892,
+            -0.4270075,
+            -0.3891969,
+            0.8162048
+          ],
+          "r12": 0.9999995231628418,
+          "r13": 0.9999995231628418,
+          "r23": 0.0006743496633134782,
+          "dot23": 0.026736101135611534,
+          "angle23": 88.46795168441352,
+          "errFrob": 0.03781062364578247,
+          "gram": [
+            [
+              1.0,
+              -3.275668132118881e-05,
+              -3.781072882702574e-05
+            ],
+            [
+              -3.275668132118881e-05,
+              1.0,
+              0.026736101135611534
+            ],
+            [
+              -3.781072882702574e-05,
+              0.026736101135611534,
+              1.0
+            ]
+          ],
+          "alertBanner": "CẢNH BÁO CGS: r₂₃ = 6.743e-04 bỏ sót thành phần q₂ → góc(q₂, q₃) = 88.47°!",
+          "tableRows": [
+            [
+              "r₁₃ = q₁ᵀb₃",
+              "0.9999995"
+            ],
+            [
+              "r₂₃ (q₂ᵀb₃)",
+              "+6.7435e-04 (0x3A30C6D7)"
+            ],
+            [
+              "Vector q₃",
+              "[3.89e-04, -0.4270, -0.3892, 0.8162]ᵀ"
+            ],
+            [
+              "Góc thực tế ∠(q₂, q₃)",
+              "88.468° (chuẩn lý tưởng: 90.000°)"
+            ]
+          ],
+          "method": "CGS",
+          "epsLabel": "10⁻³",
+          "epsHex": "0x3A83126F",
+          "sumFloat32": 1.0000009536743164,
+          "sumBits": {
+            "hex": "0x3F800008",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000001000",
+            "val": 1.0000009536743164
+          },
+          "lostBits": false
+        },
+        {
+          "step": 5,
+          "title": "Nghiệm thu Gram Matrix QᵀQ & Sai số Trực giao ||QᵀQ - I||_F",
+          "explanation": "Kiểm tra ma trận Gram QᵀQ cho tích vô hướng q₂·q₃ = +0.026736 (góc 88.47°) và sai số ||QᵀQ - I||_F = 3.781e-02. Khi ε tăng lên 10⁻³, κ(B) giảm 10 lần nên độ lệch CGS giảm khoảng 19 lần nhưng vẫn kém MGS rất xa.",
+          "activeOp": "||QᵀQ - I||_F = 3.7811e-02 | q₂·q₃ = +0.026736",
+          "colsReady": 3,
+          "focusCol": "gram",
+          "q1": [
+            0.9999995,
+            0.001,
+            0.0,
+            0.0
+          ],
+          "q2": [
+            0.0006743,
+            -0.7071063,
+            0.7071069,
+            0.0
+          ],
+          "q3": [
+            0.0003892,
+            -0.4270075,
+            -0.3891969,
+            0.8162048
+          ],
+          "r12": 0.9999995231628418,
+          "r13": 0.9999995231628418,
+          "r23": 0.0006743496633134782,
+          "dot23": 0.026736101135611534,
+          "angle23": 88.46795168441352,
+          "errFrob": 0.03781062364578247,
+          "gram": [
+            [
+              1.0,
+              -3.275668132118881e-05,
+              -3.781072882702574e-05
+            ],
+            [
+              -3.275668132118881e-05,
+              1.0,
+              0.026736101135611534
+            ],
+            [
+              -3.781072882702574e-05,
+              0.026736101135611534,
+              1.0
+            ]
+          ],
+          "alertBanner": "SỤP ĐỔ TRỰC GIAO: ||QᵀQ - I||_F = 0.0378 (q₂·q₃ = +0.02674, góc 88.5°)",
+          "tableRows": [
+            [
+              "q₂ · q₃",
+              "+0.0267361  (lý tưởng: 0.0)"
+            ],
+            [
+              "Góc ∠(q₂, q₃)",
+              "88.468°"
+            ],
+            [
+              "||QᵀQ - I||_F",
+              "3.781062e-02"
+            ],
+            [
+              "Kết luận ổn định số",
+              "Thất bại (O(ε·κ²))"
+            ]
+          ],
+          "method": "CGS",
+          "epsLabel": "10⁻³",
+          "epsHex": "0x3A83126F",
+          "sumFloat32": 1.0000009536743164,
+          "sumBits": {
+            "hex": "0x3F800008",
+            "sign": "0",
+            "exp": "01111111",
+            "mant": "00000000000000000001000",
+            "val": 1.0000009536743164
+          },
+          "lostBits": false
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Biểu diễn IEEE-754 Float32 của 1 + ε² (ε = 10⁻⁴)",
+      "explanation": "Ma trận Läuchli có ε = 10⁻⁴ (0x38D1B717), nên 1 + ε² = 1.0000000 (0x3F800000) bị làm tròn cắt mất hoàn toàn phần ε² khỏi 23 bit định trị. Sai số lượng tử hóa ngay từ bước tính chuẩn này sẽ châm ngòi cho triệt tiêu số ở các cột sau.",
+      "activeOp": "one_plus_eps2 = float32(1.0) + float32(0.0001)**2  # 0x3F800000",
+      "colsReady": 0,
+      "focusCol": "b1",
+      "q1": null,
+      "q2": null,
+      "q3": null,
+      "r12": null,
+      "r13": null,
+      "r23": null,
+      "dot23": null,
+      "angle23": 90.0,
+      "errFrob": null,
+      "gram": [
+        [
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      "alertBanner": "Mantissa 23-bit: 1 + ε² = 0x3F800000 (CẮT MẤT ε²!)",
+      "tableRows": [
+        [
+          "Tham số đầu vào",
+          "ε = 10⁻⁴ (0x38D1B717), κ(B) ≈ 14140"
+        ],
+        [
+          "1 + ε² (FP32)",
+          "1.0000000  (0x3F800000)"
+        ],
+        [
+          "Mantissa 23-bit",
+          "00000000000000000000000"
+        ],
+        [
+          "Trạng thái làm tròn",
+          "Mất toàn bộ ε² (1+ε² == 1.0)"
+        ]
+      ],
+      "method": "CGS",
+      "epsLabel": "10⁻⁴",
+      "epsHex": "0x38D1B717",
+      "sumFloat32": 1.0,
+      "sumBits": {
+        "hex": "0x3F800000",
+        "sign": "0",
+        "exp": "01111111",
+        "mant": "00000000000000000000000",
+        "val": 1.0
+      },
+      "lostBits": true
+    },
+    {
+      "step": 2,
+      "title": "Bước 1 thuật toán: Chuẩn hóa q₁ = u₁ / ||u₁||₂",
+      "explanation": "Chuẩn hóa cột đầu cho ||u₁||₂ = 1.0000000 (0x3F800000) và vector đơn vị q₁ = [1.0000, 1.0e-04, 0, 0]ᵀ. Vì 1 + ε² làm tròn về đúng 1.0 nên thành phần đầu q₁[0] bằng đúng 1.000000.",
+      "activeOp": "q1 = b1 / norm(b1)  # ||b1|| = 1.0000000",
+      "colsReady": 1,
+      "focusCol": "q1",
+      "q1": [
+        1.0,
+        0.0001,
+        0.0,
+        0.0
+      ],
+      "q2": null,
+      "q3": null,
+      "r12": null,
+      "r13": null,
+      "r23": null,
+      "dot23": null,
+      "angle23": 90.0,
+      "errFrob": 0.0,
+      "gram": [
+        [
+          1.0,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      "alertBanner": null,
+      "tableRows": [
+        [
+          "||u₁||₂ (FP32)",
+          "1.0000000 (0x3F800000)"
+        ],
+        [
+          "Vector q₁",
+          "[1.000000, 1.00e-04, 0, 0]ᵀ"
+        ],
+        [
+          "q₁ · q₁",
+          "1.0000000"
+        ],
+        [
+          "Mất mát khởi đầu",
+          "q₁[0] bị kẹt ở 1.000000"
+        ]
+      ],
+      "method": "CGS",
+      "epsLabel": "10⁻⁴",
+      "epsHex": "0x38D1B717",
+      "sumFloat32": 1.0,
+      "sumBits": {
+        "hex": "0x3F800000",
+        "sign": "0",
+        "exp": "01111111",
+        "mant": "00000000000000000000000",
+        "val": 1.0
+      },
+      "lostBits": true
+    },
+    {
+      "step": 3,
+      "title": "Bước 2 thuật toán: Chiếu & chuẩn hóa q₂ từ b₂",
+      "explanation": "Chiếu b₂ lên q₁ thu được hệ số r₁₂ = 1.0000000, tạo phần dư u₂ = [0.00e+00, -1.00e-04, 1.00e-04, 0]ᵀ rồi chuẩn hóa thành q₂. Ở cột thứ hai này, cả CGS và MGS mới trừ đúng một thành phần nên góc (q₁, q₂) vẫn đạt 90.0°.",
+      "activeOp": "u2 = b2 - (q1·b2)*q1;  q2 = u2 / norm(u2)",
+      "colsReady": 2,
+      "focusCol": "q2",
+      "q1": [
+        1.0,
+        0.0001,
+        0.0,
+        0.0
+      ],
+      "q2": [
+        0.0,
+        -0.7071068,
+        0.7071068,
+        0.0
+      ],
+      "q3": null,
+      "r12": 1.0,
+      "r13": null,
+      "r23": null,
+      "dot23": null,
+      "angle23": 90.0,
+      "errFrob": 0.00010000007750932127,
+      "gram": [
+        [
+          1.0,
+          -7.071068102959543e-05,
+          null
+        ],
+        [
+          -7.071068102959543e-05,
+          1.0000001192092896,
+          null
+        ],
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      "alertBanner": null,
+      "tableRows": [
+        [
+          "r₁₂ = q₁ᵀb₂",
+          "1.0000000 (0x3F800000)"
+        ],
+        [
+          "||u₂||₂",
+          "1.4142e-04"
+        ],
+        [
+          "Vector q₂",
+          "[0.00e+00, -0.7071, 0.7071, 0]ᵀ"
+        ],
+        [
+          "q₁ · q₂",
+          "-7.071e-05 (góc ≈ 90.0°)"
+        ]
+      ],
+      "method": "CGS",
+      "epsLabel": "10⁻⁴",
+      "epsHex": "0x38D1B717",
+      "sumFloat32": 1.0,
+      "sumBits": {
+        "hex": "0x3F800000",
+        "sign": "0",
+        "exp": "01111111",
+        "mant": "00000000000000000000000",
+        "val": 1.0
+      },
+      "lostBits": true
+    },
+    {
+      "step": 4,
+      "title": "Bước 3 (CGS): Tính phép chiếu q₂ lên b₃ gốc",
+      "explanation": "CGS tính r₂₃ = q₂ᵀb₃ = 0.000e+00 trên b₃ gốc chưa trừ q₁, nên r₂₃ bị bằng đúng 0 và bỏ qua hoàn toàn phép chiếu lên q₂! Kết quả u₃ vẫn giữ lại thành phần lỗi theo q₂, kéo góc (q₂, q₃) lệch về 60.00°.",
+      "activeOp": "u3 = b3 - (q1·b3)q1 - (q2·b3)q2  [CGS]",
+      "colsReady": 3,
+      "focusCol": "q3",
+      "q1": [
+        1.0,
+        0.0001,
+        0.0,
+        0.0
+      ],
+      "q2": [
+        0.0,
+        -0.7071068,
+        0.7071068,
+        0.0
+      ],
+      "q3": [
+        0.0,
+        -0.7071068,
+        0.0,
+        0.7071068
+      ],
+      "r12": 1.0,
+      "r13": 1.0,
+      "r23": 0.0,
+      "dot23": 0.5000000596046448,
+      "angle23": 59.99999605658837,
+      "errFrob": 0.70710688829422,
+      "gram": [
+        [
+          1.0,
+          -7.071068102959543e-05,
+          -7.071068102959543e-05
+        ],
+        [
+          -7.071068102959543e-05,
+          1.0000001192092896,
+          0.5000000596046448
+        ],
+        [
+          -7.071068102959543e-05,
+          0.5000000596046448,
+          1.0000001192092896
+        ]
+      ],
+      "alertBanner": "CẢNH BÁO CGS: r₂₃ = 0.000e+00 bỏ sót thành phần q₂ → góc(q₂, q₃) = 60.00°!",
+      "tableRows": [
+        [
+          "r₁₃ = q₁ᵀb₃",
+          "1.0000000"
+        ],
+        [
+          "r₂₃ (q₂ᵀb₃)",
+          "+0.0000e+00 (0x00000000)"
+        ],
+        [
+          "Vector q₃",
+          "[0.00e+00, -0.7071, 0.0000, 0.7071]ᵀ"
+        ],
+        [
+          "Góc thực tế ∠(q₂, q₃)",
+          "60.000° (chuẩn lý tưởng: 90.000°)"
+        ]
+      ],
+      "method": "CGS",
+      "epsLabel": "10⁻⁴",
+      "epsHex": "0x38D1B717",
+      "sumFloat32": 1.0,
+      "sumBits": {
+        "hex": "0x3F800000",
+        "sign": "0",
+        "exp": "01111111",
+        "mant": "00000000000000000000000",
+        "val": 1.0
+      },
+      "lostBits": true
+    },
+    {
+      "step": 5,
+      "title": "Nghiệm thu Gram Matrix QᵀQ & Sai số Trực giao ||QᵀQ - I||_F",
+      "explanation": "Kiểm tra ma trận Gram QᵀQ cho tích vô hướng q₂·q₃ = +0.500000 (góc 60.00°) và sai số ||QᵀQ - I||_F = 7.071e-01. CGS sụp đổ hoàn toàn tính trực giao theo O(ε_mach·κ²), chứng minh vì sao phải dùng MGS hoặc Householder QR.",
+      "activeOp": "||QᵀQ - I||_F = 7.0711e-01 | q₂·q₃ = +0.500000",
+      "colsReady": 3,
+      "focusCol": "gram",
+      "q1": [
+        1.0,
+        0.0001,
+        0.0,
+        0.0
+      ],
+      "q2": [
+        0.0,
+        -0.7071068,
+        0.7071068,
+        0.0
+      ],
+      "q3": [
+        0.0,
+        -0.7071068,
+        0.0,
+        0.7071068
+      ],
+      "r12": 1.0,
+      "r13": 1.0,
+      "r23": 0.0,
+      "dot23": 0.5000000596046448,
+      "angle23": 59.99999605658837,
+      "errFrob": 0.70710688829422,
+      "gram": [
+        [
+          1.0,
+          -7.071068102959543e-05,
+          -7.071068102959543e-05
+        ],
+        [
+          -7.071068102959543e-05,
+          1.0000001192092896,
+          0.5000000596046448
+        ],
+        [
+          -7.071068102959543e-05,
+          0.5000000596046448,
+          1.0000001192092896
+        ]
+      ],
+      "alertBanner": "SỤP ĐỔ TRỰC GIAO: ||QᵀQ - I||_F = 0.7071 (q₂·q₃ = +0.50000, góc 60.0°)",
+      "tableRows": [
+        [
+          "q₂ · q₃",
+          "+0.5000001  (lý tưởng: 0.0)"
+        ],
+        [
+          "Góc ∠(q₂, q₃)",
+          "60.000°"
+        ],
+        [
+          "||QᵀQ - I||_F",
+          "7.071069e-01"
+        ],
+        [
+          "Kết luận ổn định số",
+          "Thất bại (O(ε·κ²))"
+        ]
+      ],
+      "method": "CGS",
+      "epsLabel": "10⁻⁴",
+      "epsHex": "0x38D1B717",
+      "sumFloat32": 1.0,
+      "sumBits": {
+        "hex": "0x3F800000",
+        "sign": "0",
+        "exp": "01111111",
+        "mant": "00000000000000000000000",
+        "val": 1.0
+      },
+      "lostBits": true
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+  selectedItem: null,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function currentStep() {
+  const steps = currentSteps();
+  return steps[state.stepIdx] || steps[0];
+}
+
+function fmtDot(v) {
+  if (v === null || v === undefined) return "—";
+  if (Math.abs(v) < 1e-6) return v.toExponential(1);
+  return v.toFixed(4);
+}
+
+function fmtVec(arr) {
+  if (!arr) return "Chưa tính";
+  return "[" + arr.map((x) => Math.abs(x) < 1e-3 && x !== 0 ? x.toExponential(2) : x.toFixed(5)).join(", ") + "]ᵀ";
+}
+
+function renderDiagram() {
+  const st = currentStep();
+  const svg = document.getElementById("lab-svg");
+  const bits = st.sumBits || { hex: "0x3F800000", sign: "0", exp: "01111111", mant: "00000000000000000000000" };
+  const lost = Boolean(st.lostBits);
+  const parts = [];
+
+  // Top Panel: IEEE-754 Float32 Register
+  parts.push(`<rect x="8" y="8" width="404" height="86" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.2"/>`);
+  parts.push(`<text x="18" y="25" font-size="10.5" font-weight="700" fill="var(--muted)">IEEE-754 FLOAT32: 1.0 + ε² (${esc(st.epsLabel)})</text>`);
+  parts.push(`<text x="402" y="25" text-anchor="end" font-size="11" font-weight="700" font-family="monospace" fill="${lost ? "var(--warn-fg)" : "var(--ok-fg)"}">${esc(bits.hex)}</text>`);
+
+  // Bit boxes: Sign(22), Exp(84), Mantissa(268)
+  parts.push(`<rect x="18" y="34" width="24" height="24" rx="4" fill="var(--surface)" stroke="var(--border)"/>`);
+  parts.push(`<text x="30" y="50" text-anchor="middle" font-size="10.5" font-family="monospace" fill="var(--text)">${esc(bits.sign)}</text>`);
+  parts.push(`<rect x="46" y="34" width="84" height="24" rx="4" fill="var(--surface)" stroke="var(--border)"/>`);
+  parts.push(`<text x="88" y="50" text-anchor="middle" font-size="10.5" font-family="monospace" fill="var(--text)">${esc(bits.exp)}</text>`);
+  parts.push(`<rect x="134" y="34" width="268" height="24" rx="4" fill="${lost ? "var(--warn-bg)" : "var(--ok-bg)"}" stroke="${lost ? "var(--warn-fg)" : "var(--ok-fg)"}"/>`);
+  parts.push(`<text x="268" y="50" text-anchor="middle" font-size="10" font-weight="700" font-family="monospace" fill="${lost ? "var(--warn-fg)" : "var(--ok-fg)"}">${esc(bits.mant)}</text>`);
+
+  parts.push(`<text x="30" y="72" text-anchor="middle" font-size="9" fill="var(--muted)">S(1)</text>`);
+  parts.push(`<text x="88" y="72" text-anchor="middle" font-size="9" fill="var(--muted)">Exp(8)</text>`);
+  parts.push(`<text x="268" y="72" text-anchor="middle" font-size="9.5" font-weight="700" fill="${lost ? "var(--warn-fg)" : "var(--ok-fg)"}">${lost ? "Mantissa 23-bit: toàn số 0 (ε² = 10⁻⁸ bị cắt sạch!)" : "Mantissa 23-bit: giữ lại 3 bit cuối của ε²"}</text>`);
+  parts.push(`<text x="18" y="86" font-size="9.5" font-family="monospace" fill="var(--muted)">eps = ${esc(st.epsHex)} | float32(1 + ε²) = ${st.sumFloat32.toFixed(7)}</text>`);
+
+  // Middle Left: Angle & Vector Geometry (q2 vs q3)
+  parts.push(`<rect x="8" y="102" width="196" height="196" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.2"/>`);
+  parts.push(`<text x="18" y="119" font-size="10" font-weight="700" fill="var(--muted)">GÓC TRỰC GIAO ∠(q₂, q₃)</text>`);
+
+  const cx = 48, cy = 262, R = 106;
+  // q2 reference along +x
+  const q2Active = st.colsReady >= 2;
+  const q3Active = st.colsReady >= 3;
+  parts.push(`<line x1="${cx}" y1="${cy}" x2="${cx + R}" y2="${cy}" stroke="${q2Active ? "var(--accent)" : "var(--border)"}" stroke-width="2.5"/>`);
+  parts.push(`<polygon points="${cx + R},${cy} ${cx + R - 7},${cy - 4} ${cx + R - 7},${cy + 4}" fill="${q2Active ? "var(--accent)" : "var(--border)"}"/>`);
+  parts.push(`<text x="${cx + R + 6}" y="${cy + 4}" font-size="11" font-weight="700" fill="var(--accent)">q₂</text>`);
+
+  // Ideal 90 deg dashed line upward
+  parts.push(`<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - R}" stroke="var(--ok-fg)" stroke-width="1.5" stroke-dasharray="4 3"/>`);
+  parts.push(`<text x="${cx - 4}" y="${cy - R - 5}" font-size="9.5" fill="var(--ok-fg)">90° (chuẩn)</text>`);
+
+  if (q3Active) {
+    const angDeg = st.angle23;
+    const rad = (angDeg * Math.PI) / 180;
+    const tx = cx + R * Math.cos(rad);
+    const ty = cy - R * Math.sin(rad);
+    const bad = angDeg < 89.5;
+    const col = bad ? "var(--warn-fg)" : "var(--ok-fg)";
+    parts.push(`<line x1="${cx}" y1="${cy}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${col}" stroke-width="2.8"/>`);
+    parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="4" fill="${col}"/>`);
+    const lblX = Math.min(182, tx + 6);
+    const lblY = Math.max(152, ty + 2);
+    parts.push(`<text x="${lblX.toFixed(1)}" y="${lblY.toFixed(1)}" font-size="11" font-weight="700" fill="${col}">q₃</text>`);
+
+    // Angle arc radius 42
+    const ar = 42;
+    const ax = cx + ar * Math.cos(rad);
+    const ay = cy - ar * Math.sin(rad);
+    parts.push(`<path d="M ${cx + ar} ${cy} A ${ar} ${ar} 0 0 0 ${ax.toFixed(1)} ${ay.toFixed(1)}" fill="none" stroke="${col}" stroke-width="2"/>`);
+    parts.push(`<text x="${cx + 46}" y="${cy - 22}" font-size="11" font-weight="700" fill="${col}">${angDeg.toFixed(1)}°</text>`);
+    if (bad) {
+      parts.push(`<text x="18" y="288" font-size="9.5" font-weight="700" fill="var(--warn-fg)">Lệch ${(90 - angDeg).toFixed(1)}° do q₂·q₃ = ${st.dot23.toFixed(3)}</text>`);
+    } else {
+      parts.push(`<text x="18" y="288" font-size="9.5" font-weight="700" fill="var(--ok-fg)">Bảo toàn 90.0° (q₂·q₃ ≈ 0)</text>`);
+    }
+  } else {
+    parts.push(`<text x="18" y="288" font-size="9.5" fill="var(--muted)">Đang ở cột ${st.colsReady}/3 — nhấn Tiếp →</text>`);
+  }
+
+  // Clickable vector pills inside Panel 2
+  const vecKeys = ["q1", "q2", "q3"];
+  vecKeys.forEach((vk, idx) => {
+    const vx = 18 + idx * 58;
+    const ready = Boolean(st[vk]);
+    const sel = state.selectedItem && state.selectedItem.type === "vec" && state.selectedItem.key === vk;
+    parts.push(`<g class="svg-click" data-vec="${vk}">`);
+    parts.push(`<rect x="${vx}" y="128" width="52" height="20" rx="5" fill="${sel ? "var(--accent)" : (ready ? "var(--accent-soft)" : "var(--surface)")}" stroke="${sel ? "var(--accent)" : "var(--border)"}"/>`);
+    parts.push(`<text x="${vx + 26}" y="142" text-anchor="middle" font-size="10" font-weight="700" fill="${sel ? "#FFF" : (ready ? "var(--text)" : "var(--muted)")}">${vk}</text>`);
+    parts.push(`</g>`);
+  });
+
+  // Middle Right: 3x3 Gram Matrix Q^T Q
+  parts.push(`<rect x="212" y="102" width="200" height="196" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.2"/>`);
+  parts.push(`<text x="222" y="119" font-size="10" font-weight="700" fill="var(--muted)">MA TRẬN GRAM QᵀQ</text>`);
+
+  const gx0 = 240, gy0 = 142, cw = 52, ch = 35, gap = 4;
+  for (let c = 0; c < 3; c++) {
+    parts.push(`<text x="${gx0 + c * (cw + gap) + cw / 2}" y="${gy0 - 6}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--muted)">q${c + 1}</text>`);
+  }
+  for (let r = 0; r < 3; r++) {
+    parts.push(`<text x="${gx0 - 10}" y="${gy0 + r * (ch + gap) + 21}" text-anchor="end" font-size="10" font-weight="700" fill="var(--muted)">q${r + 1}</text>`);
+    for (let c = 0; c < 3; c++) {
+      const val = st.gram[r][c];
+      const x = gx0 + c * (cw + gap);
+      const y = gy0 + r * (ch + gap);
+      const isOff = r !== c;
+      const badCell = val !== null && isOff && Math.abs(val) > 0.01;
+      const okCell = val !== null && (!isOff || Math.abs(val) < 0.001);
+      const fill = val === null ? "var(--surface)" : (badCell ? "var(--warn-bg)" : (okCell ? "var(--ok-bg)" : "var(--accent-soft)"));
+      const stroke = badCell ? "var(--warn-fg)" : (okCell ? "var(--ok-fg)" : "var(--border)");
+      const txtCol = badCell ? "var(--warn-fg)" : (okCell ? "var(--ok-fg)" : "var(--text)");
+      const sel = state.selectedItem && state.selectedItem.type === "gram" && state.selectedItem.r === r && state.selectedItem.c === c;
+      parts.push(`<g class="svg-click" data-gram="${r}-${c}">`);
+      parts.push(`<rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="5" fill="${fill}" stroke="${sel ? "var(--accent)" : stroke}" stroke-width="${sel ? "2.2" : "1.1"}"/>`);
+      parts.push(`<text x="${x + cw / 2}" y="${y + 21}" text-anchor="middle" font-size="9.5" font-weight="700" font-family="monospace" fill="${txtCol}">${fmtDot(val)}</text>`);
+      parts.push(`</g>`);
+    }
+  }
+
+  const errText = st.errFrob !== null ? `||QᵀQ - I||_F = ${st.errFrob.toExponential(2)}` : "||QᵀQ - I||_F = —";
+  const errBad = st.errFrob !== null && st.errFrob > 0.01;
+  parts.push(`<rect x="222" y="264" width="180" height="24" rx="6" fill="${st.errFrob === null ? "var(--surface)" : (errBad ? "var(--warn-bg)" : "var(--ok-bg)")}" stroke="${st.errFrob === null ? "var(--border)" : (errBad ? "var(--warn-fg)" : "var(--ok-fg)")}"/>`);
+  parts.push(`<text x="312" y="280" text-anchor="middle" font-size="10" font-weight="700" font-family="monospace" fill="${st.errFrob === null ? "var(--muted)" : (errBad ? "var(--warn-fg)" : "var(--ok-fg)")}">${errText}</text>`);
+
+  // Bottom Active Operation Bar
+  parts.push(`<rect x="8" y="304" width="404" height="24" rx="6" fill="var(--code-bg)"/>`);
+  parts.push(`<text x="210" y="320" text-anchor="middle" font-size="9.5" font-family="monospace" fill="var(--code-text)">${esc(st.activeOp || "")}</text>`);
+
+  svg.innerHTML = parts.join("");
+
+  svg.querySelectorAll("[data-vec]").forEach((el) => {
+    el.addEventListener("click", () => {
+      state.selectedItem = { type: "vec", key: el.dataset.vec };
+      renderDiagram();
+    });
+  });
+  svg.querySelectorAll("[data-gram]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const [r, c] = el.dataset.gram.split("-").map(Number);
+      state.selectedItem = { type: "gram", r, c };
+      renderDiagram();
+    });
+  });
+
+  const note = document.getElementById("inspect-note");
+  if (state.selectedItem?.type === "vec") {
+    const k = state.selectedItem.key;
+    note.textContent = `${k} (FP32): ${fmtVec(st[k])}`;
+  } else if (state.selectedItem?.type === "gram") {
+    const { r, c } = state.selectedItem;
+    const v = st.gram[r][c];
+    note.textContent = v === null
+      ? `Ô (q${r+1}, q${c+1}) chưa được tính ở bước này.`
+      : `Tích vô hướng q${r+1} · q${c+1} = ${v.toPrecision(7)} (chuẩn trực chuẩn: ${r === c ? "1.0" : "0.0"})`;
+  } else {
+    note.textContent = "Mẹo: Nhấn vào nút q₁/q₂/q₃ hoặc bất kỳ ô nào trong QᵀQ để xem tọa độ float32 và tích vô hướng.";
+  }
+}
+
+function renderCommon() {
+  const modes = LAB_DATA.modes || [];
+  const steps = currentSteps();
+  const st = currentStep();
+
+  document.getElementById("lab-title").textContent = LAB_DATA.title || "";
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle || "";
+
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes.map((m, i) =>
+    `<button type="button" class="mode-btn${i === state.modeIdx ? " active" : ""}" data-mode="${i}">${esc(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.mode);
+      state.stepIdx = 0;
+      state.selectedItem = null;
+      renderAll();
+    });
+  });
+
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+
+  document.getElementById("step-heading").textContent = st.title || "";
+  document.getElementById("step-exp").textContent = st.explanation || "";
+
+  const banner = document.getElementById("alert-banner");
+  if (st.alertBanner) {
+    banner.hidden = false;
+    banner.textContent = st.alertBanner;
+  } else {
+    banner.hidden = true;
+    banner.textContent = "";
+  }
+
+  const tbody = document.getElementById("state-tbody");
+  const rows = Array.isArray(st.tableRows) ? st.tableRows : [];
+  tbody.innerHTML = rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
+}
+
+function renderAll() {
+  renderCommon();
+  renderDiagram();
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      state.selectedItem = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      state.selectedItem = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    state.selectedItem = null;
+    renderAll();
+  });
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

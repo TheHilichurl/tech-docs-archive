@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Khung Ngăn xếp example3.c & Dịch chuyển RET</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-kicker {
+  margin: 0 0 3px 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover { border-color: var(--accent); }
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+
+.mode-note {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.asm-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">PHRACK #49 · CHƯƠNG 1 · STACK FRAME & RET ARITHMETIC</p>
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepBadge"></span>
+      </div>
+      <p class="mode-note" id="modeNote"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 480 378" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="asm-pill" id="stepAsm"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thành phần / Địa chỉ</th><th>Giá trị</th><th>Diễn giải kỹ thuật</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Khung Ngăn xếp example3.c & Dịch chuyển RET (+8 vs +10 Byte)",
+  "subtitle": "Theo dõi con trỏ ret = buffer1 + 12 (8B buffer1 + 4B SFP) và phép trừ địa chỉ GDB 0x080004b2 - 0x080004a8 = 10 byte",
+  "modes": [
+    {
+      "id": "skip-10",
+      "label": "Chuẩn GDB: (*ret) += 10 (0x0a)",
+      "note": "Bỏ qua trọn vẹn addl $0xc, %esp (3B) + movl $0x1, -4(%ebp) (7B), nhảy thẳng về 0x080004b2 và in x = 0."
+    },
+    {
+      "id": "orig-8",
+      "label": "Nguyên tác +8: (*ret) += 8 (0x08)",
+      "note": "0x080004a8 + 8 = 0x080004b0 — rơi đúng 2 byte cuối (00 00) bên trong lệnh movl $0x1, -4(%ebp) gây sai mã lệnh!"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. main() gán x = 0 và gọi function(1, 2, 3)",
+      "explanation": "Hàm main ghi x = 0 tại [EBP_main - 4] (0xbffff7a4) rồi đẩy lần lượt 3, 2, 1 lên Stack theo chuẩn cdecl. Lệnh call tại 0x080004a3 tự động đẩy địa chỉ kế tiếp 0x080004a8 làm ô RET tại 0xbffff794.",
+      "byMode": {
+        "skip-10": {
+          "badge": "ĐẨY RET = 0x080004a8",
+          "badgeKind": "ok",
+          "eip": "0x080004a3",
+          "esp": "0xbffff794",
+          "ebp": "0xbffff7a8",
+          "retVal": "0x080004a8",
+          "asm": "0x080004a3: call 0x08000470 <function> ; push 0x080004a8",
+          "activeByteIdx": -1,
+          "jumpTarget": "",
+          "stack": [
+            {
+              "addr": "0xbffff7a4",
+              "offset": "main EBP-4",
+              "label": "int x (main)",
+              "val": "x = 0",
+              "kind": "main"
+            },
+            {
+              "addr": "0xbffff7a0",
+              "offset": "EBP+16",
+              "label": "Tham số c",
+              "val": "3 (0x00000003)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff79c",
+              "offset": "EBP+12",
+              "label": "Tham số b",
+              "val": "2 (0x00000002)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff798",
+              "offset": "EBP+8",
+              "label": "Tham số a",
+              "val": "1 (0x00000001)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff794",
+              "offset": "EBP+4",
+              "label": "RET (Saved EIP)",
+              "val": "0x080004a8 (a8 04 00 08)",
+              "kind": "ret",
+              "bytes": "a8 04 00 08"
+            },
+            {
+              "addr": "0xbffff790",
+              "offset": "EBP+0",
+              "label": "SFP (Saved EBP)",
+              "val": "0xbffff7a8",
+              "kind": "sfp"
+            },
+            {
+              "addr": "0xbffff788",
+              "offset": "EBP-8",
+              "label": "buffer1[5] → 8B",
+              "val": "căn chỉnh 2 word (8B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff77c",
+              "offset": "EBP-20",
+              "label": "buffer2[10] → 12B",
+              "val": "căn chỉnh 3 word (12B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff778",
+              "offset": "EBP-24",
+              "label": "int *ret (4B)",
+              "val": "<chưa gán>",
+              "kind": "buf"
+            }
+          ],
+          "rows": [
+            [
+              "EIP",
+              "0x080004a3",
+              "Thực thi call <function> trong main"
+            ],
+            [
+              "ESP",
+              "0xbffff794",
+              "Trỏ vào ô RET vừa đẩy (Little-Endian: a8 04 00 08)"
+            ],
+            [
+              "EBP",
+              "0xbffff7a8",
+              "Khung của main(); x = 0 nằm ở [EBP-4] = 0xbffff7a4"
+            ],
+            [
+              "RET [0xbffff794]",
+              "0x080004a8",
+              "Địa chỉ lệnh addl $0xc, %esp ngay sau call"
+            ]
+          ]
+        },
+        "orig-8": {
+          "badge": "ĐẨY RET = 0x080004a8",
+          "badgeKind": "ok",
+          "eip": "0x080004a3",
+          "esp": "0xbffff794",
+          "ebp": "0xbffff7a8",
+          "retVal": "0x080004a8",
+          "asm": "0x080004a3: call 0x08000470 <function> ; push 0x080004a8",
+          "activeByteIdx": -1,
+          "jumpTarget": "",
+          "stack": [
+            {
+              "addr": "0xbffff7a4",
+              "offset": "main EBP-4",
+              "label": "int x (main)",
+              "val": "x = 0",
+              "kind": "main"
+            },
+            {
+              "addr": "0xbffff7a0",
+              "offset": "EBP+16",
+              "label": "Tham số c",
+              "val": "3 (0x00000003)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff79c",
+              "offset": "EBP+12",
+              "label": "Tham số b",
+              "val": "2 (0x00000002)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff798",
+              "offset": "EBP+8",
+              "label": "Tham số a",
+              "val": "1 (0x00000001)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff794",
+              "offset": "EBP+4",
+              "label": "RET (Saved EIP)",
+              "val": "0x080004a8 (a8 04 00 08)",
+              "kind": "ret",
+              "bytes": "a8 04 00 08"
+            },
+            {
+              "addr": "0xbffff790",
+              "offset": "EBP+0",
+              "label": "SFP (Saved EBP)",
+              "val": "0xbffff7a8",
+              "kind": "sfp"
+            },
+            {
+              "addr": "0xbffff788",
+              "offset": "EBP-8",
+              "label": "buffer1[5] → 8B",
+              "val": "căn chỉnh 2 word (8B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff77c",
+              "offset": "EBP-20",
+              "label": "buffer2[10] → 12B",
+              "val": "căn chỉnh 3 word (12B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff778",
+              "offset": "EBP-24",
+              "label": "int *ret (4B)",
+              "val": "<chưa gán>",
+              "kind": "buf"
+            }
+          ],
+          "rows": [
+            [
+              "EIP",
+              "0x080004a3",
+              "Thực thi call <function> trong main"
+            ],
+            [
+              "ESP",
+              "0xbffff794",
+              "Trỏ vào ô RET vừa đẩy (Little-Endian: a8 04 00 08)"
+            ],
+            [
+              "EBP",
+              "0xbffff7a8",
+              "Khung của main(); x = 0 nằm ở [EBP-4] = 0xbffff7a4"
+            ],
+            [
+              "RET [0xbffff794]",
+              "0x080004a8",
+              "Địa chỉ lệnh addl $0xc, %esp ngay sau call"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "2. Prolog cấp phát khung & Căn chỉnh Word 4-Byte",
+      "explanation": "Prolog của function đẩy SFP (0xbffff7a8) xuống 0xbffff790, đặt EBP = 0xbffff790 và dành vùng biến cục bộ. Trên x86 32-bit, buffer1[5] được làm tròn lên 8 byte (EBP-8) còn buffer2[10] tròn lên 12 byte (EBP-20).",
+      "byMode": {
+        "skip-10": {
+          "badge": "CĂN CHỈNH 4-BYTE",
+          "badgeKind": "ok",
+          "eip": "0x08000476",
+          "esp": "0xbffff778",
+          "ebp": "0xbffff790",
+          "retVal": "0x080004a8",
+          "asm": "pushl %ebp; movl %esp, %ebp; subl $24, %esp ; buffer1=8B, buffer2=12B",
+          "activeByteIdx": -1,
+          "jumpTarget": "",
+          "stack": [
+            {
+              "addr": "0xbffff7a4",
+              "offset": "main EBP-4",
+              "label": "int x (main)",
+              "val": "x = 0",
+              "kind": "main"
+            },
+            {
+              "addr": "0xbffff7a0",
+              "offset": "EBP+16",
+              "label": "Tham số c",
+              "val": "3 (0x00000003)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff79c",
+              "offset": "EBP+12",
+              "label": "Tham số b",
+              "val": "2 (0x00000002)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff798",
+              "offset": "EBP+8",
+              "label": "Tham số a",
+              "val": "1 (0x00000001)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff794",
+              "offset": "EBP+4",
+              "label": "RET (Saved EIP)",
+              "val": "0x080004a8 (a8 04 00 08)",
+              "kind": "ret",
+              "bytes": "a8 04 00 08"
+            },
+            {
+              "addr": "0xbffff790",
+              "offset": "EBP+0",
+              "label": "SFP (Saved EBP)",
+              "val": "0xbffff7a8",
+              "kind": "sfp"
+            },
+            {
+              "addr": "0xbffff788",
+              "offset": "EBP-8",
+              "label": "buffer1[5] → 8B",
+              "val": "căn chỉnh 2 word (8B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff77c",
+              "offset": "EBP-20",
+              "label": "buffer2[10] → 12B",
+              "val": "căn chỉnh 3 word (12B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff778",
+              "offset": "EBP-24",
+              "label": "int *ret (4B)",
+              "val": "<chưa gán>",
+              "kind": "buf"
+            }
+          ],
+          "rows": [
+            [
+              "EBP (function)",
+              "0xbffff790",
+              "Mốc khung mới: [EBP+0]=SFP, [EBP+4]=RET"
+            ],
+            [
+              "buffer1[5]",
+              "0xbffff788 (EBP-8)",
+              "Chiếm 8 byte (ceil(5/4)*4), không phải 5 byte!"
+            ],
+            [
+              "buffer2[10]",
+              "0xbffff77c (EBP-20)",
+              "Chiếm 12 byte (ceil(10/4)*4)"
+            ],
+            [
+              "Khoảng cách tới RET",
+              "8B + 4B = 12 byte",
+              "buffer1 (8B) + SFP (4B) = 12 byte tới EBP+4"
+            ]
+          ]
+        },
+        "orig-8": {
+          "badge": "CĂN CHỈNH 4-BYTE",
+          "badgeKind": "ok",
+          "eip": "0x08000476",
+          "esp": "0xbffff778",
+          "ebp": "0xbffff790",
+          "retVal": "0x080004a8",
+          "asm": "pushl %ebp; movl %esp, %ebp; subl $24, %esp ; buffer1=8B, buffer2=12B",
+          "activeByteIdx": -1,
+          "jumpTarget": "",
+          "stack": [
+            {
+              "addr": "0xbffff7a4",
+              "offset": "main EBP-4",
+              "label": "int x (main)",
+              "val": "x = 0",
+              "kind": "main"
+            },
+            {
+              "addr": "0xbffff7a0",
+              "offset": "EBP+16",
+              "label": "Tham số c",
+              "val": "3 (0x00000003)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff79c",
+              "offset": "EBP+12",
+              "label": "Tham số b",
+              "val": "2 (0x00000002)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff798",
+              "offset": "EBP+8",
+              "label": "Tham số a",
+              "val": "1 (0x00000001)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff794",
+              "offset": "EBP+4",
+              "label": "RET (Saved EIP)",
+              "val": "0x080004a8 (a8 04 00 08)",
+              "kind": "ret",
+              "bytes": "a8 04 00 08"
+            },
+            {
+              "addr": "0xbffff790",
+              "offset": "EBP+0",
+              "label": "SFP (Saved EBP)",
+              "val": "0xbffff7a8",
+              "kind": "sfp"
+            },
+            {
+              "addr": "0xbffff788",
+              "offset": "EBP-8",
+              "label": "buffer1[5] → 8B",
+              "val": "căn chỉnh 2 word (8B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff77c",
+              "offset": "EBP-20",
+              "label": "buffer2[10] → 12B",
+              "val": "căn chỉnh 3 word (12B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff778",
+              "offset": "EBP-24",
+              "label": "int *ret (4B)",
+              "val": "<chưa gán>",
+              "kind": "buf"
+            }
+          ],
+          "rows": [
+            [
+              "EBP (function)",
+              "0xbffff790",
+              "Mốc khung mới: [EBP+0]=SFP, [EBP+4]=RET"
+            ],
+            [
+              "buffer1[5]",
+              "0xbffff788 (EBP-8)",
+              "Chiếm 8 byte (ceil(5/4)*4), không phải 5 byte!"
+            ],
+            [
+              "buffer2[10]",
+              "0xbffff77c (EBP-20)",
+              "Chiếm 12 byte (ceil(10/4)*4)"
+            ],
+            [
+              "Khoảng cách tới RET",
+              "8B + 4B = 12 byte",
+              "buffer1 (8B) + SFP (4B) = 12 byte tới EBP+4"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "3. Phép cộng Con trỏ ret = buffer1 + 12",
+      "explanation": "Vì buffer1 mang kiểu char * (bước nhảy 1 byte), biểu thức buffer1 + 12 cộng đúng 12 byte lên địa chỉ cao hơn: 0xbffff788 + 0x0c = 0xbffff794. Con trỏ int *ret lúc này trỏ thẳng vào 4 byte của ô RET (EBP + 4).",
+      "byMode": {
+        "skip-10": {
+          "badge": "ret -> [0xbffff794]",
+          "badgeKind": "warn",
+          "eip": "0x0800047c",
+          "esp": "0xbffff778",
+          "ebp": "0xbffff790",
+          "retVal": "0x080004a8",
+          "asm": "ret = buffer1 + 12; // 0xbffff788 + 12 = 0xbffff794 (EBP + 4)",
+          "activeByteIdx": -1,
+          "jumpTarget": "",
+          "stack": [
+            {
+              "addr": "0xbffff7a4",
+              "offset": "main EBP-4",
+              "label": "int x (main)",
+              "val": "x = 0",
+              "kind": "main"
+            },
+            {
+              "addr": "0xbffff7a0",
+              "offset": "EBP+16",
+              "label": "Tham số c",
+              "val": "3 (0x00000003)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff79c",
+              "offset": "EBP+12",
+              "label": "Tham số b",
+              "val": "2 (0x00000002)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff798",
+              "offset": "EBP+8",
+              "label": "Tham số a",
+              "val": "1 (0x00000001)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff794",
+              "offset": "EBP+4",
+              "label": "RET (Saved EIP)",
+              "val": "0x080004a8 (a8 04 00 08)",
+              "kind": "ret",
+              "bytes": "a8 04 00 08"
+            },
+            {
+              "addr": "0xbffff790",
+              "offset": "EBP+0",
+              "label": "SFP (Saved EBP)",
+              "val": "0xbffff7a8",
+              "kind": "sfp"
+            },
+            {
+              "addr": "0xbffff788",
+              "offset": "EBP-8",
+              "label": "buffer1[5] → 8B",
+              "val": "căn chỉnh 2 word (8B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff77c",
+              "offset": "EBP-20",
+              "label": "buffer2[10] → 12B",
+              "val": "căn chỉnh 3 word (12B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff778",
+              "offset": "EBP-24",
+              "label": "int *ret (4B)",
+              "val": "0xbffff794",
+              "kind": "ptr"
+            }
+          ],
+          "rows": [
+            [
+              "buffer1 (char *)",
+              "0xbffff788",
+              "Địa chỉ gốc tại EBP - 8"
+            ],
+            [
+              "buffer1 + 12",
+              "0xbffff788 + 0x0c",
+              "Bước nhảy 12 × sizeof(char) = +12 byte"
+            ],
+            [
+              "int *ret",
+              "0xbffff794",
+              "Trỏ chính xác tới ô RET tại EBP + 4"
+            ],
+            [
+              "*ret hiện tại",
+              "0x080004a8",
+              "Little-Endian trên RAM: a8 04 00 08"
+            ]
+          ]
+        },
+        "orig-8": {
+          "badge": "ret -> [0xbffff794]",
+          "badgeKind": "warn",
+          "eip": "0x0800047c",
+          "esp": "0xbffff778",
+          "ebp": "0xbffff790",
+          "retVal": "0x080004a8",
+          "asm": "ret = buffer1 + 12; // 0xbffff788 + 12 = 0xbffff794 (EBP + 4)",
+          "activeByteIdx": -1,
+          "jumpTarget": "",
+          "stack": [
+            {
+              "addr": "0xbffff7a4",
+              "offset": "main EBP-4",
+              "label": "int x (main)",
+              "val": "x = 0",
+              "kind": "main"
+            },
+            {
+              "addr": "0xbffff7a0",
+              "offset": "EBP+16",
+              "label": "Tham số c",
+              "val": "3 (0x00000003)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff79c",
+              "offset": "EBP+12",
+              "label": "Tham số b",
+              "val": "2 (0x00000002)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff798",
+              "offset": "EBP+8",
+              "label": "Tham số a",
+              "val": "1 (0x00000001)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff794",
+              "offset": "EBP+4",
+              "label": "RET (Saved EIP)",
+              "val": "0x080004a8 (a8 04 00 08)",
+              "kind": "ret",
+              "bytes": "a8 04 00 08"
+            },
+            {
+              "addr": "0xbffff790",
+              "offset": "EBP+0",
+              "label": "SFP (Saved EBP)",
+              "val": "0xbffff7a8",
+              "kind": "sfp"
+            },
+            {
+              "addr": "0xbffff788",
+              "offset": "EBP-8",
+              "label": "buffer1[5] → 8B",
+              "val": "căn chỉnh 2 word (8B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff77c",
+              "offset": "EBP-20",
+              "label": "buffer2[10] → 12B",
+              "val": "căn chỉnh 3 word (12B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff778",
+              "offset": "EBP-24",
+              "label": "int *ret (4B)",
+              "val": "0xbffff794",
+              "kind": "ptr"
+            }
+          ],
+          "rows": [
+            [
+              "buffer1 (char *)",
+              "0xbffff788",
+              "Địa chỉ gốc tại EBP - 8"
+            ],
+            [
+              "buffer1 + 12",
+              "0xbffff788 + 0x0c",
+              "Bước nhảy 12 × sizeof(char) = +12 byte"
+            ],
+            [
+              "int *ret",
+              "0xbffff794",
+              "Trỏ chính xác tới ô RET tại EBP + 4"
+            ],
+            [
+              "*ret hiện tại",
+              "0x080004a8",
+              "Little-Endian trên RAM: a8 04 00 08"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "4. Ghi đè Ô RET: (*ret) += offset",
+      "explanation": "Lệnh (*ret) += offset sửa trực tiếp 4 byte tại 0xbffff794 trước khi hàm kết thúc. Phép trừ GDB 0x080004b2 - 0x080004a8 cho thấy khoảng cách thật là 0x0a (10 byte) chứ không phải 8 byte như ước lượng gốc.",
+      "byMode": {
+        "skip-10": {
+          "badge": "RET: 0x...4a8 → 0x...4b2",
+          "badgeKind": "ok",
+          "eip": "0x08000483",
+          "esp": "0xbffff778",
+          "ebp": "0xbffff790",
+          "retVal": "0x080004b2",
+          "asm": "(*ret) += 10; // 0x080004a8 + 0x0a = 0x080004b2 (khớp ranh giới lệnh)",
+          "activeByteIdx": 10,
+          "jumpTarget": "0x080004b2",
+          "stack": [
+            {
+              "addr": "0xbffff7a4",
+              "offset": "main EBP-4",
+              "label": "int x (main)",
+              "val": "x = 0",
+              "kind": "main"
+            },
+            {
+              "addr": "0xbffff7a0",
+              "offset": "EBP+16",
+              "label": "Tham số c",
+              "val": "3 (0x00000003)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff79c",
+              "offset": "EBP+12",
+              "label": "Tham số b",
+              "val": "2 (0x00000002)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff798",
+              "offset": "EBP+8",
+              "label": "Tham số a",
+              "val": "1 (0x00000001)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff794",
+              "offset": "EBP+4",
+              "label": "RET (Saved EIP)",
+              "val": "0x080004b2 (+10B: b2 04 00 08)",
+              "kind": "ok",
+              "bytes": "b2 04 00 08"
+            },
+            {
+              "addr": "0xbffff790",
+              "offset": "EBP+0",
+              "label": "SFP (Saved EBP)",
+              "val": "0xbffff7a8",
+              "kind": "sfp"
+            },
+            {
+              "addr": "0xbffff788",
+              "offset": "EBP-8",
+              "label": "buffer1[5] → 8B",
+              "val": "căn chỉnh 2 word (8B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff77c",
+              "offset": "EBP-20",
+              "label": "buffer2[10] → 12B",
+              "val": "căn chỉnh 3 word (12B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff778",
+              "offset": "EBP-24",
+              "label": "int *ret (4B)",
+              "val": "0xbffff794",
+              "kind": "ptr"
+            }
+          ],
+          "rows": [
+            [
+              "RET cũ",
+              "0x080004a8",
+              "a8 04 00 08 (lệnh addl $0xc, %esp)"
+            ],
+            [
+              "Phép cộng (+10 B)",
+              "0x080004a8 + 0x0a",
+              "3B (addl $0xc,%esp) + 7B (movl $0x1,-4(%ebp))"
+            ],
+            [
+              "RET mới",
+              "0x080004b2",
+              "b2 04 00 08 — trỏ đầu lệnh movl -4(%ebp), %eax"
+            ],
+            [
+              "Trạng thái giải mã",
+              "HỢP LỆ",
+              "Nhảy đúng ranh giới chỉ thị x86"
+            ]
+          ]
+        },
+        "orig-8": {
+          "badge": "RET: 0x...4a8 → 0x...4b0 (LỆCH!)",
+          "badgeKind": "err",
+          "eip": "0x08000483",
+          "esp": "0xbffff778",
+          "ebp": "0xbffff790",
+          "retVal": "0x080004b0",
+          "asm": "(*ret) += 8; // 0x080004a8 + 0x08 = 0x080004b0 (GIỮA lệnh 7-byte!)",
+          "activeByteIdx": 8,
+          "jumpTarget": "0x080004b0",
+          "stack": [
+            {
+              "addr": "0xbffff7a4",
+              "offset": "main EBP-4",
+              "label": "int x (main)",
+              "val": "x = 0",
+              "kind": "main"
+            },
+            {
+              "addr": "0xbffff7a0",
+              "offset": "EBP+16",
+              "label": "Tham số c",
+              "val": "3 (0x00000003)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff79c",
+              "offset": "EBP+12",
+              "label": "Tham số b",
+              "val": "2 (0x00000002)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff798",
+              "offset": "EBP+8",
+              "label": "Tham số a",
+              "val": "1 (0x00000001)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff794",
+              "offset": "EBP+4",
+              "label": "RET (Saved EIP)",
+              "val": "0x080004b0 (+8B: b0 04 00 08)",
+              "kind": "err",
+              "bytes": "b0 04 00 08"
+            },
+            {
+              "addr": "0xbffff790",
+              "offset": "EBP+0",
+              "label": "SFP (Saved EBP)",
+              "val": "0xbffff7a8",
+              "kind": "sfp"
+            },
+            {
+              "addr": "0xbffff788",
+              "offset": "EBP-8",
+              "label": "buffer1[5] → 8B",
+              "val": "căn chỉnh 2 word (8B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff77c",
+              "offset": "EBP-20",
+              "label": "buffer2[10] → 12B",
+              "val": "căn chỉnh 3 word (12B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff778",
+              "offset": "EBP-24",
+              "label": "int *ret (4B)",
+              "val": "0xbffff794",
+              "kind": "ptr"
+            }
+          ],
+          "rows": [
+            [
+              "RET cũ",
+              "0x080004a8",
+              "a8 04 00 08 (lệnh addl $0xc, %esp)"
+            ],
+            [
+              "Phép cộng (+8 B)",
+              "0x080004a8 + 0x08",
+              "Bỏ qua 3B addl + 5B đầu của movl $0x1"
+            ],
+            [
+              "RET mới",
+              "0x080004b0",
+              "b0 04 00 08 — rơi vào 2 byte cuối 00 00 của movl!"
+            ],
+            [
+              "Trạng thái giải mã",
+              "LỆCH RANH GIỚI",
+              "00 00 được giải mã thành addb %al, (%eax)!"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "5. leave; ret & Điều hướng Luồng thực thi",
+      "explanation": "Lệnh leave thu hồi khung function và khôi phục EBP = 0xbffff7a8, sau đó ret bật giá trị mới từ 0xbffff794 vào thanh ghi EIP. Với +10 byte, CPU nhảy qua x = 1 để in ra 0; với +8 byte trên đúng bản GDB này, CPU giải mã sai byte giữa lệnh.",
+      "byMode": {
+        "skip-10": {
+          "badge": "IN RA: x = 0 (NHẢY THÀNH CÔNG)",
+          "badgeKind": "ok",
+          "eip": "0x080004b2",
+          "esp": "0xbffff798",
+          "ebp": "0xbffff7a8",
+          "retVal": "0x080004b2",
+          "asm": "ret -> EIP = 0x080004b2 (movl -4(%ebp), %eax) ; bỏ qua x=1 -> printf 0",
+          "activeByteIdx": 10,
+          "jumpTarget": "0x080004b2",
+          "stack": [
+            {
+              "addr": "0xbffff7a4",
+              "offset": "main EBP-4",
+              "label": "int x (main)",
+              "val": "x = 0",
+              "kind": "main"
+            },
+            {
+              "addr": "0xbffff7a0",
+              "offset": "EBP+16",
+              "label": "Tham số c",
+              "val": "3 (0x00000003)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff79c",
+              "offset": "EBP+12",
+              "label": "Tham số b",
+              "val": "2 (0x00000002)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff798",
+              "offset": "EBP+8",
+              "label": "Tham số a",
+              "val": "1 (0x00000001)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff794",
+              "offset": "EBP+4",
+              "label": "RET (Saved EIP)",
+              "val": "0x080004b2 (+10B: b2 04 00 08)",
+              "kind": "ok",
+              "bytes": "b2 04 00 08"
+            },
+            {
+              "addr": "0xbffff790",
+              "offset": "EBP+0",
+              "label": "SFP (Saved EBP)",
+              "val": "0xbffff7a8",
+              "kind": "sfp"
+            },
+            {
+              "addr": "0xbffff788",
+              "offset": "EBP-8",
+              "label": "buffer1[5] → 8B",
+              "val": "căn chỉnh 2 word (8B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff77c",
+              "offset": "EBP-20",
+              "label": "buffer2[10] → 12B",
+              "val": "căn chỉnh 3 word (12B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff778",
+              "offset": "EBP-24",
+              "label": "int *ret (4B)",
+              "val": "0xbffff794",
+              "kind": "ptr"
+            }
+          ],
+          "rows": [
+            [
+              "EIP sau ret",
+              "0x080004b2",
+              "Bỏ qua hoàn toàn movl $0x1, -4(%ebp)"
+            ],
+            [
+              "ESP sau ret",
+              "0xbffff798",
+              "Lệch 12B vì bỏ qua addl $0xc,%esp, main vẫn an toàn"
+            ],
+            [
+              "EBP (main)",
+              "0xbffff7a8",
+              "Đọc đúng x = 0 tại [EBP-4]; cuối main mov %ebp,%esp sửa ESP"
+            ],
+            [
+              "Kết quả xuất",
+              "0",
+              "Luồng điều khiển bị bẻ lái thành công"
+            ]
+          ]
+        },
+        "orig-8": {
+          "badge": "CRASH / SAI MÃ LỆNH TẠI 0x080004b0",
+          "badgeKind": "err",
+          "eip": "0x080004b0",
+          "esp": "0xbffff798",
+          "ebp": "0xbffff7a8",
+          "retVal": "0x080004b0",
+          "asm": "ret -> EIP = 0x080004b0 ; CPU đọc byte '00 00' = addb %al, (%eax) -> SIGSEGV",
+          "activeByteIdx": 8,
+          "jumpTarget": "0x080004b0",
+          "stack": [
+            {
+              "addr": "0xbffff7a4",
+              "offset": "main EBP-4",
+              "label": "int x (main)",
+              "val": "x = 0",
+              "kind": "main"
+            },
+            {
+              "addr": "0xbffff7a0",
+              "offset": "EBP+16",
+              "label": "Tham số c",
+              "val": "3 (0x00000003)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff79c",
+              "offset": "EBP+12",
+              "label": "Tham số b",
+              "val": "2 (0x00000002)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff798",
+              "offset": "EBP+8",
+              "label": "Tham số a",
+              "val": "1 (0x00000001)",
+              "kind": "arg"
+            },
+            {
+              "addr": "0xbffff794",
+              "offset": "EBP+4",
+              "label": "RET (Saved EIP)",
+              "val": "0x080004b0 (+8B: b0 04 00 08)",
+              "kind": "err",
+              "bytes": "b0 04 00 08"
+            },
+            {
+              "addr": "0xbffff790",
+              "offset": "EBP+0",
+              "label": "SFP (Saved EBP)",
+              "val": "0xbffff7a8",
+              "kind": "sfp"
+            },
+            {
+              "addr": "0xbffff788",
+              "offset": "EBP-8",
+              "label": "buffer1[5] → 8B",
+              "val": "căn chỉnh 2 word (8B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff77c",
+              "offset": "EBP-20",
+              "label": "buffer2[10] → 12B",
+              "val": "căn chỉnh 3 word (12B)",
+              "kind": "buf"
+            },
+            {
+              "addr": "0xbffff778",
+              "offset": "EBP-24",
+              "label": "int *ret (4B)",
+              "val": "0xbffff794",
+              "kind": "ptr"
+            }
+          ],
+          "rows": [
+            [
+              "EIP sau ret",
+              "0x080004b0",
+              "Nằm giữa lệnh c7 45 fc 01 00 [00 00]"
+            ],
+            [
+              "Byte giải mã",
+              "00 00 ...",
+              "Opcode 00 00 = addb %al, (%eax)"
+            ],
+            [
+              "Biến x [EBP-4]",
+              "0 (chưa chạy hết movl)",
+              "CPU chưa kịp nạp printf thì đã giải mã lệch"
+            ],
+            [
+              "Hệ quả thực tế",
+              "SIGSEGV (lỗi địa chỉ)",
+              "Chứng minh +8 trong bài gốc là cho bản biên dịch khác"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function renderLabSpecific(mode, baseStep, st) {
+  const svg = document.getElementById("diagram");
+  const stepNum = baseStep.step;
+  const isErr = st.badgeKind === "err";
+  const isOk = st.badgeKind === "ok";
+  const stateColor = isErr ? "var(--err)" : (isOk ? "var(--ok)" : "var(--warn)");
+
+  const kindStyles = {
+    main: { fill: "var(--surface)", stroke: "var(--border)", tag: "var(--muted)" },
+    arg:  { fill: "var(--surface-alt)", stroke: "var(--border)", tag: "var(--muted)" },
+    ret:  { fill: "var(--warn-bg)", stroke: "var(--warn)", tag: "var(--warn)" },
+    sfp:  { fill: "var(--info-bg)", stroke: "var(--info)", tag: "var(--info)" },
+    buf:  { fill: "var(--surface)", stroke: "var(--border)", tag: "var(--muted)" },
+    ptr:  { fill: "var(--warn-bg)", stroke: "var(--accent)", tag: "var(--accent)" },
+    ok:   { fill: "var(--ok-bg)", stroke: "var(--ok)", tag: "var(--ok)" },
+    err:  { fill: "var(--err-bg)", stroke: "var(--err)", tag: "var(--err)" }
+  };
+
+  let out = "";
+  out += `<rect x="8" y="8" width="464" height="32" rx="7" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="18" y="28" font-size="11" font-weight="700" fill="var(--text)">NGĂN XẾP x86 (Cao → Thấp)</text>`;
+  out += `<text x="462" y="28" font-size="11" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${stateColor}">EIP = ${escHtml(st.eip)}</text>`;
+
+  const startY = 48;
+  const rowH = 31;
+  const gap = 5;
+  (st.stack || []).forEach((cell, idx) => {
+    const y = startY + idx * (rowH + gap);
+    const ks = kindStyles[cell.kind] || kindStyles.buf;
+    const isRetRow = idx === 4;
+    const isSfpRow = idx === 5;
+    const isPtrRow = idx === 8;
+
+    // Left pointer tags without overlapping each other
+    if (stepNum === 1 && isRetRow) {
+      out += `<text x="8" y="${y + 19}" font-size="9.5" font-weight="800" font-family="var(--font-mono)" fill="var(--warn)">ESP→</text>`;
+    } else if (stepNum >= 2 && stepNum <= 4) {
+      if (isSfpRow) out += `<text x="8" y="${y + 19}" font-size="9.5" font-weight="800" font-family="var(--font-mono)" fill="var(--info)">EBP→</text>`;
+      if (isPtrRow) out += `<text x="8" y="${y + 19}" font-size="9.5" font-weight="800" font-family="var(--font-mono)" fill="var(--accent)">ESP→</text>`;
+    } else if (stepNum === 5 && idx === 3) {
+      out += `<text x="8" y="${y + 19}" font-size="9.5" font-weight="800" font-family="var(--font-mono)" fill="${stateColor}">ESP→</text>`;
+    }
+
+    out += `<rect x="44" y="${y}" width="234" height="${rowH}" rx="6" fill="${ks.fill}" stroke="${ks.stroke}" stroke-width="${isRetRow ? 2 : 1.1}"/>`;
+    out += `<text x="52" y="${y + 12}" font-size="8.8" font-family="var(--font-mono)" fill="var(--muted)">${escHtml(cell.addr)} (${escHtml(cell.offset)})</text>`;
+    out += `<text x="52" y="${y + 25}" font-size="10.2" font-weight="700" fill="var(--text)">${escHtml(cell.label)}</text>`;
+    const shortVal = isRetRow ? escHtml(st.retVal) : (cell.offset === "EBP-8" ? "8B" : (cell.offset === "EBP-20" ? "12B" : (cell.offset === "EBP-24" ? (stepNum >= 3 ? "-> RET" : "?") : escHtml(cell.val))));
+    out += `<text x="272" y="${y + 24}" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${ks.tag}">${shortVal}</text>`;
+  });
+
+  // Pointer curve from buffer1 + 12 (row 6 -> row 4)
+  if (stepNum >= 3) {
+    const yBuf1 = startY + 6 * (rowH + gap) + 15;
+    const yRet = startY + 4 * (rowH + gap) + 15;
+    out += `<path d="M 278 ${yBuf1} C 288 ${yBuf1}, 288 ${yRet}, 280 ${yRet}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 2"/>`;
+    out += `<polygon points="280,${yRet} 285,${yRet - 3.5} 285,${yRet + 3.5}" fill="var(--accent)"/>`;
+  }
+
+  // Right Top Card: Little-Endian 4 bytes of RET
+  out += `<rect x="290" y="48" width="182" height="106" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="381" y="66" font-size="10" font-weight="700" text-anchor="middle" fill="var(--muted)">Ô RET LITTLE-ENDIAN (4B)</text>`;
+  out += `<text x="381" y="81" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${stateColor}">[0xbffff794] = ${escHtml(st.retVal)}</text>`;
+
+  const retRow = (st.stack || [])[4] || {};
+  const bytes = (retRow.bytes || "a8 04 00 08").split(" ");
+  bytes.forEach((b, bi) => {
+    const bx = 300 + bi * 41;
+    const changed = stepNum >= 4 && bi === 0;
+    const bFill = changed ? (isErr ? "var(--err-bg)" : "var(--ok-bg)") : "var(--surface-alt)";
+    const bStroke = changed ? stateColor : "var(--border)";
+    out += `<rect x="${bx}" y="92" width="37" height="36" rx="5" fill="${bFill}" stroke="${bStroke}" stroke-width="${changed ? 2 : 1}"/>`;
+    out += `<text x="${bx + 18.5}" y="114" font-size="12" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="${changed ? stateColor : "var(--text)"}">${escHtml(b)}</text>`;
+    out += `<text x="${bx + 18.5}" y="142" font-size="8.5" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">+${bi}</text>`;
+  });
+
+  // Right Bottom Card: Machine code in main() around 0x080004a8 .. 0x080004b2
+  out += `<rect x="290" y="162" width="182" height="205" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="381" y="180" font-size="10" font-weight="700" text-anchor="middle" fill="var(--muted)">MÃ MÁY main() (GDB)</text>`;
+
+  const codeRows = [
+    { addr: "0x...4a8", len: "3B", bytes: "83 c4 0c", ins: "addl $0xc,%esp", y: 192, hit: stepNum <= 3 },
+    { addr: "0x...4ab", len: "5B", bytes: "c7 45 fc 01 00", ins: "movl $1,-4(%ebp)", y: 238, hit: false },
+    { addr: "0x...4b0", len: "2B", bytes: "00 00 (đuôi!)", ins: "addb %al,(%eax)?", y: 280, hit: stepNum >= 4 && mode.id === "orig-8" },
+    { addr: "0x...4b2", len: "3B", bytes: "8b 45 fc", ins: "movl -4(%ebp),%eax", y: 322, hit: stepNum >= 4 && mode.id === "skip-10" }
+  ];
+
+  codeRows.forEach((cr) => {
+    let fill = "var(--surface-alt)";
+    let stroke = "var(--border)";
+    let txtColor = "var(--text)";
+    if (cr.hit) {
+      fill = stepNum <= 3 ? "var(--warn-bg)" : (mode.id === "skip-10" ? "var(--ok-bg)" : "var(--err-bg)");
+      stroke = stepNum <= 3 ? "var(--warn)" : (mode.id === "skip-10" ? "var(--ok)" : "var(--err)");
+      txtColor = stroke;
+    }
+    out += `<rect x="298" y="${cr.y}" width="166" height="36" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${cr.hit ? 1.8 : 1}"/>`;
+    out += `<text x="304" y="${cr.y + 13}" font-size="8.8" font-weight="700" font-family="var(--font-mono)" fill="${txtColor}">${cr.addr} (${cr.len})</text>`;
+    out += `<text x="458" y="${cr.y + 13}" font-size="8.8" font-family="var(--font-mono)" text-anchor="end" fill="var(--muted)">${cr.bytes}</text>`;
+    out += `<text x="304" y="${cr.y + 28}" font-size="9.2" font-family="var(--font-mono)" fill="var(--text)">${cr.ins}</text>`;
+  });
+
+  svg.innerHTML = out;
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.14)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function renderShell() {
+  const mode = LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+  const steps = LAB_DATA.steps;
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const baseStep = steps[state.stepIdx];
+  const st = (baseStep.byMode && baseStep.byMode[mode.id]) || {};
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      renderShell();
+    });
+  });
+
+  document.getElementById("modeNote").textContent = mode.note;
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = baseStep.title;
+  document.getElementById("stepExplain").textContent = baseStep.explanation;
+  document.getElementById("stepAsm").textContent = st.asm || "";
+
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.label;
+  modeBadge.className = "badge";
+
+  const stBadge = document.getElementById("stepBadge");
+  stBadge.textContent = st.badge || "";
+  stBadge.className = "badge " + (st.badgeKind || "ok");
+
+  renderLabSpecific(mode, baseStep, st);
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = (st.rows || []).map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r[0])}</strong></td><td class="mono">${escHtml(r[1])}</td><td>${escHtml(r[2])}</td></tr>`
+  ).join("");
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

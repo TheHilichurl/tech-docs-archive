@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>C Virtual Stack Frame (lua_State), Bẫy UAF &amp; Multi-VM Sandbox</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 9px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">LUA 5.4 & LUAU · C STACK ABI & SANDBOX LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 336" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+      <code class="code-pill" id="explain-code"></code>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Địa chỉ</th><th>Ký hiệu / Vai trò</th><th>Giá trị / Trạng thái</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "C Virtual Stack Frame (lua_State), Bẫy UAF & Multi-VM Sandbox",
+  "subtitle": "Theo dõi CallInfo->func, chỉ số kép +1/-2, neo TString khỏi GC, trần LUA_MINSTACK=20 và cô lập Actor Multi-VM.",
+  "modes": [
+    {
+      "id": "safe_abi",
+      "label": "Chuẩn C API & Multi-VM Isolation",
+      "note": "Giữ chuỗi được neo trên stack cho tới return 1, dùng lua_checkstack(L, n) khi đẩy >20 giá trị và cô lập Actor qua SharedTable."
+    },
+    {
+      "id": "uaf_trap",
+      "label": "Bẫy Lỗi: Pop sớm (UAF) & Tràn Stack",
+      "note": "Gọi lua_pop(L, 1) trước khi đọc xong con trỏ lua_tolstring làm GC thu hồi TString gây Use-After-Free và tràn LUA_MINSTACK."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Thiết lập CallInfo->func khi gọi ctx:feed(\"hello\")",
+      "explanation": "Khi Lua gọi phương thức C l_crc_feed, VM đặt CallInfo->func tại slot[4] và đẩy lần lượt self (userdata) cùng chuỗi \"hello\" lên ngay phía trên. Mọi chỉ số dương/âm trong C API đều dịch tương đối trong cửa sổ [ci->func+1 .. L->top-1].",
+      "byMode": {
+        "safe_abi": {
+          "title": "Khung gọi l_crc_feed: ci->func=slot[4], L->top=slot[7]",
+          "explanation": "Slot[4] (0x55B02040) là hàm C l_crc_feed, slot[5] (+1/-2) là CrcCtx* userdata và slot[6] (+2/-1) là TString \"hello\" tại 0x55B08A00. VM bảo đảm sẵn tối thiểu LUA_MINSTACK = 20 slot trống từ slot[5] tới stack_last (0x55B02190).",
+          "phase": "call_enter",
+          "topSlot": 7,
+          "minStackSlot": 25,
+          "strAlive": true,
+          "uafDanger": false,
+          "sandboxView": false,
+          "slots": [
+            {
+              "slot": 4,
+              "addr": "0x55B02040",
+              "pos": "func",
+              "neg": "—",
+              "val": "C fn: l_crc_feed",
+              "tag": "ci->func",
+              "kind": "func"
+            },
+            {
+              "slot": 5,
+              "addr": "0x55B02050",
+              "pos": "+1",
+              "neg": "-2",
+              "val": "userdata CrcCtx*",
+              "tag": "pinned",
+              "kind": "arg"
+            },
+            {
+              "slot": 6,
+              "addr": "0x55B02060",
+              "pos": "+2",
+              "neg": "-1",
+              "val": "\"hello\" @ 0x55B08A00",
+              "tag": "pinned",
+              "kind": "str"
+            },
+            {
+              "slot": 7,
+              "addr": "0x55B02070",
+              "pos": "top",
+              "neg": "—",
+              "val": "(trống — L->top)",
+              "tag": "free",
+              "kind": "top"
+            }
+          ],
+          "code": "ci->func=0x55B02040 | arg1(+1/-2)=CrcCtx* | arg2(+2/-1)=\"hello\" | LUA_MINSTACK=20 (tới 0x55B02190)",
+          "table": [
+            [
+              "CallInfo->func",
+              "0x55B02040 (slot[4])",
+              "Gốc tính chỉ số dương (+1, +2, ...)"
+            ],
+            [
+              "Đối số 1 (self)",
+              "0x55B02050 (+1 / -2)",
+              "Full userdata CrcCtx* (metatable acme.crc32_ctx)"
+            ],
+            [
+              "Đối số 2 (data)",
+              "0x55B02060 (+2 / -1)",
+              "TString* 0x55B08A00 (\"hello\", len=5)"
+            ],
+            [
+              "Ngưỡng LUA_MINSTACK",
+              "20 slot trống",
+              "Từ 0x55B02050 đến 0x55B02190 (an toàn trước push)"
+            ]
+          ]
+        },
+        "uaf_trap": {
+          "title": "Khung gọi ban đầu giống hệt trước khi mắc lỗi",
+          "explanation": "Ban đầu l_crc_feed nhận đủ 2 đối số hợp lệ: slot[5] (+1/-2) là CrcCtx* và slot[6] (+2/-1) đang giữ neo GC cho chuỗi \"hello\" tại 0x55B08A00. Chừng nào slot[6] nằm dưới L->top, con trỏ buffer 0x55B08A18 vẫn an toàn.",
+          "phase": "call_enter",
+          "topSlot": 7,
+          "minStackSlot": 25,
+          "strAlive": true,
+          "uafDanger": false,
+          "sandboxView": false,
+          "slots": [
+            {
+              "slot": 4,
+              "addr": "0x55B02040",
+              "pos": "func",
+              "neg": "—",
+              "val": "C fn: l_crc_feed",
+              "tag": "ci->func",
+              "kind": "func"
+            },
+            {
+              "slot": 5,
+              "addr": "0x55B02050",
+              "pos": "+1",
+              "neg": "-2",
+              "val": "userdata CrcCtx*",
+              "tag": "pinned",
+              "kind": "arg"
+            },
+            {
+              "slot": 6,
+              "addr": "0x55B02060",
+              "pos": "+2",
+              "neg": "-1",
+              "val": "\"hello\" @ 0x55B08A00",
+              "tag": "pinned",
+              "kind": "str"
+            },
+            {
+              "slot": 7,
+              "addr": "0x55B02070",
+              "pos": "top",
+              "neg": "—",
+              "val": "(trống — L->top)",
+              "tag": "free",
+              "kind": "top"
+            }
+          ],
+          "code": "ci->func=0x55B02040 | arg2(+2/-1)=\"hello\" @ 0x55B08A00 (đang được neo bởi L->top)",
+          "table": [
+            [
+              "CallInfo->func",
+              "0x55B02040 (slot[4])",
+              "Khung C function l_crc_feed"
+            ],
+            [
+              "Đối số 2 (+2/-1)",
+              "0x55B02060",
+              "Đang neo TString* 0x55B08A00 khỏi GC"
+            ],
+            [
+              "L->top hiện tại",
+              "0x55B02070 (slot[7])",
+              "Mọi slot < L->top là GC Root hợp lệ"
+            ],
+            [
+              "Trần bảo đảm sẵn",
+              "0x55B02190",
+              "Tối đa 20 slot nếu không gọi lua_checkstack"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Đọc con trỏ Zero-Copy vs Pop sớm tháo neo GC",
+      "explanation": "Hàm luaL_checklstring trả về con trỏ char* trỏ thẳng vào vùng đệm TString trên Heap Lua mà không sao chép bộ nhớ. Nếu lập trình viên giữ nguyên stack thì con trỏ an toàn, còn gọi lua_pop(L, 1) quá sớm sẽ tháo mất neo GC của chuỗi.",
+      "byMode": {
+        "safe_abi": {
+          "title": "An toàn: Zero-copy luaL_checklstring(L, 2, &len) giữ nguyên neo",
+          "explanation": "C gọi luaL_checkudata(L, 1, CRC_MT) và luaL_checklstring(L, 2, &len), nhận con trỏ data = 0x55B08A18 (len=5) trỏ thẳng vào TString 0x55B08A00. Vì không gọi lua_pop, slot[6] tiếp tục neo \"hello\" trong suốt lúc tính CRC32.",
+          "phase": "read_ptr",
+          "topSlot": 7,
+          "minStackSlot": 25,
+          "strAlive": true,
+          "uafDanger": false,
+          "sandboxView": false,
+          "slots": [
+            {
+              "slot": 4,
+              "addr": "0x55B02040",
+              "pos": "func",
+              "neg": "—",
+              "val": "C fn: l_crc_feed",
+              "tag": "ci->func",
+              "kind": "func"
+            },
+            {
+              "slot": 5,
+              "addr": "0x55B02050",
+              "pos": "+1",
+              "neg": "-2",
+              "val": "ctx* verified",
+              "tag": "pinned",
+              "kind": "arg"
+            },
+            {
+              "slot": 6,
+              "addr": "0x55B02060",
+              "pos": "+2",
+              "neg": "-1",
+              "val": "data=0x55B08A18 (len=5)",
+              "tag": "pinned",
+              "kind": "str"
+            },
+            {
+              "slot": 7,
+              "addr": "0x55B02070",
+              "pos": "top",
+              "neg": "—",
+              "val": "(trống — L->top)",
+              "tag": "free",
+              "kind": "top"
+            }
+          ],
+          "code": "const char *data = luaL_checklstring(L, 2, &len); // data = 0x55B08A18 (0 copy, slot[6] pinned)",
+          "table": [
+            [
+              "Con trỏ zero-copy",
+              "0x55B08A18",
+              "Trỏ thẳng vào TString (0x55B08A00 + 0x18)"
+            ],
+            [
+              "Độ dài len",
+              "5 bytes (\"hello\")",
+              "Không cần malloc/memcpy trung gian"
+            ],
+            [
+              "Trạng thái slot[6]",
+              "Nằm dưới L->top (0x55B02070)",
+              "GC đánh dấu sống -> con trỏ 100% hợp lệ"
+            ],
+            [
+              "Chuẩn bị tính toán",
+              "crc32_update_raw(0, data, 5)",
+              "Thực thi trên vùng nhớ còn nguyên vẹn"
+            ]
+          ]
+        },
+        "uaf_trap": {
+          "title": "Lỗi: Lấy data = lua_tolstring(L, 2) rồi gọi lua_pop(L, 1)!",
+          "explanation": "Lập trình viên lấy con trỏ data = 0x55B08A18 rồi lập tức gọi lua_pop(L, 1) khiến L->top lùi về slot[6] (0x55B02060). Chuỗi \"hello\" bị đẩy ra khỏi vùng stack hoạt động nên không còn là gốc tham chiếu GC nữa.",
+          "phase": "premature_pop",
+          "topSlot": 6,
+          "minStackSlot": 25,
+          "strAlive": true,
+          "uafDanger": true,
+          "sandboxView": false,
+          "slots": [
+            {
+              "slot": 4,
+              "addr": "0x55B02040",
+              "pos": "func",
+              "neg": "—",
+              "val": "C fn: l_crc_feed",
+              "tag": "ci->func",
+              "kind": "func"
+            },
+            {
+              "slot": 5,
+              "addr": "0x55B02050",
+              "pos": "+1",
+              "neg": "-1",
+              "val": "userdata CrcCtx*",
+              "tag": "pinned",
+              "kind": "arg"
+            },
+            {
+              "slot": 6,
+              "addr": "0x55B02060",
+              "pos": "top",
+              "neg": "—",
+              "val": "UNPINNED! (L->top=0x55B02060)",
+              "tag": "danger",
+              "kind": "dead"
+            },
+            {
+              "slot": 7,
+              "addr": "0x55B02070",
+              "pos": "—",
+              "neg": "—",
+              "val": "(ngoài stack)",
+              "tag": "free",
+              "kind": "idle"
+            }
+          ],
+          "code": "const char *data = lua_tolstring(L, 2, &len); lua_pop(L, 1); // L->top lùi về 0x55B02060!",
+          "table": [
+            [
+              "L->top sau pop",
+              "0x55B02060 (slot[6])",
+              "Giảm 16 byte so với lúc vào hàm"
+            ],
+            [
+              "Chỉ số -1 bị đổi",
+              "-1 giờ là slot[5]",
+              "Không còn tham chiếu tới chuỗi \"hello\""
+            ],
+            [
+              "Con trỏ data",
+              "0x55B08A18",
+              "Đang trỏ tới TString mất neo GC!"
+            ],
+            [
+              "Rủi ro ngay lập tức",
+              "Dangling nếu có alloc",
+              "Chỉ 1 bước GC sweep sẽ giải phóng 0x55B08A00"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Đẩy kết quả lua_pushinteger vs GC Thu hồi TString",
+      "explanation": "Hàm lua_pushinteger đẩy một giá trị lên đỉnh L->top làm mọi chỉ số âm dịch xuống 1 bậc (\"hello\" từ -1 thành -2). Trong kịch bản lỗi, thao tác cấp phát hoặc bước GC tiếp theo thu hồi mất TString vừa bị pop khỏi stack.",
+      "byMode": {
+        "safe_abi": {
+          "title": "Tính CRC32 = 0x3610A686 & Push lên slot[7] (+3 / -1)",
+          "explanation": "Hàm crc32_update_raw cho ra CRC-32 chuẩn của \"hello\" là 0x3610A686 (907,060,870) và đẩy vào slot[7] (0x55B02070), nâng L->top lên 0x55B02080. Lưu ý chỉ số âm của \"hello\" tự động dịch từ -1 thành -2 sau khi push.",
+          "phase": "push_result",
+          "topSlot": 8,
+          "minStackSlot": 25,
+          "strAlive": true,
+          "uafDanger": false,
+          "sandboxView": false,
+          "slots": [
+            {
+              "slot": 4,
+              "addr": "0x55B02040",
+              "pos": "func",
+              "neg": "—",
+              "val": "C fn: l_crc_feed",
+              "tag": "ci->func",
+              "kind": "func"
+            },
+            {
+              "slot": 5,
+              "addr": "0x55B02050",
+              "pos": "+1",
+              "neg": "-3",
+              "val": "userdata CrcCtx*",
+              "tag": "pinned",
+              "kind": "arg"
+            },
+            {
+              "slot": 6,
+              "addr": "0x55B02060",
+              "pos": "+2",
+              "neg": "-2",
+              "val": "\"hello\" @ 0x55B08A00",
+              "tag": "pinned",
+              "kind": "str"
+            },
+            {
+              "slot": 7,
+              "addr": "0x55B02070",
+              "pos": "+3",
+              "neg": "-1",
+              "val": "int 0x3610A686 (907060870)",
+              "tag": "result",
+              "kind": "res"
+            }
+          ],
+          "code": "lua_pushinteger(L, 0x3610A686); // L->top=0x55B02080 | \"hello\" dịch sang index -2",
+          "table": [
+            [
+              "CRC32(\"hello\")",
+              "0x3610A686 (907,060,870)",
+              "Tính đúng trên TString trước khi rời hàm"
+            ],
+            [
+              "Slot kết quả",
+              "0x55B02070 (+3 / -1)",
+              "L->top tăng lên 0x55B02080 (còn 17 slot trống)"
+            ],
+            [
+              "Dịch chỉ số âm",
+              "\"hello\": -1 -> -2",
+              "Chỉ số dương (+2) luôn bất biến khi push"
+            ],
+            [
+              "Kiểm tra tràn",
+              "Đã dùng 3 / 20 slot",
+              "An toàn tuyệt đối trong ngưỡng LUA_MINSTACK"
+            ]
+          ]
+        },
+        "uaf_trap": {
+          "title": "GC Step giải phóng 0x55B08A00 -> Con trỏ data treo lơ lửng!",
+          "explanation": "Khi hàm C cấp phát chuỗi tạm hoặc kích hoạt bước Incremental GC trước lúc đọc xong data, GC không thấy 0x55B08A00 trên stack nên giải phóng ngay khối nhớ này. Địa chỉ data = 0x55B08A18 giờ là con trỏ treo (Use-After-Free).",
+          "phase": "gc_freed",
+          "topSlot": 6,
+          "minStackSlot": 25,
+          "strAlive": false,
+          "uafDanger": true,
+          "sandboxView": false,
+          "slots": [
+            {
+              "slot": 4,
+              "addr": "0x55B02040",
+              "pos": "func",
+              "neg": "—",
+              "val": "C fn: l_crc_feed",
+              "tag": "ci->func",
+              "kind": "func"
+            },
+            {
+              "slot": 5,
+              "addr": "0x55B02050",
+              "pos": "+1",
+              "neg": "-1",
+              "val": "userdata CrcCtx*",
+              "tag": "pinned",
+              "kind": "arg"
+            },
+            {
+              "slot": 6,
+              "addr": "0x55B02060",
+              "pos": "top",
+              "neg": "—",
+              "val": "TString 0x55B08A00 FREED!",
+              "tag": "uaf",
+              "kind": "dead"
+            },
+            {
+              "slot": 7,
+              "addr": "0x55B02070",
+              "pos": "—",
+              "neg": "—",
+              "val": "*data -> UAF (0xDEADBEEF)",
+              "tag": "uaf",
+              "kind": "dead"
+            }
+          ],
+          "code": "GC sweep(0x55B08A00) -> free! | Đọc data (0x55B08A18) => Use-After-Free!",
+          "table": [
+            [
+              "Trạng thái Heap",
+              "0x55B08A00 -> FREED",
+              "GC thu hồi TString \"hello\" do mất neo stack"
+            ],
+            [
+              "Con trỏ data",
+              "0x55B08A18",
+              "Dangling pointer: vùng nhớ đã bị tái cấp phát"
+            ],
+            [
+              "Sai lầm phổ biến",
+              "Tưởng lua_pop chỉ xóa slot",
+              "lua_pop hạ L->top khiến GC mất gốc đánh dấu"
+            ],
+            [
+              "Hệ quả CRC32",
+              "Sai dữ liệu hoặc SIGSEGV",
+              "Đọc byte rác thay vì \"hello\""
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Return 1 trượt giá trị vs Tràn vùng nhớ LUA_MINSTACK",
+      "explanation": "Khi hàm C trả về 1 (return 1), VM tự trượt giá trị ở đỉnh stack về slot của ci->func và thu hồi toàn bộ khung gọi sạch sẽ. Ngược lại, đẩy hơn 20 phần tử mà quên lua_checkstack(L, n) sẽ ghi đè vượt biên mảng TValue.",
+      "byMode": {
+        "safe_abi": {
+          "title": "return 1: Trượt 0x3610A686 về slot[4] & Thu khung CallInfo",
+          "explanation": "Lệnh return 1 báo cho VM lấy 1 phần tử trên đỉnh (slot[7] = 0x3610A686) chép đè xuống slot[4] (ci->func) làm giá trị trả về cho Lua, đồng thời hạ L->top về slot[5]. Bạn không cần tự lua_pop đối số trước khi return.",
+          "phase": "return_collapse",
+          "topSlot": 5,
+          "minStackSlot": 25,
+          "strAlive": true,
+          "uafDanger": false,
+          "sandboxView": false,
+          "slots": [
+            {
+              "slot": 4,
+              "addr": "0x55B02040",
+              "pos": "ret",
+              "neg": "—",
+              "val": "int 0x3610A686 (returned)",
+              "tag": "result",
+              "kind": "res"
+            },
+            {
+              "slot": 5,
+              "addr": "0x55B02050",
+              "pos": "top",
+              "neg": "—",
+              "val": "(L->top thu về 0x55B02050)",
+              "tag": "free",
+              "kind": "top"
+            },
+            {
+              "slot": 6,
+              "addr": "0x55B02060",
+              "pos": "—",
+              "neg": "—",
+              "val": "(khung đã dọn tự động)",
+              "tag": "free",
+              "kind": "idle"
+            },
+            {
+              "slot": 7,
+              "addr": "0x55B02070",
+              "pos": "—",
+              "neg": "—",
+              "val": "(khung đã dọn tự động)",
+              "tag": "free",
+              "kind": "idle"
+            }
+          ],
+          "code": "return 1; -> stack[4] = stack[7] (0x3610A686); L->top = 0x55B02050; pop CallInfo",
+          "table": [
+            [
+              "Giá trị trả về",
+              "0x55B02040 (slot[4])",
+              "0x3610A686 (907,060,870) trao lại cho caller Lua"
+            ],
+            [
+              "L->top sau return",
+              "0x55B02050 (slot[5])",
+              "Khung tham số cũ được dọn tự động"
+            ],
+            [
+              "Hàm lượng công",
+              "0 lần lua_pop thủ công",
+              "VM dọn mọi đối số dư dưới đỉnh trả về"
+            ],
+            [
+              "Quy tắc vàng C API",
+              "Giữ đối số tới khi return",
+              "Đảm bảo 100% không bao giờ dính UAF"
+            ]
+          ]
+        },
+        "uaf_trap": {
+          "title": "Tràn Stack khi đẩy >20 slot không gọi lua_checkstack(L, 22)",
+          "explanation": "Nếu vòng lặp C đẩy 22 phần tử lên stack mà bỏ qua lua_checkstack(L, 22), L->top (0x55B021B0) vượt qua ranh giới LUA_MINSTACK ở 0x55B02190. Mỗi lần ghi thêm 16 byte TValue trở thành lỗi tràn bộ đệm (heap buffer overflow).",
+          "phase": "stack_overflow",
+          "topSlot": 27,
+          "minStackSlot": 25,
+          "strAlive": false,
+          "uafDanger": true,
+          "sandboxView": false,
+          "slots": [
+            {
+              "slot": 4,
+              "addr": "0x55B02040",
+              "pos": "func",
+              "neg": "—",
+              "val": "C fn: buggy_push_loop",
+              "tag": "ci->func",
+              "kind": "func"
+            },
+            {
+              "slot": 24,
+              "addr": "0x55B02180",
+              "pos": "+20",
+              "neg": "-3",
+              "val": "slot[24] (giới hạn cuối)",
+              "tag": "pinned",
+              "kind": "arg"
+            },
+            {
+              "slot": 25,
+              "addr": "0x55B02190",
+              "pos": "limit",
+              "neg": "-2",
+              "val": "L->stack_last (0x55B02190)",
+              "tag": "danger",
+              "kind": "dead"
+            },
+            {
+              "slot": 26,
+              "addr": "0x55B021A0",
+              "pos": "+22",
+              "neg": "-1",
+              "val": "OOB WRITE! (+32B vượt biên)",
+              "tag": "uaf",
+              "kind": "dead"
+            }
+          ],
+          "code": "for(i=0;i<22;i++) lua_pushinteger(L, i); // L->top=0x55B021B0 > stack_last(0x55B02190) -> OOB!",
+          "table": [
+            [
+              "Giới hạn bảo đảm",
+              "LUA_MINSTACK = 20 (0x55B02190)",
+              "Tối đa 20 slot an toàn mặc định"
+            ],
+            [
+              "L->top vượt biên",
+              "0x55B021B0 (slot[27])",
+              "Ghi lấn 32 byte ngoài mảng TValue cấp phát"
+            ],
+            [
+              "Lỗi phát sinh",
+              "Heap Buffer Overflow",
+              "Làm hỏng metadata allocator hoặc crash VM"
+            ],
+            [
+              "Cách sửa bắt buộc",
+              "if (!lua_checkstack(L, 22))",
+              "Phóng to stack TValue trước khi đẩy hàng loạt"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Ranh giới Multi-VM Actor Sandbox vs Raw C API",
+      "explanation": "Một lua_State đơn lẻ dùng chung global_State không thể cô lập script đa thuê bao hay chặn FFI tùy ý. Luau giải quyết bằng kiến trúc Multi-VM Actor: mỗi Actor giữ Heap/GC riêng kèm memcat quota và chỉ giao tiếp qua SharedTable nguyên tử.",
+      "byMode": {
+        "safe_abi": {
+          "title": "Kiến trúc Luau Multi-VM Actor & C++ Host Security Gate",
+          "explanation": "Actor VM #1 (0x7A00) và Actor VM #2 (0x7B00) chạy trên 2 global_State + Page Heap tách biệt hoàn toàn với giới hạn RAM theo memcat và bộ ngắt CPU. Mọi trao đổi dữ liệu đi qua SharedTable hoặc immutable buffer được C++ Host Gate kiểm duyệt.",
+          "phase": "multivm_sandbox",
+          "topSlot": 5,
+          "minStackSlot": 25,
+          "strAlive": true,
+          "uafDanger": false,
+          "sandboxView": true,
+          "slots": [
+            {
+              "slot": 1,
+              "addr": "VM#1 0x7A00",
+              "pos": "Actor A",
+              "neg": "memcat=1",
+              "val": "Isolated Page Heap + GC",
+              "tag": "actor1",
+              "kind": "arg"
+            },
+            {
+              "slot": 2,
+              "addr": "VM#2 0x7B00",
+              "pos": "Actor B",
+              "neg": "memcat=2",
+              "val": "Isolated Page Heap + GC",
+              "tag": "actor2",
+              "kind": "str"
+            },
+            {
+              "slot": 3,
+              "addr": "C++ Gate",
+              "pos": "Shared",
+              "neg": "Atomic",
+              "val": "SharedTable / Immutable buffer",
+              "tag": "result",
+              "kind": "res"
+            },
+            {
+              "slot": 4,
+              "addr": "CPU/RAM",
+              "pos": "Quota",
+              "neg": "O(1)",
+              "val": "Interrupt Hook + OOM Cap",
+              "tag": "pinned",
+              "kind": "func"
+            }
+          ],
+          "code": "Actor#1(global_State 0x7A00) <--[SharedTable / Host Gate]--> Actor#2(global_State 0x7B00)",
+          "table": [
+            [
+              "Cô lập bộ nhớ",
+              "2 global_State độc lập",
+              "Không chia sẻ Table/TString qua lại giữa 2 thread"
+            ],
+            [
+              "Kế toán RAM",
+              "memcat per page (16 KB)",
+              "Đo O(1) lượng RAM từng sandbox chống OOM DoS"
+            ],
+            [
+              "Giao tiếp an toàn",
+              "SharedTable / buffer",
+              "Bản sao bất biến hoặc khóa nguyên tử do Host kiểm soát"
+            ],
+            [
+              "Bảo vệ CPU",
+              "Luau Interrupt Hook",
+              "Ngắt script treo vòng lặp vô hạn trước khi kẹt worker"
+            ]
+          ]
+        },
+        "uaf_trap": {
+          "title": "Bài học phòng thủ: Giữ neo Stack, lua_checkstack & Sandbox",
+          "explanation": "Với module C Lua 5.4, hãy luôn giữ đối số trên stack tới khi return, gọi lua_checkstack trước mọi vòng lặp push và kiểm tra kiểu bằng luaL_checkudata. Với mã plugin không tin cậy, hãy chuyển sang Luau Actor VM + buffer để triệt tiêu hoàn toàn raw pointer.",
+          "phase": "multivm_sandbox",
+          "topSlot": 5,
+          "minStackSlot": 25,
+          "strAlive": true,
+          "uafDanger": false,
+          "sandboxView": true,
+          "slots": [
+            {
+              "slot": 1,
+              "addr": "Fix #1",
+              "pos": "Pin",
+              "neg": "UAF",
+              "val": "Không lua_pop trước khi đọc xong",
+              "tag": "actor1",
+              "kind": "res"
+            },
+            {
+              "slot": 2,
+              "addr": "Fix #2",
+              "pos": "Guard",
+              "neg": "OOB",
+              "val": "lua_checkstack(L, n) trước push",
+              "tag": "actor2",
+              "kind": "res"
+            },
+            {
+              "slot": 3,
+              "addr": "Fix #3",
+              "pos": "Isolate",
+              "neg": "FFI",
+              "val": "Luau Actor VM + Host buffer",
+              "tag": "result",
+              "kind": "arg"
+            },
+            {
+              "slot": 4,
+              "addr": "Fix #4",
+              "pos": "Quota",
+              "neg": "DoS",
+              "val": "memcat + CPU interrupt hook",
+              "tag": "pinned",
+              "kind": "func"
+            }
+          ],
+          "code": "Checklist: [1] Keep stack pin | [2] lua_checkstack(L, n) | [3] Luau Actor VM + SharedTable",
+          "table": [
+            [
+              "Chống Use-After-Free",
+              "Giữ slot trên stack",
+              "Chỉ đọc char* khi slot < L->top (hoặc return luôn)"
+            ],
+            [
+              "Chống tràn Stack",
+              "lua_checkstack(L, n)",
+              "Bắt buộc khi hàm C cần nhiều hơn 20 slot"
+            ],
+            [
+              "Chặn lộ con trỏ",
+              "Không phơi raw FFI",
+              "Guest script chỉ thấy userdata/buffer qua C++ Gate"
+            ],
+            [
+              "Chặn cạn tài nguyên",
+              "Actor VM + memcat",
+              "Mỗi script có giới hạn RAM và CPU riêng biệt"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function trunc(s, n) {
+  const str = String(s ?? "");
+  return str.length > n ? str.slice(0, n - 1) + "…" : str;
+}
+
+function renderSvg(svg, mode, step, st) {
+  const slots = st.slots || [];
+
+  if (st.sandboxView) {
+    svg.innerHTML = `
+      <defs>
+        <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok-fg)"/>
+        </marker>
+      </defs>
+
+      <rect x="10" y="8" width="440" height="28" rx="6" fill="var(--ok-bg)" stroke="var(--ok-fg)" stroke-width="1"/>
+      <text x="18" y="26" font-size="10.2" font-weight="700" fill="var(--ok-fg)">Multi-VM Sandbox Isolation (Actor + SharedTable)</text>
+      <text x="442" y="26" font-size="9.6" font-weight="700" text-anchor="end" fill="var(--text)">0 shared raw ptr</text>
+
+      <!-- Actor 1 -->
+      <rect x="10" y="44" width="212" height="134" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.4"/>
+      <text x="20" y="64" font-size="10.5" font-weight="700" fill="var(--accent)">${esc(trunc(slots[0]?.pos || "Actor A", 12))} (${esc(slots[0]?.addr || "0x7A00")})</text>
+      <rect x="20" y="74" width="192" height="28" rx="5" fill="var(--accent-soft)" stroke="var(--border)"/>
+      <text x="28" y="92" font-size="9.2" fill="var(--text)">lua_State + global_State riêng</text>
+      <rect x="20" y="108" width="192" height="28" rx="5" fill="var(--card)" stroke="var(--border)"/>
+      <text x="28" y="126" font-size="9.2" fill="var(--text)">Page Heap (16KB) · memcat=1</text>
+      <rect x="20" y="142" width="192" height="26" rx="5" fill="var(--ok-bg)" stroke="var(--ok-fg)"/>
+      <text x="28" y="159" font-size="9" font-weight="700" fill="var(--ok-fg)">${esc(trunc(slots[0]?.val || "CPU Hook + OOM Cap", 28))}</text>
+
+      <!-- Actor 2 -->
+      <rect x="238" y="44" width="212" height="134" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.4"/>
+      <text x="248" y="64" font-size="10.5" font-weight="700" fill="var(--accent)">${esc(trunc(slots[1]?.pos || "Actor B", 12))} (${esc(slots[1]?.addr || "0x7B00")})</text>
+      <rect x="248" y="74" width="192" height="28" rx="5" fill="var(--accent-soft)" stroke="var(--border)"/>
+      <text x="256" y="92" font-size="9.2" fill="var(--text)">lua_State + global_State riêng</text>
+      <rect x="248" y="108" width="192" height="28" rx="5" fill="var(--card)" stroke="var(--border)"/>
+      <text x="256" y="126" font-size="9.2" fill="var(--text)">Page Heap (16KB) · memcat=2</text>
+      <rect x="248" y="142" width="192" height="26" rx="5" fill="var(--ok-bg)" stroke="var(--ok-fg)"/>
+      <text x="256" y="159" font-size="9" font-weight="700" fill="var(--ok-fg)">${esc(trunc(slots[1]?.val || "CPU Hook + OOM Cap", 28))}</text>
+
+      <!-- Arrows to SharedTable -->
+      <path d="M 116 178 L 116 198 L 146 198" fill="none" stroke="var(--ok-fg)" stroke-width="2" marker-end="url(#arr-ok)"/>
+      <path d="M 344 178 L 344 198 L 314 198" fill="none" stroke="var(--ok-fg)" stroke-width="2" marker-end="url(#arr-ok)"/>
+
+      <!-- SharedTable -->
+      <rect x="150" y="184" width="160" height="44" rx="7" fill="var(--ok-bg)" stroke="var(--ok-fg)" stroke-width="1.5"/>
+      <text x="230" y="203" font-size="10" font-weight="700" text-anchor="middle" fill="var(--ok-fg)">SharedTable / buffer</text>
+      <text x="230" y="218" font-size="8.8" text-anchor="middle" fill="var(--text)">Atomics · Không chia sẻ GC*</text>
+
+      <!-- Security Gate -->
+      <rect x="10" y="240" width="440" height="54" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+      <text x="20" y="259" font-size="10.2" font-weight="700" fill="var(--text)">C++ Host Runtime &amp; Security Gate</text>
+      <text x="20" y="275" font-size="9.2" fill="var(--muted)">• Không phơi bày raw FFI / TValue* cho guest script</text>
+      <text x="20" y="288" font-size="9.2" fill="var(--muted)">• Kiểm soát mọi I/O, RAM quota (memcat) &amp; interrupt CPU</text>
+
+      <rect x="10" y="302" width="440" height="26" rx="6" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1"/>
+      <text x="18" y="319" font-size="9.3" fill="var(--code-fg)">${esc(trunc(st.code, 68))}</text>
+    `;
+    return;
+  }
+
+  const isOob = st.topSlot > st.minStackSlot;
+  const topBannerBg = st.uafDanger ? "var(--err-bg)" : "var(--ok-bg)";
+  const topBannerClr = st.uafDanger ? "var(--err-fg)" : "var(--ok-fg)";
+  const topBannerTxt = st.uafDanger
+    ? (isOob ? "LỖI: TRÀN LUA_MINSTACK (OOB)!" : "LỖI: POP SỚM -> USE-AFTER-FREE!")
+    : "C Virtual Stack Frame (An toàn)";
+
+  const slotRows = slots.map((sl, i) => {
+    const y = 76 + i * 44;
+    let fill = "var(--card)";
+    let stroke = "var(--border)";
+    let txtClr = "var(--text)";
+    let dash = "";
+    if (sl.kind === "func") { fill = "var(--surface)"; stroke = "var(--border)"; }
+    if (sl.kind === "arg" || sl.kind === "str") { fill = "var(--accent-soft)"; stroke = "var(--accent)"; }
+    if (sl.kind === "res") { fill = "var(--ok-bg)"; stroke = "var(--ok-fg)"; txtClr = "var(--ok-fg)"; }
+    if (sl.kind === "dead") { fill = "var(--err-bg)"; stroke = "var(--err-fg)"; txtClr = "var(--err-fg)"; }
+    if (sl.kind === "top") { fill = "var(--surface)"; stroke = "var(--accent)"; dash = 'stroke-dasharray="4 2"'; }
+    return `
+      <rect x="18" y="${y}" width="268" height="38" rx="6" fill="${fill}" stroke="${stroke}" ${dash} stroke-width="1.2"/>
+      <rect x="23" y="${y + 5}" width="52" height="28" rx="4" fill="var(--surface)" stroke="${stroke}" stroke-width="0.9"/>
+      <text x="49" y="${y + 17}" font-size="8.8" font-weight="700" text-anchor="middle" fill="${txtClr}">${esc(sl.pos)}</text>
+      <text x="49" y="${y + 28}" font-size="8.4" text-anchor="middle" fill="var(--muted)">${esc(sl.neg)}</text>
+      <text x="82" y="${y + 16}" font-size="8.8" font-weight="700" fill="var(--muted)">slot[${sl.slot}] · ${esc(sl.addr)}</text>
+      <text x="82" y="${y + 30}" font-size="9.4" font-weight="700" fill="${txtClr}">${esc(trunc(sl.val, 26))}</text>
+    `;
+  }).join("");
+
+  const guardFill = isOob ? "var(--err-bg)" : "var(--ok-bg)";
+  const guardClr = isOob ? "var(--err-fg)" : "var(--ok-fg)";
+  const guardTxt = isOob
+    ? "L->top (0x55B021B0) > stack_last (0x55B02190)!"
+    : "LUA_MINSTACK = 20 slot trống (tới 0x55B02190)";
+
+  const heapBg = !st.strAlive ? "var(--err-bg)" : (st.uafDanger ? "var(--warn-bg)" : "var(--ok-bg)");
+  const heapClr = !st.strAlive ? "var(--err-fg)" : (st.uafDanger ? "var(--warn-fg)" : "var(--ok-fg)");
+  const heapStatus = !st.strAlive ? "FREED BY GC!" : (st.uafDanger ? "UNPINNED!" : "PINNED (An toàn)");
+  const crcLine = !st.strAlive ? "crc -> RÁC / UAF" : (st.phase === "push_result" || st.phase === "return_collapse" ? "crc = 0x3610A686" : 'len = 5 ("hello")');
+
+  let ptrArrow = "";
+  if (st.phase === "return_collapse") {
+    ptrArrow = '<path d="M 288 227 C 299 227, 299 95, 288 95" fill="none" stroke="var(--ok-fg)" stroke-width="2" marker-end="url(#arr-ok)"/>';
+  } else if (st.phase === "stack_overflow") {
+    ptrArrow = '<path d="M 288 227 C 300 227, 300 270, 288 270" fill="none" stroke="var(--err-fg)" stroke-width="2" marker-end="url(#arr-err)"/>';
+  } else {
+    ptrArrow = st.uafDanger
+      ? '<path d="M 286 184 L 310 128" fill="none" stroke="var(--err-fg)" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-err)"/>'
+      : '<path d="M 286 184 L 310 128" fill="none" stroke="var(--ok-fg)" stroke-width="2" marker-end="url(#arr-ok)"/>';
+  }
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok-fg)"/>
+      </marker>
+      <marker id="arr-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--err-fg)"/>
+      </marker>
+    </defs>
+
+    <rect x="10" y="8" width="440" height="28" rx="6" fill="${topBannerBg}" stroke="${topBannerClr}" stroke-width="1"/>
+    <text x="18" y="26" font-size="10.2" font-weight="700" fill="${topBannerClr}">${esc(topBannerTxt)}</text>
+    <text x="442" y="26" font-size="9.6" font-weight="700" text-anchor="end" fill="var(--text)">ci->func: 0x55B02040</text>
+
+    <!-- Virtual Stack Frame -->
+    <rect x="10" y="44" width="284" height="250" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="18" y="61" font-size="10" font-weight="700" fill="var(--text)">Mảng TValue Stack (lua_State)</text>
+    <text x="286" y="61" font-size="8.8" text-anchor="end" fill="var(--muted)">+pos / -neg</text>
+    ${slotRows}
+    <rect x="18" y="256" width="268" height="28" rx="5" fill="${guardFill}" stroke="${guardClr}" stroke-width="1.1"/>
+    <text x="26" y="274" font-size="8.8" font-weight="700" fill="${guardClr}">${esc(guardTxt)}</text>
+
+    <!-- Heap TString & C Pointer -->
+    <rect x="304" y="44" width="146" height="250" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="312" y="61" font-size="10" font-weight="700" fill="var(--text)">Heap &amp; C Pointer</text>
+
+    <rect x="312" y="76" width="130" height="104" rx="6" fill="${heapBg}" stroke="${heapClr}" stroke-width="1.4"/>
+    <text x="320" y="94" font-size="9.6" font-weight="700" fill="var(--text)">TString "hello"</text>
+    <text x="320" y="111" font-size="8.8" fill="var(--muted)">Header: 0x55B08A00</text>
+    <text x="320" y="126" font-size="8.8" fill="var(--muted)">Buf:    0x55B08A18</text>
+    <rect x="320" y="140" width="114" height="26" rx="4" fill="var(--card)" stroke="${heapClr}"/>
+    <text x="377" y="157" font-size="9.2" font-weight="700" text-anchor="middle" fill="${heapClr}">${esc(heapStatus)}</text>
+
+    <rect x="312" y="192" width="130" height="92" rx="6" fill="var(--card)" stroke="var(--border)" stroke-width="1.1"/>
+    <text x="320" y="210" font-size="9.6" font-weight="700" fill="var(--text)">Biến C (const char*)</text>
+    <text x="320" y="227" font-size="8.8" fill="var(--muted)">data = 0x55B08A18</text>
+    <text x="320" y="244" font-size="9" font-weight="700" fill="${st.strAlive ? "var(--ok-fg)" : "var(--err-fg)"}">${esc(crcLine)}</text>
+    <text x="320" y="264" font-size="8.4" fill="var(--muted)">${st.uafDanger ? "Thiếu neo / checkstack" : "Zero-copy an toàn"}</text>
+
+    ${ptrArrow}
+
+    <!-- Bottom Pill -->
+    <rect x="10" y="302" width="440" height="26" rx="6" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1"/>
+    <text x="18" y="319" font-size="9.3" fill="var(--code-fg)">${esc(trunc(st.code, 68))}</text>
+  `;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const explainCode = document.getElementById("explain-code");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+    explainCode.textContent = st.code || "";
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

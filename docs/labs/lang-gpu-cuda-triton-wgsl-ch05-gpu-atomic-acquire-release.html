@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: cuda::atomic Acquire-Release & L1/L2 Coherence</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+
+.mode-summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.asm-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 440 310" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="asm-pill" id="stepAsm"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Tầng bộ nhớ</th><th>Trạng thái</th><th>Địa chỉ &amp; Đồng bộ</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Mô hình Bộ nhớ GPU: cuda::atomic Acquire-Release & L1/L2 Coherence",
+  "subtitle": "Theo dõi đồng bộ liên SM (SM0 Producer ↔ L2 ↔ SM7 Consumer) và bẫy L1 Cache không nhất quán (ch05/6)",
+  "addrData": "0x7F001000",
+  "addrFlag": "0x7F002000",
+  "modes": [
+    {
+      "id": "device-acq-rel",
+      "label": "Device Scope + Acquire/Release (Chuẩn)",
+      "badge": "AN TOÀN • MEMBAR.GL + CCTL",
+      "statusKind": "ok",
+      "summary": "Dùng cuda::atomic<int, cuda::thread_scope_device> với memory_order_release/acquire: ép SM0 đẩy dữ liệu tới L2 trước khi bật cờ, đồng thời vô hiệu hóa L1 cũ trên SM7.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Bước 1: Producer SM0 ghi partial_buf[0] = 0.5f",
+          "explanation": "Khối Producer (bid=0) trên SM0 thực hiện lệnh ghi dữ liệu 0.5f (0x3F000000) vào partial_buf[0] tại địa chỉ 0x7F001000. Dữ liệu lúc này mới nằm ở hàng đợi ghi / L1 của SM0, chưa có bảo đảm thứ tự hiển thị tới SM7.",
+          "asm": "STG.E [0x7F001000], 0x3F000000  // partial_buf[0] = 0.5f (SM0 local)",
+          "status": "warn",
+          "statusLabel": "SM0 GHI • CHƯA ĐẨY L2",
+          "sm0": {
+            "reg": "0.5f",
+            "l1Data": "0.5f (DIRTY)",
+            "l1Flag": "0 (CLEAN)"
+          },
+          "l2": {
+            "data": "0.0f (CŨ)",
+            "flag": "0",
+            "fence": "Chờ đồng bộ"
+          },
+          "sm7": {
+            "l1Data": "0.0f (STALE)",
+            "l1Flag": "0 (CŨ)",
+            "acc": "0.0f"
+          },
+          "arrows": [
+            "sm0_l1"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (DIRTY) | flag=0 (CLEAN)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.0f (CŨ) | flag=0",
+              "note": "Chờ đồng bộ"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Bước 2: __syncthreads() đồng bộ nội bộ SM0 (BAR.SYNC)",
+          "explanation": "Lệnh __syncthreads() bảo đảm mọi luồng trong khối Producer (bid=0) đều đã ghi xong phần của mình vào partial_buf trước khi luồng 0 phát cờ. Tuy nhiên, __syncthreads() chỉ có tác dụng trong nội bộ SM0 chứ chưa xả dữ liệu lên bộ nhớ đệm L2 dùng chung.",
+          "asm": "BAR.SYNC 0x0  // Khóa nội bộ SM0 CTA (chưa xả ra L2 cho SM7)",
+          "status": "warn",
+          "statusLabel": "BAR.SYNC • NỘI BỘ SM0",
+          "sm0": {
+            "reg": "0.5f",
+            "l1Data": "0.5f (DIRTY)",
+            "l1Flag": "0 (CLEAN)"
+          },
+          "l2": {
+            "data": "0.0f (CŨ)",
+            "flag": "0",
+            "fence": "Chưa kích hoạt MEMBAR.GL"
+          },
+          "sm7": {
+            "l1Data": "0.0f (STALE)",
+            "l1Flag": "0 (CŨ)",
+            "acc": "0.0f (Chờ)"
+          },
+          "arrows": [
+            "sm0_bar"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (DIRTY) | flag=0 (CLEAN)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.0f (CŨ) | flag=0",
+              "note": "Chưa kích hoạt MEMBAR.GL"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f (Chờ)",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Bước 3: ready_flags[0].store(1, release) xả ra L2 (MEMBAR.GL)",
+          "explanation": "Luồng 0 thực thi store(1, memory_order_release) ở thread_scope_device, sinh lệnh rào cản MEMBAR.GL trên toàn GPU. Phần cứng bắt buộc xả partial_buf[0]=0.5f tới điểm nhất quán L2 hoàn tất trước khi bật ready_flags[0]=1 tại 0x7F002000.",
+          "asm": "MEMBAR.GL; STG.E.REL.GPU [0x7F002000], 1  // Đẩy 0.5f tới L2 trước flag=1",
+          "status": "ok",
+          "statusLabel": "RELEASE • L2 NHẤT QUÁN",
+          "sm0": {
+            "reg": "flag=1",
+            "l1Data": "0.5f (FLUSHED)",
+            "l1Flag": "1 (FLUSHED)"
+          },
+          "l2": {
+            "data": "0.5f (MỚI)",
+            "flag": "1 (MỚI)",
+            "fence": "MEMBAR.GL: Data → Flag"
+          },
+          "sm7": {
+            "l1Data": "0.0f (STALE)",
+            "l1Flag": "0 (CŨ)",
+            "acc": "0.0f (Poll)"
+          },
+          "arrows": [
+            "sm0_to_l2"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (FLUSHED) | flag=1 (FLUSHED)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.5f (MỚI) | flag=1 (MỚI)",
+              "note": "MEMBAR.GL: Data → Flag"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f (Poll)",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Bước 4: Consumer SM7 load(acquire) thấy flag=1 & hủy L1 cũ",
+          "explanation": "Khối Consumer trên SM7 đọc ready_flags[0] bằng LDG.E.ACQ.GPU đi thẳng tới L2, thấy cờ bằng 1 nên thoát vòng lặp __nanosleep(64). Ngữ nghĩa acquire lập tức phát tín hiệu vô hiệu hóa (invalidate) các dòng L1 cũ trên SM7 để tránh đọc nhầm bản sao 0.0f.",
+          "asm": "LDG.E.ACQ.GPU R5, [0x7F002000] -> 1; CCTL.IVALL (Hủy L1 SM7)",
+          "status": "ok",
+          "statusLabel": "ACQUIRE • HỦY L1 CŨ",
+          "sm0": {
+            "reg": "Xong",
+            "l1Data": "0.5f (CLEAN)",
+            "l1Flag": "1 (CLEAN)"
+          },
+          "l2": {
+            "data": "0.5f (MỚI)",
+            "flag": "1 (MỚI)",
+            "fence": "Acquire nhận thông điệp"
+          },
+          "sm7": {
+            "l1Data": "INVALID (ĐÃ HỦY)",
+            "l1Flag": "1 (MỚI)",
+            "acc": "0.0f"
+          },
+          "arrows": [
+            "l2_to_sm7_acq"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (CLEAN) | flag=1 (CLEAN)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.5f (MỚI) | flag=1 (MỚI)",
+              "note": "Acquire nhận thông điệp"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=INVALID (ĐÃ HỦY) | flag=1 (MỚI)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Bước 5: SM7 đọc đúng partial_buf[0] = 0.5f từ L2!",
+          "explanation": "Vì dòng L1 tại 0x7F001000 trên SM7 đã bị đánh dấu INVALID ở bước acquire, lệnh đọc partial_buf[0] miss L1 và kéo đúng 0.5f từ L2. Thanh ghi tích lũy acc và final_out[0] nhận đúng kết quả 0.5f hoàn toàn không có race condition.",
+          "asm": "LDG.E R6, [0x7F001000] -> 0.5f (L1 Miss -> L2 Hit) | final_out[0]=0.5f",
+          "status": "ok",
+          "statusLabel": "CHÍNH XÁC • acc = 0.5f",
+          "sm0": {
+            "reg": "Xong",
+            "l1Data": "0.5f (CLEAN)",
+            "l1Flag": "1 (CLEAN)"
+          },
+          "l2": {
+            "data": "0.5f (MỚI)",
+            "flag": "1 (MỚI)",
+            "fence": "Hoàn tất truyền giao"
+          },
+          "sm7": {
+            "l1Data": "0.5f (VALID)",
+            "l1Flag": "1 (VALID)",
+            "acc": "0.5f (ĐÚNG)"
+          },
+          "arrows": [
+            "l2_to_sm7_data"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (CLEAN) | flag=1 (CLEAN)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.5f (MỚI) | flag=1 (MỚI)",
+              "note": "Hoàn tất truyền giao"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.5f (VALID) | flag=1 (VALID)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.5f (ĐÚNG)",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "device-relaxed",
+      "label": "Device Scope + Relaxed (Lỗi L1/Đảo thứ tự)",
+      "badge": "RACE CONDITION • DỮ LIỆU SAI",
+      "statusKind": "err",
+      "summary": "Dùng memory_order_relaxed cho ready_flags: không có MEMBAR.GL và không hủy L1 trên SM7, khiến Consumer thấy flag=1 nhưng đọc nhầm partial_buf=0.0f cũ!",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Bước 1: Producer SM0 ghi partial_buf[0] = 0.5f",
+          "explanation": "Khối Producer trên SM0 ghi 0.5f vào 0x7F001000 (tạm nằm trong hàng đợi ghi của SM0), trong khi L1 của SM7 vẫn đang giữ bản sao cũ 0.0f từ trước. Với mô hình bộ nhớ lỏng lẻo của GPU, thứ tự cập nhật hai địa chỉ khác nhau lên L2 không được đảm bảo.",
+          "asm": "STG.E [0x7F001000], 0x3F000000  // Nằm ở write-buffer SM0",
+          "status": "warn",
+          "statusLabel": "SM0 GHI • SM7 CÓ L1 CŨ",
+          "sm0": {
+            "reg": "0.5f",
+            "l1Data": "0.5f (DIRTY)",
+            "l1Flag": "0 (CLEAN)"
+          },
+          "l2": {
+            "data": "0.0f (CŨ)",
+            "flag": "0",
+            "fence": "Không rào cản"
+          },
+          "sm7": {
+            "l1Data": "0.0f (STALE)",
+            "l1Flag": "0 (CŨ)",
+            "acc": "0.0f"
+          },
+          "arrows": [
+            "sm0_l1"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (DIRTY) | flag=0 (CLEAN)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.0f (CŨ) | flag=0",
+              "note": "Không rào cản"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Bước 2: __syncthreads() không tạo thứ tự trên L2",
+          "explanation": "__syncthreads() chỉ hoàn thành đồng bộ bên trong SM0 mà không chặn phần cứng đảo thứ tự hai gói ghi xuyên crossbar. Đường dẫn ghi cờ flag=1 có thể vượt mặt gói ghi dữ liệu partial_buf[0]=0.5f.",
+          "asm": "BAR.SYNC 0x0  // Chỉ chặn trong CTA SM0",
+          "status": "warn",
+          "statusLabel": "CHƯA ÉP THỨ TỰ L2",
+          "sm0": {
+            "reg": "0.5f",
+            "l1Data": "0.5f (DIRTY)",
+            "l1Flag": "0 (CLEAN)"
+          },
+          "l2": {
+            "data": "0.0f (CŨ)",
+            "flag": "0",
+            "fence": "Không có MEMBAR.GL"
+          },
+          "sm7": {
+            "l1Data": "0.0f (STALE)",
+            "l1Flag": "0 (CŨ)",
+            "acc": "0.0f (Poll)"
+          },
+          "arrows": [
+            "sm0_bar"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (DIRTY) | flag=0 (CLEAN)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.0f (CŨ) | flag=0",
+              "note": "Không có MEMBAR.GL"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f (Poll)",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Bước 3: store(1, relaxed) vượt lên L2 trước dữ liệu!",
+          "explanation": "Do dùng memory_order_relaxed, compiler không chèn MEMBAR.GL trước lệnh ghi cờ 0x7F002000. Gói tin flag=1 chạm tới L2 trước khi 0.5f kịp xả khỏi SM0, để lại trạng thái L2 cực kỳ nguy hiểm: flag=1 nhưng data=0.0f!",
+          "asm": "STG.E.STRONG.GPU [0x7F002000], 1  // KHÔNG CÓ MEMBAR.GL -> Đảo thứ tự!",
+          "status": "err",
+          "statusLabel": "L2 ĐẢO THỨ TỰ: flag=1, data=0",
+          "sm0": {
+            "reg": "flag=1",
+            "l1Data": "0.5f (TRỄ)",
+            "l1Flag": "1 (L2)"
+          },
+          "l2": {
+            "data": "0.0f (TRỄ!)",
+            "flag": "1 (ĐẾN TRƯỚC)",
+            "fence": "THIẾU MEMBAR.GL!"
+          },
+          "sm7": {
+            "l1Data": "0.0f (STALE)",
+            "l1Flag": "0 (CŨ)",
+            "acc": "0.0f (Poll)"
+          },
+          "arrows": [
+            "sm0_to_l2_race"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (TRỄ) | flag=1 (L2)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.0f (TRỄ!) | flag=1 (ĐẾN TRƯỚC)",
+              "note": "THIẾU MEMBAR.GL!"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f (Poll)",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Bước 4: SM7 load(relaxed) thấy flag=1 nhưng KHÔNG hủy L1",
+          "explanation": "Consumer SM7 thấy ready_flags[0]==1 và thoát vòng lặp, nhưng lệnh đọc relaxed không kèm bước vô hiệu hóa L1 trên SM7. Dòng L1 Cache tại địa chỉ partial_buf[0] trên SM7 vẫn mang cờ VALID với giá trị cũ 0.0f.",
+          "asm": "LDG.E.STRONG.GPU R5, [0x7F002000] -> 1  // KHÔNG CCTL.IVALL!",
+          "status": "err",
+          "statusLabel": "KHÔNG HỦY L1 SM7!",
+          "sm0": {
+            "reg": "Xong",
+            "l1Data": "0.5f (TRỄ)",
+            "l1Flag": "1 (CLEAN)"
+          },
+          "l2": {
+            "data": "0.0f (CŨ)",
+            "flag": "1",
+            "fence": "Không Acquire"
+          },
+          "sm7": {
+            "l1Data": "0.0f (STALE!)",
+            "l1Flag": "1 (MỚI)",
+            "acc": "0.0f"
+          },
+          "arrows": [
+            "l2_to_sm7_acq"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (TRỄ) | flag=1 (CLEAN)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.0f (CŨ) | flag=1",
+              "note": "Không Acquire"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (STALE!) | flag=1 (MỚI)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Bước 5: Thảm họa âm thầm — SM7 đọc nhầm 0.0f từ L1 cũ!",
+          "explanation": "Khi đọc 0x7F001000, SM7 trúng thẳng dòng L1 STALE hoặc L2 chưa kịp cập nhật và nhận về 0.0f thay vì 0.5f. Kernel kết thúc bình thường không báo lỗi nhưng final_out[0] = 0.0f (sai dữ liệu âm thầm).",
+          "asm": "LDG.E R6, [0x7F001000] -> 0.0f (STALE L1 HIT!) | final_out[0]=0.0f (SAI!)",
+          "status": "err",
+          "statusLabel": "SAI DỮ LIỆU: acc = 0.0f!",
+          "sm0": {
+            "reg": "Xong",
+            "l1Data": "0.5f",
+            "l1Flag": "1"
+          },
+          "l2": {
+            "data": "0.5f (ĐẾN MUỘN)",
+            "flag": "1",
+            "fence": "Đã đọc nhầm trước đó"
+          },
+          "sm7": {
+            "l1Data": "0.0f (ĐỌC NHẦM)",
+            "l1Flag": "1",
+            "acc": "0.0f (SAI!)"
+          },
+          "arrows": [
+            "sm7_stale_hit"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f | flag=1",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.5f (ĐẾN MUỘN) | flag=1",
+              "note": "Đã đọc nhầm trước đó"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (ĐỌC NHẦM) | flag=1",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f (SAI!)",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "block-scope",
+      "label": "thread_scope_block liên SM (Lỗi Scope)",
+      "badge": "TREO VÔ HẠN • MEMBAR.CTA",
+      "statusKind": "err",
+      "summary": "Khai báo nhầm cuda::thread_scope_block cho atomic giao tiếp giữa SM0 và SM7: compiler chỉ phát MEMBAR.CTA, khiến L1 SM7 không bao giờ thấy cờ thay đổi -> deadlock!",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Bước 1: Producer SM0 ghi partial_buf[0] = 0.5f",
+          "explanation": "SM0 (bid=0) ghi kết quả 0.5f vào 0x7F001000 tương tự như hai chế độ kia. Lúc này biến atomic ready_flags[0] bị gán nhầm phạm vi cuda::thread_scope_block.",
+          "asm": "STG.E [0x7F001000], 0x3F000000  // scope = thread_scope_block (SAI!)",
+          "status": "warn",
+          "statusLabel": "SCOPE: CHỈ NỘI BỘ SM0",
+          "sm0": {
+            "reg": "0.5f",
+            "l1Data": "0.5f (DIRTY)",
+            "l1Flag": "0 (CLEAN)"
+          },
+          "l2": {
+            "data": "0.0f (CŨ)",
+            "flag": "0",
+            "fence": "Scope quá hẹp"
+          },
+          "sm7": {
+            "l1Data": "0.0f (STALE)",
+            "l1Flag": "0 (CŨ)",
+            "acc": "0.0f"
+          },
+          "arrows": [
+            "sm0_l1"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (DIRTY) | flag=0 (CLEAN)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.0f (CŨ) | flag=0",
+              "note": "Scope quá hẹp"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Bước 2: __syncthreads() chỉ đóng gói trong SM0",
+          "explanation": "Khối Producer đồng bộ xong toàn bộ luồng tại BAR.SYNC 0. Chuẩn bị phát tín hiệu ready_flags[0] = 1 nhưng phạm vi bộ nhớ bị giới hạn trong CTA.",
+          "asm": "BAR.SYNC 0x0  // Nội bộ SM0 CTA",
+          "status": "warn",
+          "statusLabel": "BAR.SYNC • NỘI BỘ SM0",
+          "sm0": {
+            "reg": "0.5f",
+            "l1Data": "0.5f (DIRTY)",
+            "l1Flag": "0 (CLEAN)"
+          },
+          "l2": {
+            "data": "0.0f (CŨ)",
+            "flag": "0",
+            "fence": "Chờ lệnh store"
+          },
+          "sm7": {
+            "l1Data": "0.0f (STALE)",
+            "l1Flag": "0 (CŨ)",
+            "acc": "0.0f (Poll)"
+          },
+          "arrows": [
+            "sm0_bar"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (DIRTY) | flag=0 (CLEAN)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.0f (CŨ) | flag=0",
+              "note": "Chờ lệnh store"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f (Poll)",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Bước 3: Phát MEMBAR.CTA — không đẩy qua biên giới SM!",
+          "explanation": "Vì dùng thread_scope_block, compiler chỉ phát MEMBAR.CTA (đủ cho một Thread Block duy nhất) thay vì MEMBAR.GL. Dữ liệu và cờ có thể kẹt lại ở tầng L1 của SM0 hoặc không bảo đảm tính nhất quán với SM7.",
+          "asm": "MEMBAR.CTA; STG.E.REL.CTA [0x7F002000], 1  // KHÔNG tới điểm L2 SM7!",
+          "status": "err",
+          "statusLabel": "MEMBAR.CTA • CÁCH LY SM",
+          "sm0": {
+            "reg": "flag=1",
+            "l1Data": "0.5f (L1 SM0)",
+            "l1Flag": "1 (L1 SM0)"
+          },
+          "l2": {
+            "data": "0.0f (CHƯA THẤY)",
+            "flag": "0 (CHƯA THẤY)",
+            "fence": "MEMBAR.CTA dừng tại SM0"
+          },
+          "sm7": {
+            "l1Data": "0.0f (STALE)",
+            "l1Flag": "0 (CŨ)",
+            "acc": "0.0f (Poll)"
+          },
+          "arrows": [
+            "sm0_trapped"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f (L1 SM0) | flag=1 (L1 SM0)",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.0f (CHƯA THẤY) | flag=0 (CHƯA THẤY)",
+              "note": "MEMBAR.CTA dừng tại SM0"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f (Poll)",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Bước 4: SM7 đọc lặp lại L1 cũ (ready_flags[0] == 0 mãi mãi)",
+          "explanation": "Lệnh load ở thread_scope_block cho phép SM7 đọc từ chính L1 Cache của nó thay vì đi qua L2 Coherency Point. SM7 liên tục thấy ready_flags[0] == 0 trong L1 và mắc kẹt vĩnh viễn trong vòng lặp __nanosleep(64).",
+          "asm": "LDG.E.ACQ.CTA R5, [0x7F002000] -> 0 (L1 SM7) | NANOSLEEP.U32 64",
+          "status": "err",
+          "statusLabel": "L1 SM7 ĐỌC 0 MÃI MÃI",
+          "sm0": {
+            "reg": "Xong",
+            "l1Data": "0.5f",
+            "l1Flag": "1"
+          },
+          "l2": {
+            "data": "0.0f",
+            "flag": "0",
+            "fence": "Mất đồng bộ liên SM"
+          },
+          "sm7": {
+            "l1Data": "0.0f (STALE)",
+            "l1Flag": "0 (MẮC KẸT)",
+            "acc": "0.0f (Spin)"
+          },
+          "arrows": [
+            "sm7_spin"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f | flag=1",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.0f | flag=0",
+              "note": "Mất đồng bộ liên SM"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f (STALE) | flag=0 (MẮC KẸT)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "0.0f (Spin)",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Bước 5: DEADLOCK — GPU Watchdog ngắt kernel!",
+          "explanation": "Khối Consumer trên SM7 không bao giờ thoát khỏi vòng lặp while(ready_flags[b].load() == 0), dẫn đến treo toàn bộ stream GPU. Giao tiếp liên Block bắt buộc phải dùng thread_scope_device để xuyên qua L1 tới điểm nhất quán L2.",
+          "asm": "// TIMEOUT: cudaErrorLaunchTimeout (702) - Consumer spinlock vô hạn!",
+          "status": "err",
+          "statusLabel": "DEADLOCK • TREO KERNEL",
+          "sm0": {
+            "reg": "Thoát",
+            "l1Data": "0.5f",
+            "l1Flag": "1"
+          },
+          "l2": {
+            "data": "0.0f",
+            "flag": "0",
+            "fence": "DEADLOCK (Sai Scope)"
+          },
+          "sm7": {
+            "l1Data": "0.0f",
+            "l1Flag": "0 (DEADLOCK)",
+            "acc": "TREO VÔ HẠN"
+          },
+          "arrows": [
+            "sm7_spin"
+          ],
+          "rows": [
+            {
+              "name": "SM0 (Producer L1)",
+              "val": "data=0.5f | flag=1",
+              "note": "partial_buf @ 0x7F001000"
+            },
+            {
+              "name": "L2 Coherency Point",
+              "val": "data=0.0f | flag=0",
+              "note": "DEADLOCK (Sai Scope)"
+            },
+            {
+              "name": "SM7 (Consumer L1)",
+              "val": "data=0.0f | flag=0 (DEADLOCK)",
+              "note": "ready_flags @ 0x7F002000"
+            },
+            {
+              "name": "Thanh ghi acc / Out",
+              "val": "TREO VÔ HẠN",
+              "note": "Kết quả cuối mong đợi: 0.5f"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1: Producer SM0 ghi partial_buf[0] = 0.5f",
+      "explanation": "Khối Producer (bid=0) trên SM0 thực hiện lệnh ghi dữ liệu 0.5f (0x3F000000) vào partial_buf[0] tại địa chỉ 0x7F001000. Dữ liệu lúc này mới nằm ở hàng đợi ghi / L1 của SM0, chưa có bảo đảm thứ tự hiển thị tới SM7.",
+      "asm": "STG.E [0x7F001000], 0x3F000000  // partial_buf[0] = 0.5f (SM0 local)",
+      "status": "warn",
+      "statusLabel": "SM0 GHI • CHƯA ĐẨY L2",
+      "sm0": {
+        "reg": "0.5f",
+        "l1Data": "0.5f (DIRTY)",
+        "l1Flag": "0 (CLEAN)"
+      },
+      "l2": {
+        "data": "0.0f (CŨ)",
+        "flag": "0",
+        "fence": "Chờ đồng bộ"
+      },
+      "sm7": {
+        "l1Data": "0.0f (STALE)",
+        "l1Flag": "0 (CŨ)",
+        "acc": "0.0f"
+      },
+      "arrows": [
+        "sm0_l1"
+      ],
+      "rows": [
+        {
+          "name": "SM0 (Producer L1)",
+          "val": "data=0.5f (DIRTY) | flag=0 (CLEAN)",
+          "note": "partial_buf @ 0x7F001000"
+        },
+        {
+          "name": "L2 Coherency Point",
+          "val": "data=0.0f (CŨ) | flag=0",
+          "note": "Chờ đồng bộ"
+        },
+        {
+          "name": "SM7 (Consumer L1)",
+          "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+          "note": "ready_flags @ 0x7F002000"
+        },
+        {
+          "name": "Thanh ghi acc / Out",
+          "val": "0.0f",
+          "note": "Kết quả cuối mong đợi: 0.5f"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Bước 2: __syncthreads() đồng bộ nội bộ SM0 (BAR.SYNC)",
+      "explanation": "Lệnh __syncthreads() bảo đảm mọi luồng trong khối Producer (bid=0) đều đã ghi xong phần của mình vào partial_buf trước khi luồng 0 phát cờ. Tuy nhiên, __syncthreads() chỉ có tác dụng trong nội bộ SM0 chứ chưa xả dữ liệu lên bộ nhớ đệm L2 dùng chung.",
+      "asm": "BAR.SYNC 0x0  // Khóa nội bộ SM0 CTA (chưa xả ra L2 cho SM7)",
+      "status": "warn",
+      "statusLabel": "BAR.SYNC • NỘI BỘ SM0",
+      "sm0": {
+        "reg": "0.5f",
+        "l1Data": "0.5f (DIRTY)",
+        "l1Flag": "0 (CLEAN)"
+      },
+      "l2": {
+        "data": "0.0f (CŨ)",
+        "flag": "0",
+        "fence": "Chưa kích hoạt MEMBAR.GL"
+      },
+      "sm7": {
+        "l1Data": "0.0f (STALE)",
+        "l1Flag": "0 (CŨ)",
+        "acc": "0.0f (Chờ)"
+      },
+      "arrows": [
+        "sm0_bar"
+      ],
+      "rows": [
+        {
+          "name": "SM0 (Producer L1)",
+          "val": "data=0.5f (DIRTY) | flag=0 (CLEAN)",
+          "note": "partial_buf @ 0x7F001000"
+        },
+        {
+          "name": "L2 Coherency Point",
+          "val": "data=0.0f (CŨ) | flag=0",
+          "note": "Chưa kích hoạt MEMBAR.GL"
+        },
+        {
+          "name": "SM7 (Consumer L1)",
+          "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+          "note": "ready_flags @ 0x7F002000"
+        },
+        {
+          "name": "Thanh ghi acc / Out",
+          "val": "0.0f (Chờ)",
+          "note": "Kết quả cuối mong đợi: 0.5f"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Bước 3: ready_flags[0].store(1, release) xả ra L2 (MEMBAR.GL)",
+      "explanation": "Luồng 0 thực thi store(1, memory_order_release) ở thread_scope_device, sinh lệnh rào cản MEMBAR.GL trên toàn GPU. Phần cứng bắt buộc xả partial_buf[0]=0.5f tới điểm nhất quán L2 hoàn tất trước khi bật ready_flags[0]=1 tại 0x7F002000.",
+      "asm": "MEMBAR.GL; STG.E.REL.GPU [0x7F002000], 1  // Đẩy 0.5f tới L2 trước flag=1",
+      "status": "ok",
+      "statusLabel": "RELEASE • L2 NHẤT QUÁN",
+      "sm0": {
+        "reg": "flag=1",
+        "l1Data": "0.5f (FLUSHED)",
+        "l1Flag": "1 (FLUSHED)"
+      },
+      "l2": {
+        "data": "0.5f (MỚI)",
+        "flag": "1 (MỚI)",
+        "fence": "MEMBAR.GL: Data → Flag"
+      },
+      "sm7": {
+        "l1Data": "0.0f (STALE)",
+        "l1Flag": "0 (CŨ)",
+        "acc": "0.0f (Poll)"
+      },
+      "arrows": [
+        "sm0_to_l2"
+      ],
+      "rows": [
+        {
+          "name": "SM0 (Producer L1)",
+          "val": "data=0.5f (FLUSHED) | flag=1 (FLUSHED)",
+          "note": "partial_buf @ 0x7F001000"
+        },
+        {
+          "name": "L2 Coherency Point",
+          "val": "data=0.5f (MỚI) | flag=1 (MỚI)",
+          "note": "MEMBAR.GL: Data → Flag"
+        },
+        {
+          "name": "SM7 (Consumer L1)",
+          "val": "data=0.0f (STALE) | flag=0 (CŨ)",
+          "note": "ready_flags @ 0x7F002000"
+        },
+        {
+          "name": "Thanh ghi acc / Out",
+          "val": "0.0f (Poll)",
+          "note": "Kết quả cuối mong đợi: 0.5f"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Bước 4: Consumer SM7 load(acquire) thấy flag=1 & hủy L1 cũ",
+      "explanation": "Khối Consumer trên SM7 đọc ready_flags[0] bằng LDG.E.ACQ.GPU đi thẳng tới L2, thấy cờ bằng 1 nên thoát vòng lặp __nanosleep(64). Ngữ nghĩa acquire lập tức phát tín hiệu vô hiệu hóa (invalidate) các dòng L1 cũ trên SM7 để tránh đọc nhầm bản sao 0.0f.",
+      "asm": "LDG.E.ACQ.GPU R5, [0x7F002000] -> 1; CCTL.IVALL (Hủy L1 SM7)",
+      "status": "ok",
+      "statusLabel": "ACQUIRE • HỦY L1 CŨ",
+      "sm0": {
+        "reg": "Xong",
+        "l1Data": "0.5f (CLEAN)",
+        "l1Flag": "1 (CLEAN)"
+      },
+      "l2": {
+        "data": "0.5f (MỚI)",
+        "flag": "1 (MỚI)",
+        "fence": "Acquire nhận thông điệp"
+      },
+      "sm7": {
+        "l1Data": "INVALID (ĐÃ HỦY)",
+        "l1Flag": "1 (MỚI)",
+        "acc": "0.0f"
+      },
+      "arrows": [
+        "l2_to_sm7_acq"
+      ],
+      "rows": [
+        {
+          "name": "SM0 (Producer L1)",
+          "val": "data=0.5f (CLEAN) | flag=1 (CLEAN)",
+          "note": "partial_buf @ 0x7F001000"
+        },
+        {
+          "name": "L2 Coherency Point",
+          "val": "data=0.5f (MỚI) | flag=1 (MỚI)",
+          "note": "Acquire nhận thông điệp"
+        },
+        {
+          "name": "SM7 (Consumer L1)",
+          "val": "data=INVALID (ĐÃ HỦY) | flag=1 (MỚI)",
+          "note": "ready_flags @ 0x7F002000"
+        },
+        {
+          "name": "Thanh ghi acc / Out",
+          "val": "0.0f",
+          "note": "Kết quả cuối mong đợi: 0.5f"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Bước 5: SM7 đọc đúng partial_buf[0] = 0.5f từ L2!",
+      "explanation": "Vì dòng L1 tại 0x7F001000 trên SM7 đã bị đánh dấu INVALID ở bước acquire, lệnh đọc partial_buf[0] miss L1 và kéo đúng 0.5f từ L2. Thanh ghi tích lũy acc và final_out[0] nhận đúng kết quả 0.5f hoàn toàn không có race condition.",
+      "asm": "LDG.E R6, [0x7F001000] -> 0.5f (L1 Miss -> L2 Hit) | final_out[0]=0.5f",
+      "status": "ok",
+      "statusLabel": "CHÍNH XÁC • acc = 0.5f",
+      "sm0": {
+        "reg": "Xong",
+        "l1Data": "0.5f (CLEAN)",
+        "l1Flag": "1 (CLEAN)"
+      },
+      "l2": {
+        "data": "0.5f (MỚI)",
+        "flag": "1 (MỚI)",
+        "fence": "Hoàn tất truyền giao"
+      },
+      "sm7": {
+        "l1Data": "0.5f (VALID)",
+        "l1Flag": "1 (VALID)",
+        "acc": "0.5f (ĐÚNG)"
+      },
+      "arrows": [
+        "l2_to_sm7_data"
+      ],
+      "rows": [
+        {
+          "name": "SM0 (Producer L1)",
+          "val": "data=0.5f (CLEAN) | flag=1 (CLEAN)",
+          "note": "partial_buf @ 0x7F001000"
+        },
+        {
+          "name": "L2 Coherency Point",
+          "val": "data=0.5f (MỚI) | flag=1 (MỚI)",
+          "note": "Hoàn tất truyền giao"
+        },
+        {
+          "name": "SM7 (Consumer L1)",
+          "val": "data=0.5f (VALID) | flag=1 (VALID)",
+          "note": "ready_flags @ 0x7F002000"
+        },
+        {
+          "name": "Thanh ghi acc / Out",
+          "val": "0.5f (ĐÚNG)",
+          "note": "Kết quả cuối mong đợi: 0.5f"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderLabSpecific(mode, st) {
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.statusKind || "ok");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = st.statusLabel;
+  stBadge.className = "badge " + (st.status || "ok");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  const svg = document.getElementById("diagram");
+  let out = "";
+
+  // Helper to pick color by keyword
+  const tagColor = (txt) => {
+    const u = String(txt).toUpperCase();
+    if (u.includes("SAI") || u.includes("STALE") || u.includes("DEADLOCK") || u.includes("MẮC KẸT") || u.includes("TRỄ") || u.includes("TREO")) return "var(--err)";
+    if (u.includes("DIRTY") || u.includes("INVALID") || u.includes("CHƯA") || u.includes("CŨ")) return "var(--warn)";
+    if (u.includes("FLUSH") || u.includes("VALID") || u.includes("MỚI") || u.includes("ĐÚNG")) return "var(--ok)";
+    return "var(--text)";
+  };
+
+  // SM0 Box (Left)
+  out += `<rect x="12" y="14" width="196" height="142" rx="9" fill="var(--surface)" stroke="var(--border)" stroke-width="1.4"/>`;
+  out += `<text x="110" y="34" font-size="11" font-weight="800" text-anchor="middle" fill="var(--accent)">SM 0 • PRODUCER (bid=0)</text>`;
+  out += `<rect x="22" y="42" width="176" height="24" rx="5" fill="var(--surface-alt)" stroke="var(--border)"/>`;
+  out += `<text x="30" y="58" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--text)">Reg: ${escHtml(st.sm0.reg)}</text>`;
+  out += `<rect x="22" y="72" width="176" height="74" rx="6" fill="var(--bg)" stroke="var(--border)"/>`;
+  out += `<text x="30" y="88" font-size="10" font-weight="700" fill="var(--muted)">L1 CACHE SM 0 (Riêng)</text>`;
+  out += `<text x="30" y="110" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${tagColor(st.sm0.l1Data)}">data: ${escHtml(st.sm0.l1Data)}</text>`;
+  out += `<text x="30" y="132" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${tagColor(st.sm0.l1Flag)}">flag: ${escHtml(st.sm0.l1Flag)}</text>`;
+
+  // SM7 Box (Right)
+  out += `<rect x="232" y="14" width="196" height="142" rx="9" fill="var(--surface)" stroke="var(--border)" stroke-width="1.4"/>`;
+  out += `<text x="330" y="34" font-size="11" font-weight="800" text-anchor="middle" fill="var(--info)">SM 7 • CONSUMER (bid=N-1)</text>`;
+  const accCol = tagColor(st.sm7.acc);
+  out += `<rect x="242" y="42" width="176" height="24" rx="5" fill="var(--surface-alt)" stroke="${accCol === "var(--text)" ? "var(--border)" : accCol}"/>`;
+  out += `<text x="250" y="58" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${accCol}">acc = ${escHtml(st.sm7.acc)}</text>`;
+  out += `<rect x="242" y="72" width="176" height="74" rx="6" fill="var(--bg)" stroke="var(--border)"/>`;
+  out += `<text x="250" y="88" font-size="10" font-weight="700" fill="var(--muted)">L1 CACHE SM 7 (Không nhất quán)</text>`;
+  out += `<text x="250" y="110" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${tagColor(st.sm7.l1Data)}">data: ${escHtml(st.sm7.l1Data)}</text>`;
+  out += `<text x="250" y="132" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${tagColor(st.sm7.l1Flag)}">flag: ${escHtml(st.sm7.l1Flag)}</text>`;
+
+  // Shared L2 Coherency Point (Bottom)
+  const l2Border = st.status === "err" ? "var(--err)" : (st.status === "ok" ? "var(--ok)" : "var(--border)");
+  out += `<rect x="36" y="198" width="368" height="100" rx="10" fill="var(--surface)" stroke="${l2Border}" stroke-width="1.8"/>`;
+  out += `<text x="220" y="218" font-size="11" font-weight="800" text-anchor="middle" fill="var(--text)">SHARED L2 COHERENCY POINT (TOÀN GPU)</text>`;
+  out += `<text x="50" y="242" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${tagColor(st.l2.data)}">partial_buf[0] (${escHtml(LAB_DATA.addrData)}): ${escHtml(st.l2.data)}</text>`;
+  out += `<text x="50" y="263" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${tagColor(st.l2.flag)}">ready_flags[0] (${escHtml(LAB_DATA.addrFlag)}): ${escHtml(st.l2.flag)}</text>`;
+  out += `<rect x="50" y="272" width="340" height="19" rx="4" fill="var(--surface-alt)"/>`;
+  out += `<text x="220" y="285" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${l2Border}">${escHtml(st.l2.fence)}</text>`;
+
+  // Arrows / Signal Indicators in gap (y=156..198)
+  const arrows = st.arrows || [];
+  if (arrows.includes("sm0_to_l2")) {
+    out += `<line x1="110" y1="156" x2="110" y2="192" stroke="var(--ok)" stroke-width="3"/>`;
+    out += `<polygon points="104,190 116,190 110,198" fill="var(--ok)"/>`;
+    out += `<text x="120" y="180" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--ok)">MEMBAR.GL</text>`;
+  } else if (arrows.includes("sm0_to_l2_race")) {
+    out += `<line x1="110" y1="156" x2="110" y2="192" stroke="var(--err)" stroke-width="2.5" stroke-dasharray="4 3"/>`;
+    out += `<polygon points="104,190 116,190 110,198" fill="var(--err)"/>`;
+    out += `<text x="120" y="180" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--err)">flag=1 VƯỢT!</text>`;
+  } else if (arrows.includes("sm0_trapped")) {
+    out += `<line x1="80" y1="176" x2="140" y2="176" stroke="var(--err)" stroke-width="3"/>`;
+    out += `<text x="110" y="191" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--err)">CHẶN MEMBAR.CTA</text>`;
+  } else if (arrows.includes("sm0_bar")) {
+    out += `<text x="110" y="181" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--warn)">BAR.SYNC SM0</text>`;
+  }
+
+  if (arrows.includes("l2_to_sm7_acq")) {
+    const c = st.status === "err" ? "var(--err)" : "var(--ok)";
+    out += `<line x1="330" y1="198" x2="330" y2="162" stroke="${c}" stroke-width="3"/>`;
+    out += `<polygon points="324,164 336,164 330,156" fill="${c}"/>`;
+    out += `<text x="320" y="180" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${c}">${st.status === "err" ? "NO CCTL!" : "ACQ+IVALL"}</text>`;
+  } else if (arrows.includes("l2_to_sm7_data")) {
+    out += `<line x1="330" y1="198" x2="330" y2="162" stroke="var(--ok)" stroke-width="3"/>`;
+    out += `<polygon points="324,164 336,164 330,156" fill="var(--ok)"/>`;
+    out += `<text x="320" y="180" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--ok)">L2→SM7: 0.5f</text>`;
+  } else if (arrows.includes("sm7_stale_hit") || arrows.includes("sm7_spin")) {
+    out += `<text x="330" y="181" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--err)">${arrows.includes("sm7_spin") ? "L1 SPINLOOP (0)" : "ĐỌC L1 CŨ (0.0f)"}</text>`;
+  }
+
+  svg.innerHTML = out;
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = st.rows.map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.name)}</strong></td><td class="mono">${escHtml(r.val)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+function renderShell() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const st = steps[state.stepIdx];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepExplain").textContent = st.explanation;
+  document.getElementById("stepAsm").textContent = st.asm || "";
+
+  renderLabSpecific(mode, st, steps);
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  const steps = currentSteps();
+  if (state.stepIdx < steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < currentSteps().length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bộ nhớ .NET 9 Heap: PSCustomObject Boxing vs Class 40B</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F2ECE1;
+  --card-bg: #FFFDF9;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #1A1612;
+  --surface: #231E19;
+  --text: #F2ECE1;
+  --muted: #B9AE9E;
+  --accent: #D98254;
+  --border: #3E352B;
+  --code-bg: #14110E;
+  --code-text: #F2ECE1;
+  --card-bg: #2A241E;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 2px;
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.pitfall-box {
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child th,
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.state-table th {
+  width: 44%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--card-bg);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 36px;
+  }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">Interactive Technical Lab</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ tham số"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <svg id="lab-svg" viewBox="0 0 420 350" role="img" aria-label="Bộ nhớ .NET 9 Heap: PSCustomObject Boxing vs Class ServiceMetric 40B"></svg>
+    </section>
+
+    <div class="controls-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-pill" id="step-pill" aria-live="polite">Bước 1 / 5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+      <div class="pitfall-box" id="pitfall-box"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Bộ nhớ .NET 9 Heap: PSCustomObject Boxing vs Class 40B",
+  "subtitle": "So sánh từng byte offset, Header 16B, đóng hộp (boxing 24B) của PSCustomObject với class ServiceMetric (40B liên tục).",
+  "modes": [
+    {
+      "id": "pscustomobject",
+      "label": "[PSCustomObject] (Boxing 24B)",
+      "note": "[PSCustomObject]@{ Name='api'; Port=8080 } tạo cây >=7 đối tượng rời rạc trên Heap, đóng hộp số nguyên 8080 thành 24 B và tốn vài trăm byte.",
+      "kind": "psobject",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Stack Frame giữ con trỏ 8 byte tới PSObject",
+          "explanation": "Biến $obj trên Stack Frame của luồng pwsh chỉ là một tham chiếu 64-bit (8 byte) trỏ tới địa chỉ 0x00007F2A02001000 trên Managed Heap. Toàn bộ dữ liệu thực của đối tượng nằm rải rác trên Gen0 Heap.",
+          "code": "$obj = [PSCustomObject]@{ Name = 'api'; Port = 8080 } # Stack [RSP+0x20] = 8B ref",
+          "misconception": "Ngộ nhận: [PSCustomObject] nằm gọn như một C struct phẳng trên Stack. Mọi đối tượng tham chiếu .NET đều cấp phát trên Managed Heap, Stack chỉ giữ con trỏ 8 byte.",
+          "focus": "stack",
+          "stackRef": "0x00007F2A02001000",
+          "heapObjects": 1,
+          "boxedBytes": 0,
+          "cacheLines": "1+ Line",
+          "stateRows": [
+            {
+              "k": "Biến Stack $obj",
+              "v": "8 B ref -> 0x00007F2A02001000"
+            },
+            {
+              "k": "Kiểu đối tượng đích",
+              "v": "System.Management.Automation.PSObject"
+            },
+            {
+              "k": "Số đối tượng Heap đã tạo",
+              "v": "1 (bắt đầu chuỗi cấp phát)"
+            },
+            {
+              "k": "Số đối tượng Boxed Int32",
+              "v": "0 (chưa gắn Port)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Header 16B & Vỏ bọc PSObject (~64–80 B)",
+          "explanation": "Tại 0x00007F2A02001000, vỏ bọc PSObject mang Header cố định 16 byte (8B SyncBlockIndex + 8B MethodTable*) cộng ~48–64 B trường điều phối ETS. Trường _immediateBaseObject lại trỏ sang đối tượng nền PSCustomObject (tối thiểu 24 B).",
+          "code": "PSObject (+0x00 SyncBlock 8B, +0x08 MethodTable* 8B, +0x10.. fields ~56B) -> PSCustomObject (24B)",
+          "misconception": "Ngộ nhận: Header đối tượng .NET 64-bit chỉ vài byte nhỏ. Mọi reference object trên CLR 64-bit đều bắt buộc mang 16 byte Header (SyncBlockIndex 8B + MethodTable* 8B).",
+          "focus": "wrapper",
+          "stackRef": "0x00007F2A02001000",
+          "heapObjects": 3,
+          "boxedBytes": 0,
+          "cacheLines": "2–3 lines",
+          "stateRows": [
+            {
+              "k": "+0x00..+0x07 (Header 1/2)",
+              "v": "SyncBlockIndex (8 B) = 0x0000000000000000"
+            },
+            {
+              "k": "+0x08..+0x0F (Header 2/2)",
+              "v": "MethodTable* (8 B) -> PSObject"
+            },
+            {
+              "k": "Vỏ PSObject + PSCustomObject",
+              "v": "Header 16 B + Fields ~48–64 B + Base 24 B"
+            },
+            {
+              "k": "_typeNames",
+              "v": "Trỏ tới ConsolidatedList / chuỗi tên kiểu ETS"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Bộ sưu tập thành viên động MemberCollection",
+          "explanation": "Thay vì lưu các thuộc tính liền kề ở offset cố định, PSObject phải cấp phát _instanceMembers (MemberCollection) làm từ điển động. Mỗi cặp khóa–giá trị lại sinh thêm một đối tượng bọc PSNoteProperty riêng trên Heap.",
+          "code": "_instanceMembers -> MemberCollection -> [PSNoteProperty(\"Name\"), PSNoteProperty(\"Port\")]",
+          "misconception": "Ngộ nhận: Name và Port nằm cạnh nhau theo offset cố định giống class. Với PSCustomObject, mỗi thuộc tính là một nút PSNoteProperty rời trong bộ sưu tập động.",
+          "focus": "members",
+          "stackRef": "0x00007F2A02001000",
+          "heapObjects": 5,
+          "boxedBytes": 0,
+          "cacheLines": "4–5 lines",
+          "stateRows": [
+            {
+              "k": "Bộ sưu tập _instanceMembers",
+              "v": "MemberCollection (ETS dynamic table)"
+            },
+            {
+              "k": "Thuộc tính #1",
+              "v": "PSNoteProperty(\"Name\") -> System.String(\"api\") (32 B)"
+            },
+            {
+              "k": "Thuộc tính #2",
+              "v": "PSNoteProperty(\"Port\") -> trỏ tới Object (chờ boxing)"
+            },
+            {
+              "k": "Tổng số đối tượng rời hiện tại",
+              "v": ">= 5 đối tượng Heap riêng lẻ"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Đóng hộp (Boxing) Int32 8080 thành 24 Byte Heap",
+          "explanation": "Vì Value của PSNoteProperty mang kiểu tham chiếu System.Object, giá trị nguyên thủy Int32 (4 B = 0x00001F90) bị đóng hộp thành một đối tượng Heap độc lập. Kèm 16 B Header và 4 B padding căn chỉnh 8 byte, chỉ riêng số 8080 ngốn trọn 24 byte trên Heap!",
+          "code": "Boxed Int32 @ 0x...1120: [0x00 SyncBlock 8B][0x08 MT* Int32 8B][0x10 0x00001F90 4B][0x14 pad 4B] = 24 B",
+          "misconception": "Ngộ nhận: Số nguyên [int] 8080 chỉ tốn đúng 4 byte ở mọi nơi. Khi bị gán vào thuộc tính kiểu Object (boxing), nó phình gấp 6 lần (từ 4 B thành 24 B) và tạo rác cho GC.",
+          "focus": "boxing",
+          "stackRef": "0x00007F2A02001000",
+          "heapObjects": 7,
+          "boxedBytes": 24,
+          "cacheLines": "5+ lines",
+          "stateRows": [
+            {
+              "k": "Địa chỉ Boxed Int32(8080)",
+              "v": "0x00007F2A02001120 (Heap object riêng)"
+            },
+            {
+              "k": "Header của Boxed Int32",
+              "v": "+0x00 SyncBlock (8 B) + +0x08 MethodTable* Int32 (8 B)"
+            },
+            {
+              "k": "Payload + Padding",
+              "v": "+0x10 Int32 = 8080 (0x00001F90, 4 B) + 4 B pad"
+            },
+            {
+              "k": "Tổng dung lượng chỉ riêng số 8080",
+              "v": "24 B (0x18 B) — gấp 6× kích thước gốc 4 B!"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Hệ quả GC & Cache Miss trên 100.000 bản ghi",
+          "explanation": "Một [PSCustomObject] hoàn chỉnh tiêu tốn vài trăm byte trải qua >= 7 đối tượng rời trên nhiều Cache Line 64 B. Ở quy mô 100.000 dòng, riêng phần đóng hộp Int32 đã ngốn 2.400.000 B (2,29 MiB) và tạo >= 700.000 cấp phát Gen0 gây nghẽn GC.",
+          "code": "100,000 × >=7 allocs = >=700,000 heap objects; riêng Boxed Int32 = 2,400,000 B (2.29 MiB)",
+          "misconception": "Ngộ nhận: Code ngắn gọn [PSCustomObject]@{...} có chi phí tương đương class. Trong vòng lặp hàng chục nghìn bản ghi, chi phí vỏ PSObject + boxing làm chậm và phình RAM gấp nhiều lần.",
+          "focus": "scale",
+          "stackRef": "0x00007F2A02001000",
+          "heapObjects": 7,
+          "boxedBytes": 24,
+          "cacheLines": "Rời rạc (>4)",
+          "stateRows": [
+            {
+              "k": "Tổng số đối tượng / 1 bản ghi",
+              "v": ">= 7 đối tượng Heap rời rạc (vài trăm byte)"
+            },
+            {
+              "k": "Chiếm dụng CPU Cache Line (64 B)",
+              "v": "Phân mảnh qua nhiều Cache Line (pointer chasing)"
+            },
+            {
+              "k": "100,000 bản ghi: riêng Boxed Int32",
+              "v": "2,400,000 B (~2.29 MiB) cho 1 trường số nguyên"
+            },
+            {
+              "k": "Áp lực Garbage Collector",
+              "v": ">= 700,000 đối tượng Gen0 phải quét & đánh dấu"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ps-class",
+      "label": "class ServiceMetric (40B Liên tục)",
+      "note": "PowerShell class biên dịch thẳng thành IL .NET Type: Header 16B + 24B trường liên tục = đúng 40 B (0x28), 0 boxing, vừa khít 1 L1 Cache Line 64B.",
+      "kind": "class",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Stack Frame giữ con trỏ 8 byte tới ServiceMetric",
+          "explanation": "Biến $rec trên Stack Frame giữ đúng một con trỏ 8 byte trỏ thẳng tới địa chỉ 0x00007F2A02002000 trên Managed Heap. Không có vỏ bọc PSObject trung gian hay bộ sưu tập thành viên động nào được cấp phát.",
+          "code": "$rec = [ServiceMetric]::new('api', 200, 12.5) # Stack [RSP+0x28] = 8B ref -> 0x...2000",
+          "misconception": "Ngộ nhận: Mọi đối tượng trong PowerShell đều bắt buộc phải nằm trong vỏ PSObject mới đi qua được biến cục bộ. Kiểu class biên dịch sang IL là đối tượng .NET thuần túy.",
+          "focus": "stack",
+          "stackRef": "0x00007F2A02002000",
+          "instanceBytes": 40,
+          "boxedBytes": 0,
+          "cacheLines": "1 line (62.5%)",
+          "stateRows": [
+            {
+              "k": "Biến Stack $rec",
+              "v": "8 B ref -> 0x00007F2A02002000"
+            },
+            {
+              "k": "Vỏ bọc PSObject trung gian",
+              "v": "0 B (không cấp phát trừ khi đẩy vào pipeline ETS)"
+            },
+            {
+              "k": "Kích thước khối cấp phát chính",
+              "v": "40 B (0x28 B) liên tục"
+            },
+            {
+              "k": "Số lần Boxing",
+              "v": "0"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Header 16B (+0x00 SyncBlock, +0x08 MethodTable*)",
+          "explanation": "16 byte đầu tiên tại 0x00007F2A02002000 gồm SyncBlockIndex (8 B tại +0x00) phục vụ lock Monitor/hash và MethodTable* (8 B tại +0x08) trỏ tới bảng vtable tĩnh của lớp ServiceMetric. Ngay từ +0x10 là dữ liệu trường đặt liên tiếp.",
+          "code": "+0x00: SyncBlockIndex (8B) | +0x08: MethodTable* ServiceMetric (8B)",
+          "misconception": "Ngộ nhận: Runtime phải lưu tên thuộc tính 'Service', 'StatusCode' dưới dạng chuỗi trong từng bản thể. Tên trường chỉ tồn tại 1 lần trong Metadata của MethodTable*, không lặp lại trên từng instance.",
+          "focus": "header",
+          "stackRef": "0x00007F2A02002000",
+          "instanceBytes": 40,
+          "boxedBytes": 0,
+          "cacheLines": "1 line (62.5%)",
+          "stateRows": [
+            {
+              "k": "+0x00..+0x07 (8 B)",
+              "v": "ObjectHeader / SyncBlockIndex"
+            },
+            {
+              "k": "+0x08..+0x0F (8 B)",
+              "v": "MethodTable* -> ServiceMetric vtable & metadata"
+            },
+            {
+              "k": "Tổng kích thước Header",
+              "v": "16 B (0x10 B)"
+            },
+            {
+              "k": "Tên thuộc tính lặp lại trên Heap?",
+              "v": "Không (0 B cho chuỗi tên trường)"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Trường $Service (8B ref) & $StatusCode (4B + 4B Pad)",
+          "explanation": "Tại +0x10 (8 B) lưu trực tiếp con trỏ tham chiếu tới System.String ('api', 32 B có thể intern dùng chung). Tại +0x18 (4 B) lưu thẳng giá trị Int32 = 200 (0x000000C8) không đóng hộp, theo sau bởi 4 byte padding (+0x1C..+0x1F) để căn chỉnh ranh giới 8 byte.",
+          "code": "+0x10: Service (8B ref) | +0x18: StatusCode = 200 (4B unboxed) | +0x1C: 4B Alignment Pad",
+          "misconception": "Ngộ nhận: 4 byte padding là lãng phí vô nghĩa. Căn chỉnh 8 byte giúp CPU đọc trường Double 8 byte kế tiếp chỉ trong 1 chu kỳ nạp bộ nhớ (atomic aligned read) không bị xé dòng cache.",
+          "focus": "fields1",
+          "stackRef": "0x00007F2A02002000",
+          "instanceBytes": 40,
+          "boxedBytes": 0,
+          "cacheLines": "1 line (62.5%)",
+          "stateRows": [
+            {
+              "k": "+0x10..+0x17 (8 B)",
+              "v": "$Service (8 B ref -> System.String 'api')"
+            },
+            {
+              "k": "+0x18..+0x1B (4 B)",
+              "v": "$StatusCode = 200 (0x000000C8, unboxed!)"
+            },
+            {
+              "k": "+0x1C..+0x1F (4 B)",
+              "v": "Alignment Padding (căn ranh giới 8-byte cho Double)"
+            },
+            {
+              "k": "Số đối tượng phụ cho StatusCode",
+              "v": "0 (nằm nội tuyến trong cùng 40 B)"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Trường $LatencyMs (8B Double Unboxed) -> Trọn 40 Byte",
+          "explanation": "Tại +0x20..+0x27 (8 B), giá trị số thực IEEE-754 Double 12.5 (0x4029000000000000) được nhúng trực tiếp không qua đóng hộp. Cộng dồn 16 B Header + 8 B ref + 4 B Int32 + 4 B pad + 8 B Double cho kích thước chuẩn đúng 40 byte (0x28).",
+          "code": "+0x20..+0x27: LatencyMs = 12.5 (0x4029000000000000, 8B unboxed) => Total = 40 B (0x28)",
+          "misconception": "Ngộ nhận: Kiểu double trong PowerShell luôn tốn 24 B đóng hộp. Trong PowerShell class biên dịch IL, các trường kiểu giá trị (int, double, bool) được lưu phẳng ngay bên trong thân đối tượng.",
+          "focus": "fields2",
+          "stackRef": "0x00007F2A02002000",
+          "instanceBytes": 40,
+          "boxedBytes": 0,
+          "cacheLines": "1 line (62.5%)",
+          "stateRows": [
+            {
+              "k": "+0x20..+0x27 (8 B)",
+              "v": "$LatencyMs = 12.5 (0x4029000000000000, unboxed!)"
+            },
+            {
+              "k": "Tổng kích thước ServiceMetric",
+              "v": "16 + 8 + 4 + 4 + 8 = 40 B (0x28 B)"
+            },
+            {
+              "k": "Chiếm dụng L1 Cache Line (64 B)",
+              "v": "40 / 64 B = 62.5% (gọn trong 1 dòng cache)"
+            },
+            {
+              "k": "Số đối tượng Heap bị đóng hộp",
+              "v": "0 B (0 đối tượng boxed)"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Quy mô 100.000 bản ghi: 3,81 MiB & Tối ưu L1/L2 Cache",
+          "explanation": "Với 100.000 thể hiện ServiceMetric (cùng cách FastRow ở Chương 4), tổng vùng nhớ cho 100.000 đối tượng đúng 4.000.000 B (3,81 MiB) cộng 0,76 MiB mảng List = 4,58 MiB. Mọi trường nằm gọn trong 1 dòng cache 64 B giúp giảm mạnh áp lực GC và cache miss.",
+          "code": "100,000 × 40 B = 4,000,000 B (3.81 MiB) + List[800,000 B] = 4.58 MiB; 0 Boxed!",
+          "misconception": "Ngộ nhận: Chậm trong PowerShell luôn do trình thông dịch AST. Phần lớn độ trễ và mức RAM cao ở vòng lặp lớn xuất phát từ chi phí cấp phát Heap + boxing của PSCustomObject.",
+          "focus": "scale",
+          "stackRef": "0x00007F2A02002000",
+          "instanceBytes": 40,
+          "boxedBytes": 0,
+          "cacheLines": "1 line (62.5%)",
+          "stateRows": [
+            {
+              "k": "100,000 đối tượng ServiceMetric",
+              "v": "4,000,000 B (3.81 MiB)"
+            },
+            {
+              "k": "Mảng con trỏ List (100k × 8 B)",
+              "v": "800,000 B (0.76 MiB) -> Tổng 4.58 MiB"
+            },
+            {
+              "k": "Đóng hộp (Boxing) phát sinh",
+              "v": "0 B (tiết kiệm >= 2.29 MiB riêng phần Int32)"
+            },
+            {
+              "k": "Tối ưu CPU L1/L2 Cache",
+              "v": "100% trường dữ liệu gói gọn trong 1 Cache Line 64 B"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dlr-access",
+      "label": "Đọc trường: DLR Cache vs ETS",
+      "note": "Đối chiếu đường đi truy xuất $rec.StatusCode (1 kiểm tra MethodTable* + đọc thẳng [+0x18]) với $obj.Port (tra MemberCollection + unbox 24B).",
+      "kind": "class",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp con trỏ gốc 8 byte từ Stack vào Thanh ghi",
+          "explanation": "Ở đầu vòng lặp đọc thuộc tính ($rec.StatusCode hoặc $obj.Port), CPU nạp con trỏ tham chiếu 8 byte từ Stack Frame vào thanh ghi con trỏ (ví dụ RCX). Bước đầu tiên giống nhau, nhưng đường đi kế tiếp phân nhánh hoàn toàn.",
+          "code": "mov rcx, [rsp+0x28] ; RCX = 0x00007F2A02002000 (ServiceMetric) vs 0x...1000 (PSObject)",
+          "misconception": "Ngộ nhận: Toán tử dấu chấm .Property trong ngôn ngữ động đều mất cùng một chi phí tra cứu. Chi phí thực phụ thuộc vào việc đối tượng có MethodTable* tĩnh hay túi thuộc tính ETS động.",
+          "focus": "stack",
+          "stackRef": "0x00007F2A02002000",
+          "instanceBytes": 40,
+          "boxedBytes": 0,
+          "cacheLines": "Stack Load",
+          "stateRows": [
+            {
+              "k": "Con trỏ trên Stack",
+              "v": "8 B ref -> nạp vào thanh ghi RCX"
+            },
+            {
+              "k": "Mục tiêu PSCustomObject",
+              "v": "Cần giải tham chiếu chuỗi PSObject -> MemberCollection -> Boxed Int32"
+            },
+            {
+              "k": "Mục tiêu ServiceMetric",
+              "v": "Kiểm tra MethodTable* [+0x08] -> đọc thẳng [+0x18]"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "DLR CallSite kiểm tra MethodTable* tại +0x08",
+          "explanation": "Bộ nhớ đệm nội tuyến 3 tầng (L0/L1/L2) của DLR CallSite<T> đọc 8 byte ở [RCX + 0x08] để so sánh con trỏ MethodTable*. Với class ServiceMetric, một phép so sánh con trỏ duy nhất xác nhận ngay bố cục bộ nhớ cố định của kiểu.",
+          "code": "cmp qword ptr [rcx+0x08], MT_ServiceMetric ; 1 so sánh con trỏ qua DLR CallSite L0 Cache",
+          "misconception": "Ngộ nhận: PowerShell dùng Reflection quét lại tên thuộc tính ở mỗi vòng lặp. Nhờ DLR Polymorphic Inline Cache (CallSite<T>), lượt lặp sau ngưỡng CompileThreshold=16 được JIT tối ưu.",
+          "focus": "header",
+          "stackRef": "0x00007F2A02002000",
+          "instanceBytes": 40,
+          "boxedBytes": 0,
+          "cacheLines": "Hit [+0x08]",
+          "stateRows": [
+            {
+              "k": "Vị trí MethodTable*",
+              "v": "[RCX + 0x08] (8 B đầu khối Heap)"
+            },
+            {
+              "k": "Ngưỡng biên dịch nóng (Ch04)",
+              "v": "CompileThreshold = 16 lượt lặp -> DynamicMethod + RyuJIT"
+            },
+            {
+              "k": "Cơ chế CallSite<T>",
+              "v": "Cache L0/L1/L2 theo MethodTable*"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "ServiceMetric: Đọc thẳng [RCX + 0x18] trong L1 Cache",
+          "explanation": "Vì toàn bộ đối tượng ServiceMetric (40 B) đã nằm sẵn trong cùng một CPU L1 Cache Line 64 B khi vừa đọc MethodTable* ở +0x08, lệnh đọc $StatusCode tại [RCX + 0x18] trúng ngay L1 Cache. Không cần nhảy con trỏ thứ hai và không có phép unbox.",
+          "code": "mov eax, dword ptr [rcx+0x18] ; EAX = 200 (0x000000C8) — 1 L1 Cache Hit, 0 Unbox!",
+          "misconception": "Ngộ nhận: Đọc từng trường của class vẫn phải tìm tên chuỗi 'StatusCode'. Mã máy do RyuJIT sinh đọc trực tiếp theo độ dời byte cố định +0x18.",
+          "focus": "fields1",
+          "stackRef": "0x00007F2A02002000",
+          "instanceBytes": 40,
+          "boxedBytes": 0,
+          "cacheLines": "1 Line (Hit)",
+          "stateRows": [
+            {
+              "k": "Offset đọc $StatusCode",
+              "v": "[RCX + 0x18] (4 B Int32 = 200)"
+            },
+            {
+              "k": "Offset đọc $LatencyMs",
+              "v": "[RCX + 0x20] (8 B Double = 12.5)"
+            },
+            {
+              "k": "Số lần nhảy con trỏ (Pointer Hop)",
+              "v": "0 bước nhảy thêm (cùng 1 Cache Line 64 B)"
+            },
+            {
+              "k": "Unboxing?",
+              "v": "Không (giá trị thô nằm sẵn trong đối tượng)"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "PSCustomObject: 3+ Bước nhảy con trỏ & Unbox +0x10",
+          "explanation": "Ngược lại, truy xuất $obj.Port phải qua PSObject -> _instanceMembers (MemberCollection) -> PSNoteProperty('Port') -> lấy con trỏ Value trỏ tới Boxed Int32 rồi mới đọc [boxed + 0x10]. Chuỗi con trỏ rải qua nhiều vùng Heap gây L1/L2 Cache Miss liên tiếp.",
+          "code": "PSObject -> _instanceMembers -> PSNoteProperty('Port') -> Value -> unbox [0x...1120 + 0x10]",
+          "misconception": "Ngộ nhận: Caching của DLR làm PSCustomObject nhanh ngang class. Dù CallSite cache được binder ETS, nó vẫn phải giải tham chiếu qua các đối tượng trung gian và unbox tại +0x10.",
+          "focus": "fields2",
+          "stackRef": "0x00007F2A02001000",
+          "instanceBytes": 40,
+          "boxedBytes": 24,
+          "cacheLines": "3+ Heap Hops",
+          "stateRows": [
+            {
+              "k": "Chuỗi giải tham chiếu ETS",
+              "v": "PSObject -> MemberCollection -> PSNoteProperty -> Boxed Int32"
+            },
+            {
+              "k": "Offset giải hộp (Unbox)",
+              "v": "[BoxedInt32 + 0x10] = 8080 (0x00001F90)"
+            },
+            {
+              "k": "Số lần nhảy con trỏ",
+              "v": ">= 3 lần giải tham chiếu rời rạc trên Heap"
+            },
+            {
+              "k": "Rủi ro hiệu năng",
+              "v": "Cache miss L1/L2 & áp lực cấp phát Gen0"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Tổng kết Chọn cấu trúc dữ liệu đúng (Ch04)",
+          "explanation": "Dùng PSCustomObject khi chỉ xuất vài chục bản ghi ra pipeline tương tác cho tiện lợi. Khi xử lý hàng chục nghìn bản ghi trong vòng lặp nóng, chuyển sang PowerShell class giúp cắt giảm kích thước xuống 40 B/đối tượng, triệt tiêu boxing và tối ưu CPU Cache.",
+          "code": "Interactive <1k rows: [PSCustomObject]@{...} | Hot loop >=10k rows: class ServiceMetric (40B)",
+          "misconception": "Ngộ nhận: Phải bỏ hẳn PowerShell sang C# mới hết lỗi boxing. Ngay bên trong PowerShell 7.5, từ khóa class đã biên dịch trực tiếp thành IL .NET Type không boxing.",
+          "focus": "scale",
+          "stackRef": "0x00007F2A02002000",
+          "instanceBytes": 40,
+          "boxedBytes": 0,
+          "cacheLines": "40B vs >300B",
+          "stateRows": [
+            {
+              "k": "Kích thước 1 instance",
+              "v": "ServiceMetric: 40 B vs PSCustomObject: vài trăm B"
+            },
+            {
+              "k": "Đóng hộp số nguyên",
+              "v": "ServiceMetric: 0 B vs PSCustomObject: 24 B / trường số"
+            },
+            {
+              "k": "Đọc trường trong vòng lặp",
+              "v": "Direct offset [+0x18/+0x20] vs ETS lookup + Unbox"
+            },
+            {
+              "k": "Khuyến nghị thực chiến",
+              "v": "Dùng class cho tập dữ liệu lớn (10k–100k+ dòng)"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Stack Frame giữ con trỏ 8 byte tới PSObject",
+      "explanation": "Biến $obj trên Stack Frame của luồng pwsh chỉ là một tham chiếu 64-bit (8 byte) trỏ tới địa chỉ 0x00007F2A02001000 trên Managed Heap. Toàn bộ dữ liệu thực của đối tượng nằm rải rác trên Gen0 Heap.",
+      "code": "$obj = [PSCustomObject]@{ Name = 'api'; Port = 8080 } # Stack [RSP+0x20] = 8B ref",
+      "misconception": "Ngộ nhận: [PSCustomObject] nằm gọn như một C struct phẳng trên Stack. Mọi đối tượng tham chiếu .NET đều cấp phát trên Managed Heap, Stack chỉ giữ con trỏ 8 byte.",
+      "focus": "stack",
+      "stackRef": "0x00007F2A02001000",
+      "heapObjects": 1,
+      "boxedBytes": 0,
+      "cacheLines": "1+ Line",
+      "stateRows": [
+        {
+          "k": "Biến Stack $obj",
+          "v": "8 B ref -> 0x00007F2A02001000"
+        },
+        {
+          "k": "Kiểu đối tượng đích",
+          "v": "System.Management.Automation.PSObject"
+        },
+        {
+          "k": "Số đối tượng Heap đã tạo",
+          "v": "1 (bắt đầu chuỗi cấp phát)"
+        },
+        {
+          "k": "Số đối tượng Boxed Int32",
+          "v": "0 (chưa gắn Port)"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Header 16B & Vỏ bọc PSObject (~64–80 B)",
+      "explanation": "Tại 0x00007F2A02001000, vỏ bọc PSObject mang Header cố định 16 byte (8B SyncBlockIndex + 8B MethodTable*) cộng ~48–64 B trường điều phối ETS. Trường _immediateBaseObject lại trỏ sang đối tượng nền PSCustomObject (tối thiểu 24 B).",
+      "code": "PSObject (+0x00 SyncBlock 8B, +0x08 MethodTable* 8B, +0x10.. fields ~56B) -> PSCustomObject (24B)",
+      "misconception": "Ngộ nhận: Header đối tượng .NET 64-bit chỉ vài byte nhỏ. Mọi reference object trên CLR 64-bit đều bắt buộc mang 16 byte Header (SyncBlockIndex 8B + MethodTable* 8B).",
+      "focus": "wrapper",
+      "stackRef": "0x00007F2A02001000",
+      "heapObjects": 3,
+      "boxedBytes": 0,
+      "cacheLines": "2–3 lines",
+      "stateRows": [
+        {
+          "k": "+0x00..+0x07 (Header 1/2)",
+          "v": "SyncBlockIndex (8 B) = 0x0000000000000000"
+        },
+        {
+          "k": "+0x08..+0x0F (Header 2/2)",
+          "v": "MethodTable* (8 B) -> PSObject"
+        },
+        {
+          "k": "Vỏ PSObject + PSCustomObject",
+          "v": "Header 16 B + Fields ~48–64 B + Base 24 B"
+        },
+        {
+          "k": "_typeNames",
+          "v": "Trỏ tới ConsolidatedList / chuỗi tên kiểu ETS"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Bộ sưu tập thành viên động MemberCollection",
+      "explanation": "Thay vì lưu các thuộc tính liền kề ở offset cố định, PSObject phải cấp phát _instanceMembers (MemberCollection) làm từ điển động. Mỗi cặp khóa–giá trị lại sinh thêm một đối tượng bọc PSNoteProperty riêng trên Heap.",
+      "code": "_instanceMembers -> MemberCollection -> [PSNoteProperty(\"Name\"), PSNoteProperty(\"Port\")]",
+      "misconception": "Ngộ nhận: Name và Port nằm cạnh nhau theo offset cố định giống class. Với PSCustomObject, mỗi thuộc tính là một nút PSNoteProperty rời trong bộ sưu tập động.",
+      "focus": "members",
+      "stackRef": "0x00007F2A02001000",
+      "heapObjects": 5,
+      "boxedBytes": 0,
+      "cacheLines": "4–5 lines",
+      "stateRows": [
+        {
+          "k": "Bộ sưu tập _instanceMembers",
+          "v": "MemberCollection (ETS dynamic table)"
+        },
+        {
+          "k": "Thuộc tính #1",
+          "v": "PSNoteProperty(\"Name\") -> System.String(\"api\") (32 B)"
+        },
+        {
+          "k": "Thuộc tính #2",
+          "v": "PSNoteProperty(\"Port\") -> trỏ tới Object (chờ boxing)"
+        },
+        {
+          "k": "Tổng số đối tượng rời hiện tại",
+          "v": ">= 5 đối tượng Heap riêng lẻ"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Đóng hộp (Boxing) Int32 8080 thành 24 Byte Heap",
+      "explanation": "Vì Value của PSNoteProperty mang kiểu tham chiếu System.Object, giá trị nguyên thủy Int32 (4 B = 0x00001F90) bị đóng hộp thành một đối tượng Heap độc lập. Kèm 16 B Header và 4 B padding căn chỉnh 8 byte, chỉ riêng số 8080 ngốn trọn 24 byte trên Heap!",
+      "code": "Boxed Int32 @ 0x...1120: [0x00 SyncBlock 8B][0x08 MT* Int32 8B][0x10 0x00001F90 4B][0x14 pad 4B] = 24 B",
+      "misconception": "Ngộ nhận: Số nguyên [int] 8080 chỉ tốn đúng 4 byte ở mọi nơi. Khi bị gán vào thuộc tính kiểu Object (boxing), nó phình gấp 6 lần (từ 4 B thành 24 B) và tạo rác cho GC.",
+      "focus": "boxing",
+      "stackRef": "0x00007F2A02001000",
+      "heapObjects": 7,
+      "boxedBytes": 24,
+      "cacheLines": "5+ lines",
+      "stateRows": [
+        {
+          "k": "Địa chỉ Boxed Int32(8080)",
+          "v": "0x00007F2A02001120 (Heap object riêng)"
+        },
+        {
+          "k": "Header của Boxed Int32",
+          "v": "+0x00 SyncBlock (8 B) + +0x08 MethodTable* Int32 (8 B)"
+        },
+        {
+          "k": "Payload + Padding",
+          "v": "+0x10 Int32 = 8080 (0x00001F90, 4 B) + 4 B pad"
+        },
+        {
+          "k": "Tổng dung lượng chỉ riêng số 8080",
+          "v": "24 B (0x18 B) — gấp 6× kích thước gốc 4 B!"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Hệ quả GC & Cache Miss trên 100.000 bản ghi",
+      "explanation": "Một [PSCustomObject] hoàn chỉnh tiêu tốn vài trăm byte trải qua >= 7 đối tượng rời trên nhiều Cache Line 64 B. Ở quy mô 100.000 dòng, riêng phần đóng hộp Int32 đã ngốn 2.400.000 B (2,29 MiB) và tạo >= 700.000 cấp phát Gen0 gây nghẽn GC.",
+      "code": "100,000 × >=7 allocs = >=700,000 heap objects; riêng Boxed Int32 = 2,400,000 B (2.29 MiB)",
+      "misconception": "Ngộ nhận: Code ngắn gọn [PSCustomObject]@{...} có chi phí tương đương class. Trong vòng lặp hàng chục nghìn bản ghi, chi phí vỏ PSObject + boxing làm chậm và phình RAM gấp nhiều lần.",
+      "focus": "scale",
+      "stackRef": "0x00007F2A02001000",
+      "heapObjects": 7,
+      "boxedBytes": 24,
+      "cacheLines": "Rời rạc (>4)",
+      "stateRows": [
+        {
+          "k": "Tổng số đối tượng / 1 bản ghi",
+          "v": ">= 7 đối tượng Heap rời rạc (vài trăm byte)"
+        },
+        {
+          "k": "Chiếm dụng CPU Cache Line (64 B)",
+          "v": "Phân mảnh qua nhiều Cache Line (pointer chasing)"
+        },
+        {
+          "k": "100,000 bản ghi: riêng Boxed Int32",
+          "v": "2,400,000 B (~2.29 MiB) cho 1 trường số nguyên"
+        },
+        {
+          "k": "Áp lực Garbage Collector",
+          "v": ">= 700,000 đối tượng Gen0 phải quét & đánh dấu"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function renderDiagram(mode, st) {
+  const svg = document.getElementById("lab-svg");
+  let out = `
+    <defs>
+      <marker id="arr-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--border)"/>
+      </marker>
+      <marker id="arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+      <marker id="arr-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warn)"/>
+      </marker>
+      <marker id="arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok)"/>
+      </marker>
+    </defs>
+  `;
+
+  // Top KPI Bar
+  const isPsObj = mode.kind === "psobject";
+  const kpis = [
+    { label: "Stack Ref (8B)", val: st.stackRef ? "..." + st.stackRef.slice(-4) : "—", hi: st.focus === "stack" },
+    { label: isPsObj ? "Heap Objects" : "Instance Size", val: isPsObj ? `${st.heapObjects} objs` : `${st.instanceBytes} B (0x28)`, hi: st.focus === "wrapper" || st.focus === "header" },
+    { label: "Boxed Int32", val: st.boxedBytes > 0 ? `${st.boxedBytes} B (6×)` : "0 B (Unboxed)", hi: st.boxedBytes > 0 || st.focus === "fields1", warn: st.boxedBytes > 0, ok: st.boxedBytes === 0 && !isPsObj },
+    { label: "L1 Cache (64B)", val: st.cacheLines, hi: st.focus === "scale" || st.focus === "fields2", ok: !isPsObj && st.boxedBytes === 0 }
+  ];
+  const kpiX = [8, 110, 212, 314];
+  const kpiW = [96, 96, 96, 98];
+  kpis.forEach((k, i) => {
+    const stroke = k.warn ? "var(--warn)" : (k.ok ? "var(--ok)" : (k.hi ? "var(--accent)" : "var(--border)"));
+    const fill = k.warn ? "var(--warn-soft)" : (k.ok ? "var(--ok-soft)" : (k.hi ? "var(--accent-soft)" : "var(--card-bg)"));
+    const cx = kpiX[i] + kpiW[i] / 2;
+    out += `<rect x="${kpiX[i]}" y="8" width="${kpiW[i]}" height="44" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${k.hi || k.warn || k.ok ? 1.8 : 1}"/>`;
+    out += `<text x="${cx}" y="23" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)" font-family="var(--font-sans)">${esc(k.label)}</text>`;
+    out += `<text x="${cx}" y="41" text-anchor="middle" font-size="9.5" font-weight="700" fill="${k.warn ? 'var(--warn)' : (k.ok ? 'var(--ok)' : (k.hi ? 'var(--accent)' : 'var(--text)'))}" font-family="var(--font-mono)">${esc(k.val)}</text>`;
+  });
+
+  if (isPsObj) {
+    // Left Stack Box (x=8, y=64, w=96, h=86)
+    const stHi = st.focus === "stack";
+    out += `<rect x="8" y="64" width="96" height="86" rx="7" fill="${stHi ? 'var(--accent-soft)' : 'var(--card-bg)'}" stroke="${stHi ? 'var(--accent)' : 'var(--border)'}" stroke-width="${stHi ? 2 : 1}"/>`;
+    out += `<rect x="8" y="64" width="96" height="22" rx="6" fill="var(--code-bg)"/>`;
+    out += `<text x="56" y="79" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--code-text)" font-family="var(--font-mono)">Stack Frame</text>`;
+    out += `<text x="56" y="106" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">$obj (8B)</text>`;
+    out += `<text x="56" y="124" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">0x...1000</text>`;
+    out += `<text x="56" y="140" text-anchor="middle" font-size="8.5" fill="var(--muted)" font-family="var(--font-sans)">[RSP+0x20]</text>`;
+
+    // Center PSObject Wrapper (x=122, y=64, w=134, h=188)
+    const wrHi = st.focus === "wrapper";
+    const mbHi = st.focus === "members";
+    out += `<rect x="122" y="64" width="134" height="188" rx="8" fill="var(--surface)" stroke="${wrHi || mbHi ? 'var(--accent)' : 'var(--border)'}" stroke-width="${wrHi || mbHi ? 1.8 : 1}"/>`;
+    out += `<rect x="122" y="64" width="134" height="22" rx="7" fill="var(--code-bg)"/>`;
+    out += `<text x="189" y="79" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--code-text)" font-family="var(--font-mono)">PSObject @ ...1000</text>`;
+
+    const psoRows = [
+      { label: "+0x00 SyncBlock (8B)", hi: wrHi },
+      { label: "+0x08 MethodTable*", hi: wrHi },
+      { label: "_immediateBaseObj", hi: wrHi },
+      { label: "_instanceMembers", hi: mbHi },
+      { label: "_typeNames (ETS)", hi: wrHi }
+    ];
+    psoRows.forEach((r, idx) => {
+      const ry = 92 + idx * 31;
+      out += `<rect x="129" y="${ry}" width="120" height="26" rx="4" fill="${r.hi ? 'var(--accent-soft)' : 'var(--card-bg)'}" stroke="${r.hi ? 'var(--accent)' : 'var(--border)'}"/>`;
+      out += `<text x="189" y="${ry + 16}" text-anchor="middle" font-size="9" font-weight="700" fill="${r.hi ? 'var(--accent)' : 'var(--text)'}" font-family="var(--font-mono)">${esc(r.label)}</text>`;
+    });
+
+    // Right Column: Scattered Heap Objects (x=274, y=64, w=138)
+    const rightBoxes = [
+      { title: "PSCustomObject", sub: "24 B base @ ...1048", y: 64, h: 42, hi: wrHi, warn: false },
+      { title: "MemberCollection", sub: "PSNoteProperty(Name/Port)", y: 112, h: 44, hi: mbHi, warn: false },
+      { title: "System.String('api')", sub: "32 B (16H+4L+8U+4P)", y: 162, h: 44, hi: mbHi, warn: false },
+      { title: "PSNoteProperty('Port')", sub: "Value -> Object ref", y: 212, h: 40, hi: mbHi || st.focus === "boxing", warn: false }
+    ];
+    rightBoxes.forEach((b) => {
+      out += `<rect x="274" y="${b.y}" width="138" height="${b.h}" rx="6" fill="${b.hi ? 'var(--accent-soft)' : 'var(--card-bg)'}" stroke="${b.hi ? 'var(--accent)' : 'var(--border)'}" stroke-width="${b.hi ? 1.8 : 1}"/>`;
+      out += `<text x="343" y="${b.y + 17}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${b.hi ? 'var(--accent)' : 'var(--text)'}" font-family="var(--font-mono)">${esc(b.title)}</text>`;
+      out += `<text x="343" y="${b.y + 33}" text-anchor="middle" font-size="8.5" font-weight="600" fill="var(--muted)" font-family="var(--font-mono)">${esc(b.sub)}</text>`;
+    });
+
+    // Boxed Int32(8080) Highlight Card (x=274, y=260, w=138, h=80)
+    const boxHi = st.focus === "boxing" || st.focus === "scale";
+    out += `<rect x="274" y="260" width="138" height="80" rx="7" fill="${boxHi ? 'var(--warn-soft)' : 'var(--card-bg)'}" stroke="${boxHi ? 'var(--warn)' : 'var(--border)'}" stroke-width="${boxHi ? 2 : 1}"/>`;
+    out += `<rect x="274" y="260" width="138" height="21" rx="6" fill="${boxHi ? 'var(--warn)' : 'var(--code-bg)'}"/>`;
+    out += `<text x="343" y="274" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF" font-family="var(--font-mono)">Boxed Int32 = 24 B!</text>`;
+    out += `<text x="343" y="295" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">+0x00 Header (16 B)</text>`;
+    out += `<text x="343" y="312" text-anchor="middle" font-size="9" font-weight="700" fill="${boxHi ? 'var(--warn)' : 'var(--text)'}" font-family="var(--font-mono)">+0x10 0x00001F90 (4B)</text>`;
+    out += `<text x="343" y="329" text-anchor="middle" font-size="8.5" fill="var(--muted)" font-family="var(--font-mono)">+0x14 Padding (4B)</text>`;
+
+    // Bottom-Left Summary Card (x=8, y=260, w=248, h=80)
+    const scHi = st.focus === "scale";
+    out += `<rect x="8" y="260" width="248" height="80" rx="7" fill="${scHi ? 'var(--warn-soft)' : 'var(--surface)'}" stroke="${scHi ? 'var(--warn)' : 'var(--border)'}" stroke-width="${scHi ? 1.8 : 1}"/>`;
+    out += `<text x="18" y="279" font-size="10" font-weight="700" fill="${scHi ? 'var(--warn)' : 'var(--accent)'}" font-family="var(--font-sans)">Hệ quả Heap &amp; Cache Line (64 B)</text>`;
+    out += `<text x="18" y="298" font-size="9.5" font-weight="600" fill="var(--text)" font-family="var(--font-mono)">1 bản ghi: >=7 heap objs (vài trăm B)</text>`;
+    out += `<text x="18" y="316" font-size="9.5" font-weight="600" fill="var(--text)" font-family="var(--font-mono)">100k bản ghi: 2.29 MiB riêng Boxed Int32</text>`;
+    out += `<text x="18" y="332" font-size="8.5" fill="var(--muted)" font-family="var(--font-sans)">Phân mảnh qua nhiều L1/L2 Cache Line</text>`;
+
+    // Arrows in gutters
+    out += `<line x1="104" y1="106" x2="120" y2="106" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-a)"/>`;
+    out += `<line x1="256" y1="168" x2="272" y2="86" stroke="${wrHi ? 'var(--accent)' : 'var(--border)'}" stroke-width="1.4" marker-end="${wrHi ? 'url(#arr-a)' : 'url(#arr-m)'}"/>`;
+    out += `<line x1="256" y1="199" x2="272" y2="134" stroke="${mbHi ? 'var(--accent)' : 'var(--border)'}" stroke-width="1.6" marker-end="${mbHi ? 'url(#arr-a)' : 'url(#arr-m)'}"/>`;
+    out += `<line x1="343" y1="252" x2="343" y2="258" stroke="${boxHi ? 'var(--warn)' : 'var(--border)'}" stroke-width="${boxHi ? 2 : 1.3}" marker-end="${boxHi ? 'url(#arr-w)' : 'url(#arr-m)'}"/>`;
+  } else {
+    // Class ServiceMetric 40B Contiguous Layout + 64B L1 Cache Line
+    const stHi = st.focus === "stack";
+    const hdrHi = st.focus === "header";
+    const f1Hi = st.focus === "fields1";
+    const f2Hi = st.focus === "fields2";
+    const scHi = st.focus === "scale";
+
+    // Stack Frame Box (x=8, y=64, w=104, h=86)
+    out += `<rect x="8" y="64" width="104" height="86" rx="7" fill="${stHi ? 'var(--accent-soft)' : 'var(--card-bg)'}" stroke="${stHi ? 'var(--accent)' : 'var(--border)'}" stroke-width="${stHi ? 2 : 1}"/>`;
+    out += `<rect x="8" y="64" width="104" height="22" rx="6" fill="var(--code-bg)"/>`;
+    out += `<text x="60" y="79" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--code-text)" font-family="var(--font-mono)">Stack Frame</text>`;
+    out += `<text x="60" y="106" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">$rec (8B)</text>`;
+    out += `<text x="60" y="124" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">0x...2000</text>`;
+    out += `<text x="60" y="140" text-anchor="middle" font-size="8.5" fill="var(--muted)" font-family="var(--font-sans)">0 PSObject wrapper</text>`;
+
+    // Side Note Box (x=8, y=160, w=104, h=110)
+    const sideWarn = mode.id === "dlr-access" && f2Hi;
+    out += `<rect x="8" y="160" width="104" height="110" rx="7" fill="${sideWarn ? 'var(--warn-soft)' : 'var(--surface)'}" stroke="${sideWarn ? 'var(--warn)' : 'var(--border)'}"/>`;
+    if (mode.id === "dlr-access") {
+      out += `<text x="60" y="180" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--accent)" font-family="var(--font-sans)">DLR CallSite&lt;T&gt;</text>`;
+      out += `<text x="60" y="198" text-anchor="middle" font-size="8.5" font-weight="600" fill="var(--text)" font-family="var(--font-mono)">1. cmp [+0x08]</text>`;
+      out += `<text x="60" y="216" text-anchor="middle" font-size="8.5" font-weight="600" fill="var(--ok)" font-family="var(--font-mono)">2. mov [+0x18]</text>`;
+      out += `<text x="60" y="236" text-anchor="middle" font-size="8.5" fill="var(--muted)" font-family="var(--font-sans)">CompileThreshold=16</text>`;
+      out += `<text x="60" y="254" text-anchor="middle" font-size="8.5" font-weight="700" fill="${sideWarn ? 'var(--warn)' : 'var(--ok)'}" font-family="var(--font-mono)">${sideWarn ? 'PSObj: Unbox +0x10' : '0 Heap Hops'}</text>`;
+    } else {
+      out += `<text x="60" y="180" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--accent)" font-family="var(--font-sans)">String 'api'</text>`;
+      out += `<text x="60" y="198" text-anchor="middle" font-size="8.5" font-weight="600" fill="var(--text)" font-family="var(--font-mono)">0x...10E0</text>`;
+      out += `<text x="60" y="216" text-anchor="middle" font-size="8.5" fill="var(--muted)" font-family="var(--font-mono)">32 B trên Heap</text>`;
+      out += `<text x="60" y="236" text-anchor="middle" font-size="8.5" fill="var(--muted)" font-family="var(--font-sans)">($Service 8B ref</text>`;
+      out += `<text x="60" y="250" text-anchor="middle" font-size="8.5" fill="var(--muted)" font-family="var(--font-sans)">trỏ tới đây)</text>`;
+    }
+
+    // Main Panel: L1 Cache Line (64 B) containing ServiceMetric (40 B) (x=128, y=64, w=284, h=206)
+    out += `<rect x="128" y="64" width="284" height="206" rx="8" fill="var(--surface)" stroke="var(--ok)" stroke-width="1.6" stroke-dasharray="5 3"/>`;
+    out += `<rect x="128" y="64" width="284" height="22" rx="7" fill="var(--code-bg)"/>`;
+    out += `<text x="270" y="79" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--code-text)" font-family="var(--font-mono)">ServiceMetric @ 0x...2000 (40B / 64B L1 Cache)</text>`;
+
+    // Row 0: +0x00 SyncBlockIndex (8B)
+    out += `<rect x="136" y="92" width="268" height="26" rx="4" fill="${hdrHi ? 'var(--accent-soft)' : 'var(--card-bg)'}" stroke="${hdrHi ? 'var(--accent)' : 'var(--border)'}" stroke-width="${hdrHi ? 1.8 : 1}"/>`;
+    out += `<text x="142" y="109" font-size="9" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">+0x00 (8B)</text>`;
+    out += `<text x="212" y="109" font-size="9" font-weight="700" fill="${hdrHi ? 'var(--accent)' : 'var(--text)'}" font-family="var(--font-mono)">SyncBlockIndex (Header)</text>`;
+
+    // Row 1: +0x08 MethodTable* (8B)
+    out += `<rect x="136" y="122" width="268" height="26" rx="4" fill="${hdrHi ? 'var(--accent-soft)' : 'var(--card-bg)'}" stroke="${hdrHi ? 'var(--accent)' : 'var(--border)'}" stroke-width="${hdrHi ? 1.8 : 1}"/>`;
+    out += `<text x="142" y="139" font-size="9" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">+0x08 (8B)</text>`;
+    out += `<text x="212" y="139" font-size="9" font-weight="700" fill="${hdrHi ? 'var(--accent)' : 'var(--text)'}" font-family="var(--font-mono)">MethodTable* (ServiceMetric)</text>`;
+
+    // Row 2: +0x10 Service (8B ref)
+    out += `<rect x="136" y="152" width="268" height="26" rx="4" fill="${f1Hi ? 'var(--accent-soft)' : 'var(--card-bg)'}" stroke="${f1Hi ? 'var(--accent)' : 'var(--border)'}" stroke-width="${f1Hi ? 1.8 : 1}"/>`;
+    out += `<text x="142" y="169" font-size="9" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">+0x10 (8B)</text>`;
+    out += `<text x="212" y="169" font-size="9" font-weight="700" fill="${f1Hi ? 'var(--accent)' : 'var(--text)'}" font-family="var(--font-mono)">$Service ref -&gt; "api"</text>`;
+
+    // Row 3: +0x18 StatusCode (4B) + +0x1C Padding (4B)
+    out += `<rect x="136" y="182" width="154" height="26" rx="4" fill="${f1Hi ? 'var(--ok-soft)' : 'var(--card-bg)'}" stroke="${f1Hi ? 'var(--ok)' : 'var(--border)'}" stroke-width="${f1Hi ? 1.8 : 1}"/>`;
+    out += `<text x="213" y="199" text-anchor="middle" font-size="8.5" font-weight="700" fill="${f1Hi ? 'var(--ok)' : 'var(--text)'}" font-family="var(--font-mono)">+0x18 Status=200 (4B)</text>`;
+
+    out += `<rect x="294" y="182" width="110" height="26" rx="4" fill="${f1Hi ? 'var(--warn-soft)' : 'var(--surface)'}" stroke="${f1Hi ? 'var(--warn)' : 'var(--border)'}" stroke-dasharray="3 2"/>`;
+    out += `<text x="349" y="199" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">+0x1C Pad (4B)</text>`;
+
+    // Row 4: +0x20 LatencyMs (8B Double unboxed)
+    const row4Hi = f2Hi && mode.id !== "dlr-access";
+    out += `<rect x="136" y="212" width="268" height="26" rx="4" fill="${row4Hi ? 'var(--ok-soft)' : 'var(--card-bg)'}" stroke="${row4Hi ? 'var(--ok)' : 'var(--border)'}" stroke-width="${row4Hi ? 1.8 : 1}"/>`;
+    out += `<text x="142" y="229" font-size="9" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">+0x20 (8B)</text>`;
+    out += `<text x="212" y="229" font-size="9" font-weight="700" fill="${row4Hi ? 'var(--ok)' : 'var(--text)'}" font-family="var(--font-mono)">$LatencyMs=12.5 (Unboxed!)</text>`;
+
+    // Cache line remainder bar (+0x28..+0x3F = 24B free in 64B cache line)
+    out += `<rect x="136" y="242" width="268" height="20" rx="4" fill="var(--ok-soft)" stroke="var(--ok)"/>`;
+    out += `<text x="270" y="255" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--ok)" font-family="var(--font-mono)">Tổng = 40 B (0x28) | 24 B dư trong 1 L1 Cache Line 64 B</text>`;
+
+    // Bottom Comparison Panel (x=8, y=280, w=404, h=60)
+    const botWarn = mode.id === "dlr-access" && f2Hi;
+    out += `<rect x="8" y="280" width="404" height="60" rx="7" fill="${botWarn ? 'var(--warn-soft)' : (scHi ? 'var(--ok-soft)' : 'var(--surface)')}" stroke="${botWarn ? 'var(--warn)' : (scHi ? 'var(--ok)' : 'var(--border)')}" stroke-width="${scHi || botWarn ? 1.8 : 1}"/>`;
+    if (mode.id === "dlr-access") {
+      out += `<text x="18" y="299" font-size="10" font-weight="700" fill="${botWarn ? 'var(--warn)' : 'var(--ok)'}" font-family="var(--font-sans)">Đường đi truy xuất: ServiceMetric vs PSCustomObject</text>`;
+      out += `<text x="18" y="317" font-size="8.5" font-weight="700" fill="var(--ok)" font-family="var(--font-mono)">ServiceMetric: Stack -> [+0x08 MT*] -> [+0x18] (1 Cache Hit, 0 Unbox)</text>`;
+      out += `<text x="18" y="332" font-size="8.5" font-weight="600" fill="var(--warn)" font-family="var(--font-mono)">PSCustomObj: PSObject -> Members -> NoteProp -> Boxed[+0x10] (3+ Hops)</text>`;
+    } else {
+      out += `<text x="18" y="299" font-size="10" font-weight="700" fill="var(--ok)" font-family="var(--font-sans)">Quy mô 100.000 bản ghi (Chương 4 Benchmark)</text>`;
+      out += `<text x="18" y="317" font-size="8.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">ServiceMetric: 100,000 × 40 B = 4,000,000 B (3.81 MiB) + 0 Boxed</text>`;
+      out += `<text x="18" y="332" font-size="8.5" font-weight="600" fill="var(--muted)" font-family="var(--font-mono)">PSCustomObject: >=700,000 heap objects + 2.29 MiB riêng Boxed Int32</text>`;
+    }
+
+    // Arrow Stack -> ServiceMetric
+    out += `<line x1="112" y1="106" x2="126" y2="106" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-a)"/>`;
+  }
+
+  svg.innerHTML = out;
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement;
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark" || colorMode === "light") {
+    root.setAttribute("data-color-mode", colorMode);
+  }
+
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (typeof cssVars[k] === "string" && cssVars[k].trim()) return cssVars[k].trim();
+      if (typeof tokens[k] === "string" && tokens[k].trim()) return tokens[k].trim();
+    }
+    return null;
+  };
+
+  const map = {
+    "--bg": pick("--bg", "--bg-base", "bg", "bgBase"),
+    "--surface": pick("--surface", "--bg-surface", "surface", "bgSurface"),
+    "--card-bg": pick("--card-bg", "--bg-card", "cardBg", "bgCard"),
+    "--text": pick("--text", "--text-primary", "text", "textPrimary"),
+    "--muted": pick("--muted", "--text-muted", "muted", "textMuted"),
+    "--accent": pick("--accent", "accent"),
+    "--accent-soft": pick("--accent-soft", "accentSoft"),
+    "--border": pick("--border", "--border-subtle", "border", "borderSubtle"),
+    "--code-bg": pick("--code-bg", "codeBg"),
+    "--code-text": pick("--code-text", "codeText"),
+    "--font-sans": pick("--font-sans", "fontSans"),
+    "--font-mono": pick("--font-mono", "fontMono")
+  };
+
+  for (const [k, v] of Object.entries(map)) {
+    if (v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e && e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+let modeIdx = 0;
+let stepIdx = 0;
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderApp() {
+  const mode = LAB_DATA.modes[modeIdx] || LAB_DATA.modes[0];
+  const steps = mode && Array.isArray(mode.steps) ? mode.steps : LAB_DATA.steps;
+  const total = steps.length;
+  if (stepIdx >= total) stepIdx = total - 1;
+  if (stepIdx < 0) stepIdx = 0;
+  const st = steps[stepIdx];
+
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      modeIdx = Number(btn.dataset.mode);
+      renderApp();
+    });
+  });
+
+  document.getElementById("mode-note").textContent = mode.note || "";
+  document.getElementById("step-pill").textContent = `Bước ${stepIdx + 1} / ${total}`;
+  document.getElementById("btn-prev").disabled = stepIdx === 0;
+  document.getElementById("btn-next").disabled = stepIdx === total - 1;
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-text").textContent = st.explanation;
+  document.getElementById("code-strip").textContent = st.code || "";
+  document.getElementById("pitfall-box").textContent = st.misconception || "";
+
+  const tbody = document.getElementById("state-tbody");
+  tbody.innerHTML = (st.stateRows || [])
+    .map((r) => `<tr><th>${esc(r.k)}</th><td>${esc(r.v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, st);
+}
+
+document.getElementById("btn-prev").addEventListener("click", () => {
+  if (stepIdx > 0) {
+    stepIdx--;
+    renderApp();
+  }
+});
+
+document.getElementById("btn-next").addEventListener("click", () => {
+  const mode = LAB_DATA.modes[modeIdx] || LAB_DATA.modes[0];
+  const total = (mode && mode.steps ? mode.steps : LAB_DATA.steps).length;
+  if (stepIdx < total - 1) {
+    stepIdx++;
+    renderApp();
+  }
+});
+
+document.getElementById("btn-reset").addEventListener("click", () => {
+  modeIdx = 0;
+  stepIdx = 0;
+  renderApp();
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft") document.getElementById("btn-prev").click();
+  if (e.key === "ArrowRight") document.getElementById("btn-next").click();
+});
+
+renderApp();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

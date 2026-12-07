@@ -1,0 +1,3200 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Quét Chuỗi SIMD (PCMPEQB + PMOVMSKB + BSF)</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.14);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.15);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.15);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.12);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+}
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.badge.accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.insn-bar {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--code-bg);
+  color: var(--code-text);
+  padding: 8px 10px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px;
+  margin-bottom: 8px;
+}
+svg {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.controls-group {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+}
+.ctrl-btn {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 82px;
+  text-align: center;
+}
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.explain-body {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  overflow-x: auto;
+}
+.state-title {
+  margin: 0 0 6px 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+th, td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+th {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 700;
+}
+td.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+tr:last-child td { border-bottom: none; }
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { padding: 8px 10px; font-size: 12.5px; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+    <nav class="mode-bar" id="modeBar" aria-label="Chế độ tương tác"></nav>
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge accent" id="modeBadge"></span>
+        <span class="badge info" id="stepBadge"></span>
+      </div>
+      <div class="insn-bar" id="insnBar"></div>
+      <div class="svg-wrap">
+        <svg id="diagram" viewBox="0 0 490 272" role="img" aria-label="Ánh xạ 16 làn byte XMM1 sang mặt nạ 16-bit EDX và quét bit bằng BSF"></svg>
+      </div>
+      <div class="controls-bar">
+        <div class="controls-group">
+          <button type="button" class="ctrl-btn" id="prevBtn">← Trước</button>
+          <span class="step-counter" id="stepCounter">Bước 1 / 5</span>
+          <button type="button" class="ctrl-btn primary" id="nextBtn">Tiếp →</button>
+        </div>
+        <button type="button" class="ctrl-btn" id="resetBtn">Đặt lại</button>
+      </div>
+    </section>
+    <section class="explain-card">
+      <h2 class="explain-title" id="explainTitle"></h2>
+      <p class="explain-body" id="explainBody"></p>
+    </section>
+    <section class="state-card">
+      <h3 class="state-title" id="stateTitle">Trạng thái Chi tiết</h3>
+      <table id="stateTable"></table>
+    </section>
+  </main>
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Quét Chuỗi SIMD SSE2: PCMPEQB + PMOVMSKB + BSF",
+  "subtitle": "Theo dõi 16 làn byte XMM1 nén thành mặt nạ 16-bit EDX và cách BSF định vị byte NUL đầu tiên",
+  "modes": [
+    {
+      "id": "short-multi-nul",
+      "label": "1 Chunk: Nhiều \\0 rác",
+      "badge": "\"Hello\\0ABC\\0\\0XYZ\\0W\" · 16B",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Xóa XMM0 về 0 và nạp 16 byte căn chỉnh",
+          "insn": "pxor xmm0, xmm0 ; movdqa xmm1, [rax]",
+          "explanation": "Lệnh PXOR tạo mẫu 16 byte toàn 0x00 trong XMM0, còn MOVDQA nạp trọn 16 byte từ 0x402000 vào XMM1. Nhờ căn chỉnh chẵn 16 byte, khối đọc nằm gọn trong một trang 4KB nên không bao giờ gây lỗi phân trang dù đọc qua sau byte NUL.",
+          "rax": "0x402000",
+          "edxHex": "0x0000",
+          "edxBin": "0000000000000000",
+          "zf": "-",
+          "rdx": "-",
+          "len": "-",
+          "phase": "load",
+          "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "48",
+              "ch": "H",
+              "isNul": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "6C",
+              "ch": "l",
+              "isNul": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "6C",
+              "ch": "l",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "6F",
+              "ch": "o",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "41",
+              "ch": "A",
+              "isNul": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "42",
+              "ch": "B",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "43",
+              "ch": "C",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "57",
+              "ch": "W",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 0,
+          "maskVal": 0
+        },
+        {
+          "step": 2,
+          "title": "So sánh song song 16 byte với 0x00",
+          "insn": "pcmpeqb xmm1, xmm0",
+          "explanation": "PCMPEQB đối chiếu độc lập cả 16 làn byte của XMM1 với 0x00 cùng một lúc. Các làn chứa byte NUL (làn 5, 9, 10, 14) biến thành 0xFF (toàn bit 1), còn mọi ký tự khác thành 0x00.",
+          "rax": "0x402000",
+          "edxHex": "0x0000",
+          "edxBin": "0000000000000000",
+          "zf": "-",
+          "rdx": "-",
+          "len": "-",
+          "phase": "cmp",
+          "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "48",
+              "ch": "H",
+              "isNul": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "6C",
+              "ch": "l",
+              "isNul": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "6C",
+              "ch": "l",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "6F",
+              "ch": "o",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "41",
+              "ch": "A",
+              "isNul": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "42",
+              "ch": "B",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "43",
+              "ch": "C",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "57",
+              "ch": "W",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 0,
+          "maskVal": 17952
+        },
+        {
+          "step": 3,
+          "title": "Nén 16 bit dấu thành mặt nạ EDX = 0x4620",
+          "insn": "pmovmskb edx, xmm1",
+          "explanation": "PMOVMSKB rút bit cao nhất (MSB) của từng làn byte nén vào 16 bit thấp của EDX: làn 0 ánh xạ vào bit 0 (phải cùng), làn 15 vào bit 15 (trái cùng). Vì làn 5, 9, 10, 14 bằng 0xFF nên EDX nhận 0x4620.",
+          "rax": "0x402000",
+          "edxHex": "0x4620",
+          "edxBin": "0100011000100000",
+          "zf": "-",
+          "rdx": "-",
+          "len": "-",
+          "phase": "mask",
+          "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "48",
+              "ch": "H",
+              "isNul": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "6C",
+              "ch": "l",
+              "isNul": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "6C",
+              "ch": "l",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "6F",
+              "ch": "o",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "41",
+              "ch": "A",
+              "isNul": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "42",
+              "ch": "B",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "43",
+              "ch": "C",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "57",
+              "ch": "W",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 0,
+          "maskVal": 17952
+        },
+        {
+          "step": 4,
+          "title": "Kiểm tra nhanh TEST EDX, EDX và thoát lặp",
+          "insn": "test edx, edx ; jnz .L_found_nul",
+          "explanation": "Thay vì rẽ nhánh trên từng byte, CPU chỉ kiểm tra một thanh ghi 16-bit duy nhất bằng TEST EDX, EDX. Vì 0x4620 khác 0 (ZF = 0), JNZ nhảy thẳng tới .L_found_nul mà không cộng RAX thêm 16.",
+          "rax": "0x402000",
+          "edxHex": "0x4620",
+          "edxBin": "0100011000100000",
+          "zf": "0",
+          "rdx": "-",
+          "len": "-",
+          "phase": "branch",
+          "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "48",
+              "ch": "H",
+              "isNul": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "6C",
+              "ch": "l",
+              "isNul": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "6C",
+              "ch": "l",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "6F",
+              "ch": "o",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "41",
+              "ch": "A",
+              "isNul": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "42",
+              "ch": "B",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "43",
+              "ch": "C",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "57",
+              "ch": "W",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 0,
+          "maskVal": 17952
+        },
+        {
+          "step": 5,
+          "title": "BSF tìm bit 1 thấp nhất (làn 5, bỏ qua rác)",
+          "insn": "bsf edx, edx ; add rax, rdx",
+          "explanation": "BSF (Bit Scan Forward) quét từ bit 0 lên bit 15 nên bắt đúng byte '\\0' đầu tiên tại làn 5 và bỏ qua hoàn toàn các byte 0x00 rác ở làn 9, 10, 14. Cộng 0x402000 + 5 cho địa chỉ 0x402005 và độ dài bằng 5.",
+          "rax": "0x402005",
+          "edxHex": "0x4620",
+          "edxBin": "0100011000100000",
+          "zf": "0",
+          "rdx": "5",
+          "len": "5",
+          "phase": "bsf",
+          "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "48",
+              "ch": "H",
+              "isNul": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "6C",
+              "ch": "l",
+              "isNul": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "6C",
+              "ch": "l",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "6F",
+              "ch": "o",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "41",
+              "ch": "A",
+              "isNul": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "42",
+              "ch": "B",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "43",
+              "ch": "C",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "57",
+              "ch": "W",
+              "isNul": false
+            }
+          ],
+          "highlightLane": 5,
+          "ignoredBits": 0,
+          "maskVal": 17952
+        }
+      ]
+    },
+    {
+      "id": "two-chunks",
+      "label": "2 Chunk: Chuỗi 19 byte",
+      "badge": "\"ReverseEngineering!\" · Vượt 16B",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp Chunk 0 (16 byte đầu: ReverseEngineeri)",
+          "insn": "pxor xmm0, xmm0 ; movdqa xmm1, [rax]",
+          "explanation": "Với chuỗi 19 byte \"ReverseEngineering!\", vòng lặp đầu nạp 16 byte tại 0x402000 vào XMM1. Cả 16 byte đều khác 0x00 vì ký tự kết thúc nằm ở Chunk 1 phía sau.",
+          "rax": "0x402000",
+          "edxHex": "0x0000",
+          "edxBin": "0000000000000000",
+          "zf": "-",
+          "rdx": "-",
+          "len": "-",
+          "phase": "load",
+          "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "52",
+              "ch": "R",
+              "isNul": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "76",
+              "ch": "v",
+              "isNul": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "72",
+              "ch": "r",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "73",
+              "ch": "s",
+              "isNul": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "45",
+              "ch": "E",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "6E",
+              "ch": "n",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "67",
+              "ch": "g",
+              "isNul": false
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "69",
+              "ch": "i",
+              "isNul": false
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "6E",
+              "ch": "n",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "72",
+              "ch": "r",
+              "isNul": false
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "69",
+              "ch": "i",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 0,
+          "maskVal": 0
+        },
+        {
+          "step": 2,
+          "title": "Chunk 0 ra EDX = 0x0000 (ZF=1, chưa thấy NUL)",
+          "insn": "pcmpeqb xmm1, xmm0 ; pmovmskb edx, xmm1 ; test edx, edx",
+          "explanation": "PCMPEQB trả về 16 byte 0x00 và PMOVMSKB tạo mặt nạ EDX = 0x0000 (ZF = 1). Điều kiện JNZ không thỏa nên CPU phải tiếp tục tiến sang khối 16 byte kế tiếp.",
+          "rax": "0x402000",
+          "edxHex": "0x0000",
+          "edxBin": "0000000000000000",
+          "zf": "1",
+          "rdx": "-",
+          "len": "-",
+          "phase": "mask",
+          "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "52",
+              "ch": "R",
+              "isNul": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "76",
+              "ch": "v",
+              "isNul": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "72",
+              "ch": "r",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "73",
+              "ch": "s",
+              "isNul": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "45",
+              "ch": "E",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "6E",
+              "ch": "n",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "67",
+              "ch": "g",
+              "isNul": false
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "69",
+              "ch": "i",
+              "isNul": false
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "6E",
+              "ch": "n",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "65",
+              "ch": "e",
+              "isNul": false
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "72",
+              "ch": "r",
+              "isNul": false
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "69",
+              "ch": "i",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 0,
+          "maskVal": 0
+        },
+        {
+          "step": 3,
+          "title": "Cộng RAX += 16 và nạp Chunk 1 (0x402010)",
+          "insn": "add rax, 16 ; movdqa xmm1, [rax]",
+          "explanation": "Con trỏ RAX nhảy từ 0x402000 sang 0x402010 và nạp 16 byte kế tiếp bắt đầu bằng \"ng!\\0ABCD...\". Mỗi vòng lặp như vậy quét 16 byte đồng thời chỉ trong vài chu kỳ máy.",
+          "rax": "0x402010",
+          "edxHex": "0x0000",
+          "edxBin": "0000000000000000",
+          "zf": "1",
+          "rdx": "-",
+          "len": "-",
+          "phase": "load",
+          "chunkLabel": "Chunk 1 (0x402010..0x40201F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402010",
+              "hex": "6E",
+              "ch": "n",
+              "isNul": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x402011",
+              "hex": "67",
+              "ch": "g",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402012",
+              "hex": "21",
+              "ch": "!",
+              "isNul": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x402013",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 4,
+              "addr": "0x402014",
+              "hex": "41",
+              "ch": "A",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402015",
+              "hex": "42",
+              "ch": "B",
+              "isNul": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x402016",
+              "hex": "43",
+              "ch": "C",
+              "isNul": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x402017",
+              "hex": "44",
+              "ch": "D",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402018",
+              "hex": "45",
+              "ch": "E",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402019",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40201A",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 11,
+              "addr": "0x40201B",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40201C",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 13,
+              "addr": "0x40201D",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 14,
+              "addr": "0x40201E",
+              "hex": "31",
+              "ch": "1",
+              "isNul": false
+            },
+            {
+              "idx": 15,
+              "addr": "0x40201F",
+              "hex": "32",
+              "ch": "2",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 0,
+          "maskVal": 0
+        },
+        {
+          "step": 4,
+          "title": "Chunk 1 bắt trúng NUL -> EDX = 0x1208",
+          "insn": "pcmpeqb xmm1, xmm0 ; pmovmskb edx, xmm1 ; jnz .L_found",
+          "explanation": "Ký tự '\\0' ở làn 3 cùng hai byte 0x00 rác ở làn 9 và 12 dựng nên mặt nạ EDX = 0x1208. Vì EDX khác 0 (ZF = 0), JNZ thoát vòng lặp ngay.",
+          "rax": "0x402010",
+          "edxHex": "0x1208",
+          "edxBin": "0001001000001000",
+          "zf": "0",
+          "rdx": "-",
+          "len": "-",
+          "phase": "branch",
+          "chunkLabel": "Chunk 1 (0x402010..0x40201F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402010",
+              "hex": "6E",
+              "ch": "n",
+              "isNul": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x402011",
+              "hex": "67",
+              "ch": "g",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402012",
+              "hex": "21",
+              "ch": "!",
+              "isNul": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x402013",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 4,
+              "addr": "0x402014",
+              "hex": "41",
+              "ch": "A",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402015",
+              "hex": "42",
+              "ch": "B",
+              "isNul": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x402016",
+              "hex": "43",
+              "ch": "C",
+              "isNul": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x402017",
+              "hex": "44",
+              "ch": "D",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402018",
+              "hex": "45",
+              "ch": "E",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402019",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40201A",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 11,
+              "addr": "0x40201B",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40201C",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 13,
+              "addr": "0x40201D",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 14,
+              "addr": "0x40201E",
+              "hex": "31",
+              "ch": "1",
+              "isNul": false
+            },
+            {
+              "idx": 15,
+              "addr": "0x40201F",
+              "hex": "32",
+              "ch": "2",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 0,
+          "maskVal": 4616
+        },
+        {
+          "step": 5,
+          "title": "BSF trả RDX = 3 -> tổng độ dài 16 + 3 = 19",
+          "insn": "bsf edx, edx ; add rax, rdx ; sub rax, rdi",
+          "explanation": "BSF tìm ra bit 1 thấp nhất tại làn 3 của Chunk 1, đưa địa chỉ tới 0x402010 + 3 = 0x402013. Lấy 0x402013 trừ gốc 0x402000 cho chính xác độ dài 19 byte.",
+          "rax": "0x402013",
+          "edxHex": "0x1208",
+          "edxBin": "0001001000001000",
+          "zf": "0",
+          "rdx": "3",
+          "len": "19",
+          "phase": "bsf",
+          "chunkLabel": "Chunk 1 (0x402010..0x40201F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402010",
+              "hex": "6E",
+              "ch": "n",
+              "isNul": false
+            },
+            {
+              "idx": 1,
+              "addr": "0x402011",
+              "hex": "67",
+              "ch": "g",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402012",
+              "hex": "21",
+              "ch": "!",
+              "isNul": false
+            },
+            {
+              "idx": 3,
+              "addr": "0x402013",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 4,
+              "addr": "0x402014",
+              "hex": "41",
+              "ch": "A",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402015",
+              "hex": "42",
+              "ch": "B",
+              "isNul": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x402016",
+              "hex": "43",
+              "ch": "C",
+              "isNul": false
+            },
+            {
+              "idx": 7,
+              "addr": "0x402017",
+              "hex": "44",
+              "ch": "D",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402018",
+              "hex": "45",
+              "ch": "E",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402019",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40201A",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 11,
+              "addr": "0x40201B",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40201C",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 13,
+              "addr": "0x40201D",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 14,
+              "addr": "0x40201E",
+              "hex": "31",
+              "ch": "1",
+              "isNul": false
+            },
+            {
+              "idx": 15,
+              "addr": "0x40201F",
+              "hex": "32",
+              "ch": "2",
+              "isNul": false
+            }
+          ],
+          "highlightLane": 3,
+          "ignoredBits": 0,
+          "maskVal": 4616
+        }
+      ]
+    },
+    {
+      "id": "unaligned-prefix",
+      "label": "Lệch 16B: Xóa 3 bit đầu",
+      "badge": "str=0x402003 (\"Hi!\") · SHR EDX, 3",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Làm tròn lùi str=0x402003 về 0x402000",
+          "insn": "mov rax, rdi ; and rax, -16 ; movdqa xmm1, [rax]",
+          "explanation": "Chuỗi \"Hi!\" nằm ở địa chỉ lẻ 0x402003 nên nạp thẳng MOVDQA [0x402003] sẽ văng lỗi #GP. Hàm làm tròn lùi RAX về 0x402000 (chẵn 16B) để đọc an toàn, dù 3 byte đầu (0..2) nằm trước chuỗi.",
+          "rax": "0x402000",
+          "edxHex": "0x0000",
+          "edxBin": "0000000000000000",
+          "zf": "-",
+          "rdx": "-",
+          "len": "-",
+          "phase": "load",
+          "chunkLabel": "Chunk 0 căn chỉnh lùi (0x402000..0x40200F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "48",
+              "ch": "H",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "69",
+              "ch": "i",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "21",
+              "ch": "!",
+              "isNul": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "50",
+              "ch": "P",
+              "isNul": false
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "51",
+              "ch": "Q",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "52",
+              "ch": "R",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "53",
+              "ch": "S",
+              "isNul": false
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "54",
+              "ch": "T",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 3,
+          "maskVal": 0
+        },
+        {
+          "step": 2,
+          "title": "PCMPEQB bắt cả 2 byte NUL nằm trước chuỗi",
+          "insn": "pcmpeqb xmm1, xmm0",
+          "explanation": "Vùng nhớ 0x402000..0x402002 thuộc biến khác vô tình chứa 0x00 tại làn 0 và 2. Khi PCMPEQB chạy trên toàn khối 16B, các làn 0, 2, 6, 9, 13 đều bật thành 0xFF.",
+          "rax": "0x402000",
+          "edxHex": "0x0000",
+          "edxBin": "0000000000000000",
+          "zf": "-",
+          "rdx": "-",
+          "len": "-",
+          "phase": "cmp",
+          "chunkLabel": "Chunk 0 căn chỉnh lùi (0x402000..0x40200F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "48",
+              "ch": "H",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "69",
+              "ch": "i",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "21",
+              "ch": "!",
+              "isNul": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "50",
+              "ch": "P",
+              "isNul": false
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "51",
+              "ch": "Q",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "52",
+              "ch": "R",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "53",
+              "ch": "S",
+              "isNul": false
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "54",
+              "ch": "T",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 3,
+          "maskVal": 8773
+        },
+        {
+          "step": 3,
+          "title": "PMOVMSKB tạo mặt nạ thô EDX = 0x2245",
+          "insn": "pmovmskb edx, xmm1",
+          "explanation": "Mặt nạ thô 0x2245 có các bit 0 và 2 bị bật giả do byte rác nằm phía trước con trỏ str. Nếu chạy BSF ngay lúc này, hàm sẽ nhận nhầm làn 0 và trả về độ dài sai là 0.",
+          "rax": "0x402000",
+          "edxHex": "0x2245",
+          "edxBin": "0010001001000101",
+          "zf": "-",
+          "rdx": "-",
+          "len": "-",
+          "phase": "mask",
+          "chunkLabel": "Chunk 0 căn chỉnh lùi (0x402000..0x40200F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "48",
+              "ch": "H",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "69",
+              "ch": "i",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "21",
+              "ch": "!",
+              "isNul": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "50",
+              "ch": "P",
+              "isNul": false
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "51",
+              "ch": "Q",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "52",
+              "ch": "R",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "53",
+              "ch": "S",
+              "isNul": false
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "54",
+              "ch": "T",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 3,
+          "maskVal": 8773
+        },
+        {
+          "step": 4,
+          "title": "Dịch phải 3 bit (str & 15) xóa tiền tố giả",
+          "insn": "mov ecx, edi ; and ecx, 15 ; shr edx, cl",
+          "explanation": "Vì độ lệch ban đầu là 0x402003 & 15 = 3, lệnh SHR EDX, 3 đẩy văng 3 bit tiền tố (0..2) ra ngoài. Bit 6 của ký tự '\\0' thật sự trượt về đúng vị trí bit 3 trong mặt nạ mới EDX = 0x0448.",
+          "rax": "0x402003",
+          "edxHex": "0x0448",
+          "edxBin": "0000010001001000",
+          "zf": "0",
+          "rdx": "-",
+          "len": "-",
+          "phase": "shift",
+          "chunkLabel": "Mặt nạ đã dịch phải 3 bit (gốc str=0x402003)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "48",
+              "ch": "H",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "69",
+              "ch": "i",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "21",
+              "ch": "!",
+              "isNul": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "50",
+              "ch": "P",
+              "isNul": false
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "51",
+              "ch": "Q",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "52",
+              "ch": "R",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "53",
+              "ch": "S",
+              "isNul": false
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "54",
+              "ch": "T",
+              "isNul": false
+            }
+          ],
+          "highlightLane": -1,
+          "ignoredBits": 3,
+          "maskVal": 1096
+        },
+        {
+          "step": 5,
+          "title": "BSF trả về đúng độ dài 3 cho \"Hi!\"",
+          "insn": "bsf edx, edx ; lea rax, [rdi + rdx]",
+          "explanation": "BSF trên EDX = 0x0448 bắt đúng bit 1 thấp nhất ở vị trí 3, bỏ qua mọi byte 0x00 trước chuỗi lẫn sau chuỗi. Cộng RDI (0x402003) + 3 cho địa chỉ 0x402006 và độ dài chính xác là 3.",
+          "rax": "0x402006",
+          "edxHex": "0x0448",
+          "edxBin": "0000010001001000",
+          "zf": "0",
+          "rdx": "3",
+          "len": "3",
+          "phase": "bsf",
+          "chunkLabel": "Chunk 0 căn chỉnh lùi (0x402000..0x40200F)",
+          "lanes": [
+            {
+              "idx": 0,
+              "addr": "0x402000",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 1,
+              "addr": "0x402001",
+              "hex": "58",
+              "ch": "X",
+              "isNul": false
+            },
+            {
+              "idx": 2,
+              "addr": "0x402002",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 3,
+              "addr": "0x402003",
+              "hex": "48",
+              "ch": "H",
+              "isNul": false
+            },
+            {
+              "idx": 4,
+              "addr": "0x402004",
+              "hex": "69",
+              "ch": "i",
+              "isNul": false
+            },
+            {
+              "idx": 5,
+              "addr": "0x402005",
+              "hex": "21",
+              "ch": "!",
+              "isNul": false
+            },
+            {
+              "idx": 6,
+              "addr": "0x402006",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 7,
+              "addr": "0x402007",
+              "hex": "59",
+              "ch": "Y",
+              "isNul": false
+            },
+            {
+              "idx": 8,
+              "addr": "0x402008",
+              "hex": "5A",
+              "ch": "Z",
+              "isNul": false
+            },
+            {
+              "idx": 9,
+              "addr": "0x402009",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 10,
+              "addr": "0x40200A",
+              "hex": "50",
+              "ch": "P",
+              "isNul": false
+            },
+            {
+              "idx": 11,
+              "addr": "0x40200B",
+              "hex": "51",
+              "ch": "Q",
+              "isNul": false
+            },
+            {
+              "idx": 12,
+              "addr": "0x40200C",
+              "hex": "52",
+              "ch": "R",
+              "isNul": false
+            },
+            {
+              "idx": 13,
+              "addr": "0x40200D",
+              "hex": "00",
+              "ch": "\\0",
+              "isNul": true
+            },
+            {
+              "idx": 14,
+              "addr": "0x40200E",
+              "hex": "53",
+              "ch": "S",
+              "isNul": false
+            },
+            {
+              "idx": 15,
+              "addr": "0x40200F",
+              "hex": "54",
+              "ch": "T",
+              "isNul": false
+            }
+          ],
+          "highlightLane": 6,
+          "ignoredBits": 3,
+          "maskVal": 1096
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Xóa XMM0 về 0 và nạp 16 byte căn chỉnh",
+      "insn": "pxor xmm0, xmm0 ; movdqa xmm1, [rax]",
+      "explanation": "Lệnh PXOR tạo mẫu 16 byte toàn 0x00 trong XMM0, còn MOVDQA nạp trọn 16 byte từ 0x402000 vào XMM1. Nhờ căn chỉnh chẵn 16 byte, khối đọc nằm gọn trong một trang 4KB nên không bao giờ gây lỗi phân trang dù đọc qua sau byte NUL.",
+      "rax": "0x402000",
+      "edxHex": "0x0000",
+      "edxBin": "0000000000000000",
+      "zf": "-",
+      "rdx": "-",
+      "len": "-",
+      "phase": "load",
+      "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+      "lanes": [
+        {
+          "idx": 0,
+          "addr": "0x402000",
+          "hex": "48",
+          "ch": "H",
+          "isNul": false
+        },
+        {
+          "idx": 1,
+          "addr": "0x402001",
+          "hex": "65",
+          "ch": "e",
+          "isNul": false
+        },
+        {
+          "idx": 2,
+          "addr": "0x402002",
+          "hex": "6C",
+          "ch": "l",
+          "isNul": false
+        },
+        {
+          "idx": 3,
+          "addr": "0x402003",
+          "hex": "6C",
+          "ch": "l",
+          "isNul": false
+        },
+        {
+          "idx": 4,
+          "addr": "0x402004",
+          "hex": "6F",
+          "ch": "o",
+          "isNul": false
+        },
+        {
+          "idx": 5,
+          "addr": "0x402005",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 6,
+          "addr": "0x402006",
+          "hex": "41",
+          "ch": "A",
+          "isNul": false
+        },
+        {
+          "idx": 7,
+          "addr": "0x402007",
+          "hex": "42",
+          "ch": "B",
+          "isNul": false
+        },
+        {
+          "idx": 8,
+          "addr": "0x402008",
+          "hex": "43",
+          "ch": "C",
+          "isNul": false
+        },
+        {
+          "idx": 9,
+          "addr": "0x402009",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 10,
+          "addr": "0x40200A",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 11,
+          "addr": "0x40200B",
+          "hex": "58",
+          "ch": "X",
+          "isNul": false
+        },
+        {
+          "idx": 12,
+          "addr": "0x40200C",
+          "hex": "59",
+          "ch": "Y",
+          "isNul": false
+        },
+        {
+          "idx": 13,
+          "addr": "0x40200D",
+          "hex": "5A",
+          "ch": "Z",
+          "isNul": false
+        },
+        {
+          "idx": 14,
+          "addr": "0x40200E",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 15,
+          "addr": "0x40200F",
+          "hex": "57",
+          "ch": "W",
+          "isNul": false
+        }
+      ],
+      "highlightLane": -1,
+      "ignoredBits": 0,
+      "maskVal": 0
+    },
+    {
+      "step": 2,
+      "title": "So sánh song song 16 byte với 0x00",
+      "insn": "pcmpeqb xmm1, xmm0",
+      "explanation": "PCMPEQB đối chiếu độc lập cả 16 làn byte của XMM1 với 0x00 cùng một lúc. Các làn chứa byte NUL (làn 5, 9, 10, 14) biến thành 0xFF (toàn bit 1), còn mọi ký tự khác thành 0x00.",
+      "rax": "0x402000",
+      "edxHex": "0x0000",
+      "edxBin": "0000000000000000",
+      "zf": "-",
+      "rdx": "-",
+      "len": "-",
+      "phase": "cmp",
+      "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+      "lanes": [
+        {
+          "idx": 0,
+          "addr": "0x402000",
+          "hex": "48",
+          "ch": "H",
+          "isNul": false
+        },
+        {
+          "idx": 1,
+          "addr": "0x402001",
+          "hex": "65",
+          "ch": "e",
+          "isNul": false
+        },
+        {
+          "idx": 2,
+          "addr": "0x402002",
+          "hex": "6C",
+          "ch": "l",
+          "isNul": false
+        },
+        {
+          "idx": 3,
+          "addr": "0x402003",
+          "hex": "6C",
+          "ch": "l",
+          "isNul": false
+        },
+        {
+          "idx": 4,
+          "addr": "0x402004",
+          "hex": "6F",
+          "ch": "o",
+          "isNul": false
+        },
+        {
+          "idx": 5,
+          "addr": "0x402005",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 6,
+          "addr": "0x402006",
+          "hex": "41",
+          "ch": "A",
+          "isNul": false
+        },
+        {
+          "idx": 7,
+          "addr": "0x402007",
+          "hex": "42",
+          "ch": "B",
+          "isNul": false
+        },
+        {
+          "idx": 8,
+          "addr": "0x402008",
+          "hex": "43",
+          "ch": "C",
+          "isNul": false
+        },
+        {
+          "idx": 9,
+          "addr": "0x402009",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 10,
+          "addr": "0x40200A",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 11,
+          "addr": "0x40200B",
+          "hex": "58",
+          "ch": "X",
+          "isNul": false
+        },
+        {
+          "idx": 12,
+          "addr": "0x40200C",
+          "hex": "59",
+          "ch": "Y",
+          "isNul": false
+        },
+        {
+          "idx": 13,
+          "addr": "0x40200D",
+          "hex": "5A",
+          "ch": "Z",
+          "isNul": false
+        },
+        {
+          "idx": 14,
+          "addr": "0x40200E",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 15,
+          "addr": "0x40200F",
+          "hex": "57",
+          "ch": "W",
+          "isNul": false
+        }
+      ],
+      "highlightLane": -1,
+      "ignoredBits": 0,
+      "maskVal": 17952
+    },
+    {
+      "step": 3,
+      "title": "Nén 16 bit dấu thành mặt nạ EDX = 0x4620",
+      "insn": "pmovmskb edx, xmm1",
+      "explanation": "PMOVMSKB rút bit cao nhất (MSB) của từng làn byte nén vào 16 bit thấp của EDX: làn 0 ánh xạ vào bit 0 (phải cùng), làn 15 vào bit 15 (trái cùng). Vì làn 5, 9, 10, 14 bằng 0xFF nên EDX nhận 0x4620.",
+      "rax": "0x402000",
+      "edxHex": "0x4620",
+      "edxBin": "0100011000100000",
+      "zf": "-",
+      "rdx": "-",
+      "len": "-",
+      "phase": "mask",
+      "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+      "lanes": [
+        {
+          "idx": 0,
+          "addr": "0x402000",
+          "hex": "48",
+          "ch": "H",
+          "isNul": false
+        },
+        {
+          "idx": 1,
+          "addr": "0x402001",
+          "hex": "65",
+          "ch": "e",
+          "isNul": false
+        },
+        {
+          "idx": 2,
+          "addr": "0x402002",
+          "hex": "6C",
+          "ch": "l",
+          "isNul": false
+        },
+        {
+          "idx": 3,
+          "addr": "0x402003",
+          "hex": "6C",
+          "ch": "l",
+          "isNul": false
+        },
+        {
+          "idx": 4,
+          "addr": "0x402004",
+          "hex": "6F",
+          "ch": "o",
+          "isNul": false
+        },
+        {
+          "idx": 5,
+          "addr": "0x402005",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 6,
+          "addr": "0x402006",
+          "hex": "41",
+          "ch": "A",
+          "isNul": false
+        },
+        {
+          "idx": 7,
+          "addr": "0x402007",
+          "hex": "42",
+          "ch": "B",
+          "isNul": false
+        },
+        {
+          "idx": 8,
+          "addr": "0x402008",
+          "hex": "43",
+          "ch": "C",
+          "isNul": false
+        },
+        {
+          "idx": 9,
+          "addr": "0x402009",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 10,
+          "addr": "0x40200A",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 11,
+          "addr": "0x40200B",
+          "hex": "58",
+          "ch": "X",
+          "isNul": false
+        },
+        {
+          "idx": 12,
+          "addr": "0x40200C",
+          "hex": "59",
+          "ch": "Y",
+          "isNul": false
+        },
+        {
+          "idx": 13,
+          "addr": "0x40200D",
+          "hex": "5A",
+          "ch": "Z",
+          "isNul": false
+        },
+        {
+          "idx": 14,
+          "addr": "0x40200E",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 15,
+          "addr": "0x40200F",
+          "hex": "57",
+          "ch": "W",
+          "isNul": false
+        }
+      ],
+      "highlightLane": -1,
+      "ignoredBits": 0,
+      "maskVal": 17952
+    },
+    {
+      "step": 4,
+      "title": "Kiểm tra nhanh TEST EDX, EDX và thoát lặp",
+      "insn": "test edx, edx ; jnz .L_found_nul",
+      "explanation": "Thay vì rẽ nhánh trên từng byte, CPU chỉ kiểm tra một thanh ghi 16-bit duy nhất bằng TEST EDX, EDX. Vì 0x4620 khác 0 (ZF = 0), JNZ nhảy thẳng tới .L_found_nul mà không cộng RAX thêm 16.",
+      "rax": "0x402000",
+      "edxHex": "0x4620",
+      "edxBin": "0100011000100000",
+      "zf": "0",
+      "rdx": "-",
+      "len": "-",
+      "phase": "branch",
+      "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+      "lanes": [
+        {
+          "idx": 0,
+          "addr": "0x402000",
+          "hex": "48",
+          "ch": "H",
+          "isNul": false
+        },
+        {
+          "idx": 1,
+          "addr": "0x402001",
+          "hex": "65",
+          "ch": "e",
+          "isNul": false
+        },
+        {
+          "idx": 2,
+          "addr": "0x402002",
+          "hex": "6C",
+          "ch": "l",
+          "isNul": false
+        },
+        {
+          "idx": 3,
+          "addr": "0x402003",
+          "hex": "6C",
+          "ch": "l",
+          "isNul": false
+        },
+        {
+          "idx": 4,
+          "addr": "0x402004",
+          "hex": "6F",
+          "ch": "o",
+          "isNul": false
+        },
+        {
+          "idx": 5,
+          "addr": "0x402005",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 6,
+          "addr": "0x402006",
+          "hex": "41",
+          "ch": "A",
+          "isNul": false
+        },
+        {
+          "idx": 7,
+          "addr": "0x402007",
+          "hex": "42",
+          "ch": "B",
+          "isNul": false
+        },
+        {
+          "idx": 8,
+          "addr": "0x402008",
+          "hex": "43",
+          "ch": "C",
+          "isNul": false
+        },
+        {
+          "idx": 9,
+          "addr": "0x402009",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 10,
+          "addr": "0x40200A",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 11,
+          "addr": "0x40200B",
+          "hex": "58",
+          "ch": "X",
+          "isNul": false
+        },
+        {
+          "idx": 12,
+          "addr": "0x40200C",
+          "hex": "59",
+          "ch": "Y",
+          "isNul": false
+        },
+        {
+          "idx": 13,
+          "addr": "0x40200D",
+          "hex": "5A",
+          "ch": "Z",
+          "isNul": false
+        },
+        {
+          "idx": 14,
+          "addr": "0x40200E",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 15,
+          "addr": "0x40200F",
+          "hex": "57",
+          "ch": "W",
+          "isNul": false
+        }
+      ],
+      "highlightLane": -1,
+      "ignoredBits": 0,
+      "maskVal": 17952
+    },
+    {
+      "step": 5,
+      "title": "BSF tìm bit 1 thấp nhất (làn 5, bỏ qua rác)",
+      "insn": "bsf edx, edx ; add rax, rdx",
+      "explanation": "BSF (Bit Scan Forward) quét từ bit 0 lên bit 15 nên bắt đúng byte '\\0' đầu tiên tại làn 5 và bỏ qua hoàn toàn các byte 0x00 rác ở làn 9, 10, 14. Cộng 0x402000 + 5 cho địa chỉ 0x402005 và độ dài bằng 5.",
+      "rax": "0x402005",
+      "edxHex": "0x4620",
+      "edxBin": "0100011000100000",
+      "zf": "0",
+      "rdx": "5",
+      "len": "5",
+      "phase": "bsf",
+      "chunkLabel": "Chunk 0 (0x402000..0x40200F)",
+      "lanes": [
+        {
+          "idx": 0,
+          "addr": "0x402000",
+          "hex": "48",
+          "ch": "H",
+          "isNul": false
+        },
+        {
+          "idx": 1,
+          "addr": "0x402001",
+          "hex": "65",
+          "ch": "e",
+          "isNul": false
+        },
+        {
+          "idx": 2,
+          "addr": "0x402002",
+          "hex": "6C",
+          "ch": "l",
+          "isNul": false
+        },
+        {
+          "idx": 3,
+          "addr": "0x402003",
+          "hex": "6C",
+          "ch": "l",
+          "isNul": false
+        },
+        {
+          "idx": 4,
+          "addr": "0x402004",
+          "hex": "6F",
+          "ch": "o",
+          "isNul": false
+        },
+        {
+          "idx": 5,
+          "addr": "0x402005",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 6,
+          "addr": "0x402006",
+          "hex": "41",
+          "ch": "A",
+          "isNul": false
+        },
+        {
+          "idx": 7,
+          "addr": "0x402007",
+          "hex": "42",
+          "ch": "B",
+          "isNul": false
+        },
+        {
+          "idx": 8,
+          "addr": "0x402008",
+          "hex": "43",
+          "ch": "C",
+          "isNul": false
+        },
+        {
+          "idx": 9,
+          "addr": "0x402009",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 10,
+          "addr": "0x40200A",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 11,
+          "addr": "0x40200B",
+          "hex": "58",
+          "ch": "X",
+          "isNul": false
+        },
+        {
+          "idx": 12,
+          "addr": "0x40200C",
+          "hex": "59",
+          "ch": "Y",
+          "isNul": false
+        },
+        {
+          "idx": 13,
+          "addr": "0x40200D",
+          "hex": "5A",
+          "ch": "Z",
+          "isNul": false
+        },
+        {
+          "idx": 14,
+          "addr": "0x40200E",
+          "hex": "00",
+          "ch": "\\0",
+          "isNul": true
+        },
+        {
+          "idx": 15,
+          "addr": "0x40200F",
+          "hex": "57",
+          "ch": "W",
+          "isNul": false
+        }
+      ],
+      "highlightLane": 5,
+      "ignoredBits": 0,
+      "maskVal": 17952
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function initShell() {
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn${idx === 0 ? " active" : ""}" data-mode-idx="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      renderAll();
+    });
+  });
+
+  document.getElementById("prevBtn").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderAll(); }
+  });
+  document.getElementById("nextBtn").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) { state.stepIdx++; renderAll(); }
+  });
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderAll();
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+}
+
+function renderAll() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx === state.modeIdx);
+  });
+
+  document.getElementById("prevBtn").disabled = state.stepIdx <= 0;
+  document.getElementById("nextBtn").disabled = state.stepIdx >= steps.length - 1;
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1} / ${steps.length}`;
+  document.getElementById("explainTitle").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("explainBody").textContent = st.explanation;
+
+  renderSpecific(mode, st);
+}
+
+
+function renderSpecific(mode, st) {
+  document.getElementById("modeBadge").textContent = mode.badge;
+  const stBadge = document.getElementById("stepBadge");
+  stBadge.textContent = st.len !== "-" ? `strlen = ${st.len}` : `EDX = ${st.edxHex}`;
+  stBadge.className = "badge " + (st.phase === "bsf" ? "ok" : (st.phase === "shift" ? "warn" : "info"));
+  document.getElementById("insnBar").textContent = st.insn;
+
+  const svg = document.getElementById("diagram");
+  const isCmpOrLater = st.phase !== "load";
+  const isMaskOrLater = st.phase === "mask" || st.phase === "branch" || st.phase === "shift" || st.phase === "bsf";
+  const ignored = st.ignoredBits || 0;
+
+  let laneElems = "";
+  const laneW = 27;
+  const laneStep = 29;
+  const startX = 14;
+  for (let i = 0; i < 16; i++) {
+    const ln = st.lanes[i];
+    const x = startX + i * laneStep;
+    const isIgnored = i < ignored;
+    const isWinner = i === st.highlightLane;
+    const isNul = ln.isNul;
+
+    let topFill = "var(--surface)";
+    let topStroke = "var(--border)";
+    if (isIgnored) {
+      topFill = "var(--surface-alt)";
+      topStroke = "var(--border)";
+    } else if (isWinner) {
+      topFill = "var(--ok-bg)";
+      topStroke = "var(--ok)";
+    } else if (isNul && isCmpOrLater) {
+      topFill = "var(--err-bg)";
+      topStroke = "var(--err)";
+    }
+
+    const botVal = isCmpOrLater ? (isNul ? "FF" : "00") : ln.hex;
+    let botFill = "var(--surface)";
+    let botTextColor = "var(--muted)";
+    if (isCmpOrLater && isNul) {
+      botFill = isIgnored ? "var(--warn-bg)" : (isWinner ? "var(--ok-bg)" : "var(--err-bg)");
+      botTextColor = isIgnored ? "var(--warn)" : (isWinner ? "var(--ok)" : "var(--err)");
+    }
+
+    laneElems += `
+      <text x="${x + laneW / 2}" y="41" text-anchor="middle" font-size="9" font-weight="700" fill="${isWinner ? "var(--ok)" : "var(--muted)"}" font-family="var(--font-mono)">${i}</text>
+      <rect x="${x}" y="46" width="${laneW}" height="26" rx="4" fill="${topFill}" stroke="${topStroke}" stroke-width="${isWinner ? "2" : "1.1"}" ${isIgnored ? 'stroke-dasharray="3 2"' : ""}/>
+      <text x="${x + laneW / 2}" y="63" text-anchor="middle" font-size="10.5" font-weight="700" fill="${isIgnored ? "var(--muted)" : "var(--text)"}" font-family="var(--font-mono)">${escHtml(ln.ch)}</text>
+      <rect x="${x}" y="75" width="${laneW}" height="22" rx="4" fill="${botFill}" stroke="${topStroke}" stroke-width="1"/>
+      <text x="${x + laneW / 2}" y="90" text-anchor="middle" font-size="9.5" font-weight="700" fill="${botTextColor}" font-family="var(--font-mono)">${escHtml(botVal)}</text>
+    `;
+  }
+
+  let bitElems = "";
+  const edxBits = st.edxBin || "0000000000000000";
+  for (let col = 0; col < 16; col++) {
+    const bitIdx = 15 - col; // MSB left (15), LSB right (0)
+    const x = startX + col * laneStep;
+    const bitChar = edxBits[col];
+    const isOne = bitChar === "1";
+    const winnerBitIdx = st.highlightLane >= 0 ? (st.phase === "bsf" && mode.id === "unaligned-prefix" ? st.highlightLane - ignored : st.highlightLane) : -1;
+    const isWinnerBit = bitIdx === winnerBitIdx;
+    const isDimmedPrefix = st.phase === "mask" && ignored > 0 && bitIdx < ignored;
+
+    let bFill = "var(--surface)";
+    let bStroke = "var(--border)";
+    let bCol = "var(--muted)";
+    if (isMaskOrLater && isOne) {
+      if (isWinnerBit) {
+        bFill = "var(--ok-bg)";
+        bStroke = "var(--ok)";
+        bCol = "var(--ok)";
+      } else if (isDimmedPrefix) {
+        bFill = "var(--warn-bg)";
+        bStroke = "var(--warn)";
+        bCol = "var(--warn)";
+      } else {
+        bFill = "var(--err-bg)";
+        bStroke = "var(--err)";
+        bCol = "var(--err)";
+      }
+    }
+
+    bitElems += `
+      <text x="${x + laneW / 2}" y="156" text-anchor="middle" font-size="8.8" font-weight="700" fill="${isWinnerBit ? "var(--ok)" : "var(--muted)"}" font-family="var(--font-mono)">b${bitIdx}</text>
+      <rect x="${x}" y="161" width="${laneW}" height="26" rx="4" fill="${bFill}" stroke="${bStroke}" stroke-width="${isWinnerBit ? "2" : "1.1"}"/>
+      <text x="${x + laneW / 2}" y="178" text-anchor="middle" font-size="11.5" font-weight="700" fill="${bCol}" font-family="var(--font-mono)">${bitChar}</text>
+    `;
+  }
+
+  let linkCurve = "";
+  if (st.highlightLane >= 0) {
+    const laneCenterX = startX + st.highlightLane * laneStep + laneW / 2;
+    const targetBit = mode.id === "unaligned-prefix" ? st.highlightLane - ignored : st.highlightLane;
+    const bitCol = 15 - targetBit;
+    const bitCenterX = startX + bitCol * laneStep + laneW / 2;
+    linkCurve = `<path d="M${laneCenterX} 98 C${laneCenterX} 130, ${bitCenterX} 125, ${bitCenterX} 159" fill="none" stroke="var(--ok)" stroke-width="2" stroke-dasharray="4 2"/>`;
+  }
+
+  svg.innerHTML = `
+    <text x="14" y="22" font-size="11" font-weight="700" fill="var(--text)">${escHtml(st.chunkLabel)}</text>
+    <text x="476" y="22" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">RAX = ${escHtml(st.rax)}</text>
+
+    ${laneElems}
+
+    <text x="14" y="114" font-size="9.5" font-weight="700" fill="var(--muted)">Bộ nhớ / XMM1: làn 0 (trái) → làn 15 (phải) | Hàng dưới: ${isCmpOrLater ? "Kết quả PCMPEQB (FF=NUL)" : "Mã Hex gốc"}</text>
+    <text x="14" y="138" font-size="10" font-weight="700" fill="var(--accent)">PMOVMSKB gom MSB của 16 byte vào EDX: bit 15 (MSB trái) ← bit 0 (LSB phải)</text>
+
+    ${linkCurve}
+    ${bitElems}
+
+    <path d="M475 198 L365 198" stroke="var(--ok)" stroke-width="1.6"/>
+    <polygon points="367,194 359,198 367,202" fill="var(--ok)"/>
+    <text x="352" y="201" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--ok)">BSF quét từ bit 0 sang trái tìm bit 1 đầu tiên</text>
+
+    <rect x="14" y="214" width="462" height="48" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+    <text x="26" y="234" font-size="11" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">EDX = ${escHtml(st.edxHex)}  |  ZF = ${escHtml(st.zf)}</text>
+    <text x="464" y="234" text-anchor="end" font-size="11" font-weight="700" fill="${st.len !== "-" ? "var(--ok)" : "var(--muted)"}" font-family="var(--font-mono)">RDX(BSF) = ${escHtml(st.rdx)}  |  strlen = ${escHtml(st.len)}</text>
+    <text x="26" y="252" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">Nhị phân 16-bit: ${escHtml(edxBits)}</text>
+  `;
+
+  document.getElementById("stateTitle").textContent = "Bảng Thanh ghi SIMD & Mặt nạ Bit";
+  document.getElementById("stateTable").innerHTML = `
+    <thead><tr><th>Thanh ghi / Cờ</th><th>Giá trị</th><th>Ý nghĩa thực thi</th></tr></thead>
+    <tbody>
+      <tr><td>RAX (Con trỏ quét)</td><td class="mono">${escHtml(st.rax)}</td><td>${st.phase === "bsf" ? "Địa chỉ chính xác của byte '\0' đầu tiên" : "Địa chỉ nền khối 16 byte đang xét"}</td></tr>
+      <tr><td>EDX (PMOVMSKB)</td><td class="mono">${escHtml(st.edxHex)}</td><td>Mặt nạ 16-bit (mỗi bit đại diện 1 byte == 0x00)</td></tr>
+      <tr><td>Cờ ZF (TEST EDX, EDX)</td><td class="mono">${escHtml(st.zf)}</td><td>${st.zf === "1" ? "ZF=1: Cả 16 byte đều != 0, tiếp tục vòng lặp" : (st.zf === "0" ? "ZF=0: Đã gặp ít nhất 1 byte 0x00, nhảy thoát" : "Chưa chạy TEST EDX, EDX")}</td></tr>
+      <tr><td>RDX (BSF) &amp; Độ dài</td><td class="mono">${escHtml(st.rdx)} / len=${escHtml(st.len)}</td><td>BSF chọn bit 1 thấp nhất, bỏ qua các NUL rác phía sau</td></tr>
+    </tbody>
+  `;
+}
+
+initShell();
+  </script>
+</body>
+</html>

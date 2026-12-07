@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Thay mã Nóng BEAM (Hot Swap) & Purge</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+
+.mode-summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+th, td {
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono { font-family: var(--font-mono); }
+
+  </style>
+</head>
+<body>
+  <div class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 480 340"></svg>
+      </div>
+    </section>
+
+    <div class="controls">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter"></span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </div>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Thành phần</th>
+              <th>Giá trị / Địa chỉ</th>
+              <th>Ý nghĩa runtime</th>
+            </tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Thay mã Nóng (Hot Code Swap): Bảng Current/Old & Purge",
+  "subtitle": "Theo dõi con trỏ IP nhảy mã từ v1 → v2 qua ?MODULE:loop, code_change/3 và bẫy purge khi nạp v3",
+  "modes": [
+    {
+      "id": "qualified-safe",
+      "label": "Chuẩn: ?MODULE:loop/1 + code_change",
+      "badge": "Nâng cấp 0 gián đoạn",
+      "summary": "Lời gọi đầy đủ ?MODULE:loop/1 + sys:suspend/code_change giúp IP thoát khỏi 0x4000 sang 0x8000 -> nạp v3 sạch với 0 tiến trình bị giết.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Phiên bản v1.0.0 chạy trên slot Current",
+          "explanation": "Bảng mã module session_worker chỉ có slot current trỏ tới 0x4000 (v1.0.0), còn slot old trống. Tiến trình <0.142.0> đang giữ IP = 0x4048 trong v1.0.0 với trạng thái 3-tuple {state_v1, 42, 7} (32 byte).",
+          "code": "Table: {current: 0x4000(v1), old: NULL} | IP=0x4048 | State={state_v1,42,7}",
+          "status": "OK",
+          "statusLabel": "Đang chạy v1.0.0 (Current)",
+          "currentSlot": {
+            "vsn": "v1.0.0",
+            "addr": "0x4000",
+            "procs": 1
+          },
+          "oldSlot": null,
+          "pendingV3": false,
+          "exportTarget": "v1 (0x4020)",
+          "procIp": "0x4048",
+          "procSlot": "current",
+          "procStatus": "RUNNING",
+          "stateRepr": "{state_v1, 42, 7} (3-tuple, 32 B)",
+          "regs": [
+            {
+              "name": "Slot Current",
+              "val": "v1.0.0 @ 0x4000",
+              "note": "Chứa mã máy BeamAsm của bản 1.0.0"
+            },
+            {
+              "name": "Slot Old",
+              "val": "NULL (Trống)",
+              "note": "Chưa có phiên bản cũ nào lưu trữ"
+            },
+            {
+              "name": "Export Table (loop/1)",
+              "val": "0x4020 (v1.0.0)",
+              "note": "Đích nhảy của mọi lời gọi ?MODULE:loop"
+            },
+            {
+              "name": "PID <0.142.0>",
+              "val": "IP=0x4048 | State 3-tuple",
+              "note": "{state_v1, 42, 7} (32 B trên heap)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Nạp v2.0.0: Đẩy v1 xuống Old, v2 lên Current",
+          "explanation": "Lệnh nạp v2.0.0 đẩy nguyên tử v1.0.0 (0x4000) xuống slot old và đặt v2.0.0 (0x8000) vào slot current, đồng thời cập nhật Export Table trỏ sang 0x8020. Tiến trình <0.142.0> vẫn chạy nốt vòng hiện tại trong v1 (0x4048) mà không gián đoạn.",
+          "code": "code:load_file -> {current: 0x8000(v2), old: 0x4000(v1)} | Export->0x8020",
+          "status": "OK",
+          "statusLabel": "Nạp song song 2 phiên bản",
+          "currentSlot": {
+            "vsn": "v2.0.0",
+            "addr": "0x8000",
+            "procs": 0
+          },
+          "oldSlot": {
+            "vsn": "v1.0.0",
+            "addr": "0x4000",
+            "procs": 1
+          },
+          "pendingV3": false,
+          "exportTarget": "v2 (0x8020)",
+          "procIp": "0x4048",
+          "procSlot": "old",
+          "procStatus": "RUNNING",
+          "stateRepr": "{state_v1, 42, 7} (3-tuple, 32 B)",
+          "regs": [
+            {
+              "name": "Slot Current",
+              "val": "v2.0.0 @ 0x8000",
+              "note": "Chứa code_change/3 tại 0x8100"
+            },
+            {
+              "name": "Slot Old",
+              "val": "v1.0.0 @ 0x4000",
+              "note": "Giữ lại cho tiến trình chưa thoát chu kỳ cũ"
+            },
+            {
+              "name": "Export Table",
+              "val": "0x8020 (v2.0.0)",
+              "note": "Đã đổi trỏ sang hàm của v2.0.0"
+            },
+            {
+              "name": "PID <0.142.0>",
+              "val": "IP=0x4048 (trong Old)",
+              "note": "Chờ lệnh sys:suspend hoặc ?MODULE:loop"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. sys:suspend & Chạy v2:code_change/3",
+          "explanation": "release_handler gọi sys:suspend để tạm giữ tin nhắn mới trong hộp thư, rồi kích hoạt lời gọi đầy đủ tới 0x8100 (code_change/3 của v2). Hàm biến đổi schema trạng thái từ 3-tuple {state_v1, 42, 7} (32 B) sang map #{user_id => 42, hits => 7, tier => standard} (64 B).",
+          "code": "sys:suspend -> v2:code_change(\"1.0.0\", {state_v1,42,7}, _) -> #{tier=>standard}",
+          "status": "WARN",
+          "statusLabel": "Đang chuyển schema State v1 -> v2",
+          "currentSlot": {
+            "vsn": "v2.0.0",
+            "addr": "0x8000",
+            "procs": 1
+          },
+          "oldSlot": {
+            "vsn": "v1.0.0",
+            "addr": "0x4000",
+            "procs": 0
+          },
+          "pendingV3": false,
+          "exportTarget": "v2 (0x8100)",
+          "procIp": "0x8100",
+          "procSlot": "current",
+          "procStatus": "SUSPENDED (Migrating)",
+          "stateRepr": "#{user_id=>42, hits=>7, tier=>standard} (Map, 64 B)",
+          "regs": [
+            {
+              "name": "IP (Code Pointer)",
+              "val": "0x8100 (v2:code_change/3)",
+              "note": "Đã thoát khỏi vùng mã 0x4000 (Old)"
+            },
+            {
+              "name": "Old State (v1)",
+              "val": "{state_v1, 42, 7} (32 B)",
+              "note": "Chuyển làm tham số cho code_change/3"
+            },
+            {
+              "name": "New State (v2)",
+              "val": "#{user_id=>42, hits=>7, tier=>standard}",
+              "note": "Flatmap 64 B mới trên heap tiến trình"
+            },
+            {
+              "name": "Mailbox",
+              "val": "Tạm hoãn (sys:suspend)",
+              "note": "Gói tin TCP/actor vẫn an toàn trong queue"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. sys:resume: Tiến trình chạy hoàn toàn trên v2",
+          "explanation": "Sau sys:resume, tiến trình nhảy qua lời gọi đầy đủ ?MODULE:loop/1 tới 0x8020 thuộc slot current (v2.0.0) với trạng thái map mới. Slot old (0x4000) giờ không còn tiến trình nào nắm giữ con trỏ lệnh IP hay CP.",
+          "code": "sys:resume -> ?MODULE:loop(NewState) -> IP=0x8020 (v2) | Procs in Old = 0",
+          "status": "OK",
+          "statusLabel": "Chạy trên v2.0.0 (Old trống)",
+          "currentSlot": {
+            "vsn": "v2.0.0",
+            "addr": "0x8000",
+            "procs": 1
+          },
+          "oldSlot": {
+            "vsn": "v1.0.0",
+            "addr": "0x4000",
+            "procs": 0
+          },
+          "pendingV3": false,
+          "exportTarget": "v2 (0x8020)",
+          "procIp": "0x8020",
+          "procSlot": "current",
+          "procStatus": "RUNNING",
+          "stateRepr": "#{user_id=>42, hits=>7, tier=>standard} (Map, 64 B)",
+          "regs": [
+            {
+              "name": "Slot Current (v2)",
+              "val": "1 tiến trình (IP=0x8020)",
+              "note": "Xử lý tiếp mailbox bằng mã v2.0.0"
+            },
+            {
+              "name": "Slot Old (v1)",
+              "val": "0 tiến trình (An toàn)",
+              "note": "Sẵn sàng cho soft_purge khi nạp v3"
+            },
+            {
+              "name": "PID & Kết nối",
+              "val": "<0.142.0> giữ nguyên",
+              "note": "0 gián đoạn, 0 rớt gói tin"
+            },
+            {
+              "name": "State hiện hành",
+              "val": "Map v2 (64 B)",
+              "note": "Trả lời bình thường mọi handle_call/cast"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Nạp v3.0.0 (0xC000): soft_purge sạch, 0 Kill",
+          "explanation": "Khi nạp phiên bản v3.0.0 vào 0xC000, soft_purge kiểm tra thấy 0 tiến trình còn nằm ở 0x4000 nên thu hồi v1.0.0 êm ái. Slot old nhận v2.0.0 (0x8000) và slot current chuyển sang v3.0.0 (0xC000) với tỷ lệ tiến trình bị giết bằng 0.",
+          "code": "soft_purge(v1) == true -> {current: 0xC000(v3), old: 0x8000(v2)} | Killed: 0",
+          "status": "OK",
+          "statusLabel": "Nạp v3 thành công (0 tiến trình bị kill)",
+          "currentSlot": {
+            "vsn": "v3.0.0",
+            "addr": "0xC000",
+            "procs": 0
+          },
+          "oldSlot": {
+            "vsn": "v2.0.0",
+            "addr": "0x8000",
+            "procs": 1
+          },
+          "pendingV3": true,
+          "exportTarget": "v3 (0xC020)",
+          "procIp": "0x8020",
+          "procSlot": "old",
+          "procStatus": "RUNNING (Ready for v3)",
+          "stateRepr": "#{user_id=>42, hits=>7, tier=>standard} (Map, 64 B)",
+          "regs": [
+            {
+              "name": "Slot Current",
+              "val": "v3.0.0 @ 0xC000",
+              "note": "Phiên bản mới nhất vừa được nạp"
+            },
+            {
+              "name": "Slot Old",
+              "val": "v2.0.0 @ 0x8000",
+              "note": "v2 lùi xuống Old chờ chuyển tiếp sang v3"
+            },
+            {
+              "name": "v1.0.0 (0x4000)",
+              "val": "Đã giải phóng (soft_purge)",
+              "note": "Không tiến trình nào bị ảnh hưởng"
+            },
+            {
+              "name": "Tiến trình bị Purge/Kill",
+              "val": "0 tiến trình",
+              "note": "Khả dụng liên tục đạt 100%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "local-trap-purge",
+      "label": "Bẫy: Local loop/1 → Purge Kill ở v3",
+      "badge": "Đụng trần 2 slot -> Kill",
+      "summary": "Lời gọi cục bộ loop/1 giữ IP kẹt tại Old (0x4020) -> khi nạp v3.0.0, ERTS buộc phải purge/kill tiến trình để thu hồi slot v1.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Phiên bản v1.0.0 chạy trên slot Current",
+          "explanation": "Bảng mã chỉ có current = 0x4000 (v1.0.0), nhưng vòng lặp của tiến trình <0.142.0> dùng lời gọi cục bộ loop(State) thay vì ?MODULE:loop(State). Lời gọi cục bộ sẽ nhảy thẳng theo offset nội bộ của v1 mà bỏ qua Export Table.",
+          "code": "Table: {current: 0x4000(v1), old: NULL} | IP=0x4048 | State={state_v1,42,7}",
+          "status": "OK",
+          "statusLabel": "Đang chạy v1.0.0 (Current)",
+          "currentSlot": {
+            "vsn": "v1.0.0",
+            "addr": "0x4000",
+            "procs": 1
+          },
+          "oldSlot": null,
+          "pendingV3": false,
+          "exportTarget": "v1 (0x4020)",
+          "procIp": "0x4048",
+          "procSlot": "current",
+          "procStatus": "RUNNING",
+          "stateRepr": "{state_v1, 42, 7} (3-tuple, 32 B)",
+          "regs": [
+            {
+              "name": "Slot Current",
+              "val": "v1.0.0 @ 0x4000",
+              "note": "Chứa mã máy BeamAsm của bản 1.0.0"
+            },
+            {
+              "name": "Slot Old",
+              "val": "NULL (Trống)",
+              "note": "Chưa có phiên bản cũ nào lưu trữ"
+            },
+            {
+              "name": "Export Table (loop/1)",
+              "val": "0x4020 (v1.0.0)",
+              "note": "Đích nhảy của mọi lời gọi ?MODULE:loop"
+            },
+            {
+              "name": "PID <0.142.0>",
+              "val": "IP=0x4048 | State 3-tuple",
+              "note": "{state_v1, 42, 7} (32 B trên heap)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Nạp v2.0.0: Đẩy v1 xuống Old, v2 lên Current",
+          "explanation": "Khi nạp v2.0.0 vào 0x8000 (current), v1.0.0 bị đẩy xuống slot old tại 0x4000 và Export Table chuyển sang 0x8020. Tuy nhiên tiến trình <0.142.0> vẫn đang chạy tại 0x4048 bên trong mã của v1.",
+          "code": "code:load_file -> {current: 0x8000(v2), old: 0x4000(v1)} | Export->0x8020",
+          "status": "OK",
+          "statusLabel": "Nạp song song 2 phiên bản",
+          "currentSlot": {
+            "vsn": "v2.0.0",
+            "addr": "0x8000",
+            "procs": 0
+          },
+          "oldSlot": {
+            "vsn": "v1.0.0",
+            "addr": "0x4000",
+            "procs": 1
+          },
+          "pendingV3": false,
+          "exportTarget": "v2 (0x8020)",
+          "procIp": "0x4048",
+          "procSlot": "old",
+          "procStatus": "RUNNING",
+          "stateRepr": "{state_v1, 42, 7} (3-tuple, 32 B)",
+          "regs": [
+            {
+              "name": "Slot Current",
+              "val": "v2.0.0 @ 0x8000",
+              "note": "Chứa code_change/3 tại 0x8100"
+            },
+            {
+              "name": "Slot Old",
+              "val": "v1.0.0 @ 0x4000",
+              "note": "Giữ lại cho tiến trình chưa thoát chu kỳ cũ"
+            },
+            {
+              "name": "Export Table",
+              "val": "0x8020 (v2.0.0)",
+              "note": "Đã đổi trỏ sang hàm của v2.0.0"
+            },
+            {
+              "name": "PID <0.142.0>",
+              "val": "IP=0x4048 (trong Old)",
+              "note": "Chờ lệnh sys:suspend hoặc ?MODULE:loop"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Lời gọi cục bộ loop/1 → Kẹt vĩnh viễn ở Old",
+          "explanation": "Kết thúc nhịp xử lý, tiến trình thực thi lệnh nhảy cục bộ call_only loop/1 về thẳng 0x4020 trong vùng mã old (v1.0.0) thay vì tra Export Table. Con trỏ lệnh IP vẫn kẹt ở 0x4020 nên tiến trình không bao giờ tự nâng cấp lên v2.0.0.",
+          "code": "call_only loop/1 -> IP nhảy về 0x4020 (Old v1), bỏ qua Export 0x8020!",
+          "status": "WARN",
+          "statusLabel": "Kẹt trong v1 (0x4020 Old)",
+          "currentSlot": {
+            "vsn": "v2.0.0",
+            "addr": "0x8000",
+            "procs": 0
+          },
+          "oldSlot": {
+            "vsn": "v1.0.0",
+            "addr": "0x4000",
+            "procs": 1
+          },
+          "pendingV3": false,
+          "exportTarget": "v2 (0x8020)",
+          "procIp": "0x4020",
+          "procSlot": "old",
+          "procStatus": "TRAPPED IN OLD",
+          "stateRepr": "{state_v1, 42, 7} (Chưa di trú)",
+          "regs": [
+            {
+              "name": "IP (Code Pointer)",
+              "val": "0x4020 (Kẹt trong v1 Old)",
+              "note": "Nhảy cục bộ bỏ qua bảng Export"
+            },
+            {
+              "name": "Slot Current (v2)",
+              "val": "0 tiến trình sử dụng",
+              "note": "v2 nằm chờ dù đã nạp thành công"
+            },
+            {
+              "name": "Slot Old (v1)",
+              "val": "1 tiến trình (<0.142.0>)",
+              "note": "Đang giữ tham chiếu ngăn soft_purge"
+            },
+            {
+              "name": "Trạng thái State",
+              "val": "{state_v1, 42, 7}",
+              "note": "Vẫn dùng schema cũ của v1"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Nạp v3.0.0 (0xC000): Đụng trần 2 phiên bản",
+          "explanation": "BEAM chỉ có đúng 2 slot mã là current và old nên muốn nạp v3.0.0 (0xC000) bắt buộc phải dọn sạch slot old (v1 tại 0x4000). Lệnh soft_purge trả về false vì PID <0.142.0> vẫn đang có IP = 0x4020 kẹt trong vùng 0x4000.",
+          "code": "Load v3(0xC000) blocked! soft_purge -> false (PID <0.142.0> in 0x4000)",
+          "status": "ERR",
+          "statusLabel": "Chặn nạp v3: Old đang bị khóa",
+          "currentSlot": {
+            "vsn": "v2.0.0",
+            "addr": "0x8000",
+            "procs": 0
+          },
+          "oldSlot": {
+            "vsn": "v1.0.0",
+            "addr": "0x4000",
+            "procs": 1
+          },
+          "pendingV3": true,
+          "exportTarget": "v2 (0x8020)",
+          "procIp": "0x4020",
+          "procSlot": "old",
+          "procStatus": "BLOCKS PURGE",
+          "stateRepr": "{state_v1, 42, 7} (Khóa slot Old)",
+          "regs": [
+            {
+              "name": "Giới hạn Code Table",
+              "val": "Tối đa 2 bản (Current + Old)",
+              "note": "Không có slot thứ 3 để chứa v1, v2, v3 cùng lúc"
+            },
+            {
+              "name": "code:soft_purge/1",
+              "val": "false (Thất bại)",
+              "note": "Phát hiện PID <0.142.0> có IP/CP ở 0x4000"
+            },
+            {
+              "name": "v3.0.0 (0xC000)",
+              "val": "Chờ giải phóng slot",
+              "note": "Bắt buộc phải purge cưỡng chế mới nạp được"
+            },
+            {
+              "name": "Hành động kế tiếp",
+              "val": "code:purge/1 (Kill)",
+              "note": "Gửi tín hiệu :kill không thể bẫy tới <0.142.0>"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. ERTS cưỡng chế Purge/Kill PID <0.142.0>",
+          "explanation": "Lệnh code:purge(session_worker) buộc phải bắn tín hiệu :kill tiêu diệt ngay lập tức mọi tiến trình còn IP/CP nằm trong 0x4000 để thu hồi vùng nhớ v1.0.0. Tiến trình <0.142.0> sập mất kết nối lẫn trạng thái chưa di trú, nhường đường cho v2 xuống old và v3 lên current.",
+          "code": "code:purge -> KILL <0.142.0> -> free(0x4000) -> {current: 0xC000(v3), old: 0x8000(v2)}",
+          "status": "ERR",
+          "statusLabel": "PURGE KILL: 1 tiến trình bị giết!",
+          "currentSlot": {
+            "vsn": "v3.0.0",
+            "addr": "0xC000",
+            "procs": 0
+          },
+          "oldSlot": {
+            "vsn": "v2.0.0",
+            "addr": "0x8000",
+            "procs": 0
+          },
+          "pendingV3": true,
+          "exportTarget": "v3 (0xC020)",
+          "procIp": "KILLED",
+          "procSlot": "killed",
+          "procStatus": "KILLED BY PURGE",
+          "stateRepr": "MẤT TRẠNG THÁI (Exit :killed)",
+          "regs": [
+            {
+              "name": "Slot Current",
+              "val": "v3.0.0 @ 0xC000",
+              "note": "Nạp thành công sau khi ép giải phóng v1"
+            },
+            {
+              "name": "Slot Old",
+              "val": "v2.0.0 @ 0x8000",
+              "note": "v2 chuyển xuống Old"
+            },
+            {
+              "name": "PID <0.142.0>",
+              "val": "BỊ GIẾT (:killed)",
+              "note": "Ngắt kết nối TCP & mất State {state_v1, 42, 7}"
+            },
+            {
+              "name": "Bài học kỹ thuật",
+              "val": "Dùng ?MODULE:loop/1",
+              "note": "Luôn dùng lời gọi đầy đủ hoặc GenServer"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Phiên bản v1.0.0 chạy trên slot Current",
+      "explanation": "Bảng mã module session_worker chỉ có slot current trỏ tới 0x4000 (v1.0.0), còn slot old trống. Tiến trình <0.142.0> đang giữ IP = 0x4048 trong v1.0.0 với trạng thái 3-tuple {state_v1, 42, 7} (32 byte).",
+      "code": "Table: {current: 0x4000(v1), old: NULL} | IP=0x4048 | State={state_v1,42,7}",
+      "status": "OK",
+      "statusLabel": "Đang chạy v1.0.0 (Current)",
+      "currentSlot": {
+        "vsn": "v1.0.0",
+        "addr": "0x4000",
+        "procs": 1
+      },
+      "oldSlot": null,
+      "pendingV3": false,
+      "exportTarget": "v1 (0x4020)",
+      "procIp": "0x4048",
+      "procSlot": "current",
+      "procStatus": "RUNNING",
+      "stateRepr": "{state_v1, 42, 7} (3-tuple, 32 B)",
+      "regs": [
+        {
+          "name": "Slot Current",
+          "val": "v1.0.0 @ 0x4000",
+          "note": "Chứa mã máy BeamAsm của bản 1.0.0"
+        },
+        {
+          "name": "Slot Old",
+          "val": "NULL (Trống)",
+          "note": "Chưa có phiên bản cũ nào lưu trữ"
+        },
+        {
+          "name": "Export Table (loop/1)",
+          "val": "0x4020 (v1.0.0)",
+          "note": "Đích nhảy của mọi lời gọi ?MODULE:loop"
+        },
+        {
+          "name": "PID <0.142.0>",
+          "val": "IP=0x4048 | State 3-tuple",
+          "note": "{state_v1, 42, 7} (32 B trên heap)"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "2. Nạp v2.0.0: Đẩy v1 xuống Old, v2 lên Current",
+      "explanation": "Lệnh nạp v2.0.0 đẩy nguyên tử v1.0.0 (0x4000) xuống slot old và đặt v2.0.0 (0x8000) vào slot current, đồng thời cập nhật Export Table trỏ sang 0x8020. Tiến trình <0.142.0> vẫn chạy nốt vòng hiện tại trong v1 (0x4048) mà không gián đoạn.",
+      "code": "code:load_file -> {current: 0x8000(v2), old: 0x4000(v1)} | Export->0x8020",
+      "status": "OK",
+      "statusLabel": "Nạp song song 2 phiên bản",
+      "currentSlot": {
+        "vsn": "v2.0.0",
+        "addr": "0x8000",
+        "procs": 0
+      },
+      "oldSlot": {
+        "vsn": "v1.0.0",
+        "addr": "0x4000",
+        "procs": 1
+      },
+      "pendingV3": false,
+      "exportTarget": "v2 (0x8020)",
+      "procIp": "0x4048",
+      "procSlot": "old",
+      "procStatus": "RUNNING",
+      "stateRepr": "{state_v1, 42, 7} (3-tuple, 32 B)",
+      "regs": [
+        {
+          "name": "Slot Current",
+          "val": "v2.0.0 @ 0x8000",
+          "note": "Chứa code_change/3 tại 0x8100"
+        },
+        {
+          "name": "Slot Old",
+          "val": "v1.0.0 @ 0x4000",
+          "note": "Giữ lại cho tiến trình chưa thoát chu kỳ cũ"
+        },
+        {
+          "name": "Export Table",
+          "val": "0x8020 (v2.0.0)",
+          "note": "Đã đổi trỏ sang hàm của v2.0.0"
+        },
+        {
+          "name": "PID <0.142.0>",
+          "val": "IP=0x4048 (trong Old)",
+          "note": "Chờ lệnh sys:suspend hoặc ?MODULE:loop"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "3. sys:suspend & Chạy v2:code_change/3",
+      "explanation": "release_handler gọi sys:suspend để tạm giữ tin nhắn mới trong hộp thư, rồi kích hoạt lời gọi đầy đủ tới 0x8100 (code_change/3 của v2). Hàm biến đổi schema trạng thái từ 3-tuple {state_v1, 42, 7} (32 B) sang map #{user_id => 42, hits => 7, tier => standard} (64 B).",
+      "code": "sys:suspend -> v2:code_change(\"1.0.0\", {state_v1,42,7}, _) -> #{tier=>standard}",
+      "status": "WARN",
+      "statusLabel": "Đang chuyển schema State v1 -> v2",
+      "currentSlot": {
+        "vsn": "v2.0.0",
+        "addr": "0x8000",
+        "procs": 1
+      },
+      "oldSlot": {
+        "vsn": "v1.0.0",
+        "addr": "0x4000",
+        "procs": 0
+      },
+      "pendingV3": false,
+      "exportTarget": "v2 (0x8100)",
+      "procIp": "0x8100",
+      "procSlot": "current",
+      "procStatus": "SUSPENDED (Migrating)",
+      "stateRepr": "#{user_id=>42, hits=>7, tier=>standard} (Map, 64 B)",
+      "regs": [
+        {
+          "name": "IP (Code Pointer)",
+          "val": "0x8100 (v2:code_change/3)",
+          "note": "Đã thoát khỏi vùng mã 0x4000 (Old)"
+        },
+        {
+          "name": "Old State (v1)",
+          "val": "{state_v1, 42, 7} (32 B)",
+          "note": "Chuyển làm tham số cho code_change/3"
+        },
+        {
+          "name": "New State (v2)",
+          "val": "#{user_id=>42, hits=>7, tier=>standard}",
+          "note": "Flatmap 64 B mới trên heap tiến trình"
+        },
+        {
+          "name": "Mailbox",
+          "val": "Tạm hoãn (sys:suspend)",
+          "note": "Gói tin TCP/actor vẫn an toàn trong queue"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "4. sys:resume: Tiến trình chạy hoàn toàn trên v2",
+      "explanation": "Sau sys:resume, tiến trình nhảy qua lời gọi đầy đủ ?MODULE:loop/1 tới 0x8020 thuộc slot current (v2.0.0) với trạng thái map mới. Slot old (0x4000) giờ không còn tiến trình nào nắm giữ con trỏ lệnh IP hay CP.",
+      "code": "sys:resume -> ?MODULE:loop(NewState) -> IP=0x8020 (v2) | Procs in Old = 0",
+      "status": "OK",
+      "statusLabel": "Chạy trên v2.0.0 (Old trống)",
+      "currentSlot": {
+        "vsn": "v2.0.0",
+        "addr": "0x8000",
+        "procs": 1
+      },
+      "oldSlot": {
+        "vsn": "v1.0.0",
+        "addr": "0x4000",
+        "procs": 0
+      },
+      "pendingV3": false,
+      "exportTarget": "v2 (0x8020)",
+      "procIp": "0x8020",
+      "procSlot": "current",
+      "procStatus": "RUNNING",
+      "stateRepr": "#{user_id=>42, hits=>7, tier=>standard} (Map, 64 B)",
+      "regs": [
+        {
+          "name": "Slot Current (v2)",
+          "val": "1 tiến trình (IP=0x8020)",
+          "note": "Xử lý tiếp mailbox bằng mã v2.0.0"
+        },
+        {
+          "name": "Slot Old (v1)",
+          "val": "0 tiến trình (An toàn)",
+          "note": "Sẵn sàng cho soft_purge khi nạp v3"
+        },
+        {
+          "name": "PID & Kết nối",
+          "val": "<0.142.0> giữ nguyên",
+          "note": "0 gián đoạn, 0 rớt gói tin"
+        },
+        {
+          "name": "State hiện hành",
+          "val": "Map v2 (64 B)",
+          "note": "Trả lời bình thường mọi handle_call/cast"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "5. Nạp v3.0.0 (0xC000): soft_purge sạch, 0 Kill",
+      "explanation": "Khi nạp phiên bản v3.0.0 vào 0xC000, soft_purge kiểm tra thấy 0 tiến trình còn nằm ở 0x4000 nên thu hồi v1.0.0 êm ái. Slot old nhận v2.0.0 (0x8000) và slot current chuyển sang v3.0.0 (0xC000) với tỷ lệ tiến trình bị giết bằng 0.",
+      "code": "soft_purge(v1) == true -> {current: 0xC000(v3), old: 0x8000(v2)} | Killed: 0",
+      "status": "OK",
+      "statusLabel": "Nạp v3 thành công (0 tiến trình bị kill)",
+      "currentSlot": {
+        "vsn": "v3.0.0",
+        "addr": "0xC000",
+        "procs": 0
+      },
+      "oldSlot": {
+        "vsn": "v2.0.0",
+        "addr": "0x8000",
+        "procs": 1
+      },
+      "pendingV3": true,
+      "exportTarget": "v3 (0xC020)",
+      "procIp": "0x8020",
+      "procSlot": "old",
+      "procStatus": "RUNNING (Ready for v3)",
+      "stateRepr": "#{user_id=>42, hits=>7, tier=>standard} (Map, 64 B)",
+      "regs": [
+        {
+          "name": "Slot Current",
+          "val": "v3.0.0 @ 0xC000",
+          "note": "Phiên bản mới nhất vừa được nạp"
+        },
+        {
+          "name": "Slot Old",
+          "val": "v2.0.0 @ 0x8000",
+          "note": "v2 lùi xuống Old chờ chuyển tiếp sang v3"
+        },
+        {
+          "name": "v1.0.0 (0x4000)",
+          "val": "Đã giải phóng (soft_purge)",
+          "note": "Không tiến trình nào bị ảnh hưởng"
+        },
+        {
+          "name": "Tiến trình bị Purge/Kill",
+          "val": "0 tiến trình",
+          "note": "Khả dụng liên tục đạt 100%"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderShell() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const st = steps[state.stepIdx];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepExplain").textContent = st.explanation;
+  document.getElementById("stepCode").textContent = st.code || "";
+
+  renderLabSpecific(mode, st, steps);
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  const steps = currentSteps();
+  if (state.stepIdx < steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < currentSteps().length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+
+
+function renderLabSpecific(mode, st) {
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.id === "local-trap-purge" ? "err" : "ok");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = st.statusLabel;
+  stBadge.className = "badge " + (st.status === "ERR" ? "err" : (st.status === "WARN" ? "warn" : "ok"));
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  const svg = document.getElementById("diagram");
+  let out = "";
+
+  // Top Header
+  out += `<rect x="10" y="10" width="460" height="34" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="20" y="31" font-size="11" font-weight="700" fill="var(--text)">BẢNG MÃ 2 PHIÊN BẢN (CURRENT / OLD)</text>`;
+  const stCol = st.status === "ERR" ? "var(--err)" : (st.status === "WARN" ? "var(--warn)" : "var(--ok)");
+  out += `<text x="460" y="31" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${stCol}">${escHtml(st.procStatus)}</text>`;
+
+  // Slot 1: Current
+  out += `<rect x="10" y="54" width="146" height="106" rx="8" fill="var(--ok-bg)" stroke="var(--ok)" stroke-width="1.6"/>`;
+  out += `<text x="83" y="74" font-size="10" font-weight="700" text-anchor="middle" fill="var(--ok)">SLOT CURRENT</text>`;
+  out += `<text x="83" y="98" font-size="14" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${escHtml(st.currentSlot.vsn)}</text>`;
+  out += `<text x="83" y="118" font-size="11" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--accent)">@ ${escHtml(st.currentSlot.addr)}</text>`;
+  out += `<text x="83" y="144" font-size="10" text-anchor="middle" fill="var(--text)">${st.currentSlot.procs} tiến trình đang chạy</text>`;
+
+  // Slot 2: Old
+  const oldBlocked = Boolean(st.oldSlot && st.oldSlot.procs > 0 && st.pendingV3 && st.procSlot === "old" && st.status === "ERR");
+  const oldFill = !st.oldSlot ? "var(--bg)" : (oldBlocked ? "var(--err-bg)" : (st.oldSlot.procs > 0 ? "var(--warn-bg)" : "var(--surface)"));
+  const oldStroke = !st.oldSlot ? "var(--border)" : (oldBlocked ? "var(--err)" : (st.oldSlot.procs > 0 ? "var(--warn)" : "var(--border)"));
+  out += `<rect x="167" y="54" width="146" height="106" rx="8" fill="${oldFill}" stroke="${oldStroke}" ${!st.oldSlot ? 'stroke-dasharray="4 3"' : 'stroke-width="1.6"'}/>`;
+  out += `<text x="240" y="74" font-size="10" font-weight="700" text-anchor="middle" fill="${oldBlocked ? "var(--err)" : "var(--muted)"}">SLOT OLD (MAX 1)</text>`;
+  if (st.oldSlot) {
+    out += `<text x="240" y="98" font-size="14" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${escHtml(st.oldSlot.vsn)}</text>`;
+    out += `<text x="240" y="118" font-size="11" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--accent)">@ ${escHtml(st.oldSlot.addr)}</text>`;
+    const oldMsg = oldBlocked ? "BỊ KHÓA (1 proc kẹt!)" : `${st.oldSlot.procs} tiến trình đang chạy`;
+    out += `<text x="240" y="144" font-size="10" font-weight="${st.oldSlot.procs > 0 ? 700 : 400}" text-anchor="middle" fill="${oldBlocked ? "var(--err)" : "var(--text)"}">${oldMsg}</text>`;
+  } else {
+    out += `<text x="240" y="110" font-size="12" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">NULL (Trống)</text>`;
+    out += `<text x="240" y="136" font-size="9.5" text-anchor="middle" fill="var(--muted)">Chưa có bản cũ</text>`;
+  }
+
+  // Slot 3: Export Table + V3 Loader
+  const expFill = (st.pendingV3 && st.status === "ERR" && st.procSlot === "old") ? "var(--err-bg)" : "var(--surface)";
+  const expStroke = (st.pendingV3 && st.status === "ERR" && st.procSlot === "old") ? "var(--err)" : "var(--border)";
+  out += `<rect x="324" y="54" width="146" height="106" rx="8" fill="${expFill}" stroke="${expStroke}"/>`;
+  out += `<text x="397" y="74" font-size="10" font-weight="700" text-anchor="middle" fill="var(--muted)">EXPORT &amp; NẠP MÃ</text>`;
+  out += `<text x="397" y="98" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--info)">loop/1 -&gt; ${escHtml(st.exportTarget)}</text>`;
+  out += `<text x="397" y="120" font-size="9.5" text-anchor="middle" fill="var(--text)">Đích ?MODULE:loop</text>`;
+  let v3Text = "Sẵn sàng soft_purge";
+  let v3Col = "var(--muted)";
+  if (st.pendingV3 && st.procSlot === "old" && st.status === "ERR") {
+    v3Text = "v3 (0xC000) CHỜ PURGE!";
+    v3Col = "var(--err)";
+  } else if (st.pendingV3 && st.procSlot === "killed") {
+    v3Text = "Đã purge -&gt; Nạp v3 OK";
+    v3Col = "var(--err)";
+  } else if (st.pendingV3) {
+    v3Text = "v3 nạp sạch (0 kill)";
+    v3Col = "var(--ok)";
+  }
+  out += `<text x="397" y="144" font-size="9.5" font-weight="700" text-anchor="middle" fill="${v3Col}">${v3Text}</text>`;
+
+  // Arrow from Process Box up to Current or Old slot
+  if (st.procSlot === "current") {
+    out += `<line x1="83" y1="196" x2="83" y2="164" stroke="var(--ok)" stroke-width="2.5"/>`;
+    out += `<polygon points="83,160 77,170 89,170" fill="var(--ok)"/>`;
+    out += `<text x="92" y="184" font-size="9.5" font-weight="700" fill="var(--ok)">IP trỏ Current</text>`;
+  } else if (st.procSlot === "old") {
+    out += `<path d="M 140 196 L 240 164" stroke="var(--warn)" stroke-width="2.5" fill="none"/>`;
+    out += `<polygon points="243,161 232,162 238,171" fill="var(--warn)"/>`;
+    out += `<text x="205" y="188" font-size="9.5" font-weight="700" fill="var(--warn)">IP trong Old</text>`;
+  } else if (st.procSlot === "killed") {
+    out += `<line x1="120" y1="196" x2="240" y2="164" stroke="var(--err)" stroke-width="2" stroke-dasharray="4 3"/>`;
+    out += `<text x="195" y="186" font-size="9.5" font-weight="700" fill="var(--err)">PURGE -&gt; :killed!</text>`;
+  }
+
+  // Bottom Left Card: Process Execution & IP
+  const procFill = st.procSlot === "killed" ? "var(--err-bg)" : "var(--surface)";
+  const procStroke = st.procSlot === "killed" ? "var(--err)" : "var(--border)";
+  out += `<rect x="10" y="198" width="224" height="132" rx="9" fill="${procFill}" stroke="${procStroke}"/>`;
+  out += `<text x="20" y="218" font-size="10.5" font-weight="700" fill="var(--muted)">TIẾN TRÌNH &lt;0.142.0&gt;</text>`;
+  out += `<text x="20" y="244" font-size="15" font-weight="800" font-family="var(--font-mono)" fill="${stCol}">IP = ${escHtml(st.procIp)}</text>`;
+  const callModeTxt = mode.id === "qualified-safe" ? "Lời gọi: ?MODULE:loop/1 (Export)" : "Lời gọi: loop/1 (Cục bộ - Bỏ Export)";
+  out += `<text x="20" y="270" font-size="10" font-weight="600" fill="var(--text)">${callModeTxt}</text>`;
+  const subNote = st.procSlot === "killed" ? "Tín hiệu :kill không thể bẫy!" : (st.procStatus.includes("SUSPENDED") ? "Hộp thư tạm giữ bởi sys:suspend" : "Đang phục vụ kết nối TCP");
+  out += `<text x="20" y="294" font-size="10" fill="${st.procSlot === "killed" ? "var(--err)" : "var(--muted)"}">${subNote}</text>`;
+  out += `<text x="20" y="316" font-size="9.5" font-family="var(--font-mono)" fill="var(--muted)">Slot đang thực thi: ${escHtml(st.procSlot.toUpperCase())}</text>`;
+
+  // Bottom Right Card: State Schema Migration
+  out += `<rect x="246" y="198" width="224" height="132" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="256" y="218" font-size="10.5" font-weight="700" fill="var(--muted)">TRẠNG THÁI HEAP &amp; CODE_CHANGE</text>`;
+  const isV2State = st.stateRepr.startsWith("#");
+  const isLost = st.procSlot === "killed";
+  const boxCol = isLost ? "var(--err)" : (isV2State ? "var(--ok)" : "var(--info)");
+  const boxBg = isLost ? "var(--err-bg)" : (isV2State ? "var(--ok-bg)" : "var(--info-bg)");
+  out += `<rect x="256" y="228" width="204" height="58" rx="7" fill="${boxBg}" stroke="${boxCol}"/>`;
+  if (isV2State) {
+    out += `<text x="358" y="246" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${boxCol}">#{user_id=&gt;42, hits=&gt;7,</text>`;
+    out += `<text x="358" y="261" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${boxCol}">  tier=&gt;standard}</text>`;
+    out += `<text x="358" y="278" font-size="9" text-anchor="middle" fill="var(--text)">(Map, 64 B)</text>`;
+  } else {
+    out += `<text x="358" y="252" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${boxCol}">${escHtml(st.stateRepr.split(" (")[0])}</text>`;
+    const sizeNote = st.stateRepr.includes("(") ? "(" + st.stateRepr.split(" (")[1] : "";
+    out += `<text x="358" y="272" font-size="9.5" text-anchor="middle" fill="var(--text)">${escHtml(sizeNote)}</text>`;
+  }
+  const ccTxt = isLost ? "code_change/3 không kịp chạy!" : (isV2State ? "code_change/3 đã nâng cấp schema" : "Chờ code_change/3 chuyển v1 -&gt; v2");
+  out += `<text x="256" y="306" font-size="10" font-weight="600" fill="${isLost ? "var(--err)" : "var(--text)"}">${ccTxt}</text>`;
+
+  svg.innerHTML = out;
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = st.regs.map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.name)}</strong></td><td class="mono">${escHtml(r.val)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

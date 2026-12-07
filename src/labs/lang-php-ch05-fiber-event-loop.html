@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fibers (PHP 8.1+) &amp; Đồng thời Hợp tác trong MiniEventLoop</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #181410;
+  --surface: #211B16;
+  --card: #28211B;
+  --text: #EFE7DB;
+  --muted: #B9AA96;
+  --accent: #D98258;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --border: #483D32;
+  --code-bg: #14110E;
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">PHP 8.3/8.4 CONCURRENCY · FIBERS &amp; MINIEVENTLOOP</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trực quan">
+      <svg id="lab-svg" viewBox="0 0 420 356" role="img" aria-label="Fibers (PHP 8.1+) &amp; Đồng thời Hợp tác trong MiniEventLoop"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/1</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái kỹ thuật">
+      <table class="state-table">
+        <thead>
+          <tr>
+            <th>Thành phần / Thời điểm</th>
+            <th>Trạng thái</th>
+            <th>Tác động Runtime / Kernel</th>
+          </tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Fibers (PHP 8.1+) & Đồng thời Hợp tác trong MiniEventLoop",
+  "subtitle": "Theo dõi chuyển đổi C-Stack + khung VM zend_execute_data qua Fiber::suspend() / resume() và bẫy chặn toàn bộ tiến trình nếu dùng I/O đồng bộ.",
+  "modes": [
+    {
+      "id": "cooperative-fiber",
+      "label": "Non-Blocking Fiber + stream_select()",
+      "note": "MiniEventLoop đặt stream_set_blocking($s, false): khi socket chưa sẵn sàng, Fiber::suspend() cất riêng C-stack + VM frame để nhường CPU cho Fiber khác trên cùng 1 OS thread."
+    },
+    {
+      "id": "blocking-trap",
+      "label": "Bẫy I/O Đồng bộ (Blocking fread)",
+      "note": "Fiber KHÔNG phải đa luồng song song: nếu gọi hàm I/O chặn (blocking) bên trong Fiber mà không suspend(), toàn bộ event loop và các Fiber khác bị treo cứng."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1: spawn() cấp phát C-Stack và khung VM riêng cho từng Fiber",
+      "explanation": "MiniEventLoop::spawn() tạo hai đối tượng Fiber mới ngay trên một OS thread duy nhất. Mỗi Fiber sở hữu một C-stack riêng (boost.context/ucontext) và chuỗi khung zend_execute_data độc lập với Main Loop.",
+      "byMode": {
+        "cooperative-fiber": {
+          "tMs": 0,
+          "activeContext": "MAIN",
+          "mainState": "RUNNING (MiniEventLoop::spawn)",
+          "f1": {
+            "state": "INIT",
+            "fd": "fd=7",
+            "op": "main() -> fetch()",
+            "stack": "C-Stack #1 (4KiB page)",
+            "ready": false
+          },
+          "f2": {
+            "state": "INIT",
+            "fd": "fd=8",
+            "op": "main() -> query()",
+            "stack": "C-Stack #2 (4KiB page)",
+            "ready": false
+          },
+          "watchers": [],
+          "syscalls": "0 blocking calls | 1 OS Thread",
+          "table": [
+            [
+              "OS Threads",
+              "1 Thread (Single-Core)",
+              "Không tạo pthread mới (không parallelism)"
+            ],
+            [
+              "Fiber #1",
+              "INIT (chưa start)",
+              "C-Stack #1 + zend_execute_data riêng"
+            ],
+            [
+              "Fiber #2",
+              "INIT (chưa start)",
+              "C-Stack #2 + zend_execute_data riêng"
+            ],
+            [
+              "$readWatchers",
+              "[] (rỗng)",
+              "Chưa đăng ký socket vào event loop"
+            ]
+          ]
+        },
+        "blocking-trap": {
+          "tMs": 0,
+          "activeContext": "MAIN",
+          "mainState": "RUNNING (spawn 2 Fibers)",
+          "f1": {
+            "state": "INIT",
+            "fd": "fd=7",
+            "op": "blocking fread()",
+            "stack": "C-Stack #1 (4KiB page)",
+            "ready": false
+          },
+          "f2": {
+            "state": "INIT",
+            "fd": "fd=8",
+            "op": "blocking fread()",
+            "stack": "C-Stack #2 (4KiB page)",
+            "ready": false
+          },
+          "watchers": [],
+          "syscalls": "0 blocking calls | 1 OS Thread",
+          "table": [
+            [
+              "OS Threads",
+              "1 Thread (Single-Core)",
+              "Cả hai Fiber chia sẻ chung một CPU thread"
+            ],
+            [
+              "Fiber #1",
+              "INIT",
+              "Chuẩn bị gọi fread($sock1) ở chế độ blocking"
+            ],
+            [
+              "Fiber #2",
+              "INIT",
+              "Chờ lượt thực thi sau Fiber #1"
+            ],
+            [
+              "Cơ chế chuyển ngữ cảnh",
+              "Chưa có suspend",
+              "Chỉ chuyển khi Fiber tự nguyện nhường"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Bước 2: Fiber #1 chạy sâu vào chuỗi gọi hàm và đăng ký watcher",
+      "explanation": "Khi $fiber1->start() chạy, CPU chuyển sang C-Stack #1 và thực thi qua nhiều tầng hàm mà không cần đổi chữ ký async. Tại awaitReadable($sock1), Engine bật non-blocking và ghi fd=7 vào $readWatchers[7].",
+      "byMode": {
+        "cooperative-fiber": {
+          "tMs": 2,
+          "activeContext": "FIBER1",
+          "mainState": "PAUSED (chờ Fiber #1)",
+          "f1": {
+            "state": "RUNNING",
+            "fd": "fd=7",
+            "op": "awaitReadable(fd=7) @ depth=3",
+            "stack": "C-Stack #1 ACTIVE",
+            "ready": false
+          },
+          "f2": {
+            "state": "INIT",
+            "fd": "fd=8",
+            "op": "chờ tới lượt start()",
+            "stack": "C-Stack #2 (idle)",
+            "ready": false
+          },
+          "watchers": [
+            "fd=7 -> Fiber #1"
+          ],
+          "syscalls": "stream_set_blocking($s1, false)",
+          "table": [
+            [
+              "Ngữ cảnh CPU hiện tại",
+              "Fiber #1 (C-Stack #1)",
+              "Độ sâu call stack = 3 hàm trung gian"
+            ],
+            [
+              "Chữ ký hàm trung gian",
+              "Không cần async/Promise",
+              "Stackful coroutine giữ trọn call frame"
+            ],
+            [
+              "$readWatchers[7]",
+              "['stream'=>$s1, 'fiber'=>$f1]",
+              "Đăng ký theo dõi sẵn sàng đọc"
+            ],
+            [
+              "Thời gian trôi qua",
+              "2 ms",
+              "Socket fd=7 cần 45 ms mới có dữ liệu"
+            ]
+          ]
+        },
+        "blocking-trap": {
+          "tMs": 2,
+          "activeContext": "FIBER1",
+          "mainState": "PAUSED (chờ Fiber #1)",
+          "f1": {
+            "state": "BLOCKED IN KERNEL",
+            "fd": "fd=7",
+            "op": "fread($s1, 4096) [BLOCKING!]",
+            "stack": "C-Stack #1 STUCK",
+            "ready": false
+          },
+          "f2": {
+            "state": "STARVED",
+            "fd": "fd=8",
+            "op": "Chưa hề được start()!",
+            "stack": "C-Stack #2 (chờ)",
+            "ready": false
+          },
+          "watchers": [],
+          "syscalls": "read(fd=7) -> SLEEPING IN KERNEL",
+          "table": [
+            [
+              "Ngữ cảnh CPU hiện tại",
+              "Fiber #1 (kẹt ở syscall)",
+              "Không gọi Fiber::suspend()"
+            ],
+            [
+              "Trạng thái OS Thread",
+              "Sleeping trong kernel",
+              "Chờ mạng trả về cho fd=7 suốt 45 ms"
+            ],
+            [
+              "Fiber #2",
+              "BỊ ĐÓI (Starved)",
+              "Không thể chạy dù fd=8 chỉ cần 40 ms"
+            ],
+            [
+              "$readWatchers",
+              "[]",
+              "Event loop không thể giành lại quyền kiểm soát"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Bước 3: Fiber::suspend() hoán đổi ngữ cảnh sang Fiber #2",
+      "explanation": "Ở chế độ hợp tác, Fiber::suspend() đóng băng con trỏ lệnh opline và ngăn xếp của Fiber #1 rồi trả quyền về Main Loop để khởi chạy Fiber #2. Nếu dùng I/O blocking, CPU bị đóng băng tại Fiber #1 khiến Fiber #2 không thể khởi động.",
+      "byMode": {
+        "cooperative-fiber": {
+          "tMs": 4,
+          "activeContext": "FIBER2",
+          "mainState": "SCHEDULED Fiber #2",
+          "f1": {
+            "state": "SUSPENDED",
+            "fd": "fd=7",
+            "op": "tạm dừng tại opline #14",
+            "stack": "C-Stack #1 SAVED",
+            "ready": false
+          },
+          "f2": {
+            "state": "SUSPENDED",
+            "fd": "fd=8",
+            "op": "awaitReadable(fd=8) -> suspend()",
+            "stack": "C-Stack #2 SAVED",
+            "ready": false
+          },
+          "watchers": [
+            "fd=7 -> Fiber #1",
+            "fd=8 -> Fiber #2"
+          ],
+          "syscalls": "Cả fd=7 và fd=8 đang I/O song song ngoài kernel",
+          "table": [
+            [
+              "Fiber #1",
+              "SUSPENDED (opline #14)",
+              "C-stack + zend_execute_data được bảo toàn"
+            ],
+            [
+              "Fiber #2",
+              "SUSPENDED (opline #14)",
+              "Đăng ký $readWatchers[8] và nhường CPU"
+            ],
+            [
+              "$readWatchers",
+              "[7 => F1, 8 => F2]",
+              "Cả 2 yêu cầu I/O chờ đồng thời ở kernel"
+            ],
+            [
+              "Thời gian trôi qua",
+              "4 ms",
+              "Chuẩn bị bước vào stream_select()"
+            ]
+          ]
+        },
+        "blocking-trap": {
+          "tMs": 45,
+          "activeContext": "FIBER1",
+          "mainState": "STALLED (45 ms)",
+          "f1": {
+            "state": "DONE (45 ms)",
+            "fd": "fd=7",
+            "op": "fread() mới trả dữ liệu",
+            "stack": "C-Stack #1 DONE",
+            "ready": true
+          },
+          "f2": {
+            "state": "JUST STARTED (trễ 45 ms)",
+            "fd": "fd=8",
+            "op": "Bắt đầu fread($s2) tuần tự",
+            "stack": "C-Stack #2 STUCK",
+            "ready": false
+          },
+          "watchers": [],
+          "syscalls": "read(fd=8) -> SLEEPING IN KERNEL",
+          "table": [
+            [
+              "Thời gian Fiber #1",
+              "45 ms",
+              "Chiếm trọn OS thread suốt 45 ms"
+            ],
+            [
+              "Thời gian bắt đầu Fiber #2",
+              "t = 45 ms",
+              "Không chạy xen kẽ được một miligiây nào"
+            ],
+            [
+              "Nguyên nhân",
+              "Thiếu Fiber::suspend()",
+              "Fiber chỉ là coroutine hợp tác, không tự preempt"
+            ],
+            [
+              "Tổng trễ dự kiến",
+              "45 + 40 = 85 ms",
+              "Mất toàn bộ lợi ích đồng thời (concurrency)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Bước 4: stream_select() đánh thức Fiber #2 trước qua resume($chunk)",
+      "explanation": "Tại t = 40 ms, stream_select() phát hiện fd=8 sẵn sàng trước dù Fiber #2 được spawn sau Fiber #1. MiniEventLoop gỡ watcher #8, đọc chunk và gọi $fiber2->resume($chunk) để tiếp tục đúng câu lệnh sau Fiber::suspend().",
+      "byMode": {
+        "cooperative-fiber": {
+          "tMs": 40,
+          "activeContext": "FIBER2",
+          "mainState": "DISPATCH fd=8 -> resume()",
+          "f1": {
+            "state": "SUSPENDED",
+            "fd": "fd=7",
+            "op": "vẫn chờ fd=7 (còn 5 ms)",
+            "stack": "C-Stack #1 SAVED",
+            "ready": false
+          },
+          "f2": {
+            "state": "RESUMED -> DONE",
+            "fd": "fd=8",
+            "op": "nhận $chunk tại return Fiber::suspend()",
+            "stack": "C-Stack #2 RESTORED",
+            "ready": true
+          },
+          "watchers": [
+            "fd=7 -> Fiber #1"
+          ],
+          "syscalls": "stream_select([7,8]) -> ready=[8]",
+          "table": [
+            [
+              "Kết quả stream_select",
+              "$read = [$sock2] (fd=8)",
+              "fd=8 xong trước tại t = 40 ms"
+            ],
+            [
+              "$fiber2->resume($chunk)",
+              "Khôi phục C-Stack #2",
+              "Tiếp tục ngay sau Fiber::suspend()"
+            ],
+            [
+              "$readWatchers còn lại",
+              "[7 => Fiber #1]",
+              "Watcher fd=8 đã bị unset trước khi resume"
+            ],
+            [
+              "Hoàn thành Fiber #2",
+              "t = 40 ms",
+              "Không phụ thuộc thứ tự spawn ban đầu"
+            ]
+          ]
+        },
+        "blocking-trap": {
+          "tMs": 85,
+          "activeContext": "FIBER2",
+          "mainState": "STALLED (85 ms)",
+          "f1": {
+            "state": "DONE (t=45ms)",
+            "fd": "fd=7",
+            "op": "đã xong",
+            "stack": "C-Stack #1 FREE",
+            "ready": true
+          },
+          "f2": {
+            "state": "DONE (t=85ms)",
+            "fd": "fd=8",
+            "op": "fread() kết thúc sau 40 ms",
+            "stack": "C-Stack #2 DONE",
+            "ready": true
+          },
+          "watchers": [],
+          "syscalls": "Tuần tự hoàn toàn: 45ms + 40ms",
+          "table": [
+            [
+              "Tổng thời gian thực thi",
+              "85 ms (45 + 40 ms)",
+              "Chậm gần gấp đôi chế độ non-blocking (45 ms)"
+            ],
+            [
+              "Tác động lên Event Loop",
+              "Tắc nghẽn toàn tiến trình",
+              "Mọi kết nối cùng worker đều đứng chờ"
+            ],
+            [
+              "Cách khắc phục",
+              "stream_set_blocking(..., false)",
+              "Phải kết hợp non-blocking I/O + Fiber::suspend()"
+            ],
+            [
+              "Kiến trúc thực tế",
+              "RevoltPHP / AMPHP v3",
+              "Bọc mọi socket/timer bằng EventLoop driver"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Bước 5: Tổng kết thời gian Wall-Clock (45 ms vs 85 ms)",
+      "explanation": "Tại t = 45 ms, stream_select() đánh thức fd=7 và $fiber1->resume($chunk) hoàn tất Fiber #1, giúp tổng thời gian chỉ còn max(45, 40) = 45 ms trên 1 CPU thread. Thực hành đúng Fiber luôn cần non-blocking driver như RevoltPHP/AMPHP và không thay thế đa luồng cho tác vụ CPU-bound.",
+      "byMode": {
+        "cooperative-fiber": {
+          "tMs": 45,
+          "activeContext": "MAIN",
+          "mainState": "ALL FIBERS TERMINATED",
+          "f1": {
+            "state": "TERMINATED (t=45ms)",
+            "fd": "fd=7",
+            "op": "hoàn tất qua resume($chunk)",
+            "stack": "C-Stack #1 FREED",
+            "ready": true
+          },
+          "f2": {
+            "state": "TERMINATED (t=40ms)",
+            "fd": "fd=8",
+            "op": "hoàn tất trước tại t=40ms",
+            "stack": "C-Stack #2 FREED",
+            "ready": true
+          },
+          "watchers": [],
+          "syscalls": "Tổng wall-clock: 45 ms = max(45, 40)",
+          "table": [
+            [
+              "Tổng thời gian Wall-Clock",
+              "45 ms",
+              "Giảm từ 85 ms xuống max(45, 40) = 45 ms"
+            ],
+            [
+              "Số OS Thread sử dụng",
+              "1 Thread",
+              "Đạt đồng thời I/O qua hoán đổi C-stack nhẹ"
+            ],
+            [
+              "Giải phóng tài nguyên",
+              "C-Stack #1, #2 đã hủy",
+              "$readWatchers === [] -> thoát run()"
+            ],
+            [
+              "Giới hạn thiết kế",
+              "Chỉ tối ưu I/O-bound",
+              "Tác vụ CPU-bound nặng vẫn chặn 1 thread này"
+            ]
+          ]
+        },
+        "blocking-trap": {
+          "tMs": 85,
+          "activeContext": "MAIN",
+          "mainState": "COMPLETED SEQUENTIALLY",
+          "f1": {
+            "state": "TERMINATED (t=45ms)",
+            "fd": "fd=7",
+            "op": "chạy tuần tự #1",
+            "stack": "C-Stack #1 FREED",
+            "ready": true
+          },
+          "f2": {
+            "state": "TERMINATED (t=85ms)",
+            "fd": "fd=8",
+            "op": "chạy tuần tự #2",
+            "stack": "C-Stack #2 FREED",
+            "ready": true
+          },
+          "watchers": [],
+          "syscalls": "Tổng wall-clock: 85 ms = 45 + 40",
+          "table": [
+            [
+              "Tổng thời gian Wall-Clock",
+              "85 ms",
+              "Chạy nối tiếp hoàn toàn dù đã bọc trong Fiber"
+            ],
+            [
+              "Độ lợi đồng thời",
+              "0% (không xen kẽ)",
+              "Vì thiếu điểm yield Fiber::suspend()"
+            ],
+            [
+              "Ngộ nhận phổ biến",
+              "Cứ dùng Fiber là async",
+              "Sai: Fiber chỉ là primitive chuyển stack"
+            ],
+            [
+              "Giải pháp chuẩn PHP 8.4",
+              "Non-blocking + EventLoop",
+              "Hoặc Swoole/AMPHP với driver không chặn"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+
+function wrapTwoLines(str, max) {
+  const s = String(str ?? "");
+  if (s.length <= max) return [s, ""];
+  let splitAt = s.lastIndexOf(" ", max);
+  if (splitAt < Math.floor(max * 0.45)) splitAt = max;
+  return [s.slice(0, splitAt).trim(), trunc(s.slice(splitAt).trim(), max)];
+}
+
+function renderContextCol(x, title, sub, state, detail1, detail2, isActive, isErr) {
+  let fill = "var(--surface)";
+  let stroke = "var(--border)";
+  let titleCol = "var(--text)";
+  if (isErr) {
+    fill = "var(--err-bg)";
+    stroke = "var(--err-fg)";
+    titleCol = "var(--err-fg)";
+  } else if (isActive) {
+    fill = "var(--accent-soft)";
+    stroke = "var(--accent)";
+    titleCol = "var(--accent)";
+  }
+  const [d2a, d2b] = wrapTwoLines(detail2, 22);
+  return `
+    <rect x="${x}" y="62" width="128" height="122" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${isActive || isErr ? 1.6 : 1}"/>
+    <text x="${x + 8}" y="78" font-size="8.6" font-weight="700" fill="${titleCol}">${esc(title)}</text>
+    <text x="${x + 120}" y="78" text-anchor="end" font-size="7.4" fill="var(--muted)">${esc(sub)}</text>
+    <rect x="${x + 6}" y="86" width="116" height="22" rx="4" fill="var(--card)" stroke="${stroke}" stroke-width="0.8"/>
+    <text x="${x + 64}" y="100" text-anchor="middle" font-size="7.5" font-weight="700" fill="${titleCol}">${esc(trunc(state, 20))}</text>
+    <text x="${x + 8}" y="122" font-size="7.2" fill="var(--muted)">${esc(trunc(detail1, 22))}</text>
+    <text x="${x + 8}" y="137" font-size="7.2" fill="var(--text)">${esc(d2a)}</text>
+    ${d2b ? `<text x="${x + 8}" y="149" font-size="7.2" fill="var(--text)">${esc(d2b)}</text>` : ""}
+    <text x="${x + 8}" y="172" font-size="7.1" font-weight="700" fill="${isActive ? "var(--accent)" : "var(--muted)"}">${isActive ? "▶ CPU ĐANG CHẠY" : "⏸ KHÔNG CHẠY"}</text>
+  `;
+}
+
+function renderSvg(svgEl, mode, step, st) {
+  const isTrap = mode.id === "blocking-trap";
+  const wList = st.watchers || [];
+  const f1Err = String(st.f1.state).includes("BLOCKED");
+  const f2Err = String(st.f2.state).includes("STARVED") || String(st.f2.state).includes("trễ");
+
+  const watcherHtml = wList.length === 0
+    ? `<text x="16" y="246" font-size="7.8" fill="var(--muted)">${isTrap ? "Bị bỏ qua (gọi fread blocking trực tiếp)" : "Trống — không còn socket nào đang chờ"}</text>`
+    : wList.map((w, i) => `<text x="16" y="${240 + i * 14}" font-size="7.8" font-weight="700" fill="var(--accent)">• ${esc(w)}</text>`).join("");
+
+  // Timeline math on 0..90ms -> width 312 (x=88..400)
+  const scale = 312 / 90;
+  const f1Start = 2;
+  const f1End = isTrap ? Math.min(st.tMs, 45) : Math.min(st.tMs, 45);
+  const f1W = Math.max(4, Math.round(Math.max(0, f1End - f1Start) * scale));
+
+  let f2Start = isTrap ? 45 : 4;
+  let f2End = isTrap ? Math.min(st.tMs, 85) : Math.min(st.tMs, 40);
+  const f2W = st.tMs > f2Start ? Math.max(4, Math.round((f2End - f2Start) * scale)) : 0;
+
+  svgEl.innerHTML = `
+    <rect x="8" y="8" width="404" height="28" rx="6" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1"/>
+    <text x="16" y="25" font-size="8.2" font-weight="700" fill="var(--code-fg)">t = ${st.tMs} ms · ${esc(trunc(st.syscalls, 44))}</text>
+
+    <text x="8" y="53" font-size="8.8" font-weight="700" fill="var(--accent)">[A] 1 OS Thread · 3 Ngữ cảnh C-Stack &amp; zend_execute_data</text>
+    <text x="412" y="53" text-anchor="end" font-size="8.0" font-weight="700" fill="var(--muted)">Active: ${esc(st.activeContext)}</text>
+
+    ${renderContextCol(8, "MAIN", "EventLoop", st.mainState, "run() scheduler", "1 OS Thread", st.activeContext === "MAIN", false)}
+    ${renderContextCol(146, "Fiber #1", st.f1.fd, st.f1.state, st.f1.stack, st.f1.op, st.activeContext === "FIBER1", f1Err)}
+    ${renderContextCol(284, "Fiber #2", st.f2.fd, st.f2.state, st.f2.stack, st.f2.op, st.activeContext === "FIBER2", f2Err)}
+
+    <text x="8" y="202" font-size="8.6" font-weight="700" fill="var(--accent)">[B] Bảng $readWatchers &amp; Kernel stream_select()</text>
+    <rect x="8" y="209" width="196" height="58" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+    <text x="16" y="224" font-size="7.8" font-weight="700" fill="var(--text)">$readWatchers[(int)$stream]</text>
+    ${watcherHtml}
+
+    <rect x="216" y="209" width="196" height="58" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+    <text x="224" y="224" font-size="7.8" font-weight="700" fill="var(--text)">Trạng thái Kernel Socket</text>
+    <text x="224" y="241" font-size="7.6" fill="${st.f1.ready ? "var(--ok-fg)" : "var(--muted)"}">• fd=7 (45ms): ${st.f1.ready ? "READY / DONE" : "Waiting I/O"}</text>
+    <text x="224" y="256" font-size="7.6" fill="${st.f2.ready ? "var(--ok-fg)" : "var(--muted)"}">• fd=8 (40ms): ${st.f2.ready ? "READY / DONE" : (isTrap && st.tMs < 45 ? "Chưa gửi!" : "Waiting I/O")}</text>
+
+    <rect x="8" y="276" width="404" height="72" rx="7" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+    <text x="16" y="291" font-size="8.2" font-weight="700" fill="var(--accent)">[C] Tiến trình Wall-Clock (0 → 90 ms)</text>
+    <text x="404" y="291" text-anchor="end" font-size="8.0" font-weight="700" fill="${isTrap ? "var(--err-fg)" : "var(--ok-fg)"}">${isTrap ? "Tuần tự: 85 ms" : "Xen kẽ: 45 ms"}</text>
+
+    <text x="16" y="311" font-size="7.6" fill="var(--text)">Fiber #1</text>
+    <rect x="88" y="302" width="312" height="12" rx="3" fill="var(--card)" stroke="var(--border)" stroke-width="0.8"/>
+    <rect x="${88 + Math.round(f1Start * scale)}" y="302" width="${f1W}" height="12" rx="3" fill="${f1Err ? "var(--err-fg)" : "var(--accent)"}"/>
+
+    <text x="16" y="331" font-size="7.6" fill="var(--text)">Fiber #2</text>
+    <rect x="88" y="322" width="312" height="12" rx="3" fill="var(--card)" stroke="var(--border)" stroke-width="0.8"/>
+    ${f2W > 0 ? `<rect x="${88 + Math.round(f2Start * scale)}" y="322" width="${f2W}" height="12" rx="3" fill="${isTrap ? "var(--err-fg)" : "var(--ok-fg)"}"/>` : ""}
+
+    <text x="88" y="344" font-size="6.8" fill="var(--muted)">0ms</text>
+    <text x="244" y="344" text-anchor="middle" font-size="6.8" fill="var(--muted)">45ms</text>
+    <text x="400" y="344" text-anchor="end" font-size="6.8" fill="var(--muted)">90ms</text>
+  `;
+}
+
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function trunc(s, max) {
+  const str = String(s ?? "");
+  return str.length > max ? str.slice(0, max - 1) + "…" : str;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+
+  </script>
+</body>
+</html>

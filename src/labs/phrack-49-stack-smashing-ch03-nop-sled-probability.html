@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Đường trượt NOP (0x90) & Xác suất Trúng Đích</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-kicker {
+  margin: 0 0 3px 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover { border-color: var(--accent); }
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+
+.mode-note {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.asm-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">PHRACK #49 · CHƯƠNG 3 · NOP SLED & PROBABILITY</p>
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepBadge"></span>
+      </div>
+      <p class="mode-note" id="modeNote"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 480 354" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="asm-pill" id="stepAsm"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Tham số</th><th>Giá trị / Dải địa chỉ</th><th>Ý nghĩa kỹ thuật</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Đường trượt NOP (0x90) & Xác suất Trúng Đích Trên Ngăn xếp",
+  "subtitle": "Mô phỏng EIP hạ cánh vào [NNNN...SSSS], công thức P = L/R, N_max = ceil(R/L) và kỹ thuật đặt sled vào envp[]",
+  "modes": [
+    {
+      "id": "no-sled",
+      "label": "Không NOP Sled (L = 1 B)",
+      "note": "Phải đoán trúng byte đầu 0xbfffce00 trong cửa sổ R = 4096 B: P = 0.024%, N_max = 4096 lần thử."
+    },
+    {
+      "id": "sled-256",
+      "label": "NOP Sled 256 B (Trong buffer[512])",
+      "note": "Đệm 256 byte 0x90 trước shellcode 45B: xác suất tăng gấp 256 lần lên P = 6.25%, tối đa N_max = 16 lần thử."
+    },
+    {
+      "id": "env-1024",
+      "label": "NOP Sled 1024 B (Biến môi trường envp[])",
+      "note": "Khi bộ đệm cục bộ quá nhỏ, nạp 1024 byte 0x90 + shellcode vào envp[] ở đáy Stack: P = 25.00%, N_max = 4 lần thử!"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Ước lượng Độ lệch Stack get_sp() - offset",
+      "explanation": "Do biến môi trường và độ dài argv[0] làm ngăn xếp xê dịch trong khoảng bất định R = 4096 byte, địa chỉ ước lượng 0xbfffce7a thường lệch hàng chục đến hàng trăm byte so với đáy bộ đệm thật. Đường trượt NOP biến mục tiêu 1 điểm thành một vùng hạ cánh rộng L byte.",
+      "byMode": {
+        "no-sled": {
+          "badge": "SẮP XẾP PAYLOAD",
+          "badgeKind": "warn",
+          "eip": "0x08000460 (strcpy)",
+          "retGuess": "0xbfffce7a",
+          "L": 1,
+          "R": 4096,
+          "S": 45,
+          "pStr": "0.024%",
+          "nMax": 4096,
+          "slideBytes": 0,
+          "hit": false,
+          "baseAddr": "0xbfffce00",
+          "shellStart": "0xbfffce00",
+          "retSlot": "0xbfffd004",
+          "stepPhase": 1,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0 B (Không có)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbfffce00..0xbfffce2d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbfffce7a",
+              "Xác suất trúng P = 1/4096 = 0.024% | N_max = 4096"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt quá +122 byte",
+              "Đáp vào vùng RET lặp lại -> Crash"
+            ]
+          ]
+        },
+        "sled-256": {
+          "badge": "SẮP XẾP PAYLOAD",
+          "badgeKind": "ok",
+          "eip": "0x08000460 (strcpy)",
+          "retGuess": "0xbfffce7a",
+          "L": 256,
+          "R": 4096,
+          "S": 45,
+          "pStr": "6.25%",
+          "nMax": 16,
+          "slideBytes": 134,
+          "hit": true,
+          "baseAddr": "0xbfffce00",
+          "shellStart": "0xbfffcf00",
+          "retSlot": "0xbfffd004",
+          "stepPhase": 1,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0xbfffce00..0xbfffceff (256 B)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbfffcf00..0xbfffcf2d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbfffce7a",
+              "Xác suất trúng P = 256/4096 = 6.25% | N_max = 16"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt +134 byte",
+              "Đáp trúng đường trượt -> chạy /bin/sh"
+            ]
+          ]
+        },
+        "env-1024": {
+          "badge": "SẮP XẾP PAYLOAD",
+          "badgeKind": "ok",
+          "eip": "0x08000460 (strcpy)",
+          "retGuess": "0xbffff380",
+          "L": 1024,
+          "R": 4096,
+          "S": 45,
+          "pStr": "25.00%",
+          "nMax": 4,
+          "slideBytes": 640,
+          "hit": true,
+          "baseAddr": "0xbffff200",
+          "shellStart": "0xbffff600",
+          "retSlot": "0xbfffce24",
+          "stepPhase": 1,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0xbffff200..0xbffff5ff (1024 B)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbffff600..0xbffff62d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbffff380",
+              "Xác suất trúng P = 1024/4096 = 25.00% | N_max = 4"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt +640 byte",
+              "Đáp trúng đường trượt -> chạy /bin/sh"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "2. Ghi đè Ô RET Bằng Địa chỉ Phỏng đoán",
+      "explanation": "Lỗ hổng sao chép tràn bộ đệm ghi đè liên tiếp lên SFP và ô RET (0xbfffd004) bằng địa chỉ ước lượng theo thứ tự Little-Endian. Khi hàm thực thi lệnh ret, CPU nạp thẳng địa chỉ ước lượng đó vào thanh ghi EIP.",
+      "byMode": {
+        "no-sled": {
+          "badge": "RET = 0xbfffce7a",
+          "badgeKind": "warn",
+          "eip": "0x0800049c (leave; ret)",
+          "retGuess": "0xbfffce7a",
+          "L": 1,
+          "R": 4096,
+          "S": 45,
+          "pStr": "0.024%",
+          "nMax": 4096,
+          "slideBytes": 0,
+          "hit": false,
+          "baseAddr": "0xbfffce00",
+          "shellStart": "0xbfffce00",
+          "retSlot": "0xbfffd004",
+          "stepPhase": 2,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0 B (Không có)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbfffce00..0xbfffce2d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbfffce7a",
+              "Xác suất trúng P = 1/4096 = 0.024% | N_max = 4096"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt quá +122 byte",
+              "Đáp vào vùng RET lặp lại -> Crash"
+            ]
+          ]
+        },
+        "sled-256": {
+          "badge": "RET = 0xbfffce7a",
+          "badgeKind": "warn",
+          "eip": "0x0800049c (leave; ret)",
+          "retGuess": "0xbfffce7a",
+          "L": 256,
+          "R": 4096,
+          "S": 45,
+          "pStr": "6.25%",
+          "nMax": 16,
+          "slideBytes": 134,
+          "hit": true,
+          "baseAddr": "0xbfffce00",
+          "shellStart": "0xbfffcf00",
+          "retSlot": "0xbfffd004",
+          "stepPhase": 2,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0xbfffce00..0xbfffceff (256 B)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbfffcf00..0xbfffcf2d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbfffce7a",
+              "Xác suất trúng P = 256/4096 = 6.25% | N_max = 16"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt +134 byte",
+              "Đáp trúng đường trượt -> chạy /bin/sh"
+            ]
+          ]
+        },
+        "env-1024": {
+          "badge": "RET = 0xbffff380",
+          "badgeKind": "warn",
+          "eip": "0x0800049c (leave; ret)",
+          "retGuess": "0xbffff380",
+          "L": 1024,
+          "R": 4096,
+          "S": 45,
+          "pStr": "25.00%",
+          "nMax": 4,
+          "slideBytes": 640,
+          "hit": true,
+          "baseAddr": "0xbffff200",
+          "shellStart": "0xbffff600",
+          "retSlot": "0xbfffce24",
+          "stepPhase": 2,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0xbffff200..0xbffff5ff (1024 B)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbffff600..0xbffff62d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbffff380",
+              "Xác suất trúng P = 1024/4096 = 25.00% | N_max = 4"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt +640 byte",
+              "Đáp trúng đường trượt -> chạy /bin/sh"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "3. Thanh ghi EIP Hạ cánh Tại Địa chỉ Dự đoán",
+      "explanation": "Nếu không có đường trượt (L = 1), sai số +122 byte khiến EIP đáp thẳng vào vùng địa chỉ lặp lại phía sau shellcode. Ngược lại với vùng đệm 0x90 đủ rộng, cùng một sai số đó vẫn rơi gọn vào giữa dải NOP.",
+      "byMode": {
+        "no-sled": {
+          "badge": "TRƯỢT MỤC TIÊU!",
+          "badgeKind": "err",
+          "eip": "0xbfffce7a",
+          "retGuess": "0xbfffce7a",
+          "L": 1,
+          "R": 4096,
+          "S": 45,
+          "pStr": "0.024%",
+          "nMax": 4096,
+          "slideBytes": 0,
+          "hit": false,
+          "baseAddr": "0xbfffce00",
+          "shellStart": "0xbfffce00",
+          "retSlot": "0xbfffd004",
+          "stepPhase": 3,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0 B (Không có)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbfffce00..0xbfffce2d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbfffce7a",
+              "Xác suất trúng P = 1/4096 = 0.024% | N_max = 4096"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt quá +122 byte",
+              "Đáp vào vùng RET lặp lại -> Crash"
+            ]
+          ]
+        },
+        "sled-256": {
+          "badge": "HẠ CÁNH VÀO 0x90",
+          "badgeKind": "ok",
+          "eip": "0xbfffce7a",
+          "retGuess": "0xbfffce7a",
+          "L": 256,
+          "R": 4096,
+          "S": 45,
+          "pStr": "6.25%",
+          "nMax": 16,
+          "slideBytes": 134,
+          "hit": true,
+          "baseAddr": "0xbfffce00",
+          "shellStart": "0xbfffcf00",
+          "retSlot": "0xbfffd004",
+          "stepPhase": 3,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0xbfffce00..0xbfffceff (256 B)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbfffcf00..0xbfffcf2d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbfffce7a",
+              "Xác suất trúng P = 256/4096 = 6.25% | N_max = 16"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt +134 byte",
+              "Đáp trúng đường trượt -> chạy /bin/sh"
+            ]
+          ]
+        },
+        "env-1024": {
+          "badge": "HẠ CÁNH VÀO 0x90",
+          "badgeKind": "ok",
+          "eip": "0xbffff380",
+          "retGuess": "0xbffff380",
+          "L": 1024,
+          "R": 4096,
+          "S": 45,
+          "pStr": "25.00%",
+          "nMax": 4,
+          "slideBytes": 640,
+          "hit": true,
+          "baseAddr": "0xbffff200",
+          "shellStart": "0xbffff600",
+          "retSlot": "0xbfffce24",
+          "stepPhase": 3,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0xbffff200..0xbffff5ff (1024 B)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbffff600..0xbffff62d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbffff380",
+              "Xác suất trúng P = 1024/4096 = 25.00% | N_max = 4"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt +640 byte",
+              "Đáp trúng đường trượt -> chạy /bin/sh"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "4. CPU Trượt Lên Địa chỉ Cao qua Từng Byte 0x90",
+      "explanation": "Ngăn xếp phát triển đi xuống địa chỉ thấp, nhưng CPU nạp lệnh theo chiều tăng địa chỉ (EIP += 1 sau mỗi byte 0x90). Các chỉ thị NOP không làm thay đổi thanh ghi hay cờ, đưa EIP trượt êm xuôi về phía shellcode S.",
+      "byMode": {
+        "no-sled": {
+          "badge": "GIẢI MÃ RÁC / SIGILL",
+          "badgeKind": "err",
+          "eip": "0xbfffce7a",
+          "retGuess": "0xbfffce7a",
+          "L": 1,
+          "R": 4096,
+          "S": 45,
+          "pStr": "0.024%",
+          "nMax": 4096,
+          "slideBytes": 0,
+          "hit": false,
+          "baseAddr": "0xbfffce00",
+          "shellStart": "0xbfffce00",
+          "retSlot": "0xbfffd004",
+          "stepPhase": 4,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0 B (Không có)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbfffce00..0xbfffce2d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbfffce7a",
+              "Xác suất trúng P = 1/4096 = 0.024% | N_max = 4096"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt quá +122 byte",
+              "Đáp vào vùng RET lặp lại -> Crash"
+            ]
+          ]
+        },
+        "sled-256": {
+          "badge": "TRƯỢT 134 LỆNH NOP",
+          "badgeKind": "ok",
+          "eip": "0xbfffcebd",
+          "retGuess": "0xbfffce7a",
+          "L": 256,
+          "R": 4096,
+          "S": 45,
+          "pStr": "6.25%",
+          "nMax": 16,
+          "slideBytes": 134,
+          "hit": true,
+          "baseAddr": "0xbfffce00",
+          "shellStart": "0xbfffcf00",
+          "retSlot": "0xbfffd004",
+          "stepPhase": 4,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0xbfffce00..0xbfffceff (256 B)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbfffcf00..0xbfffcf2d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbfffce7a",
+              "Xác suất trúng P = 256/4096 = 6.25% | N_max = 16"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt +134 byte",
+              "Đáp trúng đường trượt -> chạy /bin/sh"
+            ]
+          ]
+        },
+        "env-1024": {
+          "badge": "TRƯỢT 640 LỆNH NOP",
+          "badgeKind": "ok",
+          "eip": "0xbffff4c0",
+          "retGuess": "0xbffff380",
+          "L": 1024,
+          "R": 4096,
+          "S": 45,
+          "pStr": "25.00%",
+          "nMax": 4,
+          "slideBytes": 640,
+          "hit": true,
+          "baseAddr": "0xbffff200",
+          "shellStart": "0xbffff600",
+          "retSlot": "0xbfffce24",
+          "stepPhase": 4,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0xbffff200..0xbffff5ff (1024 B)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbffff600..0xbffff62d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbffff380",
+              "Xác suất trúng P = 1024/4096 = 25.00% | N_max = 4"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt +640 byte",
+              "Đáp trúng đường trượt -> chạy /bin/sh"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "5. Chạm Byte Đầu Shellcode (Hoặc Crash Do Lệch)",
+      "explanation": "Sau khi trượt hết phần còn lại của đường trượt (134 byte ở chế độ 256B hoặc 640 byte ở envp[]), EIP chạm đúng lệnh đầu tiên eb 1f của shellcode và gọi /bin/sh. Nếu không có NOP sled, CPU gặp opcode rác từ chuỗi RET lặp và phát sinh SIGSEGV.",
+      "byMode": {
+        "no-sled": {
+          "badge": "SIGSEGV (LỆCH +122 B)",
+          "badgeKind": "err",
+          "eip": "0xbfffce7a",
+          "retGuess": "0xbfffce7a",
+          "L": 1,
+          "R": 4096,
+          "S": 45,
+          "pStr": "0.024%",
+          "nMax": 4096,
+          "slideBytes": 0,
+          "hit": false,
+          "baseAddr": "0xbfffce00",
+          "shellStart": "0xbfffce00",
+          "retSlot": "0xbfffd004",
+          "stepPhase": 5,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0 B (Không có)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbfffce00..0xbfffce2d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbfffce7a",
+              "Xác suất trúng P = 1/4096 = 0.024% | N_max = 4096"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt quá +122 byte",
+              "Đáp vào vùng RET lặp lại -> Crash"
+            ]
+          ]
+        },
+        "sled-256": {
+          "badge": "CHẠM SHELLCODE -> /bin/sh",
+          "badgeKind": "ok",
+          "eip": "0xbfffcf00",
+          "retGuess": "0xbfffce7a",
+          "L": 256,
+          "R": 4096,
+          "S": 45,
+          "pStr": "6.25%",
+          "nMax": 16,
+          "slideBytes": 134,
+          "hit": true,
+          "baseAddr": "0xbfffce00",
+          "shellStart": "0xbfffcf00",
+          "retSlot": "0xbfffd004",
+          "stepPhase": 5,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0xbfffce00..0xbfffceff (256 B)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbfffcf00..0xbfffcf2d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbfffce7a",
+              "Xác suất trúng P = 256/4096 = 6.25% | N_max = 16"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt +134 byte",
+              "Đáp trúng đường trượt -> chạy /bin/sh"
+            ]
+          ]
+        },
+        "env-1024": {
+          "badge": "CHẠM SHELLCODE -> /bin/sh",
+          "badgeKind": "ok",
+          "eip": "0xbffff600",
+          "retGuess": "0xbffff380",
+          "L": 1024,
+          "R": 4096,
+          "S": 45,
+          "pStr": "25.00%",
+          "nMax": 4,
+          "slideBytes": 640,
+          "hit": true,
+          "baseAddr": "0xbffff200",
+          "shellStart": "0xbffff600",
+          "retSlot": "0xbfffce24",
+          "stepPhase": 5,
+          "rows": [
+            [
+              "Cửa sổ bất định (R)",
+              "4096 byte (4 KB)",
+              "Sai lệch độ dài argv/envp giữa tiến trình tấn công & đích"
+            ],
+            [
+              "Vùng NOP Sled (L)",
+              "0xbffff200..0xbffff5ff (1024 B)",
+              "Byte 0x90 vô hại; mỗi lệnh tăng EIP += 1"
+            ],
+            [
+              "Vùng Shellcode (S)",
+              "0xbffff600..0xbffff62d (45 B)",
+              "Lệnh đầu tiên eb 1f (JMP/CALL/POP execve)"
+            ],
+            [
+              "RET ghi đè (EIP đích)",
+              "0xbffff380",
+              "Xác suất trúng P = 1024/4096 = 25.00% | N_max = 4"
+            ],
+            [
+              "Số lệnh trượt / Lệch",
+              "Trượt +640 byte",
+              "Đáp trúng đường trượt -> chạy /bin/sh"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function renderLabSpecific(mode, baseStep, st) {
+  const svg = document.getElementById("diagram");
+  const isErr = st.badgeKind === "err";
+  const statusColor = isErr ? "var(--err)" : (st.badgeKind === "warn" ? "var(--warn)" : "var(--ok)");
+  const phase = st.stepPhase || 1;
+  const hit = !!st.hit;
+
+  let out = "";
+  out += `<rect x="8" y="8" width="464" height="32" rx="7" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="18" y="28" font-size="11" font-weight="700" fill="var(--text)">ĐỊA CHỈ THẤP ← NGĂN XẾP → ĐỊA CHỈ CAO</text>`;
+  out += `<text x="462" y="28" font-size="11" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${statusColor}">P = ${escHtml(st.pStr)} | N_max = ${st.nMax}</text>`;
+
+  // Main Memory Bar Card
+  out += `<rect x="8" y="48" width="464" height="138" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="20" y="66" font-size="10" font-weight="700" fill="var(--muted)">${mode.id === "env-1024" ? "KHỐI BIẾN MÔI TRƯỜNG envp[] TẠI ĐÁY NGĂN XẾP" : "KHUNG ĐỆM buffer[512] -> SFP -> Ô RET"}</text>`;
+  out += `<text x="460" y="66" font-size="10" font-family="var(--font-mono)" text-anchor="end" fill="var(--muted)">RET @ ${escHtml(st.retSlot)}</text>`;
+
+  // Segment geometry inside [x=20..460] (total width 440, y=94, h=42)
+  const barX = 20;
+  const barY = 98;
+  const barH = 40;
+  let nopW = 0;
+  let shW = 86;
+  let padW = 0;
+  let landX = 0;
+
+  if (mode.id === "no-sled") {
+    nopW = 0;
+    shW = 90;
+    padW = 350;
+    landX = 205; // +122 B past shellcode start (inside repeated RET pad!)
+  } else if (mode.id === "sled-256") {
+    nopW = 210;
+    shW = 90;
+    padW = 140;
+    landX = 120; // inside 256B NOP sled
+  } else {
+    nopW = 300;
+    shW = 90;
+    padW = 50;
+    landX = 132; // inside 1024B envp NOP sled
+  }
+
+  const shX = barX + nopW;
+  const padX = shX + shW;
+
+  if (nopW > 0) {
+    out += `<rect x="${barX}" y="${barY}" width="${nopW}" height="${barH}" rx="4" fill="var(--info-bg)" stroke="var(--info)" stroke-width="1.5"/>`;
+    out += `<text x="${barX + nopW / 2}" y="${barY + 17}" font-size="10.5" font-weight="800" text-anchor="middle" fill="var(--info)">0x90 NOP SLED (${st.L} B)</text>`;
+    out += `<text x="${barX + nopW / 2}" y="${barY + 32}" font-size="9" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">${escHtml(st.baseAddr)} ..</text>`;
+  }
+
+  out += `<rect x="${shX}" y="${barY}" width="${shW}" height="${barH}" rx="4" fill="var(--ok-bg)" stroke="var(--ok)" stroke-width="1.6"/>`;
+  out += `<text x="${shX + shW / 2}" y="${barY + 17}" font-size="10" font-weight="800" text-anchor="middle" fill="var(--ok)">SHELLCODE</text>`;
+  out += `<text x="${shX + shW / 2}" y="${barY + 32}" font-size="8.8" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">${st.S} B (eb 1f..)</text>`;
+
+  out += `<rect x="${padX}" y="${barY}" width="${padW}" height="${barH}" rx="4" fill="${!hit && phase >= 3 ? "var(--err-bg)" : "var(--surface-alt)"}" stroke="${!hit && phase >= 3 ? "var(--err)" : "var(--border)"}" stroke-width="1.2"/>`;
+  out += `<text x="${padX + padW / 2}" y="${barY + 17}" font-size="9.5" font-weight="700" text-anchor="middle" fill="${!hit && phase >= 3 ? "var(--err)" : "var(--muted)"}">${mode.id === "env-1024" ? "Chuỗi env khác" : "Đệm & RET lặp"}</text>`;
+  out += `<text x="${padX + padW / 2}" y="${barY + 32}" font-size="8.8" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">${escHtml(st.retGuess)}</text>`;
+
+  // EIP landing arrow & NOP slide animation across steps 3..5
+  if (phase >= 2) {
+    const pinX = phase === 2 ? (barX + 410) : (phase === 3 ? landX : (phase === 4 ? (hit ? Math.round((landX + shX) / 2) : landX) : (hit ? shX + 4 : landX)));
+    const pinCol = hit ? "var(--ok)" : "var(--err)";
+    out += `<line x1="${pinX}" y1="74" x2="${pinX}" y2="${barY - 2}" stroke="${pinCol}" stroke-width="2.2"/>`;
+    out += `<polygon points="${pinX - 4},${barY - 6} ${pinX + 4},${barY - 6} ${pinX},${barY}" fill="${pinCol}"/>`;
+    out += `<text x="${pinX}" y="82" font-size="9.5" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="${pinCol}">${phase === 2 ? "RET ghi đè" : "EIP"}</text>`;
+  }
+
+  if (phase >= 4 && hit) {
+    out += `<path d="M ${landX} ${barY + barH + 14} L ${shX} ${barY + barH + 14}" stroke="var(--ok)" stroke-width="2.5"/>`;
+    out += `<polygon points="${shX - 6},${barY + barH + 10} ${shX + 1},${barY + barH + 14} ${shX - 6},${barY + barH + 18}" fill="var(--ok)"/>`;
+    out += `<text x="${(landX + shX) / 2}" y="${barY + barH + 30}" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--ok)">EIP += 1 trượt ${st.slideBytes} byte 0x90 → chạm Shellcode!</text>`;
+  } else if (phase >= 3 && !hit) {
+    out += `<text x="${landX}" y="${barY + barH + 24}" font-size="9.5" font-weight="800" text-anchor="middle" fill="var(--err)">✗ Hạ cánh lệch +122 B vào byte RET lặp -> SIGSEGV!</text>`;
+  } else {
+    out += `<text x="240" y="${barY + barH + 24}" font-size="9.5" text-anchor="middle" fill="var(--muted)">Độ dài dải hạ cánh hợp lệ L = ${st.L} B trên cửa sổ bất định R = ${st.R} B</text>`;
+  }
+
+  // Bottom Left Card: Probability Math
+  out += `<rect x="8" y="196" width="226" height="148" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="121" y="216" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--muted)">TOÁN HỌC XÁC SUẤT (R = 4096)</text>`;
+  out += `<text x="121" y="248" font-size="22" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="${hit ? "var(--ok)" : "var(--err)"}">P = ${escHtml(st.pStr)}</text>`;
+  out += `<text x="121" y="270" font-size="11.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">N_max = ceil(${st.R}/${st.L}) = ${st.nMax} lần</text>`;
+
+  // Mini proportion bar L / R
+  const ratioW = Math.max(3, Math.round((st.L / st.R) * 194));
+  out += `<rect x="24" y="288" width="194" height="14" rx="4" fill="var(--surface-alt)" stroke="var(--border)"/>`;
+  out += `<rect x="24" y="288" width="${ratioW}" height="14" rx="4" fill="${hit ? "var(--ok)" : "var(--err)"}"/>`;
+  out += `<text x="121" y="322" font-size="9.5" text-anchor="middle" fill="var(--muted)">Tỷ lệ vùng trúng đích L / R (${st.L} / ${st.R} byte)</text>`;
+
+  // Bottom Right Card: CPU & Address Summary
+  out += `<rect x="246" y="196" width="226" height="148" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="359" y="216" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--muted)">THÔNG SỐ THỰC THI CPU</text>`;
+  out += `<text x="258" y="240" font-size="10" font-family="var(--font-mono)" fill="var(--muted)">RET đoán: <tspan fill="var(--text)" font-weight="700">${escHtml(st.retGuess)}</tspan></text>`;
+  out += `<text x="258" y="262" font-size="10" font-family="var(--font-mono)" fill="var(--muted)">Đầu Shell: <tspan fill="var(--ok)" font-weight="700">${escHtml(st.shellStart)}</tspan></text>`;
+  out += `<text x="258" y="284" font-size="10" font-family="var(--font-mono)" fill="var(--muted)">EIP hiện tại: <tspan fill="${statusColor}" font-weight="700">${escHtml(st.eip)}</tspan></text>`;
+  out += `<text x="258" y="310" font-size="10" font-weight="700" fill="${statusColor}">${hit ? `✔ Trượt ${st.slideBytes} byte 0x90 -> /bin/sh` : "✗ Không có đệm -> trượt mục tiêu!"}</text>`;
+  out += `<text x="258" y="328" font-size="9.2" fill="var(--muted)">Stack mọc ↓ thấp | CPU đọc lệnh ↑ cao</text>`;
+
+  svg.innerHTML = out;
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.14)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function renderShell() {
+  const mode = LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+  const steps = LAB_DATA.steps;
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const baseStep = steps[state.stepIdx];
+  const st = (baseStep.byMode && baseStep.byMode[mode.id]) || {};
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      renderShell();
+    });
+  });
+
+  document.getElementById("modeNote").textContent = mode.note;
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = baseStep.title;
+  document.getElementById("stepExplain").textContent = baseStep.explanation;
+  document.getElementById("stepAsm").textContent = st.asm || "";
+
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.label;
+  modeBadge.className = "badge";
+
+  const stBadge = document.getElementById("stepBadge");
+  stBadge.textContent = st.badge || "";
+  stBadge.className = "badge " + (st.badgeKind || "ok");
+
+  renderLabSpecific(mode, baseStep, st);
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = (st.rows || []).map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r[0])}</strong></td><td class="mono">${escHtml(r[1])}</td><td>${escHtml(r[2])}</td></tr>`
+  ).join("");
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

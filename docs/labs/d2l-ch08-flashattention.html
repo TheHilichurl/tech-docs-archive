@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FlashAttention: Chia khối SRAM & Online Softmax</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 40%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 300" role="img" aria-label="FlashAttention: Chia khối SRAM & Online Softmax"></svg>
+      </div>
+      <p class="hint-note">Chú ý: Chuyển đổi giữa Full Attention và Causal Mask để thấy cách bỏ qua khối tương lai.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/4</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "FlashAttention: Chia khối SRAM & Online Softmax",
+  "subtitle": "Loại bỏ ma trận N×N trên HBM bằng cập nhật (m, l, O) trực tuyến",
+  "modes": [
+    {
+      "id": "flash-full",
+      "label": "Full Attention (Online Rescale)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp khối Q₀ vào SRAM & Khởi tạo (m=-∞, l=0, O=0)",
+          "explanation": "Thay vì cấp phát ma trận S và P kích thước N×N trên HBM, kernel tải khối Q₀ (2×4) vào on-chip SRAM băng thông ~20 TB/s. Các thanh ghi chạy m = [-∞, -∞], l = [0, 0] và O₀ = 0 được khởi tạo ngay trên chip.",
+          "activeTile": null,
+          "causalMode": false,
+          "S_tile": null,
+          "P_tilde": null,
+          "m": [
+            "-inf",
+            "-inf"
+          ],
+          "l": [
+            0.0,
+            0.0
+          ],
+          "alpha": [
+            1.0,
+            1.0
+          ],
+          "beta": [
+            0.0,
+            0.0
+          ],
+          "O": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "L_lse": null,
+          "hbmStats": {
+            "sramActive": "Q₀ (2×4)",
+            "hbmMatrixBytes": 0,
+            "standardMatrixBytes": 64,
+            "opsLabel": "Khởi tạo thanh ghi SRAM"
+          }
+        },
+        {
+          "step": 2,
+          "title": "Quét Khối KV j=0 (Keys 0–1) trong SRAM",
+          "explanation": "Nạp K₀, V₀ vào SRAM để tính S₀₀ = [[0.5, 0.5], [0.0, 0.5]] rồi tính softmax cục bộ với m_new = [0.5, 0.5] và l_new = [2.0, 1.6065]. Đầu ra tạm O₀⁽¹⁾ được tích lũy thẳng vào thanh ghi mà không ghi ma trận trung gian nào ra HBM.",
+          "activeTile": 0,
+          "causalMode": false,
+          "S_tile": [
+            [
+              0.5,
+              0.5
+            ],
+            [
+              0.0,
+              0.5
+            ]
+          ],
+          "P_tilde": [
+            [
+              1.0,
+              1.0
+            ],
+            [
+              0.6065,
+              1.0
+            ]
+          ],
+          "m": [
+            0.5,
+            0.5
+          ],
+          "l": [
+            2.0,
+            1.6065
+          ],
+          "alpha": [
+            0.0,
+            0.0
+          ],
+          "beta": [
+            1.0,
+            1.0
+          ],
+          "O": [
+            [
+              0.5,
+              0.5,
+              0.0,
+              0.0
+            ],
+            [
+              0.3775,
+              0.6225,
+              0.0,
+              0.0
+            ]
+          ],
+          "L_lse": null,
+          "hbmStats": {
+            "sramActive": "Q₀, K₀, V₀",
+            "hbmMatrixBytes": 0,
+            "standardMatrixBytes": 64,
+            "opsLabel": "m=[0.5, 0.5], l=[2.0, 1.6065]"
+          }
+        },
+        {
+          "step": 3,
+          "title": "Quét Khối KV j=1 (Keys 2–3) & Tái co giãn Online (Rescaling)",
+          "explanation": "Khi K₁, V₁ tạo ra cực đại mới m_tilde = [2.0, 2.0] > 0.5, hệ số alpha = 0.2231 thu nhỏ l_old và O₀⁽¹⁾ trước khi cộng khối mới thành l_new = [1.5816, 1.4938]. Nhờ tái co giãn trực tuyến này, kết quả khớp 100% softmax toàn cục mà không cần giữ S₀₀.",
+          "activeTile": 1,
+          "causalMode": false,
+          "S_tile": [
+            [
+              2.0,
+              0.0
+            ],
+            [
+              0.0,
+              2.0
+            ]
+          ],
+          "P_tilde": [
+            [
+              1.0,
+              0.1353
+            ],
+            [
+              0.1353,
+              1.0
+            ]
+          ],
+          "m": [
+            2.0,
+            2.0
+          ],
+          "l": [
+            1.5816,
+            1.4938
+          ],
+          "alpha": [
+            0.2231,
+            0.2231
+          ],
+          "beta": [
+            1.0,
+            1.0
+          ],
+          "O": [
+            [
+              0.1411,
+              0.1411,
+              0.6323,
+              0.0856
+            ],
+            [
+              0.0906,
+              0.1494,
+              0.0906,
+              0.6694
+            ]
+          ],
+          "L_lse": null,
+          "hbmStats": {
+            "sramActive": "Q₀, K₁, V₁",
+            "hbmMatrixBytes": 0,
+            "standardMatrixBytes": 64,
+            "opsLabel": "Rescale α=0.2231, β=1.0"
+          }
+        },
+        {
+          "step": 4,
+          "title": "Ghi O₀ & Vector Log-Sum-Exp L (O(N)) về HBM",
+          "explanation": "Đầu ra O₀ khớp chính xác tuyệt đối với Standard Attention (sai số < 10⁻¹²) dù ma trận N×N chưa từng tồn tại trên HBM. Chỉ vector thống kê L = m + ln(l) = [2.4584, 2.4013] (O(N)) được lưu cho pha backward tính lại trong SRAM.",
+          "activeTile": "done",
+          "causalMode": false,
+          "S_tile": [
+            [
+              2.0,
+              0.0
+            ],
+            [
+              0.0,
+              2.0
+            ]
+          ],
+          "P_tilde": [
+            [
+              1.0,
+              0.1353
+            ],
+            [
+              0.1353,
+              1.0
+            ]
+          ],
+          "m": [
+            2.0,
+            2.0
+          ],
+          "l": [
+            1.5816,
+            1.4938
+          ],
+          "alpha": [
+            0.2231,
+            0.2231
+          ],
+          "beta": [
+            1.0,
+            1.0
+          ],
+          "O": [
+            [
+              0.1411,
+              0.1411,
+              0.6323,
+              0.0856
+            ],
+            [
+              0.0906,
+              0.1494,
+              0.0906,
+              0.6694
+            ]
+          ],
+          "L_lse": [
+            2.4584,
+            2.4013
+          ],
+          "hbmStats": {
+            "sramActive": "Ghi O₀ + L (O(N))",
+            "hbmMatrixBytes": 0,
+            "standardMatrixBytes": 64,
+            "opsLabel": "Khớp Standard Attention 100%"
+          }
+        }
+      ]
+    },
+    {
+      "id": "flash-causal",
+      "label": "Causal Mask (Block Skip)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp Q₀ (Tokens 0–1) vào SRAM kèm Causal Mask",
+          "explanation": "Ở chế độ giải mã tự hồi quy (Causal), token truy vấn i chỉ được nhìn các khóa j <= i. Khối Q₀ tải vào SRAM với thanh ghi m = [-∞, -∞], l = [0, 0] và HBM không cấp phát ma trận N×N.",
+          "activeTile": null,
+          "causalMode": true,
+          "S_tile": null,
+          "P_tilde": null,
+          "m": [
+            "-inf",
+            "-inf"
+          ],
+          "l": [
+            0.0,
+            0.0
+          ],
+          "alpha": [
+            1.0,
+            1.0
+          ],
+          "beta": [
+            0.0,
+            0.0
+          ],
+          "O": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "L_lse": null,
+          "hbmStats": {
+            "sramActive": "Q₀ (tokens 0,1)",
+            "hbmMatrixBytes": 0,
+            "standardMatrixBytes": 64,
+            "opsLabel": "Bật mặt nạ j <= i"
+          }
+        },
+        {
+          "step": 2,
+          "title": "Quét Khối j=0 & Che -∞ ở phần tử (0, 1)",
+          "explanation": "Trong khối K₀, V₀ (keys 0–1), điểm S[0,1] bị gán -∞ khiến P_tilde[0,1] = 0.0, nên m = [0.5, 0.5] và l = [1.0, 1.6065]. Toàn bộ thao tác masking và softmax diễn ra gọn trong SRAM.",
+          "activeTile": 0,
+          "causalMode": true,
+          "S_tile": [
+            [
+              0.5,
+              "-inf"
+            ],
+            [
+              0.0,
+              0.5
+            ]
+          ],
+          "P_tilde": [
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.6065,
+              1.0
+            ]
+          ],
+          "m": [
+            0.5,
+            0.5
+          ],
+          "l": [
+            1.0,
+            1.6065
+          ],
+          "alpha": [
+            0.0,
+            0.0
+          ],
+          "beta": [
+            1.0,
+            1.0
+          ],
+          "O": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.3775,
+              0.6225,
+              0.0,
+              0.0
+            ]
+          ],
+          "L_lse": null,
+          "hbmStats": {
+            "sramActive": "Q₀, K₀, V₀",
+            "hbmMatrixBytes": 0,
+            "standardMatrixBytes": 64,
+            "opsLabel": "Mask S[0,1]=-∞ -> P=0"
+          }
+        },
+        {
+          "step": 3,
+          "title": "BỎ QUA hoàn toàn Khối j=1 (Keys 2–3 > Queries 0–1)",
+          "explanation": "Vì mọi khóa j ∈ {2, 3} đều nằm sau truy vấn i ∈ {0, 1}, toàn bộ khối j=1 bị mặt nạ nhân quả loại bỏ ngay từ đầu. Kernel không cần nạp K₁, V₁ từ HBM và không tốn 1 FLOP nào cho khối tương lai này.",
+          "activeTile": 1,
+          "causalMode": true,
+          "tileSkipped": true,
+          "S_tile": [
+            [
+              "-inf",
+              "-inf"
+            ],
+            [
+              "-inf",
+              "-inf"
+            ]
+          ],
+          "P_tilde": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "m": [
+            0.5,
+            0.5
+          ],
+          "l": [
+            1.0,
+            1.6065
+          ],
+          "alpha": [
+            1.0,
+            1.0
+          ],
+          "beta": [
+            0.0,
+            0.0
+          ],
+          "O": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.3775,
+              0.6225,
+              0.0,
+              0.0
+            ]
+          ],
+          "L_lse": null,
+          "hbmStats": {
+            "sramActive": "SKIP K₁, V₁ (0 HBM load)",
+            "hbmMatrixBytes": 0,
+            "standardMatrixBytes": 64,
+            "opsLabel": "Tiết kiệm 50% FLOPs & HBM"
+          }
+        },
+        {
+          "step": 4,
+          "title": "Ghi O₀ & Vector L — Giảm ~50% Công & Băng thông",
+          "explanation": "Đầu ra O₀ hoàn tất ngay sau khối j=0, khớp chính xác 100% Masked Attention chuẩn và xuất vector thống kê L = [0.5, 0.9741]. Kết hợp Tiling và Block-Sparse Causal Skip giúp FlashAttention vừa tránh O(N²) HBM vừa cắt nửa số phép tính.",
+          "activeTile": "done",
+          "causalMode": true,
+          "S_tile": [
+            [
+              0.5,
+              "-inf"
+            ],
+            [
+              0.0,
+              0.5
+            ]
+          ],
+          "P_tilde": [
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.6065,
+              1.0
+            ]
+          ],
+          "m": [
+            0.5,
+            0.5
+          ],
+          "l": [
+            1.0,
+            1.6065
+          ],
+          "alpha": [
+            1.0,
+            1.0
+          ],
+          "beta": [
+            0.0,
+            0.0
+          ],
+          "O": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.3775,
+              0.6225,
+              0.0,
+              0.0
+            ]
+          ],
+          "L_lse": [
+            0.5,
+            0.9741
+          ],
+          "hbmStats": {
+            "sramActive": "Ghi O₀ + L (O(N))",
+            "hbmMatrixBytes": 0,
+            "standardMatrixBytes": 64,
+            "opsLabel": "Khớp Masked Attn 100%"
+          }
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Nạp khối Q₀ vào SRAM & Khởi tạo (m=-∞, l=0, O=0)",
+      "explanation": "Thay vì cấp phát ma trận S và P kích thước N×N trên HBM, kernel tải khối Q₀ (2×4) vào on-chip SRAM băng thông ~20 TB/s. Các thanh ghi chạy m = [-∞, -∞], l = [0, 0] và O₀ = 0 được khởi tạo ngay trên chip.",
+      "activeTile": null,
+      "causalMode": false,
+      "S_tile": null,
+      "P_tilde": null,
+      "m": [
+        "-inf",
+        "-inf"
+      ],
+      "l": [
+        0.0,
+        0.0
+      ],
+      "alpha": [
+        1.0,
+        1.0
+      ],
+      "beta": [
+        0.0,
+        0.0
+      ],
+      "O": [
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "L_lse": null,
+      "hbmStats": {
+        "sramActive": "Q₀ (2×4)",
+        "hbmMatrixBytes": 0,
+        "standardMatrixBytes": 64,
+        "opsLabel": "Khởi tạo thanh ghi SRAM"
+      }
+    },
+    {
+      "step": 2,
+      "title": "Quét Khối KV j=0 (Keys 0–1) trong SRAM",
+      "explanation": "Nạp K₀, V₀ vào SRAM để tính S₀₀ = [[0.5, 0.5], [0.0, 0.5]] rồi tính softmax cục bộ với m_new = [0.5, 0.5] và l_new = [2.0, 1.6065]. Đầu ra tạm O₀⁽¹⁾ được tích lũy thẳng vào thanh ghi mà không ghi ma trận trung gian nào ra HBM.",
+      "activeTile": 0,
+      "causalMode": false,
+      "S_tile": [
+        [
+          0.5,
+          0.5
+        ],
+        [
+          0.0,
+          0.5
+        ]
+      ],
+      "P_tilde": [
+        [
+          1.0,
+          1.0
+        ],
+        [
+          0.6065,
+          1.0
+        ]
+      ],
+      "m": [
+        0.5,
+        0.5
+      ],
+      "l": [
+        2.0,
+        1.6065
+      ],
+      "alpha": [
+        0.0,
+        0.0
+      ],
+      "beta": [
+        1.0,
+        1.0
+      ],
+      "O": [
+        [
+          0.5,
+          0.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.3775,
+          0.6225,
+          0.0,
+          0.0
+        ]
+      ],
+      "L_lse": null,
+      "hbmStats": {
+        "sramActive": "Q₀, K₀, V₀",
+        "hbmMatrixBytes": 0,
+        "standardMatrixBytes": 64,
+        "opsLabel": "m=[0.5, 0.5], l=[2.0, 1.6065]"
+      }
+    },
+    {
+      "step": 3,
+      "title": "Quét Khối KV j=1 (Keys 2–3) & Tái co giãn Online (Rescaling)",
+      "explanation": "Khi K₁, V₁ tạo ra cực đại mới m_tilde = [2.0, 2.0] > 0.5, hệ số alpha = 0.2231 thu nhỏ l_old và O₀⁽¹⁾ trước khi cộng khối mới thành l_new = [1.5816, 1.4938]. Nhờ tái co giãn trực tuyến này, kết quả khớp 100% softmax toàn cục mà không cần giữ S₀₀.",
+      "activeTile": 1,
+      "causalMode": false,
+      "S_tile": [
+        [
+          2.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0
+        ]
+      ],
+      "P_tilde": [
+        [
+          1.0,
+          0.1353
+        ],
+        [
+          0.1353,
+          1.0
+        ]
+      ],
+      "m": [
+        2.0,
+        2.0
+      ],
+      "l": [
+        1.5816,
+        1.4938
+      ],
+      "alpha": [
+        0.2231,
+        0.2231
+      ],
+      "beta": [
+        1.0,
+        1.0
+      ],
+      "O": [
+        [
+          0.1411,
+          0.1411,
+          0.6323,
+          0.0856
+        ],
+        [
+          0.0906,
+          0.1494,
+          0.0906,
+          0.6694
+        ]
+      ],
+      "L_lse": null,
+      "hbmStats": {
+        "sramActive": "Q₀, K₁, V₁",
+        "hbmMatrixBytes": 0,
+        "standardMatrixBytes": 64,
+        "opsLabel": "Rescale α=0.2231, β=1.0"
+      }
+    },
+    {
+      "step": 4,
+      "title": "Ghi O₀ & Vector Log-Sum-Exp L (O(N)) về HBM",
+      "explanation": "Đầu ra O₀ khớp chính xác tuyệt đối với Standard Attention (sai số < 10⁻¹²) dù ma trận N×N chưa từng tồn tại trên HBM. Chỉ vector thống kê L = m + ln(l) = [2.4584, 2.4013] (O(N)) được lưu cho pha backward tính lại trong SRAM.",
+      "activeTile": "done",
+      "causalMode": false,
+      "S_tile": [
+        [
+          2.0,
+          0.0
+        ],
+        [
+          0.0,
+          2.0
+        ]
+      ],
+      "P_tilde": [
+        [
+          1.0,
+          0.1353
+        ],
+        [
+          0.1353,
+          1.0
+        ]
+      ],
+      "m": [
+        2.0,
+        2.0
+      ],
+      "l": [
+        1.5816,
+        1.4938
+      ],
+      "alpha": [
+        0.2231,
+        0.2231
+      ],
+      "beta": [
+        1.0,
+        1.0
+      ],
+      "O": [
+        [
+          0.1411,
+          0.1411,
+          0.6323,
+          0.0856
+        ],
+        [
+          0.0906,
+          0.1494,
+          0.0906,
+          0.6694
+        ]
+      ],
+      "L_lse": [
+        2.4584,
+        2.4013
+      ],
+      "hbmStats": {
+        "sramActive": "Ghi O₀ + L (O(N))",
+        "hbmMatrixBytes": 0,
+        "standardMatrixBytes": 64,
+        "opsLabel": "Khớp Standard Attention 100%"
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+  selectedCell: null,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-mode-idx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      state.selectedCell = null;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      state.selectedCell = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      state.selectedCell = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    state.selectedCell = null;
+    renderAll();
+  });
+}
+
+
+function renderStep(st) {
+  const hs = st.hbmStats;
+  const svgParts = [];
+  svgParts.push(`<defs>
+    <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--accent)"/>
+    </marker>
+    <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--ok-fg)"/>
+    </marker>
+  </defs>`);
+
+  // Top summary strip
+  svgParts.push(`<rect x="10" y="8" width="400" height="28" rx="6" fill="var(--ok-bg)" stroke="var(--ok-fg)"/>`);
+  svgParts.push(`<text x="210" y="26" text-anchor="middle" fill="var(--ok-fg)" font-size="10.5" font-weight="700">Ma trận S/P trên HBM: ${hs.hbmMatrixBytes} B (Chuẩn: ${hs.standardMatrixBytes} B) | ${esc(hs.opsLabel)}</text>`);
+
+  // Left: HBM Box
+  svgParts.push(`<rect x="10" y="44" width="136" height="106" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="78" y="59" text-anchor="middle" fill="var(--muted)" font-size="10" font-weight="700">HBM (~3.35 TB/s)</text>`);
+
+  const qActive = st.activeTile === null || st.activeTile === 0 || st.activeTile === 1;
+  svgParts.push(`<rect x="18" y="66" width="120" height="20" rx="4" fill="${qActive ? "var(--accent-soft)" : "var(--surface)"}" stroke="${qActive ? "var(--accent)" : "var(--border)"}"/>`);
+  svgParts.push(`<text x="78" y="80" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="600">Q₀ (2×4) [tokens 0,1]</text>`);
+
+  const t0Act = st.activeTile === 0;
+  svgParts.push(`<rect x="18" y="90" width="120" height="20" rx="4" fill="${t0Act ? "var(--accent-soft)" : "var(--surface)"}" stroke="${t0Act ? "var(--accent)" : "var(--border)"}"/>`);
+  svgParts.push(`<text x="78" y="104" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="${t0Act ? 700 : 500}">Tile j=0: K₀, V₀</text>`);
+
+  const t1Act = st.activeTile === 1;
+  const t1Skip = Boolean(st.tileSkipped);
+  const t1Fill = t1Skip ? "var(--warn-bg)" : (t1Act ? "var(--accent-soft)" : "var(--surface)");
+  const t1Stroke = t1Skip ? "var(--warn-fg)" : (t1Act ? "var(--accent)" : "var(--border)");
+  svgParts.push(`<rect x="18" y="114" width="120" height="20" rx="4" fill="${t1Fill}" stroke="${t1Stroke}"/>`);
+  svgParts.push(`<text x="78" y="128" text-anchor="middle" fill="${t1Skip ? "var(--warn-fg)" : "var(--text)"}" font-family="ui-monospace,monospace" font-size="9.5" font-weight="${t1Act ? 700 : 500}">${t1Skip ? "j=1: BỎ QUA (Mask)" : "Tile j=1: K₁, V₁"}</text>`);
+
+  svgParts.push(`<text x="78" y="145" text-anchor="middle" fill="var(--ok-fg)" font-size="8.5" font-weight="700">0 B ma trận N×N</text>`);
+
+  // Arrow HBM <-> SRAM
+  if (st.activeTile === "done") {
+    svgParts.push(`<path d="M 176 96 L 148 96" stroke="var(--ok-fg)" stroke-width="2.2" marker-end="url(#arr-ok)"/>`);
+  } else if (!t1Skip) {
+    svgParts.push(`<path d="M 148 96 L 176 96" stroke="var(--accent)" stroke-width="2.2" marker-end="url(#arr-acc)"/>`);
+  } else {
+    svgParts.push(`<text x="162" y="99" text-anchor="middle" fill="var(--warn-fg)" font-size="12" font-weight="700">✕</text>`);
+  }
+
+  // Right: On-chip SRAM Box
+  svgParts.push(`<rect x="180" y="44" width="230" height="106" rx="8" fill="var(--card)" stroke="var(--accent)" stroke-width="1.3"/>`);
+  svgParts.push(`<text x="295" y="59" text-anchor="middle" fill="var(--accent)" font-size="9.2" font-weight="700">SRAM (~20 TB/s): ${esc(hs.sramActive)}</text>`);
+
+  if (t1Skip) {
+    svgParts.push(`<rect x="192" y="70" width="206" height="68" rx="6" fill="var(--warn-bg)" stroke="var(--warn-fg)"/>`);
+    svgParts.push(`<text x="295" y="99" text-anchor="middle" fill="var(--warn-fg)" font-size="11" font-weight="700">CAUSAL BLOCK SKIP (j &gt; i)</text>`);
+    svgParts.push(`<text x="295" y="118" text-anchor="middle" fill="var(--text)" font-size="9.5">0 lần nạp K₁, V₁ | 0 phép tính trên tile này</text>`);
+  } else if (st.S_tile && st.P_tilde) {
+    // Render S_tile (2x2) and P_tilde (2x2) side by side
+    svgParts.push(`<text x="242" y="75" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-weight="700">S_tile (2×2)</text>`);
+    svgParts.push(`<text x="352" y="75" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-weight="700">P̃ = exp(S - m̃)</text>`);
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 2; c++) {
+        const sx = 194 + c * 48;
+        const sy = 80 + r * 28;
+        const sVal = st.S_tile[r][c];
+        const isMaskInf = sVal === "-inf";
+        svgParts.push(`<rect x="${sx}" y="${sy}" width="44" height="24" rx="4" fill="${isMaskInf ? "var(--warn-bg)" : "var(--surface)"}" stroke="${isMaskInf ? "var(--warn-fg)" : "var(--border)"}"/>`);
+        svgParts.push(`<text x="${sx + 22}" y="${sy + 16}" text-anchor="middle" fill="${isMaskInf ? "var(--warn-fg)" : "var(--text)"}" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">${esc(sVal)}</text>`);
+
+        const px = 304 + c * 48;
+        svgParts.push(`<rect x="${px}" y="${sy}" width="44" height="24" rx="4" fill="var(--surface)" stroke="var(--border)"/>`);
+        svgParts.push(`<text x="${px + 22}" y="${sy + 16}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">${esc(st.P_tilde[r][c])}</text>`);
+      }
+    }
+  } else {
+    svgParts.push(`<rect x="194" y="72" width="202" height="64" rx="6" fill="var(--surface)" stroke="var(--border)"/>`);
+    svgParts.push(`<text x="295" y="100" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="600">Đang giữ khối Q₀ (2×4) trên SRAM</text>`);
+    svgParts.push(`<text x="295" y="118" text-anchor="middle" fill="var(--muted)" font-size="9.5">Chờ nạp khối K₀, V₀ từ HBM</text>`);
+  }
+
+  // Middle: Running Online Softmax Registers
+  svgParts.push(`<rect x="10" y="156" width="400" height="72" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="20" y="171" fill="var(--muted)" font-size="10" font-weight="700">THANH GHI ONLINE SOFTMAX (m, l, α=exp(m_old-m_new), β)</text>`);
+  for (let r = 0; r < 2; r++) {
+    const ry = 177 + r * 24;
+    const isRescaled = st.alpha[r] !== 1.0 && st.alpha[r] !== 0.0;
+    svgParts.push(`<rect x="18" y="${ry}" width="384" height="20" rx="4" fill="${isRescaled ? "var(--accent-soft)" : "var(--surface)"}" stroke="${isRescaled ? "var(--accent)" : "var(--border)"}"/>`);
+    const txt = `q${r}: m=${st.m[r]} | l=${st.l[r]} | α=${st.alpha[r]} | β=${st.beta[r]}`;
+    svgParts.push(`<text x="26" y="${ry + 14}" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="${isRescaled ? 700 : 500}">${esc(txt)}</text>`);
+  }
+
+  // Bottom: Output O0 (2x4) and L_lse
+  svgParts.push(`<rect x="10" y="234" width="400" height="76" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  const lLabel = st.L_lse ? ` | Log-Sum-Exp L = [${st.L_lse.join(", ")}]` : "";
+  svgParts.push(`<text x="20" y="249" fill="${st.L_lse ? "var(--ok-fg)" : "var(--muted)"}" font-size="10" font-weight="700">TÍCH LŨY ĐẦU RA O₀ (2×4)${esc(lLabel)}</text>`);
+
+  for (let r = 0; r < 2; r++) {
+    svgParts.push(`<text x="22" y="${270 + r * 22}" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">q${r}</text>`);
+    for (let d = 0; d < 4; d++) {
+      const ox = 44 + d * 90;
+      const oy = 256 + r * 22;
+      svgParts.push(`<rect x="${ox}" y="${oy}" width="84" height="19" rx="4" fill="${st.L_lse ? "var(--ok-bg)" : "var(--surface)"}" stroke="${st.L_lse ? "var(--ok-fg)" : "var(--border)"}"/>`);
+      svgParts.push(`<text x="${ox + 42}" y="${oy + 13}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="600">${st.O[r][d]}</text>`);
+    }
+  }
+
+  const svgEl = document.getElementById("lab-svg");
+  svgEl.setAttribute("viewBox", "0 0 420 318");
+  svgEl.innerHTML = svgParts.join("");
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+  document.getElementById("alert-banner").hidden = true;
+
+  const rowsHtml = [
+    ["Khối đang xử lý trên SRAM", hs.sramActive],
+    ["Ma trận N×N trên HBM", `${hs.hbmMatrixBytes} B (Chuẩn: ${hs.standardMatrixBytes} B)`],
+    ["Cực đại trượt m = [m₀, m₁]", `[${st.m.join(", ")}]`],
+    ["Mẫu số trượt l = [l₀, l₁]", `[${st.l.join(", ")}]`],
+    ["Hệ số Rescale (α, β)", `α=[${st.alpha.join(", ")}], β=[${st.beta.join(", ")}]`],
+    ["Log-Sum-Exp L (O(N))", st.L_lse ? `[${st.L_lse.join(", ")}] (dùng cho recompute backward)` : "Chưa ghi ra HBM"],
+  ]
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+  document.getElementById("state-tbody").innerHTML = rowsHtml;
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+  renderStep(st);
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MVCC Snapshot Isolation vs. SSI & Write Skew</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.13);
+  --warn-fg: #A1520B;
+  --warn-bg: rgba(161, 82, 11, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --info-fg: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+  --info-fg: #93C5FD;
+  --info-bg: rgba(147, 197, 253, 0.16);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16.5px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .lab-title { font-size: 15px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">SQL CONCURRENCY · CH05 MVCC & SSI LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 340" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Đối tượng / Giao dịch</th><th>Cơ chế MVCC / SSI</th><th>Kết quả / Hệ quả</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "MVCC Snapshot Isolation vs. SSI & Lỗ hổng Write Skew",
+  "subtitle": "Theo dõi snapshot {xmin, xmax, xip}, chuỗi phiên bản tuple, khóa SIREAD và đồ thị rw-antidependency trên bài toán ≥1 bác sĩ trực ca.",
+  "modes": [
+    {
+      "id": "snapshot_isolation",
+      "label": "REPEATABLE READ (Snapshot Isolation)",
+      "note": "Bộ kiểm tra First-Committer-Wins chỉ phát hiện xung đột ghi–ghi cùng hàng. Vì T1 sửa hàng A còn T2 sửa hàng B khác nhau, cả hai cùng COMMIT và làm số bác sĩ trực tụt về 0."
+    },
+    {
+      "id": "ssi_serializable",
+      "label": "SERIALIZABLE (SSI + SIREAD Locks)",
+      "note": "SSI gắn khóa nhẹ SIREAD không chặn để theo dõi cạnh rw-antidependency (đọc trước, ghi đè sau). Khi T2 COMMIT sau T1 với cấu trúc nguy hiểm T2→T1→T2, engine hủy T2 bằng SQLSTATE 40001."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1: Trạng thái Ban đầu & Chụp Snapshot MVCC",
+      "explanation": "Bảng doctors đang có hai bác sĩ A (xmin=95) và B (xmin=95) cùng trực (on_call=true), bảo đảm bất biến COUNT(*) >= 1. Giao dịch T1 (xid=100) và T2 (xid=101) bắt đầu đồng thời và nhận cùng MVCC Snapshot {xmin:100, xmax:102, xip:[100,101]}.",
+      "t1State": "ACTIVE (xid=100)",
+      "t2State": "ACTIVE (xid=101)",
+      "rowA": {
+        "v1": "xmin=95, xmax=0, true",
+        "v2": null
+      },
+      "rowB": {
+        "v1": "xmin=95, xmax=0, true",
+        "v2": null
+      },
+      "sireadA": [],
+      "sireadB": [],
+      "edges": [],
+      "onCallCount": "2 (Hợp lệ)",
+      "invariantStatus": "OK",
+      "table": [
+        [
+          "Snapshot T1 & T2",
+          "{xmin:100, xmax:102}",
+          "xip: [100, 101] (đang chạy)"
+        ],
+        [
+          "Row A_v1 / B_v1",
+          "t_xmin=95 < 100",
+          "t_xmax=0 -> Cả hai nhìn thấy true"
+        ],
+        [
+          "Bất biến on_call",
+          "COUNT(*) = 2 >= 1",
+          "Trạng thái an toàn"
+        ]
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Bước 2: T1 & T2 Cùng Đọc SELECT COUNT(*) = 2",
+      "explanation": "Cả T1 và T2 chạy kiểm tra điều kiện COUNT(*) >= 2 trên bản chụp MVCC và đều đọc được 2 bác sĩ đang trực. Hai mức cô lập khác nhau ở việc có gắn khóa vị từ SIREAD để ghi nhận tập dữ liệu đã đọc hay không.",
+      "byMode": {
+        "snapshot_isolation": {
+          "title": "Bước 2: Đọc Snapshot (Không gắn Khóa Đọc)",
+          "explanation": "Dưới Snapshot Isolation (REPEATABLE READ), cả T1 và T2 đều thấy A_v1=true, B_v1=true (COUNT=2) rồi đi tiếp mà không ghi nhận bất kỳ khóa đọc hay SIREAD nào. Vì đọc không chặn ghi và không được theo dõi, hệ thống không biết T1 và T2 vừa phụ thuộc vào tập hàng của nhau.",
+          "t1State": "READ COUNT=2 (No Lock)",
+          "t2State": "READ COUNT=2 (No Lock)",
+          "rowA": {
+            "v1": "xmin=95, xmax=0, true",
+            "v2": null
+          },
+          "rowB": {
+            "v1": "xmin=95, xmax=0, true",
+            "v2": null
+          },
+          "sireadA": [],
+          "sireadB": [],
+          "edges": [],
+          "onCallCount": "2 (T1 thấy 2, T2 thấy 2)",
+          "invariantStatus": "OK",
+          "table": [
+            [
+              "T1 SELECT COUNT(*)",
+              "95 < 100 -> thấy A, B",
+              "Kết quả: 2 >= 2 (Không khóa SIREAD)"
+            ],
+            [
+              "T2 SELECT COUNT(*)",
+              "95 < 100 -> thấy A, B",
+              "Kết quả: 2 >= 2 (Không khóa SIREAD)"
+            ],
+            [
+              "Rủi ro ẩn",
+              "SI bỏ qua tập đọc",
+              "Không biết phụ thuộc đọc-ghi"
+            ]
+          ]
+        },
+        "ssi_serializable": {
+          "title": "Bước 2: Đọc Snapshot & Gắn Khóa Nhẹ SIREAD",
+          "explanation": "Dưới mức SERIALIZABLE, cả T1 và T2 đều thấy COUNT(*)=2 nhưng đồng thời gắn khóa vị từ SIREAD không chặn lên cả hàng A_v1 lẫn B_v1. Khóa SIREAD chỉ ghi chú ai đã đọc dữ liệu nào trong bộ nhớ chia sẻ, hoàn toàn không làm nghẽn thao tác ghi sau đó.",
+          "t1State": "READ COUNT=2 (SIREAD)",
+          "t2State": "READ COUNT=2 (SIREAD)",
+          "rowA": {
+            "v1": "xmin=95, xmax=0, true",
+            "v2": null
+          },
+          "rowB": {
+            "v1": "xmin=95, xmax=0, true",
+            "v2": null
+          },
+          "sireadA": [
+            "T1",
+            "T2"
+          ],
+          "sireadB": [
+            "T1",
+            "T2"
+          ],
+          "edges": [],
+          "onCallCount": "2 (T1 thấy 2, T2 thấy 2)",
+          "invariantStatus": "OK",
+          "table": [
+            [
+              "SIREAD trên Row A_v1",
+              "Holder: {T1, T2}",
+              "Non-blocking (chỉ theo dõi)"
+            ],
+            [
+              "SIREAD trên Row B_v1",
+              "Holder: {T1, T2}",
+              "Non-blocking (chỉ theo dõi)"
+            ],
+            [
+              "Cạnh rw hiện tại",
+              "0 cạnh",
+              "Chưa có xung đột đọc-ghi"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Bước 3: T1 Cập nhật Hàng A (on_call = false)",
+      "explanation": "T1 ghi phiên bản mới A_v2 (xmin=100, false) và đóng dấu A_v1.xmax=100 để ẩn với các giao dịch tương lai. Dưới mức SERIALIZABLE, thao tác ghi này đụng khóa SIREAD của T2 và sinh cạnh phụ thuộc đọc-ghi.",
+      "byMode": {
+        "snapshot_isolation": {
+          "title": "Bước 3: T1 Sửa Hàng A — Giữ Khóa Ghi Cục bộ trên A",
+          "explanation": "T1 tạo tuple mới A_v2 (xmin=100, on_call=false) và giữ khóa ghi độc quyền trên riêng hàng A_v1. Do Snapshot Isolation không theo dõi việc T2 đã đọc A_v1, engine không phát sinh bất kỳ cảnh báo phụ thuộc nào.",
+          "t1State": "UPDATE A (W-Lock A)",
+          "t2State": "READ COUNT=2",
+          "rowA": {
+            "v1": "xmin=95, xmax=100, true",
+            "v2": "xmin=100, xmax=0, false"
+          },
+          "rowB": {
+            "v1": "xmin=95, xmax=0, true",
+            "v2": null
+          },
+          "sireadA": [],
+          "sireadB": [],
+          "edges": [],
+          "onCallCount": "T1:1 | T2:2 (Chưa commit)",
+          "invariantStatus": "OK",
+          "table": [
+            [
+              "Row A (Chuỗi MVCC)",
+              "A_v1.xmax=100 -> A_v2",
+              "A_v2.xmin=100, on_call=false"
+            ],
+            [
+              "Write Lock hiện giữ",
+              "T1 giữ W-Lock(A)",
+              "Hàng B vẫn hoàn toàn tự do"
+            ],
+            [
+              "First-Committer-Wins",
+              "0 xung đột ghi-ghi",
+              "T2 không bị ảnh hưởng"
+            ]
+          ]
+        },
+        "ssi_serializable": {
+          "title": "Bước 3: T1 Sửa Hàng A — Sinh Cạnh T2 --rw--> T1",
+          "explanation": "Khi T1 ghi lên A_v1, SSI kiểm tra khóa SIREAD và thấy T2 (xid=101) đã đọc phiên bản này trước đó mà không nhìn thấy thay đổi của T1. Engine lập tức ghi nhận cạnh rw-antidependency T2 --rw--> T1 (nghĩa là trong lịch tuần tự tương đương, T2 phải đứng trước T1).",
+          "t1State": "UPDATE A (in=1, out=0)",
+          "t2State": "ACTIVE (in=0, out=1)",
+          "rowA": {
+            "v1": "xmin=95, xmax=100, true",
+            "v2": "xmin=100, xmax=0, false"
+          },
+          "rowB": {
+            "v1": "xmin=95, xmax=0, true",
+            "v2": null
+          },
+          "sireadA": [
+            "T1",
+            "T2"
+          ],
+          "sireadB": [
+            "T1",
+            "T2"
+          ],
+          "edges": [
+            "T2->T1"
+          ],
+          "onCallCount": "T1:1 | T2:2 (Chưa commit)",
+          "invariantStatus": "WARN",
+          "table": [
+            [
+              "Row A (Chuỗi MVCC)",
+              "A_v1.xmax=100 -> A_v2",
+              "T1 ghi đè phạm vi SIREAD(T2)"
+            ],
+            [
+              "Cạnh rw mới",
+              "T2 --rw--> T1",
+              "T2.out=1, T1.in=1"
+            ],
+            [
+              "Kiểm tra hủy sớm",
+              "Chưa đủ 2 cạnh liên tiếp",
+              "Cả hai tiếp tục không bị chặn"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Bước 4: T2 Cập nhật Hàng B (on_call = false)",
+      "explanation": "T2 tiếp tục tạo phiên bản B_v2 (xmin=101, false) trên một hàng hoàn toàn tách biệt với hàng A của T1. Khóa ghi của hai giao dịch không giao nhau nhưng lại khép kín vòng phụ thuộc đọc-ghi dưới SSI.",
+      "byMode": {
+        "snapshot_isolation": {
+          "title": "Bước 4: T2 Sửa Hàng B — 0 Xung đột Ghi-Ghi!",
+          "explanation": "T2 lấy khóa ghi trên B_v1 mà không hề đụng tới khóa của T1 trên A_v1 (A != B). Cơ chế First-Committer-Wins kết luận hai giao dịch hoàn toàn độc lập dù cả hai đều chuẩn bị đẩy số bác sĩ trực về 0.",
+          "t1State": "W-Lock(A) Sẵn sàng",
+          "t2State": "W-Lock(B) Sẵn sàng",
+          "rowA": {
+            "v1": "xmin=95, xmax=100, true",
+            "v2": "xmin=100, xmax=0, false"
+          },
+          "rowB": {
+            "v1": "xmin=95, xmax=101, true",
+            "v2": "xmin=101, xmax=0, false"
+          },
+          "sireadA": [],
+          "sireadB": [],
+          "edges": [],
+          "onCallCount": "Cả 2 chuẩn bị COMMIT",
+          "invariantStatus": "DANGER",
+          "table": [
+            [
+              "Row B (Chuỗi MVCC)",
+              "B_v1.xmax=101 -> B_v2",
+              "B_v2.xmin=101, on_call=false"
+            ],
+            [
+              "Kiểm tra W-W Conflict",
+              "W-Lock(A) ∩ W-Lock(B) = ∅",
+              "First-Committer-Wins cho qua!"
+            ],
+            [
+              "Nguy cơ Write Skew",
+              "A_v2=false & B_v2=false",
+              "SI hoàn toàn mù trước lỗi này"
+            ]
+          ]
+        },
+        "ssi_serializable": {
+          "title": "Bước 4: T2 Sửa Hàng B — Hoàn tất Cấu trúc Nguy hiểm",
+          "explanation": "T2 ghi đè B_v1 đang mang khóa SIREAD của T1 nên SSI ghi nhận thêm cạnh thứ hai T1 --rw--> T2. Lúc này T1 vừa có cạnh vào (T2→T1) vừa có cạnh ra (T1→T2) tạo thành cấu trúc nguy hiểm khép kín, sẵn sàng bị chặn ở pha COMMIT.",
+          "t1State": "PIVOT (in=1, out=1)",
+          "t2State": "UPDATE B (in=1, out=1)",
+          "rowA": {
+            "v1": "xmin=95, xmax=100, true",
+            "v2": "xmin=100, xmax=0, false"
+          },
+          "rowB": {
+            "v1": "xmin=95, xmax=101, true",
+            "v2": "xmin=101, xmax=0, false"
+          },
+          "sireadA": [
+            "T1",
+            "T2"
+          ],
+          "sireadB": [
+            "T1",
+            "T2"
+          ],
+          "edges": [
+            "T2->T1",
+            "T1->T2"
+          ],
+          "onCallCount": "Phát hiện T2→T1→T2",
+          "invariantStatus": "DANGER",
+          "table": [
+            [
+              "Cạnh rw mới",
+              "T1 --rw--> T2",
+              "T2 ghi đè phạm vi SIREAD(T1)"
+            ],
+            [
+              "Cấu trúc Nguy hiểm",
+              "T2 --rw--> T1 --rw--> T2",
+              "T1 có in-conflict & out-conflict"
+            ],
+            [
+              "Trạng thái Commit",
+              "Chưa bên nào COMMIT",
+              "Chờ quyết định ở pha PreCommit"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Bước 5: Thứ tự COMMIT (T1 trước, T2 sau)",
+      "explanation": "Hai giao dịch lần lượt gọi COMMIT: T1 xác nhận trước, sau đó T2 gọi COMMIT và kích hoạt kiểm tra cuối cùng của engine. Kết cục hoàn toàn trái ngược nhau giữa Snapshot Isolation và Serializable Snapshot Isolation.",
+      "byMode": {
+        "snapshot_isolation": {
+          "title": "Bước 5: Cả Hai Cùng COMMIT — Write Skew Phá vỡ Bất biến!",
+          "explanation": "T1 COMMIT thành công, ngay sau đó T2 cũng vượt qua First-Committer-Wins vì hai tập ghi tách rời hoàn toàn. Mọi snapshot mới sau thời điểm này đều thấy cả A_v2 và B_v2 bằng false (COUNT(*) = 0), vi phạm nghiêm trọng quy tắc an toàn bệnh viện.",
+          "t1State": "COMMITTED",
+          "t2State": "COMMITTED",
+          "rowA": {
+            "v1": "DEAD (xmax=100)",
+            "v2": "LIVE: on_call=false"
+          },
+          "rowB": {
+            "v1": "DEAD (xmax=101)",
+            "v2": "LIVE: on_call=false"
+          },
+          "sireadA": [],
+          "sireadB": [],
+          "edges": [],
+          "onCallCount": "0 (VI PHẠM!)",
+          "invariantStatus": "VIOLATION",
+          "table": [
+            [
+              "T1 COMMIT",
+              "Thành công (A_v2 LIVE)",
+              "xid=100 xác nhận"
+            ],
+            [
+              "T2 COMMIT",
+              "Thành công (B_v2 LIVE)",
+              "0 xung đột ghi-ghi"
+            ],
+            [
+              "Hậu quả Hệ thống",
+              "COUNT(*) = 0 < 1",
+              "WRITE SKEW xảy ra âm thầm!"
+            ]
+          ]
+        },
+        "ssi_serializable": {
+          "title": "Bước 5: T1 COMMIT, T2 Bị Hủy (SQLSTATE 40001) — An toàn!",
+          "explanation": "T1 COMMIT trước (do T2 chưa commit) và giữ cờ COMMITTED cùng in-conflict trong bảng PredXact. Khi T2 gọi COMMIT, PreCommit_CheckForSerializationFailure thấy T2 có out-conflict tới T1 đã commit kèm in-conflict nên hủy ngay T2 với mã 40001, giữ lại B_v1=true (COUNT(*) = 1).",
+          "t1State": "COMMITTED",
+          "t2State": "ABORTED (40001)",
+          "rowA": {
+            "v1": "DEAD (xmax=100)",
+            "v2": "LIVE: on_call=false"
+          },
+          "rowB": {
+            "v1": "LIVE: on_call=true",
+            "v2": "ROLLBACK (xmax=101 hủy)"
+          },
+          "sireadA": [],
+          "sireadB": [],
+          "edges": [
+            "T2->T1",
+            "T1->T2"
+          ],
+          "onCallCount": "1 (BẢO TOÀN >= 1)",
+          "invariantStatus": "SAFE",
+          "table": [
+            [
+              "T1 COMMIT trước",
+              "Thành công (A_v2 LIVE)",
+              "PredXact giữ T1.COMMITTED"
+            ],
+            [
+              "T2 COMMIT sau",
+              "PreCommit phát hiện T2→T1(in)",
+              "ROLLBACK + SQLSTATE 40001"
+            ],
+            [
+              "Hậu quả Hệ thống",
+              "COUNT(*) = 1 >= 1",
+              "Bất biến an toàn; app retry T2"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderSvg(svg, mode, step, st) {
+  const isSsi = mode.id === "ssi_serializable";
+  const edges = Array.isArray(st.edges) ? st.edges : [];
+  const sireadA = Array.isArray(st.sireadA) ? st.sireadA : [];
+  const sireadB = Array.isArray(st.sireadB) ? st.sireadB : [];
+
+  function txTone(stateStr) {
+    if (stateStr.includes("ABORTED")) return ["var(--err-bg)", "var(--err-fg)"];
+    if (stateStr.includes("COMMITTED")) return ["var(--ok-bg)", "var(--ok-fg)"];
+    if (stateStr.includes("PIVOT") || stateStr.includes("UPDATE")) return ["var(--warn-bg)", "var(--warn-fg)"];
+    return ["var(--info-bg)", "var(--info-fg)"];
+  }
+
+  const t1Tone = txTone(st.t1State);
+  const t2Tone = txTone(st.t2State);
+
+  const defs = `
+    <defs>
+      <marker id="rw-arr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+        <path d="M0,0 L7,3.5 L0,7 Z" fill="var(--err-fg)"/>
+      </marker>
+    </defs>
+  `;
+
+  // Band 1: T1 & T2 Cards
+  const txCards = `
+    <rect x="10" y="10" width="214" height="76" rx="9" fill="var(--surface)" stroke="${t1Tone[1]}" stroke-width="1.2"/>
+    <text x="20" y="28" font-size="10" font-weight="700" fill="var(--text)">T1 (xid=100 · Bác sĩ A)</text>
+    <text x="20" y="45" font-size="8.4" fill="var(--muted)">Snap: {xmin:100, xmax:102, xip}</text>
+    <rect x="20" y="54" width="194" height="24" rx="5" fill="${t1Tone[0]}" stroke="${t1Tone[1]}" stroke-width="0.9"/>
+    <text x="117" y="69.5" font-size="8.6" font-weight="700" text-anchor="middle" fill="${t1Tone[1]}">${esc(st.t1State)}</text>
+
+    <rect x="236" y="10" width="214" height="76" rx="9" fill="var(--surface)" stroke="${t2Tone[1]}" stroke-width="1.2"/>
+    <text x="246" y="28" font-size="10" font-weight="700" fill="var(--text)">T2 (xid=101 · Bác sĩ B)</text>
+    <text x="246" y="45" font-size="8.4" fill="var(--muted)">Snap: {xmin:100, xmax:102, xip}</text>
+    <rect x="246" y="54" width="194" height="24" rx="5" fill="${t2Tone[0]}" stroke="${t2Tone[1]}" stroke-width="0.9"/>
+    <text x="343" y="69.5" font-size="8.6" font-weight="700" text-anchor="middle" fill="${t2Tone[1]}">${esc(st.t2State)}</text>
+  `;
+
+  function renderHeapRow(x, title, row, sireadList) {
+    const v1Dead = String(row.v1).includes("DEAD") || String(row.v1).includes("xmax=10");
+    const v1Bg = v1Dead && !String(row.v1).includes("LIVE") ? "var(--warn-bg)" : "var(--ok-bg)";
+    const v1Col = v1Dead && !String(row.v1).includes("LIVE") ? "var(--warn-fg)" : "var(--ok-fg)";
+    const v2Exists = Boolean(row.v2);
+    const v2Rollback = v2Exists && String(row.v2).includes("ROLLBACK");
+    const v2Bg = v2Rollback ? "var(--err-bg)" : (v2Exists ? "var(--info-bg)" : "var(--card)");
+    const v2Col = v2Rollback ? "var(--err-fg)" : (v2Exists ? "var(--info-fg)" : "var(--muted)");
+    const srText = isSsi
+      ? (sireadList.length ? `SIREAD Lock: ${sireadList.join(", ")}` : "SIREAD Lock: Đã giải phóng")
+      : "SIREAD: Tắt (Snapshot Isolation)";
+    const srBg = isSsi && sireadList.length ? "var(--accent-soft)" : "var(--card)";
+    const srCol = isSsi && sireadList.length ? "var(--accent)" : "var(--muted)";
+
+    return `
+      <rect x="${x}" y="96" width="214" height="118" rx="9" fill="var(--surface)" stroke="var(--border)" stroke-width="1.1"/>
+      <text x="${x + 10}" y="113" font-size="9.4" font-weight="700" fill="var(--text)">${esc(title)}</text>
+      <rect x="${x + 10}" y="121" width="194" height="25" rx="5" fill="${v1Bg}" stroke="${v1Col}" stroke-width="0.9"/>
+      <text x="${x + 16}" y="137" font-size="8.1" font-weight="600" fill="var(--text)">v1: ${esc(row.v1)}</text>
+
+      <rect x="${x + 10}" y="151" width="194" height="25" rx="5" fill="${v2Bg}" stroke="${v2Col}" stroke-width="0.9" ${v2Exists ? "" : 'stroke-dasharray="3 2"'}/>
+      <text x="${x + 16}" y="167" font-size="8.1" font-weight="600" fill="${v2Exists ? "var(--text)" : "var(--muted)"}">v2: ${esc(row.v2 || "(chưa tạo bản mới)")}</text>
+
+      <rect x="${x + 10}" y="182" width="194" height="22" rx="5" fill="${srBg}" stroke="var(--border)" stroke-width="0.8"/>
+      <text x="${x + 107}" y="196.5" font-size="8" font-weight="700" text-anchor="middle" fill="${srCol}">${esc(srText)}</text>
+    `;
+  }
+
+  const heapBand = renderHeapRow(10, "HEAP: Row id='A' (BS A)", st.rowA, sireadA)
+                 + renderHeapRow(236, "HEAP: Row id='B' (BS B)", st.rowB, sireadB);
+
+  // Band 3 Left: Dependency Graph or FCW check
+  let graphInner = "";
+  if (!isSsi) {
+    graphInner = `
+      <text x="18" y="241" font-size="8.8" font-weight="700" fill="var(--text)">KIỂM TRA FIRST-COMMITTER-WINS</text>
+      <rect x="20" y="253" width="270" height="32" rx="6" fill="var(--card)" stroke="var(--border)" stroke-width="0.9"/>
+      <text x="155" y="272.5" font-size="8.6" font-weight="700" text-anchor="middle" fill="var(--text)">W-Lock(A) ∩ W-Lock(B) = ∅ (0 xung đột)</text>
+      <text x="155" y="305" font-size="8.2" text-anchor="middle" fill="var(--err-fg)">Không theo dõi cạnh đọc-ghi → Bỏ lọt Write Skew!</text>
+    `;
+  } else {
+    const has2to1 = edges.includes("T2->T1");
+    const has1to2 = edges.includes("T1->T2");
+    const danger = has2to1 && has1to2;
+    const t1Fill = danger ? "var(--warn-bg)" : "var(--info-bg)";
+    const t2Fill = st.t2State.includes("ABORTED") ? "var(--err-bg)" : (danger ? "var(--err-bg)" : "var(--info-bg)");
+    const t2Col = st.t2State.includes("ABORTED") ? "var(--err-fg)" : "var(--text)";
+
+    const arrow2to1 = has2to1 ? `
+      <path d="M 222 273 Q 155 247 88 273" fill="none" stroke="var(--err-fg)" stroke-width="1.7" marker-end="url(#rw-arr)"/>
+      <text x="155" y="254" font-size="8.1" font-weight="700" text-anchor="middle" fill="var(--err-fg)">T2 --rw--&gt; T1 (đọc A trước khi T1 sửa)</text>
+    ` : `<text x="155" y="258" font-size="8" text-anchor="middle" fill="var(--muted)">Chưa có cạnh rw-antidependency</text>`;
+
+    const arrow1to2 = has1to2 ? `
+      <path d="M 88 293 Q 155 319 222 293" fill="none" stroke="var(--err-fg)" stroke-width="1.7" marker-end="url(#rw-arr)"/>
+      <text x="155" y="324" font-size="8.1" font-weight="700" text-anchor="middle" fill="var(--err-fg)">T1 --rw--&gt; T2 (đọc B trước khi T2 sửa)</text>
+    ` : "";
+
+    graphInner = `
+      <text x="18" y="241" font-size="8.6" font-weight="700" fill="var(--text)">ĐỒ THỊ PHỤ THUỘC SSI (rw-antidependency)</text>
+      <circle cx="66" cy="283" r="19" fill="${t1Fill}" stroke="var(--accent)" stroke-width="1.3"/>
+      <text x="66" y="286.5" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--text)">T1</text>
+      <circle cx="244" cy="283" r="19" fill="${t2Fill}" stroke="${t2Col === 'var(--err-fg)' ? 'var(--err-fg)' : 'var(--accent)'}" stroke-width="1.3"/>
+      <text x="244" y="286.5" font-size="9.5" font-weight="700" text-anchor="middle" fill="${t2Col}">T2</text>
+      ${arrow2to1}
+      ${arrow1to2}
+    `;
+  }
+
+  const graphCard = `
+    <rect x="10" y="224" width="290" height="108" rx="9" fill="var(--surface)" stroke="var(--border)" stroke-width="1.1"/>
+    ${graphInner}
+  `;
+
+  // Band 3 Right: Invariant Status
+  let invBg = "var(--ok-bg)";
+  let invCol = "var(--ok-fg)";
+  if (st.invariantStatus === "WARN") { invBg = "var(--warn-bg)"; invCol = "var(--warn-fg)"; }
+  else if (st.invariantStatus === "DANGER" || st.invariantStatus === "VIOLATION") { invBg = "var(--err-bg)"; invCol = "var(--err-fg)"; }
+
+  const invCard = `
+    <rect x="308" y="224" width="142" height="108" rx="9" fill="var(--surface)" stroke="${invCol}" stroke-width="1.2"/>
+    <text x="379" y="242" font-size="8.4" font-weight="700" text-anchor="middle" fill="var(--text)">BẤT BIẾN AN TOÀN</text>
+    <text x="379" y="258" font-size="8.2" text-anchor="middle" fill="var(--muted)">COUNT(*) >= 1</text>
+    <rect x="318" y="269" width="122" height="51" rx="7" fill="${invBg}" stroke="${invCol}" stroke-width="1"/>
+    <text x="379" y="290" font-size="9" font-weight="700" text-anchor="middle" fill="${invCol}">${esc(st.invariantStatus)}</text>
+    <text x="379" y="308" font-size="8.2" font-weight="700" text-anchor="middle" fill="var(--text)">${esc(st.onCallCount)}</text>
+  `;
+
+  svg.innerHTML = defs + txCards + heapBand + graphCard + invCard;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? Object.assign({}, step, step.byMode[mode.id]) : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

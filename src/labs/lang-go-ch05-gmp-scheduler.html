@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bộ lập lịch M:N GMP: Work-Stealing, 61-Tick & Syscall Handoff</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #181410;
+  --surface: #211B16;
+  --card: #28211B;
+  --text: #EFE7DB;
+  --muted: #B9AA96;
+  --accent: #D98258;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --border: #483D32;
+  --code-bg: #14110E;
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">GO CONCURRENCY · M:N GMP SCHEDULER</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 440 304" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thực thể / Hàng đợi</th><th>Thao tác / Chỉ số</th><th>Trạng thái / Nội dung</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Bộ lập lịch M:N GMP: Work-Stealing, 61-Tick & Syscall Handoff",
+  "subtitle": "Theo dõi hàng đợi runnext / runq[256], quy tắc chống đói 61-tick từ Global Run Queue và chuyển giao P khi blocking syscall.",
+  "modes": [
+    {
+      "id": "work-stealing",
+      "label": "Work-Stealing 50% & Quy tắc 61-Tick",
+      "note": "P1 kiểm tra GRQ ở schedtick % 61 == 0, rồi đánh cắp 50% hàng đợi P0 (2 trong 4 goroutine) khi cạn việc."
+    },
+    {
+      "id": "syscall-handoff",
+      "label": "Blocking Syscall / cgo Handoff (M0 → M2)",
+      "note": "Khi G1 chặn OS thread M0, sysmon tách P0 giao cho M2 chạy tiếp runq mà không đóng băng lõi CPU."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Trạng thái Khởi đầu: M:N Gắn kết G-M-P",
+      "explanation": "Mỗi bộ xử lý logic P (số lượng bằng GOMAXPROCS) giữ một khe ưu tiên runnext và hàng đợi vòng runq[256]. Luồng hệ điều hành M chỉ thực thi được goroutine G khi đang nắm giữ một P.",
+      "byMode": {
+        "work-stealing": {
+          "title": "P0 quá tải 5 goroutine, P1 sắp rảnh, GRQ có G8",
+          "explanation": "M0 đang chạy G1 trên P0 trong khi runnext giữ G2 và runq[10..14] chứa 4 goroutine [G3, G4, G5, G6]. Ở bên kia, M1 sắp chạy xong G7 trên P1 (schedtick = 60) và Global Run Queue đang có G8 chờ.",
+          "grq": [
+            "G8"
+          ],
+          "p0": {
+            "m": "M0",
+            "g": "G1 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "G2",
+            "runq": [
+              "G3",
+              "G4",
+              "G5",
+              "G6"
+            ],
+            "head": 10,
+            "tail": 14,
+            "tick": 84
+          },
+          "p1": {
+            "m": "M1",
+            "g": "G7 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [],
+            "head": 4,
+            "tail": 4,
+            "tick": 60
+          },
+          "blockedM": null,
+          "idleM": "M2 (Ngủ)",
+          "activeFlow": "init",
+          "table": [
+            [
+              "Global Run Queue",
+              "sched.runq (khóa mutex)",
+              "[G8] (len = 1)"
+            ],
+            [
+              "P0 (M0 -> G1)",
+              "runnext=G2, tick=84",
+              "runq[10:14] = [G3, G4, G5, G6]"
+            ],
+            [
+              "P1 (M1 -> G7)",
+              "runnext=nil, tick=60",
+              "runq[4:4] = [] (Rỗng)"
+            ],
+            [
+              "Ngăn xếp G1",
+              "Contiguous Growable Stack",
+              "2 KB (0xc000040000..040800)"
+            ],
+            [
+              "Thứ tự tìm việc",
+              "P rảnh tìm theo chuỗi",
+              "61-GRQ -> runnext -> runq -> GRQ -> steal"
+            ]
+          ]
+        },
+        "syscall-handoff": {
+          "title": "G1 chuẩn bị gọi Blocking Syscall / cgo trên M0",
+          "explanation": "M0 đang gắn với P0 để chạy G1 (ngăn xếp 2 KB tại 0xc000040000) trong khi G2, G3, G4 vẫn xếp hàng trên P0. Luồng dự phòng M2 đang ngủ trong hồ idle M và P1 chạy bình thường với M1.",
+          "grq": [],
+          "p0": {
+            "m": "M0",
+            "g": "G1 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "G2",
+            "runq": [
+              "G3",
+              "G4"
+            ],
+            "head": 6,
+            "tail": 8,
+            "tick": 42
+          },
+          "p1": {
+            "m": "M1",
+            "g": "G7 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [
+              "G5"
+            ],
+            "head": 2,
+            "tail": 3,
+            "tick": 39
+          },
+          "blockedM": null,
+          "idleM": "M2 (Idle pool)",
+          "activeFlow": "init",
+          "table": [
+            [
+              "P0 + M0",
+              "Đang chạy G1 (stack 2 KB)",
+              "runnext=G2, runq=[G3, G4]"
+            ],
+            [
+              "P1 + M1",
+              "Đang chạy G7",
+              "runq=[G5]"
+            ],
+            [
+              "M2 (Idle M)",
+              "Chờ trên futex/condvar",
+              "Không giữ P"
+            ],
+            [
+              "Ngăn xếp M0.g0",
+              "OS Thread Stack",
+              "8 MB (Dành cho syscall/C)"
+            ],
+            [
+              "Global Run Queue",
+              "sched.runq",
+              "[] (Rỗng)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Chuyển Trạng thái: Quy tắc 61-Tick / entersyscall()",
+      "explanation": "Bộ lập lịch kiểm tra cân bằng công bằng hoặc tách liên kết ngay khi goroutine chạm ranh giới hệ điều hành. Nhờ đó các goroutine nằm trong Global Run Queue hoặc các hàng đợi lân cận không bị bỏ đói.",
+      "byMode": {
+        "work-stealing": {
+          "title": "P1 chạm schedtick = 61 → Lấy G8 từ Global Run Queue",
+          "explanation": "Khi G7 kết thúc, P1 tăng schedtick lên 61 (61 % 61 == 0) nên kiểm tra Global Run Queue trước cả runnext/runq. P1 lấy ngay G8 ra chạy trên M1, ngăn chặn triệt để tình trạng GRQ bị bỏ đói khi cục bộ quá bận.",
+          "grq": [],
+          "p0": {
+            "m": "M0",
+            "g": "G1 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "G2",
+            "runq": [
+              "G3",
+              "G4",
+              "G5",
+              "G6"
+            ],
+            "head": 10,
+            "tail": 14,
+            "tick": 84
+          },
+          "p1": {
+            "m": "M1",
+            "g": "G8 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [],
+            "head": 4,
+            "tail": 4,
+            "tick": 61
+          },
+          "blockedM": null,
+          "idleM": "M2 (Ngủ)",
+          "activeFlow": "grq61",
+          "table": [
+            [
+              "Điều kiện chống đói",
+              "P1.schedtick % 61 == 0",
+              "61 % 61 == 0 (TRUE!)"
+            ],
+            [
+              "Thao tác trên GRQ",
+              "globrunqget(P1, 1)",
+              "Lấy G8 -> GRQ còn []"
+            ],
+            [
+              "P1 đang chạy",
+              "M1 -> G8",
+              "runq vẫn rỗng (head=4, tail=4)"
+            ],
+            [
+              "P0 đang chạy",
+              "M0 -> G1",
+              "runnext=G2, runq=[G3,G4,G5,G6]"
+            ],
+            [
+              "Ý nghĩa kỹ thuật",
+              "Tránh starvation ở GRQ",
+              "Không cần chờ hết việc cục bộ"
+            ]
+          ]
+        },
+        "syscall-handoff": {
+          "title": "entersyscall(): G1 chuyển _Gsyscall, chuyển sang stack g0",
+          "explanation": "Trước khi nhảy vào hàm C/syscall chặn, runtime gọi entersyscall() đổi G1 sang _Gsyscall, chuyển SP sang stack g0 (8 MB) và đặt P0 về trạng thái _Psyscall. Lúc này M0 chỉ giữ liên kết mềm tới P0 để có thể nhận lại ngay nếu lời gọi trả về cực nhanh.",
+          "grq": [],
+          "p0": {
+            "m": "M0 (Mềm)",
+            "g": "Chờ trên M0",
+            "status": "_Psyscall",
+            "runnext": "G2",
+            "runq": [
+              "G3",
+              "G4"
+            ],
+            "head": 6,
+            "tail": 8,
+            "tick": 42
+          },
+          "p1": {
+            "m": "M1",
+            "g": "G7 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [
+              "G5"
+            ],
+            "head": 2,
+            "tail": 3,
+            "tick": 39
+          },
+          "blockedM": {
+            "m": "M0",
+            "g": "G1 (_Gsyscall)",
+            "stack": "g0 (8 MB)",
+            "note": "Chặn trong kernel/C"
+          },
+          "idleM": "M2 (Idle pool)",
+          "activeFlow": "entersyscall",
+          "table": [
+            [
+              "Hàm chuyển giao",
+              "runtime.entersyscall()",
+              "Lưu SP/PC của G1"
+            ],
+            [
+              "Trạng thái G1 & P0",
+              "G1=_Gsyscall, P0=_Psyscall",
+              "M0.p = nil, P0.m = M0 (mềm)"
+            ],
+            [
+              "Ngăn xếp thực thi",
+              "Switch G1(2KB) -> M0.g0(8MB)",
+              "An toàn cho mã C/Kernel"
+            ],
+            [
+              "Hàng đợi của P0",
+              "Vẫn kẹt trên P0",
+              "runnext=G2, runq=[G3, G4]"
+            ],
+            [
+              "Thời hạn nhanh",
+              "Nếu xong < 20 µs",
+              "M0 giữ lại P0 (0 handoff)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Cạn Việc Cục bộ / sysmon Can thiệp Phá Chặn",
+      "explanation": "Khi luồng xử lý cục bộ chạm ngõ cụt hoặc bị kẹt quá lâu, runtime chủ động tái phân phối nguồn lực giữa các P. Điều này bảo đảm mọi lõi CPU sẵn sàng luôn có việc làm thay vì đứng chờ thụ động.",
+      "byMode": {
+        "work-stealing": {
+          "title": "G8 hoàn tất: P1 kiểm tra runnext → runq → GRQ → Netpoller (Rỗng)",
+          "explanation": "Ở tick 62, G8 thoát ra để lại P1 hoàn toàn trống rỗng. P1 lần lượt rà soát P1.runnext, P1.runq, Global Run Queue và Netpoller nhưng không thấy goroutine sẵn sàng nào nên chuyển sang chiến lược Work-Stealing.",
+          "grq": [],
+          "p0": {
+            "m": "M0",
+            "g": "G1 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "G2",
+            "runq": [
+              "G3",
+              "G4",
+              "G5",
+              "G6"
+            ],
+            "head": 10,
+            "tail": 14,
+            "tick": 85
+          },
+          "p1": {
+            "m": "M1",
+            "g": "findRunnable()",
+            "status": "_Pidle",
+            "runnext": "nil",
+            "runq": [],
+            "head": 4,
+            "tail": 4,
+            "tick": 62
+          },
+          "blockedM": null,
+          "idleM": "M2 (Ngủ)",
+          "activeFlow": "findrunnable",
+          "table": [
+            [
+              "1. P1.runnext",
+              "Khe ưu tiên đơn",
+              "nil (Trống)"
+            ],
+            [
+              "2. P1.runq[4:4]",
+              "Hàng đợi vòng cục bộ",
+              "0 phần tử"
+            ],
+            [
+              "3. GRQ & Netpoller",
+              "sched.runq & epoll/IOCP",
+              "0 phần tử sẵn sàng"
+            ],
+            [
+              "4. Nạn nhân tiềm năng",
+              "Quét ngẫu nhiên danh sách P",
+              "Chọn P0 (đang giữ 4 runq)"
+            ],
+            [
+              "Số lượng định cắp",
+              "n - n/2 với n = 4",
+              "2 goroutine (50% runq)"
+            ]
+          ]
+        },
+        "syscall-handoff": {
+          "title": "sysmon Phát hiện P0 Kẹt > 20 µs → Tách M0 & Đánh thức M2",
+          "explanation": "Luồng giám sát nền sysmon (chạy không cần P) thấy P0 nằm ở _Psyscall lâu hơn ngưỡng trong khi runq vẫn còn G2, G3, G4. Ngay lập tức sysmon thực hiện handoffp(P0): cắt đứt M0 khỏi P0 và đánh thức luồng OS rảnh M2.",
+          "grq": [],
+          "p0": {
+            "m": "M2 (Handoff!)",
+            "g": "Chuẩn bị lấy G2",
+            "status": "_Prunning",
+            "runnext": "G2",
+            "runq": [
+              "G3",
+              "G4"
+            ],
+            "head": 6,
+            "tail": 8,
+            "tick": 42
+          },
+          "p1": {
+            "m": "M1",
+            "g": "G7 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [
+              "G5"
+            ],
+            "head": 2,
+            "tail": 3,
+            "tick": 40
+          },
+          "blockedM": {
+            "m": "M0",
+            "g": "G1 (_Gsyscall)",
+            "stack": "g0 (8 MB)",
+            "note": "Tách rời P0!"
+          },
+          "idleM": null,
+          "activeFlow": "handoff",
+          "table": [
+            [
+              "Tác nhân giám sát",
+              "sysmon (10ms / 20µs retake)",
+              "Phát hiện P0.runq != rỗng"
+            ],
+            [
+              "Hành động handoffp()",
+              "Tách P0.m = nil khỏi M0",
+              "P0 chuyển _Psyscall -> _Pidle"
+            ],
+            [
+              "Cấp OS Thread mới",
+              "startm(P0) lấy M2 từ idle",
+              "Gắn M2 <-> P0 (_Prunning)"
+            ],
+            [
+              "Số OS Thread đang mở",
+              "M0(blocked) + M1 + M2",
+              "3 OS threads cho GOMAXPROCS=2"
+            ],
+            [
+              "Cảnh báo cgo/syscall",
+              "Nếu 5000 G cùng chặn C",
+              "Runtime sinh 5000 OS thread!"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Thực thi Phân phối: Trộm 50% runq / M2 Chạy Tiếp P0",
+      "explanation": "Cơ chế đánh cắp hoặc bàn giao hoàn tất chỉ bằng thao tác trên con trỏ hàng đợi khóa nhẹ, không sao chép stack goroutine. Toàn bộ lõi CPU tiếp tục duy trì thông lượng cao.",
+      "byMode": {
+        "work-stealing": {
+          "title": "runqsteal(): P1 Trộm [G3, G4] (50% P0.runq) Không Khóa Nặng",
+          "explanation": "P1 dùng thao tác atomic CAS tăng P0.runqhead từ 10 lên 12, chuyển thẳng 2 goroutine [G3, G4] vào P1.runq[4:6] mà P0 chỉ còn [G5, G6]. Không có ngăn xếp 2 KB nào bị sao chép; M1 lập tức lấy G3 ra chạy song song cùng M0.",
+          "grq": [],
+          "p0": {
+            "m": "M0",
+            "g": "G1 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "G2",
+            "runq": [
+              "G5",
+              "G6"
+            ],
+            "head": 12,
+            "tail": 14,
+            "tick": 85
+          },
+          "p1": {
+            "m": "M1",
+            "g": "G3 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [
+              "G4"
+            ],
+            "head": 5,
+            "tail": 6,
+            "tick": 62
+          },
+          "blockedM": null,
+          "idleM": "M2 (Ngủ)",
+          "activeFlow": "steal",
+          "table": [
+            [
+              "Hàm thực thi",
+              "runqgrab(P0) -> runqsteal()",
+              "Atomic CAS trên runqhead"
+            ],
+            [
+              "P0.runq trước -> sau",
+              "head=10..14 -> head=12..14",
+              "Còn lại [G5, G6] (2 items)"
+            ],
+            [
+              "P1.runq nhận được",
+              "Lấy G3 chạy, giữ G4",
+              "head=5, tail=6 ([G4])"
+            ],
+            [
+              "Dữ liệu di chuyển",
+              "Chỉ 2 con trỏ *g (16 B)",
+              "Không copy stack 2 KB của G"
+            ],
+            [
+              "Độ bão hòa CPU",
+              "2 / 2 lõi P đang chạy",
+              "100% song song"
+            ]
+          ]
+        },
+        "syscall-handoff": {
+          "title": "M2 Bật Chạy G2 Trên P0 Trong Khi M0 Vẫn Bị Chặn",
+          "explanation": "M2 lấy ngay G2 từ P0.runnext (rồi kế tiếp là G3, G4) và thực thi bình thường trên lõi CPU ứng với P0. Trong lúc đó, M0 vẫn nằm chờ phản hồi I/O hoặc C mutex cùng G1 mà không làm đình trệ ứng dụng.",
+          "grq": [],
+          "p0": {
+            "m": "M2",
+            "g": "G2 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [
+              "G3",
+              "G4"
+            ],
+            "head": 6,
+            "tail": 8,
+            "tick": 43
+          },
+          "p1": {
+            "m": "M1",
+            "g": "G7 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [
+              "G5"
+            ],
+            "head": 2,
+            "tail": 3,
+            "tick": 40
+          },
+          "blockedM": {
+            "m": "M0",
+            "g": "G1 (_Gsyscall)",
+            "stack": "g0 (8 MB)",
+            "note": "Đang chờ C/Kernel xong"
+          },
+          "idleM": null,
+          "activeFlow": "m2run",
+          "table": [
+            [
+              "P0 + M2",
+              "Đã tiếp quản thành công",
+              "M2 chạy G2 (từ P0.runnext)"
+            ],
+            [
+              "P0.runq còn lại",
+              "G3, G4 không bị đói",
+              "head=6, tail=8"
+            ],
+            [
+              "M0 + G1",
+              "Vẫn kẹt ở tầng OS/cgo",
+              "Không nắm giữ bất kỳ P nào"
+            ],
+            [
+              "Lợi thế kiến trúc",
+              "M:N tách M khỏi P",
+              "1 goroutine chậm không khóa cả P"
+            ],
+            [
+              "So với Netpoller",
+              "Socket Go dùng epoll/IOCP",
+              "Không tốn M2 như blocking C"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Cân bằng Chu kỳ Mới / exitsyscall() Thu hồi G1",
+      "explanation": "Hệ thống khép kín vòng lặp điều phối: hai P chia đều tải hoặc goroutine thoát syscall được trả an toàn về hàng đợi chung. Đây là nền tảng giúp Go gánh hàng trăm nghìn kết nối đồng thời chỉ với vài OS thread.",
+      "byMode": {
+        "work-stealing": {
+          "title": "Cân bằng Hoàn hảo: M0 chạy G2 (runnext), M1 chạy G3",
+          "explanation": "Khi G1 nhường chỗ, M0 rút ngay G2 từ khe nóng runnext để tận dụng L1 cache (cực nhanh cho ping-pong channel), còn M1 chạy G3 vừa đánh cắp. Cả P0 lẫn P1 đều còn việc ổn định mà không phải mở thêm thread OS M2.",
+          "grq": [],
+          "p0": {
+            "m": "M0",
+            "g": "G2 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [
+              "G5",
+              "G6"
+            ],
+            "head": 12,
+            "tail": 14,
+            "tick": 86
+          },
+          "p1": {
+            "m": "M1",
+            "g": "G3 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [
+              "G4"
+            ],
+            "head": 5,
+            "tail": 6,
+            "tick": 62
+          },
+          "blockedM": null,
+          "idleM": "M2 (Vẫn ngủ)",
+          "activeFlow": "balanced",
+          "table": [
+            [
+              "P0 (M0 -> G2)",
+              "Ưu tiên khe runnext trước",
+              "runq = [G5, G6] (2 items)"
+            ],
+            [
+              "P1 (M1 -> G3)",
+              "Chạy việc vừa trộm",
+              "runq = [G4] (1 item)"
+            ],
+            [
+              "Số OS Thread dùng",
+              "Chỉ M0 và M1",
+              "M2 chưa cần đánh thức"
+            ],
+            [
+              "Tính địa phương L1",
+              "runnext ưu tiên ping-pong",
+              "Không chạm khóa mutex toàn cục"
+            ],
+            [
+              "Preemption Go 1.14+",
+              "sysmon gửi SIGURG >10ms",
+              "Chống lặp chặt for {} chiếm P"
+            ]
+          ]
+        },
+        "syscall-handoff": {
+          "title": "exitsyscall(): M0 Xin P Không Được → Đẩy G1 vào GRQ & Ngủ",
+          "explanation": "Khi hàm C/syscall trả về, G1 chuyển stack từ g0 về lại goroutine stack 2 KB và gọi exitsyscall() xin lại P0 nhưng thất bại vì P0 đã thuộc về M2 (và P1 cũng bận). M0 bèn đặt G1 (_Grunnable) vào Global Run Queue rồi tự đưa mình về trạng thái ngủ trong idle M.",
+          "grq": [
+            "G1 (_Grunnable)"
+          ],
+          "p0": {
+            "m": "M2",
+            "g": "G2 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [
+              "G3",
+              "G4"
+            ],
+            "head": 6,
+            "tail": 8,
+            "tick": 43
+          },
+          "p1": {
+            "m": "M1",
+            "g": "G7 (_Grunning)",
+            "status": "_Prunning",
+            "runnext": "nil",
+            "runq": [
+              "G5"
+            ],
+            "head": 2,
+            "tail": 3,
+            "tick": 40
+          },
+          "blockedM": null,
+          "idleM": "M0 (Ngủ lại idle pool)",
+          "activeFlow": "exitsyscall",
+          "table": [
+            [
+              "Hàm thu hồi",
+              "runtime.exitsyscall()",
+              "Khôi phục SP về stack 2 KB của G1"
+            ],
+            [
+              "Xin lại P",
+              "oldp = P0 bận, idle P = 0",
+              "Không lấy được P để chạy ngay"
+            ],
+            [
+              "Đẩy vào GRQ",
+              "globrunqput(G1)",
+              "G1 (_Grunnable) chờ tick 61 / rảnh"
+            ],
+            [
+              "Số phận của M0",
+              "stopm() ngủ lại idle pool",
+              "Giữ số P chạy đúng = GOMAXPROCS"
+            ],
+            [
+              "Mẹo tối ưu 2026",
+              "Batching / purego / Netpoller",
+              "Tránh chi phí 40-100ns mỗi cgo"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function renderSvg(svg, mode, step, st) {
+  const boxFill = "var(--surface)";
+  const hiFill = "var(--accent-soft)";
+  const okFill = "var(--ok-bg)";
+  const warnFill = "var(--warn-bg)";
+  const errFill = "var(--err-bg)";
+  const strokeMain = "var(--border)";
+  const strokeAcc = "var(--accent)";
+  const strokeOk = "var(--ok-fg)";
+  const strokeErr = "var(--err-fg)";
+  const txt = "var(--text)";
+  const muted = "var(--muted)";
+
+  const grqList = (st.grq && st.grq.length) ? st.grq.join(", ") : "(Rỗng)";
+  const grqHi = st.activeFlow === "grq61" || st.activeFlow === "exitsyscall";
+
+  function renderPBox(px, label, p) {
+    const isSyscall = p.status === "_Psyscall";
+    const isStealSrc = st.activeFlow === "steal" && label === "P0";
+    const isStealDst = st.activeFlow === "steal" && label === "P1";
+    const pStroke = isSyscall ? strokeErr : ((isStealDst || st.activeFlow === "handoff" || st.activeFlow === "m2run") && label === "P0" ? strokeAcc : strokeMain);
+    const runqText = p.runq && p.runq.length ? "[" + p.runq.join(", ") + "]" : "[] (Rỗng)";
+    return `
+      <rect x="${px}" y="68" width="202" height="162" rx="8" fill="${boxFill}" stroke="${pStroke}" stroke-width="1.4"/>
+      <text x="${px + 10}" y="84" font-size="10" font-weight="700" fill="${isSyscall ? strokeErr : txt}">${label} (${esc(p.status)})</text>
+      <text x="${px + 192}" y="84" text-anchor="end" font-size="8.8" fill="${muted}">tick:${p.tick}</text>
+
+      <rect x="${px + 10}" y="92" width="182" height="24" rx="5" fill="${p.runnext !== "nil" ? hiFill : "var(--card)"}" stroke="${p.runnext !== "nil" ? strokeAcc : strokeMain}" stroke-width="1.1"/>
+      <text x="${px + 16}" y="108" font-size="9.1" font-weight="700" fill="${p.runnext !== "nil" ? strokeAcc : muted}">runnext: ${esc(p.runnext)}</text>
+
+      <rect x="${px + 10}" y="122" width="182" height="44" rx="5" fill="${isStealSrc ? warnFill : (isStealDst ? okFill : "var(--card)")}" stroke="${isStealDst ? strokeOk : strokeMain}" stroke-width="1.1"/>
+      <text x="${px + 16}" y="136" font-size="8.7" fill="${muted}">runq[${p.head}:${p.tail}] (len=${p.runq.length})</text>
+      <text x="${px + 16}" y="154" font-size="9.5" font-weight="700" fill="${txt}">${esc(runqText)}</text>
+
+      <rect x="${px + 10}" y="173" width="182" height="47" rx="5" fill="${isSyscall ? errFill : okFill}" stroke="${isSyscall ? strokeErr : strokeOk}" stroke-width="1.2"/>
+      <text x="${px + 16}" y="191" font-size="9.5" font-weight="700" fill="${isSyscall ? strokeErr : strokeOk}">OS Thread: ${esc(p.m)}</text>
+      <text x="${px + 16}" y="208" font-size="9.1" fill="${txt}">${esc(p.g)}</text>
+    `;
+  }
+
+  let flowOverlay = "";
+  if (st.activeFlow === "steal") {
+    flowOverlay = `
+      <line x1="202" y1="144" x2="236" y2="144" stroke="${strokeAcc}" stroke-width="2.2" marker-end="url(#arr-gmp)"/>
+      <rect x="166" y="54" width="108" height="17" rx="4" fill="${strokeAcc}"/>
+      <text x="220" y="66" text-anchor="middle" font-size="8.4" font-weight="700" fill="#FFFFFF">Steal 50% (G3,G4)</text>
+    `;
+  } else if (st.activeFlow === "grq61") {
+    flowOverlay = `
+      <path d="M 190 54 L 190 61 L 329 61 L 329 67" fill="none" stroke="${strokeAcc}" stroke-width="2" marker-end="url(#arr-gmp)"/>
+      <rect x="200" y="50" width="106" height="16" rx="4" fill="${strokeAcc}"/>
+      <text x="253" y="61" text-anchor="middle" font-size="8.2" font-weight="700" fill="#FFFFFF">61 % 61 == 0 -> G8</text>
+    `;
+  } else if (st.activeFlow === "handoff") {
+    flowOverlay = `
+      <rect x="150" y="54" width="140" height="17" rx="4" fill="${strokeAcc}"/>
+      <text x="220" y="66" text-anchor="middle" font-size="8.4" font-weight="700" fill="#FFFFFF">sysmon: handoff P0 -> M2</text>
+    `;
+  }
+
+  let bottomBox = "";
+  if (st.blockedM) {
+    bottomBox = `
+      <rect x="10" y="238" width="420" height="58" rx="8" fill="${errFill}" stroke="${strokeErr}" stroke-width="1.4"/>
+      <text x="20" y="258" font-size="9.6" font-weight="700" fill="${strokeErr}">OS Thread Bị Chặn: ${esc(st.blockedM.m)} giữ ${esc(st.blockedM.g)}</text>
+      <text x="20" y="278" font-size="9.1" fill="${txt}">Stack: ${esc(st.blockedM.stack)}  |  Trạng thái: ${esc(st.blockedM.note)}</text>
+    `;
+  } else {
+    bottomBox = `
+      <rect x="10" y="238" width="420" height="58" rx="8" fill="var(--code-bg)" stroke="${strokeMain}" stroke-width="1.2"/>
+      <text x="20" y="258" font-size="9.2" font-weight="700" fill="var(--code-fg)">Growable Stack: G = 2 KB (0xc000040000..040800)  |  M.g0 = 8 MB</text>
+      <text x="20" y="278" font-size="8.4" fill="var(--code-fg)">findRunnable: tick%61 -&gt; runnext -&gt; runq -&gt; GRQ -&gt; Netpoll -&gt; Steal</text>
+    `;
+  }
+
+  const poolText = st.idleM ? st.idleM : "M2 đang chạy P0!";
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arr-gmp" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+        <path d="M0,0 L6,3 L0,6 Z" fill="${strokeAcc}"/>
+      </marker>
+    </defs>
+
+    <rect x="10" y="8" width="256" height="46" rx="8" fill="${grqHi ? hiFill : boxFill}" stroke="${grqHi ? strokeAcc : strokeMain}" stroke-width="1.3"/>
+    <text x="18" y="25" font-size="9.6" font-weight="700" fill="${grqHi ? strokeAcc : txt}">Global Run Queue (sched.runq)</text>
+    <text x="18" y="42" font-size="9.3" font-weight="700" fill="${txt}">${esc(grqList)}</text>
+
+    <rect x="274" y="8" width="156" height="46" rx="8" fill="${boxFill}" stroke="${strokeMain}" stroke-width="1.2"/>
+    <text x="282" y="25" font-size="9.5" font-weight="700" fill="${txt}">sysmon &amp; Idle Pool</text>
+    <text x="282" y="42" font-size="9" fill="${muted}">${esc(poolText)}</text>
+
+    ${renderPBox(10, "P0", st.p0)}
+    ${renderPBox(228, "P1", st.p1)}
+    ${flowOverlay}
+    ${bottomBox}
+  `;
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

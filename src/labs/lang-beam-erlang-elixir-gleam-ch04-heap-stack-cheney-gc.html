@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Bộ nhớ Tiến trình BEAM & Cheney GC</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+
+.mode-summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+th, td {
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono { font-family: var(--font-mono); }
+
+  </style>
+</head>
+<body>
+  <div class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 480 340"></svg>
+      </div>
+    </section>
+
+    <div class="controls">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter"></span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </div>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Thành phần</th>
+              <th>Giá trị / Địa chỉ</th>
+              <th>Ý nghĩa runtime</th>
+            </tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Bộ nhớ Tiến trình BEAM: Heap ↑, Stack ↓ & Cheney GC",
+  "subtitle": "Theo dõi con trỏ htop/stop trên khối 233 word (1.864 B), thu gom Cheney bán không gian và Old Heap",
+  "modes": [
+    {
+      "id": "long-lived",
+      "label": "Tiến trình sống lâu (Minor GC -> Old Heap)",
+      "badge": "Cheney GC + Old Heap",
+      "summary": "Heap và Stack va chạm ở khối 233w -> kích hoạt Minor GC cục bộ, chép 224 B sống sang To-Space 377w và thăng hạng Old Heap.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Khởi tạo khối 233 word (1.864 B)",
+          "explanation": "ERTS cấp phát khối nhớ liền mạch 233 từ máy 64-bit (1.864 byte) cho tiến trình mới mà không cần khóa mutex. Con trỏ htop ở 0x7F8000100000 mọc xuống dưới, còn stop ở 0x7F8000100738 mọc ngược lên trên.",
+          "code": "spawn(fun worker/0) -> Young = 233 words (1864 B), PCB ~ 384 B",
+          "status": "OK",
+          "statusLabel": "Khởi tạo sạch (231 word trống)",
+          "heapStart": "0x7F8000100000",
+          "hend": "0x7F8000100748",
+          "htop": "0x7F8000100000",
+          "stop": "0x7F8000100738",
+          "htopWords": 0,
+          "stackWords": 2,
+          "totalWords": 233,
+          "freeWords": 231,
+          "oldWords": 0,
+          "liveWords": 0,
+          "deadWords": 0,
+          "toSpaceWords": 0,
+          "regs": [
+            {
+              "name": "htop (Heap)",
+              "val": "0x7F8000100000",
+              "note": "0 word (0 B) đã cấp phát"
+            },
+            {
+              "name": "stop (Stack)",
+              "val": "0x7F8000100738",
+              "note": "2 word (16 B) stack frame"
+            },
+            {
+              "name": "Vùng trống",
+              "val": "231 word (1848 B)",
+              "note": "htop < stop: sẵn sàng cấp phát O(1)"
+            },
+            {
+              "name": "Old Heap",
+              "val": "0 word (0 B)",
+              "note": "minor_gcs = 0 / fullsweep_after = 65.535"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Cấp phát O(1): htop + size <= stop",
+          "explanation": "Tiến trình cấp phát 148 word (1.184 byte) trên heap bằng phép cộng con trỏ bump-pointer và đẩy 24 word khung ngăn xếp từ đỉnh xuống. Vẫn còn dư 61 word (488 byte) nên kiểm tra htop + size <= stop vượt qua ngay trong một nhịp CPU.",
+          "code": "htop (0x...04A0) + 128 B <= stop (0x...0688) -> OK (0 lock)",
+          "status": "OK",
+          "statusLabel": "Bump-pointer O(1): còn 61 word",
+          "heapStart": "0x7F8000100000",
+          "hend": "0x7F8000100748",
+          "htop": "0x7F80001004A0",
+          "stop": "0x7F8000100688",
+          "htopWords": 148,
+          "stackWords": 24,
+          "totalWords": 233,
+          "freeWords": 61,
+          "oldWords": 0,
+          "liveWords": 28,
+          "deadWords": 120,
+          "toSpaceWords": 0,
+          "regs": [
+            {
+              "name": "htop (Heap)",
+              "val": "0x7F80001004A0",
+              "note": "148 word (1184 B) đã cấp phát"
+            },
+            {
+              "name": "stop (Stack)",
+              "val": "0x7F8000100688",
+              "note": "24 word (192 B) stack frame"
+            },
+            {
+              "name": "Vùng trống",
+              "val": "61 word (488 B)",
+              "note": "120 word rác tạm + 28 word dữ liệu sống"
+            },
+            {
+              "name": "Old Heap",
+              "val": "0 word (0 B)",
+              "note": "minor_gcs = 0 / fullsweep_after = 65.535"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Va chạm htop + size > stop → Minor GC",
+          "explanation": "Lệnh tiếp theo đòi 80 word (640 byte), đẩy htop + 640 lên 0x7F8000100720 vượt quá stop tại 0x7F8000100688 thiếu hụt 19 word. Chỉ riêng tiến trình này tạm dừng cục bộ và mở vùng To-Space 377 word (3.016 byte) mà không tạo độ trễ STW lên tiến trình khác.",
+          "code": "htop + 640 B (0x...0720) > stop (0x...0688) -> Alloc ToSpace 377w",
+          "status": "WARN",
+          "statusLabel": "Thiếu 19 word (152 B) -> Minor GC",
+          "heapStart": "0x7F8000100000",
+          "hend": "0x7F8000100748",
+          "htop": "0x7F80001004A0",
+          "stop": "0x7F8000100688",
+          "htopWords": 148,
+          "stackWords": 24,
+          "totalWords": 233,
+          "freeWords": 61,
+          "oldWords": 0,
+          "liveWords": 28,
+          "deadWords": 120,
+          "toSpaceWords": 377,
+          "toSpaceAddr": "0x7F8000200000",
+          "needWords": 80,
+          "regs": [
+            {
+              "name": "htop (Heap)",
+              "val": "0x7F80001004A0",
+              "note": "148 word (1184 B) đã cấp phát"
+            },
+            {
+              "name": "stop (Stack)",
+              "val": "0x7F8000100688",
+              "note": "24 word (192 B) stack frame"
+            },
+            {
+              "name": "Vùng trống",
+              "val": "61 word (488 B)",
+              "note": "Cần 80w nhưng chỉ còn 61w (thiếu 19w)"
+            },
+            {
+              "name": "Old Heap",
+              "val": "0 word (0 B)",
+              "note": "minor_gcs = 0 / fullsweep_after = 65.535"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Cheney Copy: Chỉ chép 28 word sống",
+          "explanation": "Thuật toán Cheney quét con trỏ gốc từ Stack y(0..N) và chỉ sao chép 28 word (224 byte) dữ liệu sống sang To-Space tại 0x7F8000200000. Toàn bộ 120 word (960 byte) rác bị bỏ mặc không cần đụng tới, giảm chi phí GC tỷ lệ với dữ liệu sống.",
+          "code": "Cheney copy(28w = 224 B) -> 0x7F8000200000; bỏ qua 120w (960 B) rác",
+          "status": "OK",
+          "statusLabel": "Chép 224 B sống / bỏ 960 B rác",
+          "heapStart": "0x7F8000200000",
+          "hend": "0x7F8000200BC8",
+          "htop": "0x7F80002000E0",
+          "stop": "0x7F8000200B08",
+          "htopWords": 28,
+          "stackWords": 24,
+          "totalWords": 377,
+          "freeWords": 325,
+          "oldWords": 0,
+          "liveWords": 28,
+          "deadWords": 0,
+          "toSpaceWords": 377,
+          "toSpaceAddr": "0x7F8000200000",
+          "regs": [
+            {
+              "name": "To-Space htop",
+              "val": "0x7F80002000E0",
+              "note": "Chỉ còn 28w sống (224 B) sau nén"
+            },
+            {
+              "name": "To-Space stop",
+              "val": "0x7F8000200B08",
+              "note": "24w stack (192 B) chép sang đáy mới"
+            },
+            {
+              "name": "Vùng trống mới",
+              "val": "325 word (2.600 B)",
+              "note": "Đủ cấp phát tiếp 80w yêu cầu"
+            },
+            {
+              "name": "Rác đã thu hồi",
+              "val": "120 word (960 B)",
+              "note": "Chi phí quét rác = 0 (không chạm vào)"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Giải phóng From-Space & Thăng hạng Old Heap",
+          "explanation": "Khối 233 word cũ được trả lại bộ cấp phát trong O(1), rồi tới lần Minor GC kế tiếp, 28 word sống sót lâu được thăng hạng sang Old Heap (0x7F8000300000). Dữ liệu trong Old Heap không bị quét lại ở các lần Minor GC sau cho tới ngưỡng fullsweep_after = 65.535.",
+          "code": "free(FromSpace 1864 B); promote(28w -> OldHeap 0x7F8000300000)",
+          "status": "OK",
+          "statusLabel": "Thăng hạng Old Heap (224 B)",
+          "heapStart": "0x7F8000200000",
+          "hend": "0x7F8000200BC8",
+          "htop": "0x7F8000200280",
+          "stop": "0x7F8000200B48",
+          "htopWords": 80,
+          "stackWords": 16,
+          "totalWords": 377,
+          "freeWords": 281,
+          "oldWords": 28,
+          "liveWords": 80,
+          "deadWords": 0,
+          "toSpaceWords": 0,
+          "oldHeapAddr": "0x7F8000300000",
+          "regs": [
+            {
+              "name": "Young htop",
+              "val": "0x7F8000200280",
+              "note": "80w mới (640 B) trên Young Heap 377w"
+            },
+            {
+              "name": "Young stop",
+              "val": "0x7F8000200B48",
+              "note": "16w stack (128 B); còn 281w trống"
+            },
+            {
+              "name": "Old Heap",
+              "val": "0x7F8000300000",
+              "note": "Giữ 28w (224 B) sống sót qua Minor GC"
+            },
+            {
+              "name": "STW Global Pause",
+              "val": "0.00 ms",
+              "note": "Mọi actor khác chạy liên tục không gián đoạn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "short-lived",
+      "label": "Tiến trình ngắn hạn (0 lần GC)",
+      "badge": "Thu hồi O(1) không GC",
+      "summary": "Request kết thúc trước khi htop (108w) chạm stop (209w) -> giải phóng toàn khối 1.864 B trong O(1) với 0 chu kỳ GC.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Khởi tạo khối 233 word (1.864 B)",
+          "explanation": "Tiến trình ngắn hạn xử lý một HTTP request nhận đúng khối khởi tạo 233 word (1.864 byte) không khóa. Con trỏ htop nằm tại 0x7F8000100000 còn stop tại 0x7F8000100738, dư 231 word trống.",
+          "code": "spawn(fun worker/0) -> Young = 233 words (1864 B), PCB ~ 384 B",
+          "status": "OK",
+          "statusLabel": "Khởi tạo sạch (231 word trống)",
+          "heapStart": "0x7F8000100000",
+          "hend": "0x7F8000100748",
+          "htop": "0x7F8000100000",
+          "stop": "0x7F8000100738",
+          "htopWords": 0,
+          "stackWords": 2,
+          "totalWords": 233,
+          "freeWords": 231,
+          "oldWords": 0,
+          "liveWords": 0,
+          "deadWords": 0,
+          "toSpaceWords": 0,
+          "regs": [
+            {
+              "name": "htop (Heap)",
+              "val": "0x7F8000100000",
+              "note": "0 word (0 B) đã cấp phát"
+            },
+            {
+              "name": "stop (Stack)",
+              "val": "0x7F8000100738",
+              "note": "2 word (16 B) stack frame"
+            },
+            {
+              "name": "Vùng trống",
+              "val": "231 word (1848 B)",
+              "note": "htop < stop: sẵn sàng cấp phát O(1)"
+            },
+            {
+              "name": "Old Heap",
+              "val": "0 word (0 B)",
+              "note": "minor_gcs = 0 / fullsweep_after = 65.535"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Phân tích Request bằng Bump-Pointer",
+          "explanation": "Hàm parse JSON và tạo tuple kết quả chỉ cấp phát 96 word (768 byte) trên heap và dùng 16 word (128 byte) stack. Khoảng trống giữa htop (0x7F8000100300) và stop (0x7F80001006C8) vẫn còn tới 121 word (968 byte).",
+          "code": "htop = 0x7F8000100300 (96w) | stop = 0x7F80001006C8 (16w)",
+          "status": "OK",
+          "statusLabel": "Chưa chạm stop (còn 121 word)",
+          "heapStart": "0x7F8000100000",
+          "hend": "0x7F8000100748",
+          "htop": "0x7F8000100300",
+          "stop": "0x7F80001006C8",
+          "htopWords": 96,
+          "stackWords": 16,
+          "totalWords": 233,
+          "freeWords": 121,
+          "oldWords": 0,
+          "liveWords": 24,
+          "deadWords": 72,
+          "toSpaceWords": 0,
+          "regs": [
+            {
+              "name": "htop (Heap)",
+              "val": "0x7F8000100300",
+              "note": "96 word (768 B) đã cấp phát"
+            },
+            {
+              "name": "stop (Stack)",
+              "val": "0x7F80001006C8",
+              "note": "16 word (128 B) stack frame"
+            },
+            {
+              "name": "Vùng trống",
+              "val": "121 word (968 B)",
+              "note": "Cấp phát xong payload mà không cần GC"
+            },
+            {
+              "name": "Old Heap",
+              "val": "0 word (0 B)",
+              "note": "minor_gcs = 0 / fullsweep_after = 65.535"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Gửi phản hồi & Còn dư 101 word",
+          "explanation": "Tiến trình gửi bản sao gói phản hồi 12 word (96 byte) sang hộp thư caller, đẩy htop nhích nhẹ tới 0x7F8000100360 (108 word). Con trỏ htop vẫn chưa từng chạm stop nên minor_gcs giữ nguyên bằng 0.",
+          "code": "Caller <- {:ok, Resp} (12w copied) | htop = 108w < stop = 209w",
+          "status": "OK",
+          "statusLabel": "Gửi tin nhắn xong (0 lần GC)",
+          "heapStart": "0x7F8000100000",
+          "hend": "0x7F8000100748",
+          "htop": "0x7F8000100360",
+          "stop": "0x7F8000100688",
+          "htopWords": 108,
+          "stackWords": 24,
+          "totalWords": 233,
+          "freeWords": 101,
+          "oldWords": 0,
+          "liveWords": 12,
+          "deadWords": 96,
+          "toSpaceWords": 0,
+          "regs": [
+            {
+              "name": "htop (Heap)",
+              "val": "0x7F8000100360",
+              "note": "108 word (864 B) đã cấp phát"
+            },
+            {
+              "name": "stop (Stack)",
+              "val": "0x7F8000100688",
+              "note": "24 word (192 B) stack frame"
+            },
+            {
+              "name": "Vùng trống",
+              "val": "101 word (808 B)",
+              "note": "Còn 101 word trống; Old Heap = 0 B"
+            },
+            {
+              "name": "Old Heap",
+              "val": "0 word (0 B)",
+              "note": "minor_gcs = 0 / fullsweep_after = 65.535"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Kết thúc hàm & Thoát bình thường",
+          "explanation": "Tiến trình chạy hết thân hàm run/1 và chuyển sang trạng thái EXITED với 96 word rác nằm yên trên heap. Toàn bộ vòng đời kết thúc trước khi phải mở To-Space hay di trú bất kỳ byte nào sang Old Heap.",
+          "code": "exit(:normal) -> status = EXITED | minor_gcs = 0",
+          "status": "OK",
+          "statusLabel": "Thoát sạch (0 chu kỳ GC)",
+          "heapStart": "0x7F8000100000",
+          "hend": "0x7F8000100748",
+          "htop": "0x7F8000100360",
+          "stop": "0x7F8000100748",
+          "htopWords": 108,
+          "stackWords": 0,
+          "totalWords": 233,
+          "freeWords": 125,
+          "oldWords": 0,
+          "liveWords": 0,
+          "deadWords": 108,
+          "toSpaceWords": 0,
+          "regs": [
+            {
+              "name": "Trạng thái PCB",
+              "val": "EXITED (:normal)",
+              "note": "Không cần quét con trỏ sống"
+            },
+            {
+              "name": "Heap đã dùng",
+              "val": "108 word (864 B)",
+              "note": "Chưa từng vượt quá 233 word khởi tạo"
+            },
+            {
+              "name": "Số lần Minor GC",
+              "val": "0",
+              "note": "Tiết kiệm 100% chi phí thu gom rác"
+            },
+            {
+              "name": "Old Heap",
+              "val": "0 word (0 B)",
+              "note": "Chưa từng cấp phát"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Thu hồi nguyên khối O(1)",
+          "explanation": "ERTS thu hồi toàn bộ khối 233 word (1.864 byte) cùng PCB về trình cấp phát bộ nhớ chỉ bằng một thao tác giải phóng khối O(1). Đây là lý do hàng triệu actor ngắn hạn trên BEAM xử lý request với độ trễ đuôi cực phẳng.",
+          "code": "erts_free_proc(233 words = 1864 B) -> O(1) bulk reclaim",
+          "status": "OK",
+          "statusLabel": "Thu hồi O(1) — 0 ms GC",
+          "heapStart": "0x7F8000100000",
+          "hend": "0x7F8000100748",
+          "htop": "0x7F8000100000",
+          "stop": "0x7F8000100748",
+          "htopWords": 0,
+          "stackWords": 0,
+          "totalWords": 0,
+          "freeWords": 0,
+          "oldWords": 0,
+          "liveWords": 0,
+          "deadWords": 0,
+          "toSpaceWords": 0,
+          "freedAll": true,
+          "regs": [
+            {
+              "name": "Khối trả về ERTS",
+              "val": "1.864 byte (233w)",
+              "note": "Giải phóng nguyên khối trong O(1)"
+            },
+            {
+              "name": "Chi phí Cheney GC",
+              "val": "0 byte đã chép",
+              "note": "Không tạo To-Space"
+            },
+            {
+              "name": "Old Heap",
+              "val": "0 byte",
+              "note": "Không phân mảnh thế hệ cũ"
+            },
+            {
+              "name": "Ảnh hưởng hệ thống",
+              "val": "0 ns khóa",
+              "note": "Các scheduler khác không bị cản trở"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Khởi tạo khối 233 word (1.864 B)",
+      "explanation": "ERTS cấp phát khối nhớ liền mạch 233 từ máy 64-bit (1.864 byte) cho tiến trình mới mà không cần khóa mutex. Con trỏ htop ở 0x7F8000100000 mọc xuống dưới, còn stop ở 0x7F8000100738 mọc ngược lên trên.",
+      "code": "spawn(fun worker/0) -> Young = 233 words (1864 B), PCB ~ 384 B",
+      "status": "OK",
+      "statusLabel": "Khởi tạo sạch (231 word trống)",
+      "heapStart": "0x7F8000100000",
+      "hend": "0x7F8000100748",
+      "htop": "0x7F8000100000",
+      "stop": "0x7F8000100738",
+      "htopWords": 0,
+      "stackWords": 2,
+      "totalWords": 233,
+      "freeWords": 231,
+      "oldWords": 0,
+      "liveWords": 0,
+      "deadWords": 0,
+      "toSpaceWords": 0,
+      "regs": [
+        {
+          "name": "htop (Heap)",
+          "val": "0x7F8000100000",
+          "note": "0 word (0 B) đã cấp phát"
+        },
+        {
+          "name": "stop (Stack)",
+          "val": "0x7F8000100738",
+          "note": "2 word (16 B) stack frame"
+        },
+        {
+          "name": "Vùng trống",
+          "val": "231 word (1848 B)",
+          "note": "htop < stop: sẵn sàng cấp phát O(1)"
+        },
+        {
+          "name": "Old Heap",
+          "val": "0 word (0 B)",
+          "note": "minor_gcs = 0 / fullsweep_after = 65.535"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "2. Cấp phát O(1): htop + size <= stop",
+      "explanation": "Tiến trình cấp phát 148 word (1.184 byte) trên heap bằng phép cộng con trỏ bump-pointer và đẩy 24 word khung ngăn xếp từ đỉnh xuống. Vẫn còn dư 61 word (488 byte) nên kiểm tra htop + size <= stop vượt qua ngay trong một nhịp CPU.",
+      "code": "htop (0x...04A0) + 128 B <= stop (0x...0688) -> OK (0 lock)",
+      "status": "OK",
+      "statusLabel": "Bump-pointer O(1): còn 61 word",
+      "heapStart": "0x7F8000100000",
+      "hend": "0x7F8000100748",
+      "htop": "0x7F80001004A0",
+      "stop": "0x7F8000100688",
+      "htopWords": 148,
+      "stackWords": 24,
+      "totalWords": 233,
+      "freeWords": 61,
+      "oldWords": 0,
+      "liveWords": 28,
+      "deadWords": 120,
+      "toSpaceWords": 0,
+      "regs": [
+        {
+          "name": "htop (Heap)",
+          "val": "0x7F80001004A0",
+          "note": "148 word (1184 B) đã cấp phát"
+        },
+        {
+          "name": "stop (Stack)",
+          "val": "0x7F8000100688",
+          "note": "24 word (192 B) stack frame"
+        },
+        {
+          "name": "Vùng trống",
+          "val": "61 word (488 B)",
+          "note": "120 word rác tạm + 28 word dữ liệu sống"
+        },
+        {
+          "name": "Old Heap",
+          "val": "0 word (0 B)",
+          "note": "minor_gcs = 0 / fullsweep_after = 65.535"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "3. Va chạm htop + size > stop → Minor GC",
+      "explanation": "Lệnh tiếp theo đòi 80 word (640 byte), đẩy htop + 640 lên 0x7F8000100720 vượt quá stop tại 0x7F8000100688 thiếu hụt 19 word. Chỉ riêng tiến trình này tạm dừng cục bộ và mở vùng To-Space 377 word (3.016 byte) mà không tạo độ trễ STW lên tiến trình khác.",
+      "code": "htop + 640 B (0x...0720) > stop (0x...0688) -> Alloc ToSpace 377w",
+      "status": "WARN",
+      "statusLabel": "Thiếu 19 word (152 B) -> Minor GC",
+      "heapStart": "0x7F8000100000",
+      "hend": "0x7F8000100748",
+      "htop": "0x7F80001004A0",
+      "stop": "0x7F8000100688",
+      "htopWords": 148,
+      "stackWords": 24,
+      "totalWords": 233,
+      "freeWords": 61,
+      "oldWords": 0,
+      "liveWords": 28,
+      "deadWords": 120,
+      "toSpaceWords": 377,
+      "toSpaceAddr": "0x7F8000200000",
+      "needWords": 80,
+      "regs": [
+        {
+          "name": "htop (Heap)",
+          "val": "0x7F80001004A0",
+          "note": "148 word (1184 B) đã cấp phát"
+        },
+        {
+          "name": "stop (Stack)",
+          "val": "0x7F8000100688",
+          "note": "24 word (192 B) stack frame"
+        },
+        {
+          "name": "Vùng trống",
+          "val": "61 word (488 B)",
+          "note": "Cần 80w nhưng chỉ còn 61w (thiếu 19w)"
+        },
+        {
+          "name": "Old Heap",
+          "val": "0 word (0 B)",
+          "note": "minor_gcs = 0 / fullsweep_after = 65.535"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "4. Cheney Copy: Chỉ chép 28 word sống",
+      "explanation": "Thuật toán Cheney quét con trỏ gốc từ Stack y(0..N) và chỉ sao chép 28 word (224 byte) dữ liệu sống sang To-Space tại 0x7F8000200000. Toàn bộ 120 word (960 byte) rác bị bỏ mặc không cần đụng tới, giảm chi phí GC tỷ lệ với dữ liệu sống.",
+      "code": "Cheney copy(28w = 224 B) -> 0x7F8000200000; bỏ qua 120w (960 B) rác",
+      "status": "OK",
+      "statusLabel": "Chép 224 B sống / bỏ 960 B rác",
+      "heapStart": "0x7F8000200000",
+      "hend": "0x7F8000200BC8",
+      "htop": "0x7F80002000E0",
+      "stop": "0x7F8000200B08",
+      "htopWords": 28,
+      "stackWords": 24,
+      "totalWords": 377,
+      "freeWords": 325,
+      "oldWords": 0,
+      "liveWords": 28,
+      "deadWords": 0,
+      "toSpaceWords": 377,
+      "toSpaceAddr": "0x7F8000200000",
+      "regs": [
+        {
+          "name": "To-Space htop",
+          "val": "0x7F80002000E0",
+          "note": "Chỉ còn 28w sống (224 B) sau nén"
+        },
+        {
+          "name": "To-Space stop",
+          "val": "0x7F8000200B08",
+          "note": "24w stack (192 B) chép sang đáy mới"
+        },
+        {
+          "name": "Vùng trống mới",
+          "val": "325 word (2.600 B)",
+          "note": "Đủ cấp phát tiếp 80w yêu cầu"
+        },
+        {
+          "name": "Rác đã thu hồi",
+          "val": "120 word (960 B)",
+          "note": "Chi phí quét rác = 0 (không chạm vào)"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "5. Giải phóng From-Space & Thăng hạng Old Heap",
+      "explanation": "Khối 233 word cũ được trả lại bộ cấp phát trong O(1), rồi tới lần Minor GC kế tiếp, 28 word sống sót lâu được thăng hạng sang Old Heap (0x7F8000300000). Dữ liệu trong Old Heap không bị quét lại ở các lần Minor GC sau cho tới ngưỡng fullsweep_after = 65.535.",
+      "code": "free(FromSpace 1864 B); promote(28w -> OldHeap 0x7F8000300000)",
+      "status": "OK",
+      "statusLabel": "Thăng hạng Old Heap (224 B)",
+      "heapStart": "0x7F8000200000",
+      "hend": "0x7F8000200BC8",
+      "htop": "0x7F8000200280",
+      "stop": "0x7F8000200B48",
+      "htopWords": 80,
+      "stackWords": 16,
+      "totalWords": 377,
+      "freeWords": 281,
+      "oldWords": 28,
+      "liveWords": 80,
+      "deadWords": 0,
+      "toSpaceWords": 0,
+      "oldHeapAddr": "0x7F8000300000",
+      "regs": [
+        {
+          "name": "Young htop",
+          "val": "0x7F8000200280",
+          "note": "80w mới (640 B) trên Young Heap 377w"
+        },
+        {
+          "name": "Young stop",
+          "val": "0x7F8000200B48",
+          "note": "16w stack (128 B); còn 281w trống"
+        },
+        {
+          "name": "Old Heap",
+          "val": "0x7F8000300000",
+          "note": "Giữ 28w (224 B) sống sót qua Minor GC"
+        },
+        {
+          "name": "STW Global Pause",
+          "val": "0.00 ms",
+          "note": "Mọi actor khác chạy liên tục không gián đoạn"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderShell() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const st = steps[state.stepIdx];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepExplain").textContent = st.explanation;
+  document.getElementById("stepCode").textContent = st.code || "";
+
+  renderLabSpecific(mode, st, steps);
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  const steps = currentSteps();
+  if (state.stepIdx < steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < currentSteps().length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+
+
+function renderLabSpecific(mode, st) {
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.id === "short-lived" ? "ok" : "warn");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = st.statusLabel;
+  stBadge.className = "badge " + (st.status === "WARN" ? "warn" : (st.status === "ERR" ? "err" : "ok"));
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  const svg = document.getElementById("diagram");
+  let out = "";
+
+  // Header strip
+  out += `<rect x="10" y="10" width="460" height="34" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="20" y="31" font-size="11.5" font-weight="700" fill="var(--text)">KHỐI BỘ NHỚ TIẾN TRÌNH (64-BIT)</text>`;
+  const hdrRight = st.freedAll ? "ĐÃ TRẢ ERTS (0 B)" : `${st.totalWords}w (${st.totalWords * 8} B)`;
+  out += `<text x="460" y="31" font-size="11" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--accent)">${escHtml(hdrRight)}</text>`;
+
+  // Left box: Young Heap + Stack
+  out += `<rect x="10" y="52" width="254" height="278" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<rect x="18" y="60" width="238" height="26" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>`;
+  out += `<text x="137" y="77" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--text)">PCB &lt;0.142.0&gt; • YOUNG HEAP &amp; STACK</text>`;
+
+  if (st.freedAll) {
+    out += `<rect x="22" y="96" width="230" height="222" rx="7" fill="var(--ok-bg)" stroke="var(--ok)" stroke-dasharray="5 4"/>`;
+    out += `<text x="137" y="192" font-size="12.5" font-weight="700" text-anchor="middle" fill="var(--ok)">THU HỒI NGUYÊN KHỐI O(1)</text>`;
+    out += `<text x="137" y="214" font-size="10.5" text-anchor="middle" fill="var(--text)">1.864 B trả về bộ cấp phát</text>`;
+    out += `<text x="137" y="234" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--ok)">0 lần GC • 0 byte copy</text>`;
+  } else {
+    out += `<text x="24" y="103" font-size="9.5" font-family="var(--font-mono)" fill="var(--muted)">heap_start: ${escHtml(st.heapStart)}</text>`;
+    out += `<text x="24" y="321" font-size="9.5" font-family="var(--font-mono)" fill="var(--muted)">hend: ${escHtml(st.hend)}</text>`;
+
+    const barX = 24, barY = 110, barW = 226, barH = 196;
+    out += `<rect x="${barX}" y="${barY}" width="${barW}" height="${barH}" rx="6" fill="var(--bg)" stroke="var(--border)"/>`;
+
+    const tot = Math.max(1, st.totalWords);
+    const heapH = st.htopWords > 0 ? Math.max(28, Math.round((st.htopWords / tot) * barH)) : 0;
+    const stackH = st.stackWords > 0 ? Math.max(22, Math.round((st.stackWords / tot) * barH)) : 0;
+
+    if (heapH > 0) {
+      let liveH = 0;
+      let deadH = heapH;
+      if (st.liveWords > 0 && st.deadWords > 0) {
+        liveH = Math.max(16, Math.round((st.liveWords / st.htopWords) * heapH));
+        deadH = Math.max(14, heapH - liveH);
+      } else if (st.liveWords > 0) {
+        liveH = heapH;
+        deadH = 0;
+      }
+      let curY = barY;
+      if (liveH > 0) {
+        out += `<rect x="${barX}" y="${curY}" width="${barW}" height="${liveH}" rx="4" fill="var(--ok-bg)" stroke="var(--ok)"/>`;
+        out += `<text x="${barX + 8}" y="${curY + Math.min(18, liveH - 5)}" font-size="10" font-weight="700" fill="var(--ok)">Dữ liệu sống: ${st.liveWords}w (${st.liveWords * 8} B)</text>`;
+        curY += liveH;
+      }
+      if (deadH > 0) {
+        out += `<rect x="${barX}" y="${curY}" width="${barW}" height="${deadH}" rx="4" fill="var(--surface-alt)" stroke="var(--muted)" stroke-dasharray="3 2"/>`;
+        out += `<text x="${barX + 8}" y="${curY + Math.min(18, deadH - 5)}" font-size="10" font-weight="600" fill="var(--muted)">Rác tạm: ${st.deadWords}w (${st.deadWords * 8} B)</text>`;
+      }
+    }
+
+    // Need overflow warning in Step 3
+    if (st.needWords) {
+      const ovY = barY + heapH + 2;
+      const ovH = Math.max(24, Math.min(32, (barY + barH - stackH) - ovY - 16));
+      out += `<rect x="${barX + 6}" y="${ovY}" width="${barW - 12}" height="${ovH}" rx="4" fill="var(--err-bg)" stroke="var(--err)" stroke-dasharray="4 2"/>`;
+      out += `<text x="${barX + barW / 2}" y="${ovY + Math.round(ovH / 2) + 3}" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--err)">Đòi +${st.needWords}w &gt; còn ${st.freeWords}w (Tràn -19w!)</text>`;
+    }
+
+    // Stack block at bottom
+    if (stackH > 0) {
+      const stY = barY + barH - stackH;
+      out += `<rect x="${barX}" y="${stY}" width="${barW}" height="${stackH}" rx="4" fill="var(--info-bg)" stroke="var(--info)"/>`;
+      out += `<text x="${barX + 8}" y="${stY + Math.min(16, stackH - 4)}" font-size="10" font-weight="700" fill="var(--info)">Stack ↑: ${st.stackWords}w (${st.stackWords * 8} B)</text>`;
+    }
+
+    // htop & stop marker lines
+    const htopY = barY + heapH;
+    const stopY = barY + barH - stackH;
+    out += `<line x1="${barX - 4}" y1="${htopY}" x2="${barX + barW + 4}" y2="${htopY}" stroke="var(--accent)" stroke-width="2"/>`;
+    const htopTextY = st.needWords ? Math.max(barY + 12, htopY - 5) : ((stopY - htopY < 26) ? Math.max(barY + 12, htopY - 4) : htopY + 13);
+    out += `<text x="${barX + 6}" y="${htopTextY}" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--accent)">▼ htop (${st.htopWords}w)</text>`;
+
+    out += `<line x1="${barX - 4}" y1="${stopY}" x2="${barX + barW + 4}" y2="${stopY}" stroke="var(--info)" stroke-width="2"/>`;
+    const stopTextY = (stopY - htopY < 26) ? Math.min(barY + barH - 4, stopY + 12) : stopY - 5;
+    out += `<text x="${barX + barW - 6}" y="${stopTextY}" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--info)">▲ stop (dư ${st.freeWords}w)</text>`;
+  }
+
+  // Right top card: To-Space Cheney Copy
+  out += `<rect x="274" y="52" width="196" height="134" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="372" y="72" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--muted)">TO-SPACE (CHENEY COPY)</text>`;
+  if (st.toSpaceWords > 0) {
+    out += `<rect x="284" y="82" width="176" height="92" rx="7" fill="var(--ok-bg)" stroke="var(--ok)"/>`;
+    out += `<text x="372" y="102" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${escHtml(st.toSpaceAddr || "0x7F8000200000")}</text>`;
+    out += `<text x="372" y="122" font-size="11.5" font-weight="700" text-anchor="middle" fill="var(--ok)">${st.toSpaceWords}w (${st.toSpaceWords * 8} B)</text>`;
+    const msg = st.step === 3 ? "Cấp vùng bán không gian mới" : "Chỉ chép 28w (224 B) sống";
+    out += `<text x="372" y="142" font-size="10" font-weight="600" text-anchor="middle" fill="var(--text)">${msg}</text>`;
+    const msg2 = st.step === 4 ? "Bỏ qua 120w (960 B) rác!" : "Quét con trỏ gốc từ Stack";
+    out += `<text x="372" y="160" font-size="9.5" text-anchor="middle" fill="var(--muted)">${msg2}</text>`;
+  } else {
+    out += `<rect x="284" y="82" width="176" height="92" rx="7" fill="var(--bg)" stroke="var(--border)" stroke-dasharray="4 3"/>`;
+    out += `<text x="372" y="124" font-size="11" font-weight="600" text-anchor="middle" fill="var(--muted)">Không dùng To-Space</text>`;
+    out += `<text x="372" y="144" font-size="10" text-anchor="middle" fill="var(--muted)">${mode.id === "short-lived" ? "0 chu kỳ Cheney GC" : (st.step === 5 ? "Đã thay thế From-Space" : "Chưa chạm ngưỡng GC")}</text>`;
+  }
+
+  // Right bottom card: Old Heap & STW
+  out += `<rect x="274" y="196" width="196" height="134" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="372" y="216" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--muted)">OLD HEAP &amp; CÁCH LY GC</text>`;
+  if (st.oldWords > 0) {
+    out += `<rect x="284" y="226" width="176" height="52" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>`;
+    out += `<text x="372" y="246" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--accent)">${escHtml(st.oldHeapAddr)} • ${st.oldWords}w</text>`;
+    out += `<text x="372" y="264" font-size="9.5" text-anchor="middle" fill="var(--text)">Thăng hạng sau Minor GC (224 B)</text>`;
+  } else {
+    out += `<rect x="284" y="226" width="176" height="52" rx="7" fill="var(--bg)" stroke="var(--border)" stroke-dasharray="4 3"/>`;
+    out += `<text x="372" y="256" font-size="10.5" font-weight="600" text-anchor="middle" fill="var(--muted)">Old Heap: 0 word (0 B)</text>`;
+  }
+  out += `<rect x="284" y="286" width="176" height="32" rx="6" fill="var(--ok-bg)" stroke="var(--ok)"/>`;
+  out += `<text x="372" y="306" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--ok)">Global STW Pause: 0.00 ms</text>`;
+
+  svg.innerHTML = out;
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = st.regs.map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.name)}</strong></td><td class="mono">${escHtml(r.val)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

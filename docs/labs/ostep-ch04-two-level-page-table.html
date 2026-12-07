@@ -1,0 +1,1448 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bảng Trang 2 Cấp: Cắt Bit 14-bit & Truy Vết Địa Chỉ 0x3F80</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.81rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-family: var(--font-mono);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-mono { font-family: var(--font-mono); }
+.svg-sans { font-family: var(--font-sans); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 42%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">OSTEP CH.04 · VIRTUAL MEMORY · 2-LEVEL PAGE TABLE LAB</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+  <div class="mode-note">
+    <span class="mode-badge" id="mode-badge"></span>
+    <span id="mode-note-text"></span>
+  </div>
+
+  <section class="stage-card" aria-label="Mô phỏng tương tác">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+    </div>
+
+    <svg id="diagram" class="diagram" viewBox="0 0 540 360" role="img" aria-label="Sơ đồ trạng thái kỹ thuật"></svg>
+
+    <div class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box" aria-live="polite"></div>
+
+    <div class="pills-grid" id="pills-grid"></div>
+
+    <table class="state-table" aria-label="Bảng thông số trạng thái">
+      <tbody id="state-table"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Bảng Trang 2 Cấp: Cắt Bit 14-bit & Truy Vết Địa Chỉ 0x3F80",
+  "subtitle": "Giải phẫu phân tách PDIndex | PTIndex | Offset (16 KB VA, trang 64 B, PTE 4 B), truy vết PDE → PTE → 0x0DC0 và mức tiết kiệm 81.25% RAM.",
+  "computed": {
+    "vaBits": 14,
+    "pageSize": 64,
+    "pteSize": 4,
+    "entriesPerPage": 16,
+    "pdbrPfn": 90,
+    "pdbrHex": "0x1680",
+    "pt0Pfn": 100,
+    "pt0Hex": "0x1900",
+    "pt15Pfn": 101,
+    "pt15Hex": "0x1940",
+    "dataPfn254": 55,
+    "dataHex254": "0x0DC0",
+    "linearPages": 16,
+    "linearBytes": 1024,
+    "twoLevelPages": 3,
+    "twoLevelBytes": 192,
+    "savedBytes": 832,
+    "savedPct": "81.25%",
+    "pdSummary": [
+      {
+        "idx": "0",
+        "vpnRange": "0..15",
+        "valid": 1,
+        "pfn": "100",
+        "region": "Code(0,1) + Heap(4,5)"
+      },
+      {
+        "idx": "1..14",
+        "vpnRange": "16..239",
+        "valid": 0,
+        "pfn": "—",
+        "region": "Trống (0 byte RAM)"
+      },
+      {
+        "idx": "15",
+        "vpnRange": "240..255",
+        "valid": 1,
+        "pfn": "101",
+        "region": "Stack(254,255)"
+      }
+    ],
+    "pt15Sample": [
+      {
+        "idx": "0..13",
+        "vpn": "240..253",
+        "valid": 0,
+        "prot": "---",
+        "pfn": "—"
+      },
+      {
+        "idx": "14",
+        "vpn": "254",
+        "valid": 1,
+        "prot": "rw-",
+        "pfn": "55"
+      },
+      {
+        "idx": "15",
+        "vpn": "255",
+        "valid": 1,
+        "prot": "rw-",
+        "pfn": "45"
+      }
+    ]
+  },
+  "modes": [
+    {
+      "id": "walk_hit",
+      "label": "Tra cứu Hợp lệ VA = 0x3F80 (Stack VPN 254)",
+      "badge": "2-LEVEL WALK · 3 RAM ACCESSES",
+      "note": "Theo dõi đường đi từ PDBR (PFN 90) → PDE[15] (PT PFN 101) → PTE[14] (Data PFN 55) → PA 0x0DC0 khi TLB Miss."
+    },
+    {
+      "id": "walk_fault",
+      "label": "Bẫy Vùng Trống VA = 0x1040 & Nén 81.25% RAM",
+      "badge": "EARLY FAULT AT PDE · 192B VS 1024B",
+      "note": "Truy cập VPN 65 dừng ngay tại PDE[4].valid = 0 không tốn trang PT cấp 2, giúp bảng 2 cấp chỉ ngốn 3 trang thay vì 16 trang."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Tách bit 14-bit Địa chỉ Ảo thành PDIndex | PTIndex | Offset",
+      "explanation": "Địa chỉ ảo 14-bit được chia thành 4 bit PDIndex, 4 bit PTIndex và 6 bit Offset vì mỗi trang 64 byte chứa đúng 16 mục PTE 4-byte. Riêng 8 bit cao hợp thành chỉ số trang ảo VPN trong khoảng 0..255.",
+      "byMode": {
+        "walk_hit": {
+          "title": "Bước 1: Cắt bit VA = 0x3F80 (Stack VPN 254)",
+          "explanation": "Địa chỉ ảo 0x3F80 (1111 1110 000000b) có PDIndex = 15 (1111b), PTIndex = 14 (1110b) và Offset = 0. Phần VPN 8-bit gộp lại đúng bằng 254, ứng với trang đầu tiên của vùng Stack.",
+          "va": {
+            "vaHex": "0x3F80",
+            "vaDec": 16256,
+            "vpn": 254,
+            "pdIdx": 15,
+            "ptIdx": 14,
+            "offset": 0,
+            "offsetHex": "0x00",
+            "binSplit": "1111 1110 000000"
+          },
+          "phase": "bit_split",
+          "highlightPd": null,
+          "highlightPt": null,
+          "highlightData": false,
+          "fault": false,
+          "ramReads": "0 lần đọc RAM",
+          "pdeVal": "Chưa tra (PDBR = 0x1680)",
+          "pteVal": "Chưa tra",
+          "paOut": "Đang tách bit...",
+          "table": [
+            {
+              "k": "VA (Hex / Nhị phân 14b)",
+              "v": "0x3F80  (1111 1110 000000)"
+            },
+            {
+              "k": "PDIndex [13:10] (4 bit)",
+              "v": "15 (0xF, mask 0x3C00 >> 10)"
+            },
+            {
+              "k": "PTIndex [9:6] (4 bit)",
+              "v": "14 (0xE, mask 0x03C0 >> 6)"
+            },
+            {
+              "k": "Offset [5:0] (6 bit)",
+              "v": "0 (0x00, VPN = 254)"
+            }
+          ]
+        },
+        "walk_fault": {
+          "title": "Bước 1: Cắt bit VA = 0x1040 (Khoảng trống Heap–Stack)",
+          "explanation": "Địa chỉ ảo 0x1040 (0100 0001 000000b) rơi vào vùng chưa cấp phát giữa Heap và Stack với VPN = 65. Bốn bit cao cho PDIndex = 4, bốn bit tiếp cho PTIndex = 1 và Offset = 0.",
+          "va": {
+            "vaHex": "0x1040",
+            "vaDec": 4160,
+            "vpn": 65,
+            "pdIdx": 4,
+            "ptIdx": 1,
+            "offset": 0,
+            "offsetHex": "0x00",
+            "binSplit": "0100 0001 000000"
+          },
+          "phase": "bit_split",
+          "highlightPd": null,
+          "highlightPt": null,
+          "highlightData": false,
+          "fault": false,
+          "ramReads": "0 lần đọc RAM",
+          "pdeVal": "Chưa tra (PDBR = 0x1680)",
+          "pteVal": "Chưa tra",
+          "paOut": "Đang tách bit...",
+          "table": [
+            {
+              "k": "VA (Hex / Nhị phân 14b)",
+              "v": "0x1040  (0100 0001 000000)"
+            },
+            {
+              "k": "PDIndex [13:10] (4 bit)",
+              "v": "4 (0x4, thuộc vùng trống 1..14)"
+            },
+            {
+              "k": "PTIndex [9:6] (4 bit)",
+              "v": "1 (0x1)"
+            },
+            {
+              "k": "Offset [5:0] (6 bit)",
+              "v": "0 (0x00, VPN = 65)"
+            }
+          ]
+        }
+      },
+      "va": {
+        "vaHex": "0x3F80",
+        "vaDec": 16256,
+        "vpn": 254,
+        "pdIdx": 15,
+        "ptIdx": 14,
+        "offset": 0,
+        "offsetHex": "0x00",
+        "binSplit": "1111 1110 000000"
+      },
+      "phase": "bit_split",
+      "highlightPd": null,
+      "highlightPt": null,
+      "highlightData": false,
+      "fault": false,
+      "ramReads": "0 lần đọc RAM",
+      "pdeVal": "Chưa tra (PDBR = 0x1680)",
+      "pteVal": "Chưa tra",
+      "paOut": "Đang tách bit...",
+      "table": [
+        {
+          "k": "VA (Hex / Nhị phân 14b)",
+          "v": "0x3F80  (1111 1110 000000)"
+        },
+        {
+          "k": "PDIndex [13:10] (4 bit)",
+          "v": "15 (0xF, mask 0x3C00 >> 10)"
+        },
+        {
+          "k": "PTIndex [9:6] (4 bit)",
+          "v": "14 (0xE, mask 0x03C0 >> 6)"
+        },
+        {
+          "k": "Offset [5:0] (6 bit)",
+          "v": "0 (0x00, VPN = 254)"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Truy xuất Page Directory (Cấp 1) qua Thanh ghi PDBR",
+      "explanation": "Phần cứng lấy địa chỉ gốc Page Directory từ PDBR (PFN 90 = 0x1680) cộng với PDIndex nhân 4 byte kích thước PDE. Đây là lượt đọc RAM đầu tiên của quy trình Page Walk sau khi trượt TLB.",
+      "byMode": {
+        "walk_hit": {
+          "title": "Bước 2: Đọc PDE[15] tại 0x16BC → Trỏ tới PT PFN 101",
+          "explanation": "MMU tính PDEAddr = 0x1680 + (15 * 4) = 0x16BC để nạp mục PDE[15]. Kết quả thấy valid = 1 và PDE.PFN = 101 (0x65), tức bảng trang cấp 2 đang nằm tại khung 101 chứ chưa phải dữ liệu.",
+          "va": {
+            "vaHex": "0x3F80",
+            "vaDec": 16256,
+            "vpn": 254,
+            "pdIdx": 15,
+            "ptIdx": 14,
+            "offset": 0,
+            "offsetHex": "0x00",
+            "binSplit": "1111 1110 000000"
+          },
+          "phase": "pde_lookup",
+          "highlightPd": "15",
+          "highlightPt": null,
+          "highlightData": false,
+          "fault": false,
+          "ramReads": "1 lần đọc RAM (PDE)",
+          "pdeVal": "valid=1 | PT_PFN=101 (0x1940)",
+          "pteVal": "Chờ bước 3",
+          "paOut": "PDE trỏ tới PT PFN 101",
+          "table": [
+            {
+              "k": "Thanh ghi PDBR (PFN 90)",
+              "v": "0x1680 (90 << 6)"
+            },
+            {
+              "k": "Công thức PDEAddr",
+              "v": "0x1680 + (15 * 4) = 0x16BC"
+            },
+            {
+              "k": "Nội dung PDE[15]",
+              "v": "valid = 1 | PFN = 101 (0x65)"
+            },
+            {
+              "k": "Địa chỉ gốc PT cấp 2",
+              "v": "(101 << 6) = 0x1940"
+            }
+          ]
+        },
+        "walk_fault": {
+          "title": "Bước 2: Đọc PDE[4] tại 0x1690 → Phát hiện valid = 0",
+          "explanation": "MMU tính PDEAddr = 0x1680 + (4 * 4) = 0x1690 để đọc mục PDE[4] trong Page Directory. Mục này có valid = 0 vì toàn bộ trang PT cho PDIndex 1..14 không hề được cấp phát trong RAM.",
+          "va": {
+            "vaHex": "0x1040",
+            "vaDec": 4160,
+            "vpn": 65,
+            "pdIdx": 4,
+            "ptIdx": 1,
+            "offset": 0,
+            "offsetHex": "0x00",
+            "binSplit": "0100 0001 000000"
+          },
+          "phase": "pde_lookup",
+          "highlightPd": "1..14",
+          "highlightPt": null,
+          "highlightData": false,
+          "fault": true,
+          "ramReads": "1 lần đọc RAM (PDE)",
+          "pdeVal": "valid=0 | PT_PFN=NULL",
+          "pteVal": "Không tồn tại (Tiết kiệm 1 trang PT)",
+          "paOut": "DỪNG! Không có PT cấp 2",
+          "table": [
+            {
+              "k": "Thanh ghi PDBR (PFN 90)",
+              "v": "0x1680 (90 << 6)"
+            },
+            {
+              "k": "Công thức PDEAddr",
+              "v": "0x1680 + (4 * 4) = 0x1690"
+            },
+            {
+              "k": "Nội dung PDE[4]",
+              "v": "valid = 0 | PFN = — (Chưa cấp phát)"
+            },
+            {
+              "k": "Trang PT tiết kiệm",
+              "v": "14 trang (1..14) = 896 B không tồn tại"
+            }
+          ]
+        }
+      },
+      "va": {
+        "vaHex": "0x3F80",
+        "vaDec": 16256,
+        "vpn": 254,
+        "pdIdx": 15,
+        "ptIdx": 14,
+        "offset": 0,
+        "offsetHex": "0x00",
+        "binSplit": "1111 1110 000000"
+      },
+      "phase": "pde_lookup",
+      "highlightPd": "15",
+      "highlightPt": null,
+      "highlightData": false,
+      "fault": false,
+      "ramReads": "1 lần đọc RAM (PDE)",
+      "pdeVal": "valid=1 | PT_PFN=101 (0x1940)",
+      "pteVal": "Chờ bước 3",
+      "paOut": "PDE trỏ tới PT PFN 101",
+      "table": [
+        {
+          "k": "Thanh ghi PDBR (PFN 90)",
+          "v": "0x1680 (90 << 6)"
+        },
+        {
+          "k": "Công thức PDEAddr",
+          "v": "0x1680 + (15 * 4) = 0x16BC"
+        },
+        {
+          "k": "Nội dung PDE[15]",
+          "v": "valid = 1 | PFN = 101 (0x65)"
+        },
+        {
+          "k": "Địa chỉ gốc PT cấp 2",
+          "v": "(101 << 6) = 0x1940"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Nhảy sang Bảng Trang Cấp 2 hoặc Ngắt Sớm Khi PDE Không Hợp lệ",
+      "explanation": "Khi PDE hợp lệ, MMU dịch trái PT_PFN thêm 6 bit để ra địa chỉ nền bảng trang cấp 2 rồi cộng PTIndex * 4. Ngược lại, nếu PDE.valid == 0 thì CPU dừng ngay ở cấp 1 và phát ngoại lệ.",
+      "byMode": {
+        "walk_hit": {
+          "title": "Bước 3: Định vị PTE[14] tại 0x1978 trên Khung 101",
+          "explanation": "Từ PT_PFN = 101 (nền 0x1940), MMU cộng độ dời 14 * 4 = 56 byte (0x38) để trỏ đúng tới địa chỉ vật lý 0x1978. Đây là vị trí chứa PTE mô tả trang ảo VPN 254 trong RAM.",
+          "va": {
+            "vaHex": "0x3F80",
+            "vaDec": 16256,
+            "vpn": 254,
+            "pdIdx": 15,
+            "ptIdx": 14,
+            "offset": 0,
+            "offsetHex": "0x00",
+            "binSplit": "1111 1110 000000"
+          },
+          "phase": "pt_address",
+          "highlightPd": "15",
+          "highlightPt": "14",
+          "highlightData": false,
+          "fault": false,
+          "ramReads": "1 PDE + chuẩn bị PTE",
+          "pdeVal": "valid=1 | PT_PFN=101 (0x1940)",
+          "pteVal": "PTEAddr = 0x1978",
+          "paOut": "Đang truy xuất PTE[14]...",
+          "table": [
+            {
+              "k": "Địa chỉ nền PT[15]",
+              "v": "(101 << 6) = 0x1940"
+            },
+            {
+              "k": "Độ dời PTIndex * 4",
+              "v": "14 * 4 = 56 byte (0x38)"
+            },
+            {
+              "k": "Địa chỉ vật lý PTEAddr",
+              "v": "0x1940 + 0x38 = 0x1978"
+            },
+            {
+              "k": "Phạm vi VPN của trang PT này",
+              "v": "VPN 240..255 (16 trang Stack)"
+            }
+          ]
+        },
+        "walk_fault": {
+          "title": "Bước 3: Chặn Truy cập Ngay Tại Cấp 1 (0 Lần Đọc Cấp 2)",
+          "explanation": "Vì PDE[4].valid == 0, phần cứng tuyệt đối không tìm trang PT cấp 2 và cắt đứt bước đọc PTE thứ hai. Toàn bộ 14 trang bảng trang ở giữa (896 byte) được bỏ trống hoàn toàn mà không tốn RAM.",
+          "va": {
+            "vaHex": "0x1040",
+            "vaDec": 4160,
+            "vpn": 65,
+            "pdIdx": 4,
+            "ptIdx": 1,
+            "offset": 0,
+            "offsetHex": "0x00",
+            "binSplit": "0100 0001 000000"
+          },
+          "phase": "trap_early",
+          "highlightPd": "1..14",
+          "highlightPt": null,
+          "highlightData": false,
+          "fault": true,
+          "ramReads": "Dừng sau 1 lần đọc RAM",
+          "pdeVal": "valid=0 -> Chặn tức thì",
+          "pteVal": "Bỏ qua (Không tồn tại)",
+          "paOut": "TRAP: SEGMENTATION_FAULT",
+          "table": [
+            {
+              "k": "Trạng thái kiểm tra PDE[4]",
+              "v": "valid == 0 -> Vi phạm truy cập"
+            },
+            {
+              "k": "Số lần đọc RAM cấp 2",
+              "v": "0 (Tiết kiệm 1 chu kỳ tra RAM)"
+            },
+            {
+              "k": "Ngoại lệ phần cứng",
+              "v": "RaiseException(SEGMENTATION_FAULT)"
+            },
+            {
+              "k": "Lợi thế so với bảng tuyến tính",
+              "v": "Không cần lưu 224 mục PTE rỗng (VPN 16..239)"
+            }
+          ]
+        }
+      },
+      "va": {
+        "vaHex": "0x3F80",
+        "vaDec": 16256,
+        "vpn": 254,
+        "pdIdx": 15,
+        "ptIdx": 14,
+        "offset": 0,
+        "offsetHex": "0x00",
+        "binSplit": "1111 1110 000000"
+      },
+      "phase": "pt_address",
+      "highlightPd": "15",
+      "highlightPt": "14",
+      "highlightData": false,
+      "fault": false,
+      "ramReads": "1 PDE + chuẩn bị PTE",
+      "pdeVal": "valid=1 | PT_PFN=101 (0x1940)",
+      "pteVal": "PTEAddr = 0x1978",
+      "paOut": "Đang truy xuất PTE[14]...",
+      "table": [
+        {
+          "k": "Địa chỉ nền PT[15]",
+          "v": "(101 << 6) = 0x1940"
+        },
+        {
+          "k": "Độ dời PTIndex * 4",
+          "v": "14 * 4 = 56 byte (0x38)"
+        },
+        {
+          "k": "Địa chỉ vật lý PTEAddr",
+          "v": "0x1940 + 0x38 = 0x1978"
+        },
+        {
+          "k": "Phạm vi VPN của trang PT này",
+          "v": "VPN 240..255 (16 trang Stack)"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Đọc PTE Cấp 2 Kiểm Tra Quyền Bảo Vệ hoặc Xử Lý Trap",
+      "explanation": "Tại bảng trang cấp 2, phần cứng kiểm tra đồng thời bit valid và bit quyền prot (rw-) trước khi trích xuất Data PFN. Mọi vi phạm quyền đọc/ghi đều dừng trước khi chạm tới khung dữ liệu.",
+      "byMode": {
+        "walk_hit": {
+          "title": "Bước 4: Nạp PTE[14] tại 0x1978 → Data PFN = 55 (0x37)",
+          "explanation": "Lượt đọc RAM thứ hai trả về PTE[14] với valid = 1, prot = rw- và PFN = 55 (0x37). Khác với PDE trỏ tới bảng trang, PFN ở PTE cấp cuối trỏ trực tiếp tới khung RAM chứa dữ liệu Stack của tiến trình.",
+          "va": {
+            "vaHex": "0x3F80",
+            "vaDec": 16256,
+            "vpn": 254,
+            "pdIdx": 15,
+            "ptIdx": 14,
+            "offset": 0,
+            "offsetHex": "0x00",
+            "binSplit": "1111 1110 000000"
+          },
+          "phase": "pte_lookup",
+          "highlightPd": "15",
+          "highlightPt": "14",
+          "highlightData": false,
+          "fault": false,
+          "ramReads": "2 lần đọc RAM (PDE + PTE)",
+          "pdeVal": "valid=1 | PT_PFN=101",
+          "pteVal": "valid=1 | rw- | Data_PFN=55 (0x37)",
+          "paOut": "Data Frame nền = 0x0DC0",
+          "table": [
+            {
+              "k": "Đọc tại PTEAddr",
+              "v": "0x1978 (Lần đọc RAM #2)"
+            },
+            {
+              "k": "Bit Valid & Quyền prot",
+              "v": "valid = 1 | prot = rw- (Cho phép Đọc/Ghi)"
+            },
+            {
+              "k": "Data PFN (Khung vật lý)",
+              "v": "55 (thập lục phân 0x37)"
+            },
+            {
+              "k": "Địa chỉ nền khung dữ liệu",
+              "v": "(55 << 6) = 0x0DC0 (3520)"
+            }
+          ]
+        },
+        "walk_fault": {
+          "title": "Bước 4: Nhân HĐH Thu Hồi hoặc Hủy Tiến Trình Tại Handler",
+          "explanation": "Trình xử lý bẫy (Trap Handler) trong nhân nhận quyền điều khiển sau ngoại lệ SEGMENTATION_FAULT từ MMU. Vì VA 0x1040 nằm ngoài mọi vùng hợp lệ (Code, Heap, Stack), tiến trình vi phạm bị chấm dứt bằng SIGSEGV.",
+          "va": {
+            "vaHex": "0x1040",
+            "vaDec": 4160,
+            "vpn": 65,
+            "pdIdx": 4,
+            "ptIdx": 1,
+            "offset": 0,
+            "offsetHex": "0x00",
+            "binSplit": "0100 0001 000000"
+          },
+          "phase": "os_trap",
+          "highlightPd": "1..14",
+          "highlightPt": null,
+          "highlightData": false,
+          "fault": true,
+          "ramReads": "1 lần đọc RAM (Đứt ở PDE)",
+          "pdeVal": "valid=0 (VPN 65 chưa cấp)",
+          "pteVal": "N/A",
+          "paOut": "SIGSEGV (Hủy tiến trình an toàn)",
+          "table": [
+            {
+              "k": "Thành phần xử lý",
+              "v": "OS Trap Handler (Kernel Mode)"
+            },
+            {
+              "k": "Nguyên nhân gốc",
+              "v": "VA 0x1040 (VPN 65) nằm giữa Heap (0..5) & Stack (254..255)"
+            },
+            {
+              "k": "Tín hiệu gửi tiến trình",
+              "v": "SIGSEGV (Segmentation Fault)"
+            },
+            {
+              "k": "Số khung dữ liệu lộ/hỏng",
+              "v": "0 (Cách ly không gian địa chỉ tuyệt đối)"
+            }
+          ]
+        }
+      },
+      "va": {
+        "vaHex": "0x3F80",
+        "vaDec": 16256,
+        "vpn": 254,
+        "pdIdx": 15,
+        "ptIdx": 14,
+        "offset": 0,
+        "offsetHex": "0x00",
+        "binSplit": "1111 1110 000000"
+      },
+      "phase": "pte_lookup",
+      "highlightPd": "15",
+      "highlightPt": "14",
+      "highlightData": false,
+      "fault": false,
+      "ramReads": "2 lần đọc RAM (PDE + PTE)",
+      "pdeVal": "valid=1 | PT_PFN=101",
+      "pteVal": "valid=1 | rw- | Data_PFN=55 (0x37)",
+      "paOut": "Data Frame nền = 0x0DC0",
+      "table": [
+        {
+          "k": "Đọc tại PTEAddr",
+          "v": "0x1978 (Lần đọc RAM #2)"
+        },
+        {
+          "k": "Bit Valid & Quyền prot",
+          "v": "valid = 1 | prot = rw- (Cho phép Đọc/Ghi)"
+        },
+        {
+          "k": "Data PFN (Khung vật lý)",
+          "v": "55 (thập lục phân 0x37)"
+        },
+        {
+          "k": "Địa chỉ nền khung dữ liệu",
+          "v": "(55 << 6) = 0x0DC0 (3520)"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Ghép Địa Chỉ Vật Lý (PA) & Tổng Kết Đánh Đổi Thời Gian – Không Gian",
+      "explanation": "Dữ liệu vật lý được xác định bằng phép ghép (Data_PFN << 6) | Offset và truy cập ở lượt đọc RAM thứ 3. Thiết kế hai cấp đánh đổi thêm 1 lượt đọc RAM khi TLB Miss để cắt giảm hơn 80% dung lượng bảng trang thưa.",
+      "byMode": {
+        "walk_hit": {
+          "title": "Bước 5: Hợp nhất PA = (55 << 6) | 0 = 0x0DC0 & Truy cập RAM",
+          "explanation": "Phần cứng dịch trái Data_PFN 55 thêm 6 bit thành 0x0DC0 rồi OR với Offset = 0x00 để thu được địa chỉ vật lý 0x0DC0 (3520). Tổng chi phí cho một lần TLB Miss trên bảng 2 cấp là 2 lần đọc bảng trang cộng 1 lần đọc dữ liệu đích.",
+          "va": {
+            "vaHex": "0x3F80",
+            "vaDec": 16256,
+            "vpn": 254,
+            "pdIdx": 15,
+            "ptIdx": 14,
+            "offset": 0,
+            "offsetHex": "0x00",
+            "binSplit": "1111 1110 000000"
+          },
+          "phase": "pa_access",
+          "highlightPd": "15",
+          "highlightPt": "14",
+          "highlightData": true,
+          "fault": false,
+          "ramReads": "3 lần đọc RAM (PDE + PTE + Data)",
+          "pdeVal": "PFN 101 (0x1940)",
+          "pteVal": "PFN 55 (0x0DC0)",
+          "paOut": "0x0DC0 (3520) [HOÀN TẤT]",
+          "table": [
+            {
+              "k": "Phép ghép Bit Địa chỉ Vật lý",
+              "v": "(55 << 6) | 0x00 = 0x0DC0 (3520)"
+            },
+            {
+              "k": "Tổng lượt truy cập RAM",
+              "v": "3 lần (1 PDE + 1 PTE + 1 Byte Stack)"
+            },
+            {
+              "k": "Bộ nhớ Bảng 2 cấp vs Tuyến tính",
+              "v": "3 trang (192 B) vs 16 trang (1024 B)"
+            },
+            {
+              "k": "Mức tiết kiệm RAM bảng trang",
+              "v": "Tiết kiệm 832 B (81.25%) cho không gian thưa"
+            }
+          ]
+        },
+        "walk_fault": {
+          "title": "Bước 5: So Sánh Chi Phí Bộ Nhớ — 192 B (2 Cấp) vs 1024 B (Tuyến Tính)",
+          "explanation": "Với chỉ 6 trang hợp lệ (Code 0..1, Heap 4..5, Stack 254..255), bảng tuyến tính vẫn phải cấp đủ 16 trang (1024 byte) liên tục. Bảng trang 2 cấp chỉ cấp đúng 3 trang rời rạc (192 byte), tiết kiệm 81.25% RAM dù không cần phân đoạn.",
+          "va": {
+            "vaHex": "0x1040",
+            "vaDec": 4160,
+            "vpn": 65,
+            "pdIdx": 4,
+            "ptIdx": 1,
+            "offset": 0,
+            "offsetHex": "0x00",
+            "binSplit": "0100 0001 000000"
+          },
+          "phase": "footprint_compare",
+          "highlightPd": "1..14",
+          "highlightPt": null,
+          "highlightData": false,
+          "fault": true,
+          "ramReads": "1 lần đọc (Trap tại PDE[4])",
+          "pdeVal": "Chỉ 2/16 PDE hợp lệ (PD[0], PD[15])",
+          "pteVal": "Chỉ 2/16 trang PT được cấp",
+          "paOut": "Tiết kiệm 832 B (81.25%)",
+          "table": [
+            {
+              "k": "Bảng Tuyến tính (Linear PT)",
+              "v": "256 PTE * 4B = 1024 B (16 trang liên tục)"
+            },
+            {
+              "k": "Bảng 2 Cấp (PD + PT0 + PT15)",
+              "v": "3 * 64B = 192 B (PFN 90, 100, 101 rời rạc)"
+            },
+            {
+              "k": "Dung lượng tiết kiệm được",
+              "v": "832 byte (81.25% — 13 trang PT không cấp)"
+            },
+            {
+              "k": "Đánh đổi cốt lõi",
+              "v": "Ít RAM hơn nhiều, nhưng TLB Miss tốn 2 bước đọc bảng"
+            }
+          ]
+        }
+      },
+      "va": {
+        "vaHex": "0x3F80",
+        "vaDec": 16256,
+        "vpn": 254,
+        "pdIdx": 15,
+        "ptIdx": 14,
+        "offset": 0,
+        "offsetHex": "0x00",
+        "binSplit": "1111 1110 000000"
+      },
+      "phase": "pa_access",
+      "highlightPd": "15",
+      "highlightPt": "14",
+      "highlightData": true,
+      "fault": false,
+      "ramReads": "3 lần đọc RAM (PDE + PTE + Data)",
+      "pdeVal": "PFN 101 (0x1940)",
+      "pteVal": "PFN 55 (0x0DC0)",
+      "paOut": "0x0DC0 (3520) [HOÀN TẤT]",
+      "table": [
+        {
+          "k": "Phép ghép Bit Địa chỉ Vật lý",
+          "v": "(55 << 6) | 0x00 = 0x0DC0 (3520)"
+        },
+        {
+          "k": "Tổng lượt truy cập RAM",
+          "v": "3 lần (1 PDE + 1 PTE + 1 Byte Stack)"
+        },
+        {
+          "k": "Bộ nhớ Bảng 2 cấp vs Tuyến tính",
+          "v": "3 trang (192 B) vs 16 trang (1024 B)"
+        },
+        {
+          "k": "Mức tiết kiệm RAM bảng trang",
+          "v": "Tiết kiệm 832 B (81.25%) cho không gian thưa"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  function notifyReady() {
+    if (window.parent && window.parent.postMessage) {
+      window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+    }
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var svgNode = document.getElementById("diagram");
+  var SVG_NS = svgNode.namespaceURI;
+
+  function el(tag, attrs, text) {
+    var n = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        n.setAttribute(k, String(attrs[k]));
+      });
+    }
+    if (text !== undefined && text !== null) {
+      n.textContent = String(text);
+    }
+    return n;
+  }
+
+  function clearSvg() {
+    while (svgNode.firstChild) svgNode.removeChild(svgNode.firstChild);
+  }
+
+  function addMarker(id, color) {
+    var defs = svgNode.querySelector("defs");
+    if (!defs) {
+      defs = el("defs");
+      svgNode.appendChild(defs);
+    }
+    var m = el("marker", {
+      id: id, viewBox: "0 0 10 10", refX: "8", refY: "5",
+      markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse"
+    });
+    m.appendChild(el("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+    defs.appendChild(m);
+  }
+
+  function getPills(mode, st) {
+    return [
+      { k: "Địa chỉ Ảo (VA)", v: st.va.vaHex + " (VPN " + st.va.vpn + ")" },
+      { k: "Tách Bit [PD|PT|Off]", v: st.va.pdIdx + " | " + st.va.ptIdx + " | " + st.va.offset },
+      { k: "Lượt đọc RAM", v: st.ramReads },
+      { k: "Kết quả / PA", v: st.paOut }
+    ];
+  }
+
+  function renderDiagram(mode, st) {
+    clearSvg();
+    addMarker("arr-accent", "var(--accent)");
+    addMarker("arr-blue", "var(--blue)");
+    addMarker("arr-ok", "var(--ok)");
+    addMarker("arr-danger", "var(--danger)");
+    addMarker("arr-muted", "var(--muted)");
+
+    var va = st.va;
+    var bits = va.binSplit.split(" ");
+    var pdBits = bits[0], ptBits = bits[1], offBits = bits[2];
+
+    // 1. Top Card: 14-bit Virtual Address Slicer
+    svgNode.appendChild(el("rect", {
+      x: 14, y: 12, width: 512, height: 68, rx: 8,
+      fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.2
+    }));
+    svgNode.appendChild(el("text", {
+      x: 24, y: 29, fill: "var(--muted)", "font-size": 10.5, "font-weight": 700, class: "svg-sans"
+    }, "ĐỊA CHỈ ẢO 14-BIT: " + va.vaHex + "  (VPN = " + va.vpn + ", Trang 64B, PTE 4B)"));
+
+    // PDIndex field
+    svgNode.appendChild(el("rect", {
+      x: 24, y: 37, width: 158, height: 35, rx: 6,
+      fill: "var(--accent-soft)", stroke: "var(--accent)", "stroke-width": 1.4
+    }));
+    svgNode.appendChild(el("text", {
+      x: 103, y: 51, "text-anchor": "middle", fill: "var(--accent)", "font-size": 10, "font-weight": 700, class: "svg-sans"
+    }, "PDIndex [13:10]"));
+    svgNode.appendChild(el("text", {
+      x: 103, y: 65, "text-anchor": "middle", fill: "var(--text)", "font-size": 11.5, "font-weight": 700, class: "svg-mono"
+    }, pdBits + "b = " + va.pdIdx));
+
+    // PTIndex field
+    svgNode.appendChild(el("rect", {
+      x: 190, y: 37, width: 158, height: 35, rx: 6,
+      fill: "var(--blue-soft)", stroke: "var(--blue)", "stroke-width": 1.4
+    }));
+    svgNode.appendChild(el("text", {
+      x: 269, y: 51, "text-anchor": "middle", fill: "var(--blue)", "font-size": 10, "font-weight": 700, class: "svg-sans"
+    }, "PTIndex [9:6]"));
+    svgNode.appendChild(el("text", {
+      x: 269, y: 65, "text-anchor": "middle", fill: "var(--text)", "font-size": 11.5, "font-weight": 700, class: "svg-mono"
+    }, ptBits + "b = " + va.ptIdx));
+
+    // Offset field
+    svgNode.appendChild(el("rect", {
+      x: 356, y: 37, width: 160, height: 35, rx: 6,
+      fill: "var(--ok-soft)", stroke: "var(--ok)", "stroke-width": 1.4
+    }));
+    svgNode.appendChild(el("text", {
+      x: 436, y: 51, "text-anchor": "middle", fill: "var(--ok)", "font-size": 10, "font-weight": 700, class: "svg-sans"
+    }, "Offset [5:0] (6 bit)"));
+    svgNode.appendChild(el("text", {
+      x: 436, y: 65, "text-anchor": "middle", fill: "var(--text)", "font-size": 11.5, "font-weight": 700, class: "svg-mono"
+    }, offBits + "b = " + va.offsetHex));
+
+    // 2. Middle 3 boxes
+    // Box 1: Page Directory
+    var pdActive = st.phase !== "bit_split";
+    svgNode.appendChild(el("rect", {
+      x: 14, y: 94, width: 154, height: 164, rx: 8,
+      fill: "var(--surface)", stroke: pdActive ? "var(--accent)" : "var(--border)", "stroke-width": pdActive ? 1.8 : 1.2
+    }));
+    svgNode.appendChild(el("text", {
+      x: 91, y: 112, "text-anchor": "middle", fill: "var(--text)", "font-size": 11, "font-weight": 700, class: "svg-sans"
+    }, "Page Directory (Cấp 1)"));
+    svgNode.appendChild(el("text", {
+      x: 91, y: 126, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.5, class: "svg-mono"
+    }, "PDBR: PFN 90 (0x1680)"));
+
+    var pdRows = LAB_DATA.computed.pdSummary;
+    pdRows.forEach(function (r, idx) {
+      var ry = 136 + idx * 38;
+      var isHi = st.highlightPd === r.idx;
+      var strokeC = isHi ? (st.fault ? "var(--danger)" : "var(--accent)") : "var(--border)";
+      var fillC = isHi ? (st.fault ? "var(--danger-soft)" : "var(--accent-soft)") : "var(--card)";
+      svgNode.appendChild(el("rect", {
+        x: 22, y: ry, width: 138, height: 32, rx: 5,
+        fill: fillC, stroke: strokeC, "stroke-width": isHi ? 1.6 : 1
+      }));
+      svgNode.appendChild(el("text", {
+        x: 28, y: ry + 13, fill: "var(--text)", "font-size": 9.5, "font-weight": 700, class: "svg-mono"
+      }, "PD[" + r.idx + "] V=" + r.valid + " PFN=" + r.pfn));
+      svgNode.appendChild(el("text", {
+        x: 28, y: ry + 26, fill: "var(--muted)", "font-size": 8.8, class: "svg-sans"
+      }, r.region));
+    });
+
+    // Arrow PD -> PT
+    var ptReady = st.phase === "pt_address" || st.phase === "pte_lookup" || st.phase === "pa_access";
+    var arr1Color = st.fault ? "var(--danger)" : (ptReady || st.phase === "pde_lookup" ? "var(--accent)" : "var(--muted)");
+    svgNode.appendChild(el("line", {
+      x1: 168, y1: 176, x2: 192, y2: 176,
+      stroke: arr1Color, "stroke-width": 2,
+      "stroke-dasharray": st.fault ? "4,3" : "none",
+      "marker-end": st.fault ? "url(#arr-danger)" : "url(#arr-accent)"
+    }));
+
+    // Box 2: Page Table Level 2
+    if (st.fault && st.phase !== "bit_split") {
+      svgNode.appendChild(el("rect", {
+        x: 194, y: 94, width: 154, height: 164, rx: 8,
+        fill: "var(--danger-soft)", stroke: "var(--danger)", "stroke-width": 1.6, "stroke-dasharray": "5,4"
+      }));
+      svgNode.appendChild(el("text", {
+        x: 271, y: 122, "text-anchor": "middle", fill: "var(--danger)", "font-size": 11, "font-weight": 700, class: "svg-sans"
+      }, "KHÔNG CÓ PT CẤP 2"));
+      svgNode.appendChild(el("text", {
+        x: 271, y: 146, "text-anchor": "middle", fill: "var(--text)", "font-size": 10, "font-weight": 700, class: "svg-mono"
+      }, "PDE[4].valid == 0"));
+      svgNode.appendChild(el("text", {
+        x: 271, y: 170, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.5, class: "svg-sans"
+      }, "Các trang PT 1..14"));
+      svgNode.appendChild(el("text", {
+        x: 271, y: 186, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.5, class: "svg-sans"
+      }, "không được cấp phát."));
+      svgNode.appendChild(el("text", {
+        x: 271, y: 214, "text-anchor": "middle", fill: "var(--ok)", "font-size": 10, "font-weight": 700, class: "svg-mono"
+      }, "Tiết kiệm 14 trang (896B)"));
+    } else {
+      var ptBorder = ptReady ? "var(--blue)" : "var(--border)";
+      svgNode.appendChild(el("rect", {
+        x: 194, y: 94, width: 154, height: 164, rx: 8,
+        fill: "var(--surface)", stroke: ptBorder, "stroke-width": ptReady ? 1.8 : 1.2
+      }));
+      svgNode.appendChild(el("text", {
+        x: 271, y: 112, "text-anchor": "middle", fill: "var(--text)", "font-size": 11, "font-weight": 700, class: "svg-sans"
+      }, "Page Table [15] (Cấp 2)"));
+      svgNode.appendChild(el("text", {
+        x: 271, y: 126, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.5, class: "svg-mono"
+      }, "PFN 101 (0x1940)"));
+
+      var ptRows = LAB_DATA.computed.pt15Sample;
+      ptRows.forEach(function (r, idx) {
+        var ry = 136 + idx * 38;
+        var isHi = st.highlightPt === r.idx;
+        svgNode.appendChild(el("rect", {
+          x: 202, y: ry, width: 138, height: 32, rx: 5,
+          fill: isHi ? "var(--blue-soft)" : "var(--card)",
+          stroke: isHi ? "var(--blue)" : "var(--border)", "stroke-width": isHi ? 1.6 : 1
+        }));
+        svgNode.appendChild(el("text", {
+          x: 208, y: ry + 13, fill: "var(--text)", "font-size": 9.5, "font-weight": 700, class: "svg-mono"
+        }, "PTE[" + r.idx + "] V=" + r.valid + " " + r.prot));
+        svgNode.appendChild(el("text", {
+          x: 208, y: ry + 26, fill: "var(--muted)", "font-size": 9, class: "svg-mono"
+        }, "VPN " + r.vpn + " -> PFN " + r.pfn));
+      });
+    }
+
+    // Arrow PT -> Physical Frame
+    var dataReady = st.phase === "pte_lookup" || st.phase === "pa_access";
+    var arr2Color = st.fault ? "var(--danger)" : (dataReady ? "var(--ok)" : "var(--muted)");
+    svgNode.appendChild(el("line", {
+      x1: 348, y1: 176, x2: 372, y2: 176,
+      stroke: arr2Color, "stroke-width": 2,
+      "stroke-dasharray": st.fault ? "4,3" : "none",
+      "marker-end": st.fault ? "url(#arr-danger)" : (dataReady ? "url(#arr-ok)" : "url(#arr-muted)")
+    }));
+
+    // Box 3: Physical Frame / Fault Result
+    var b3Stroke = st.fault ? "var(--danger)" : (st.highlightData ? "var(--ok)" : (dataReady ? "var(--blue)" : "var(--border)"));
+    var b3Fill = st.fault ? "var(--danger-soft)" : (st.highlightData ? "var(--ok-soft)" : "var(--surface)");
+    svgNode.appendChild(el("rect", {
+      x: 374, y: 94, width: 152, height: 164, rx: 8,
+      fill: b3Fill, stroke: b3Stroke, "stroke-width": (st.fault || st.highlightData) ? 1.8 : 1.2
+    }));
+    if (st.fault) {
+      svgNode.appendChild(el("text", {
+        x: 450, y: 120, "text-anchor": "middle", fill: "var(--danger)", "font-size": 11, "font-weight": 700, class: "svg-sans"
+      }, "NGOẠI LỆ PHẦN CỨNG"));
+      svgNode.appendChild(el("rect", {
+        x: 386, y: 140, width: 128, height: 48, rx: 6,
+        fill: "var(--card)", stroke: "var(--danger)", "stroke-width": 1.4
+      }));
+      svgNode.appendChild(el("text", {
+        x: 450, y: 161, "text-anchor": "middle", fill: "var(--danger)", "font-size": 10.5, "font-weight": 700, class: "svg-mono"
+      }, "SEG_FAULT"));
+      svgNode.appendChild(el("text", {
+        x: 450, y: 178, "text-anchor": "middle", fill: "var(--text)", "font-size": 9.5, class: "svg-mono"
+      }, "SIGSEGV (VPN 65)"));
+      svgNode.appendChild(el("text", {
+        x: 450, y: 214, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.5, class: "svg-sans"
+      }, "Dừng sau 1 lần đọc"));
+      svgNode.appendChild(el("text", {
+        x: 450, y: 230, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.5, class: "svg-sans"
+      }, "An toàn bộ nhớ!"));
+    } else {
+      svgNode.appendChild(el("text", {
+        x: 450, y: 112, "text-anchor": "middle", fill: "var(--text)", "font-size": 11, "font-weight": 700, class: "svg-sans"
+      }, "Khung Dữ Liệu RAM"));
+      svgNode.appendChild(el("text", {
+        x: 450, y: 126, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.5, class: "svg-mono"
+      }, dataReady ? "Data PFN 55 (0x0DC0)" : "Chờ giải mã PTE..."));
+      svgNode.appendChild(el("rect", {
+        x: 386, y: 144, width: 128, height: 56, rx: 6,
+        fill: "var(--card)", stroke: st.highlightData ? "var(--ok)" : "var(--border)", "stroke-width": 1.3
+      }));
+      svgNode.appendChild(el("text", {
+        x: 450, y: 164, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.5, class: "svg-mono"
+      }, "(55 << 6) | 0x00"));
+      svgNode.appendChild(el("text", {
+        x: 450, y: 185, "text-anchor": "middle", fill: st.highlightData ? "var(--ok)" : "var(--text)", "font-size": 13, "font-weight": 700, class: "svg-mono"
+      }, st.highlightData ? "PA = 0x0DC0" : "Đang dịch..."));
+      svgNode.appendChild(el("text", {
+        x: 450, y: 222, "text-anchor": "middle", fill: "var(--text)", "font-size": 9.5, "font-weight": 600, class: "svg-sans"
+      }, st.ramReads));
+    }
+
+    // 3. Bottom Strip: Linear vs 2-Level Page Table RAM Footprint Comparison
+    svgNode.appendChild(el("rect", {
+      x: 14, y: 272, width: 512, height: 76, rx: 8,
+      fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.2
+    }));
+    svgNode.appendChild(el("text", {
+      x: 24, y: 290, fill: "var(--text)", "font-size": 10.5, "font-weight": 700, class: "svg-sans"
+    }, "SO SÁNH RAM BẢNG TRANG (Chỉ dùng 6/256 VPN: Code 0..1, Heap 4..5, Stack 254..255)"));
+
+    // Linear bar (16 pages = 1024B -> full bar width 310)
+    svgNode.appendChild(el("text", {
+      x: 24, y: 312, fill: "var(--muted)", "font-size": 10, "font-weight": 600, class: "svg-sans"
+    }, "Tuyến tính:"));
+    svgNode.appendChild(el("rect", {
+      x: 100, y: 300, width: 280, height: 15, rx: 4,
+      fill: "var(--warn-soft)", stroke: "var(--warn)", "stroke-width": 1
+    }));
+    svgNode.appendChild(el("text", {
+      x: 388, y: 312, fill: "var(--warn)", "font-size": 10, "font-weight": 700, class: "svg-mono"
+    }, "16 trang = 1024 B"));
+
+    // 2-level bar (3 pages = 192B -> 3/16 * 280 = 52.5)
+    svgNode.appendChild(el("text", {
+      x: 24, y: 334, fill: "var(--muted)", "font-size": 10, "font-weight": 600, class: "svg-sans"
+    }, "2 Cấp:"));
+    svgNode.appendChild(el("rect", {
+      x: 100, y: 322, width: 53, height: 15, rx: 4,
+      fill: "var(--ok-soft)", stroke: "var(--ok)", "stroke-width": 1.3
+    }));
+    svgNode.appendChild(el("text", {
+      x: 162, y: 334, fill: "var(--ok)", "font-size": 10, "font-weight": 700, class: "svg-mono"
+    }, "3 trang = 192 B (Tiết kiệm 81.25% = 832 B)"));
+  }
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = LAB_DATA.steps;
+    var baseStep = steps[state.stepIdx];
+    var st = (baseStep.byMode && baseStep.byMode[mode.id]) ? baseStep.byMode[mode.id] : baseStep;
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note-text").textContent = mode.note;
+    document.getElementById("step-heading").textContent = st.title || baseStep.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation || baseStep.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    getPills(mode, st).forEach(function (item) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = item.k;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = item.v;
+      p.appendChild(pk); p.appendChild(pv);
+      pills.appendChild(p);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    (st.table || []).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YJIT Lazy Basic Block Versioning (LBBV) &amp; Side-Exit</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 10px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">CRUBY 3.4 JIT · YJIT LBBV LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 330" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Cấu trúc / Địa chỉ</th><th>Phép tính / Điều kiện</th><th>Giá trị / Kết quả</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "YJIT Lazy Basic Block Versioning (LBBV) & Side-Exit",
+  "subtitle": "Theo dõi ngưỡng --yjit-call-threshold=30, biên dịch lười Basic Block theo kiểu dữ liệu và vá nhảy side-exit về YARV.",
+  "modes": [
+    {
+      "id": "hot_lbbv",
+      "label": "Đường nóng chuẩn (Fixnum + shape S2 → B0/B1)",
+      "note": "Khi đạt 30 lời gọi, YJIT chỉ biên dịch khối B0 với giả định kiểu thực tế, truyền ngữ cảnh sang B1 khi hit nhánh true và giữ stub lạnh cho nhánh false."
+    },
+    {
+      "id": "side_exit",
+      "label": "Sai kiểu Float / Monkey-Patch (Side-Exit về YARV)",
+      "note": "Khi guard shape/Fixnum thất bại hoặc Integer#+ bị monkey-patch (mất cờ BOP), YJIT thoát qua side-exit khôi phục đúng YARV PC."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1: Prism Parser → YARV Bytecode (ISeq)",
+      "explanation": "Mã nguồn Ruby được Prism (trình phân tích mặc định từ Ruby 3.4) biên dịch thành YARV InstructionSequence gồm các lệnh getinstancevariable, opt_plus và branchunless. Lúc khởi tạo, bộ đếm gọi hàm bằng 0 và bộ nhớ mã máy YJIT chưa tiêu tốn byte nào.",
+      "stage": "yarv_compile",
+      "calls": 0,
+      "threshold": 30,
+      "b0Compiled": false,
+      "b1Compiled": false,
+      "falseStubCompiled": false,
+      "sideExitActive": false,
+      "codeBytes": 0,
+      "yarvPc": "0x0000",
+      "table": [
+        [
+          "Parser mặc định (3.4)",
+          "Prism C Parser -> AST -> ISeq",
+          "PC 0000..0014 (6 lệnh YARV)"
+        ],
+        [
+          "Lệnh nóng trong ISeq",
+          "getinstancevariable :@x | opt_plus",
+          "Kèm Inline Cache (shape_id, BOP)"
+        ],
+        [
+          "Bộ nhớ YJIT Code Cache",
+          "calls = 0 / 30",
+          "0 byte mã máy"
+        ]
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Bước 2: YARV Interpreter thực thi ấm (calls = 1..29)",
+      "explanation": "Trong 29 lần gọi đầu tiên dưới ngưỡng --yjit-call-threshold = 30, máy ảo ngăn xếp YARV tự giải mã từng bytecode và thu thập shape_id = S2 (0x0002). Nhờ trì hoãn JIT qua ngưỡng 30, các đoạn mã chỉ chạy một lần lúc boot ứng dụng không làm phình RAM.",
+      "stage": "yarv_interp",
+      "calls": 29,
+      "threshold": 30,
+      "b0Compiled": false,
+      "b1Compiled": false,
+      "falseStubCompiled": false,
+      "sideExitActive": false,
+      "codeBytes": 0,
+      "yarvPc": "0x0008",
+      "table": [
+        [
+          "Chế độ thực thi",
+          "YARV Stack Interpreter",
+          "calls = 29 (< 30)"
+        ],
+        [
+          "Inline Cache quan sát",
+          "self.shape_id == 0x0002 (S2)",
+          "BOP_INTEGER_PLUS == 1"
+        ],
+        [
+          "YJIT Code Cache",
+          "chưa kích hoạt biên dịch",
+          "0 byte (tránh boot bloat)"
+        ]
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Bước 3: Chạm ngưỡng 30 → Biên dịch lười Basic Block B0",
+      "explanation": "Tại lần gọi thứ 30, YJIT chỉ biên dịch khối cơ bản B0 dựa trên kiểu runtime đang có (shape_id == S2 và arg là Fixnum) thẳng ra mã máy x86-64/ARM64 không qua LLVM. Hai nhánh rẽ true và false ở cuối B0 chỉ đặt hai stub biên dịch lười tốn vài chục byte thay vì biên dịch cả hàm.",
+      "stage": "yjit_b0",
+      "calls": 30,
+      "threshold": 30,
+      "b0Compiled": true,
+      "b1Compiled": false,
+      "falseStubCompiled": false,
+      "sideExitActive": false,
+      "codeBytes": 88,
+      "yarvPc": "0x000b",
+      "table": [
+        [
+          "Basic Block B0 (64B)",
+          "guard shape==S2, test arg & 1",
+          "tải @x trực tiếp ở offset +0x10"
+        ],
+        [
+          "Nhánh rẽ true / false",
+          "2 Deferred Stubs (2 x 12B = 24B)",
+          "chưa sinh mã máy cho B1/B2"
+        ],
+        [
+          "Tổng Code Cache",
+          "64B (B0) + 24B (Stubs)",
+          "88 byte mã máy"
+        ]
+      ]
+    },
+    {
+      "step": 4,
+      "byMode": {
+        "hot_lbbv": {
+          "title": "Bước 4: Hit nhánh true → Stub biên dịch B1 với kiểu kế thừa",
+          "explanation": "Khi luồng chạy thực sự đi qua nhánh true lần đầu, Stub gọi YJIT biên dịch B1 và vá lệnh nhảy tại chỗ để các lần sau chạy thẳng sang B1. YJIT truyền tiếp ngữ cảnh {@x: Fixnum, arg: Fixnum} từ B0 nên B1 triệt tiêu hoàn toàn guard kiểm tra kiểu lặp lại.",
+          "stage": "yjit_b1",
+          "calls": 31,
+          "threshold": 30,
+          "b0Compiled": true,
+          "b1Compiled": true,
+          "falseStubCompiled": false,
+          "sideExitActive": false,
+          "codeBytes": 136,
+          "yarvPc": "0x000e",
+          "table": [
+            [
+              "Ngữ cảnh truyền B0 -> B1",
+              "{self: shape S2, @x: Fixnum, arg: Fixnum}",
+              "0 guard dư thừa trong B1"
+            ],
+            [
+              "Basic Block B1 (48B)",
+              "cộng Fixnum trực tiếp trên thanh ghi",
+              "vá jmp B0 -> B1 trực tiếp"
+            ],
+            [
+              "Nhánh lạnh false [Stub]",
+              "chưa từng được chạm (cold branch)",
+              "0 byte B2 -> tiết kiệm RAM"
+            ]
+          ]
+        },
+        "side_exit": {
+          "title": "Bước 4: Thất bại Guard / Hủy BOP → Kích hoạt Side-Exit",
+          "explanation": "Nếu arg truyền vào là Float (bit 0 == 0) hoặc monkey-patch mở lại Integer#+ làm mất cờ BOP, guard của B0 thất bại hoặc điểm vá invalidation nhảy sang exit stub. Side-exit ghi lại các giá trị thanh ghi lên VM Stack rồi trả quyền điều khiển về đúng PC của YARV.",
+          "stage": "side_exit",
+          "calls": 31,
+          "threshold": 30,
+          "b0Compiled": true,
+          "b1Compiled": false,
+          "falseStubCompiled": false,
+          "sideExitActive": true,
+          "codeBytes": 88,
+          "yarvPc": "0x0005",
+          "table": [
+            [
+              "Nguyên nhân thoát",
+              "test rsi, 1 == 0 (Float) hoặc BOP=0",
+              "Guard B0 thất bại / Invalidation"
+            ],
+            [
+              "Exit Stub",
+              "lưu thanh ghi về VM Stack (CFP->sp)",
+              "nhảy side-exit về YARV PC 0x0005"
+            ],
+            [
+              "Trạng thái B0",
+              "giữ nguyên nhánh hợp lệ hoặc vá lại",
+              "Không sai lệch ngữ nghĩa Ruby"
+            ]
+          ]
+        }
+      },
+      "title": "Bước 4: Hit nhánh true → Stub biên dịch B1 với kiểu kế thừa",
+      "explanation": "Khi luồng chạy thực sự đi qua nhánh true lần đầu, Stub gọi YJIT biên dịch B1 và vá lệnh nhảy tại chỗ để các lần sau chạy thẳng sang B1. YJIT truyền tiếp ngữ cảnh {@x: Fixnum, arg: Fixnum} từ B0 nên B1 triệt tiêu hoàn toàn guard kiểm tra kiểu lặp lại."
+    },
+    {
+      "step": 5,
+      "byMode": {
+        "hot_lbbv": {
+          "title": "Bước 5: Vòng lặp nóng chạy thuần mã máy (0 Inline Check thừa)",
+          "explanation": "Từ lần gọi 32 trở đi, luồng thực thi chạy xuyên B0 → B1 ở tốc độ mã máy bản địa mà không cần quay lại YARV hay kiểm tra kiểu giữa các khối. Nhánh lạnh false vẫn giữ nguyên dạng Stub chưa biên dịch, giúp cân bằng tối đa giữa tốc độ CPU và dung lượng RAM.",
+          "stage": "steady_yjit",
+          "calls": 1000,
+          "threshold": 30,
+          "b0Compiled": true,
+          "b1Compiled": true,
+          "falseStubCompiled": false,
+          "sideExitActive": false,
+          "codeBytes": 136,
+          "yarvPc": "native",
+          "table": [
+            [
+              "Thông lượng đường nóng",
+              "calls = 1000 (B0 -> B1 native)",
+              "~100% thời gian trong YJIT"
+            ],
+            [
+              "Tiết kiệm Code Memory",
+              "nhánh false giữ [Stub]",
+              "Không biên dịch nhánh chết"
+            ],
+            [
+              "Inline Guards trong B1",
+              "đã chứng minh từ B0 (LBBV)",
+              "0 lệnh kiểm tra kiểu thừa"
+            ]
+          ]
+        },
+        "side_exit": {
+          "title": "Bước 5: YARV tiếp quản an toàn và phát sinh phiên bản mới",
+          "explanation": "YARV interpreter thực thi tiếp lệnh opt_plus tại PC 0x0005 bằng cài đặt Float#+ hoặc Integer#+ đã bị monkey-patch, trả về kết quả chính xác 100%. Nếu nhánh sai kiểu này lặp lại đủ nhiều, YJIT có thể sinh một phiên bản khối cơ bản riêng cho kiểu Float mà không làm hỏng khối Fixnum.",
+          "stage": "yarv_recover",
+          "calls": 32,
+          "threshold": 30,
+          "b0Compiled": true,
+          "b1Compiled": false,
+          "falseStubCompiled": false,
+          "sideExitActive": true,
+          "codeBytes": 88,
+          "yarvPc": "0x0005 -> 0x0014",
+          "table": [
+            [
+              "Khôi phục YARV VM",
+              "PC = 0x0005 (opt_plus)",
+              "Chạy đúng Float#+ / bản vá mới"
+            ],
+            [
+              "Tính đúng đắn Ruby",
+              "100% tương đương chạy interpreter",
+              "Hỗ trợ đầy đủ metaprogramming"
+            ],
+            [
+              "Đa hình (Polymorphic)",
+              "LBBV cho phép tạo phiên bản khối riêng",
+              "Tách nhánh Fixnum và Float"
+            ]
+          ]
+        }
+      },
+      "title": "Bước 5: Vòng lặp nóng chạy thuần mã máy (0 Inline Check thừa)",
+      "explanation": "Từ lần gọi 32 trở đi, luồng thực thi chạy xuyên B0 → B1 ở tốc độ mã máy bản địa mà không cần quay lại YARV hay kiểm tra kiểu giữa các khối. Nhánh lạnh false vẫn giữ nguyên dạng Stub chưa biên dịch, giúp cân bằng tối đa giữa tốc độ CPU và dung lượng RAM."
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderSvg(svg, mode, step, st) {
+  const calls = Number(st.calls || 0);
+  const thr = Number(st.threshold || 30);
+  const isSideExit = Boolean(st.sideExitActive);
+  const b0 = Boolean(st.b0Compiled);
+  const b1 = Boolean(st.b1Compiled);
+
+  const bannerFill = isSideExit ? "var(--err-bg)" : (b0 ? "var(--ok-bg)" : "var(--warn-bg)");
+  const bannerClr = isSideExit ? "var(--err-fg)" : (b0 ? "var(--ok-fg)" : "var(--warn-fg)");
+
+  const b0Fill = isSideExit ? "var(--warn-bg)" : (b0 ? "var(--ok-bg)" : "var(--surface)");
+  const b0Stroke = isSideExit ? "var(--err-fg)" : (b0 ? "var(--ok-fg)" : "var(--border)");
+  const b0Dash = b0 ? "" : ' stroke-dasharray="4 3"';
+
+  const b1Fill = b1 ? "var(--ok-bg)" : (b0 ? "var(--warn-bg)" : "var(--surface)");
+  const b1Stroke = b1 ? "var(--ok-fg)" : (b0 ? "var(--accent)" : "var(--border)");
+  const b1Dash = b1 ? "" : ' stroke-dasharray="4 3"';
+
+  const optPlusHighlight = (step.step <= 2 || isSideExit);
+  const branchHighlight = (step.step >= 3 && !isSideExit);
+
+  const hotArrow = b0
+    ? `<line x1="154" y1="100" x2="180" y2="100" stroke="var(--ok-fg)" stroke-width="1.8" marker-end="url(#arr-ok)"/>
+       <text x="167" y="92" font-size="8.2" font-weight="700" text-anchor="middle" fill="var(--ok-fg)">>=30</text>`
+    : `<line x1="154" y1="100" x2="180" y2="100" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="3 3"/>
+       <text x="167" y="92" font-size="8.2" text-anchor="middle" fill="var(--muted)">&lt;30</text>`;
+
+  const sideExitArrow = isSideExit
+    ? `<path d="M 184 290 L 166 290 L 166 154 L 154 154" fill="none" stroke="var(--err-fg)" stroke-width="1.8" marker-end="url(#arr-err)"/>`
+    : "";
+
+  const b0ToB1Arrow = b0
+    ? `<line x1="245" y1="146" x2="245" y2="174" stroke="${b1 ? "var(--ok-fg)" : "var(--accent)"}" stroke-width="1.6" marker-end="url(#arr-acc)"/>
+       <text x="238" y="163" font-size="8.2" font-weight="700" text-anchor="end" fill="${b1 ? "var(--ok-fg)" : "var(--accent)"}">true</text>`
+    : "";
+
+  const b0ToFalseArrow = b0
+    ? `<line x1="375" y1="146" x2="375" y2="174" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="3 3" marker-end="url(#arr)"/>
+       <text x="382" y="163" font-size="8.2" fill="var(--muted)">false</text>`
+    : "";
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)"/>
+      </marker>
+      <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok-fg)"/>
+      </marker>
+      <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+      <marker id="arr-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--err-fg)"/>
+      </marker>
+    </defs>
+
+    <rect x="10" y="8" width="440" height="28" rx="7" fill="${bannerFill}" stroke="var(--border)" stroke-width="1"/>
+    <text x="20" y="26" font-size="10" font-weight="700" fill="${bannerClr}">calls: ${calls}/${thr} | Code Cache: ${st.codeBytes} B | YARV PC: ${esc(st.yarvPc)}</text>
+
+    <!-- Left: YARV Pipeline -->
+    <rect x="12" y="46" width="142" height="272" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+    <text x="22" y="64" font-size="10" font-weight="700" fill="var(--text)">Prism + YARV VM</text>
+
+    <rect x="20" y="74" width="126" height="36" rx="5" fill="var(--card)" stroke="var(--border)" stroke-width="1.1"/>
+    <text x="28" y="90" font-size="9.2" font-weight="700" fill="var(--accent)">1. Prism Parser</text>
+    <text x="28" y="103" font-size="8.4" fill="var(--muted)">Ruby -> AST -> ISeq</text>
+
+    <rect x="20" y="118" width="126" height="96" rx="5" fill="var(--code-bg)" stroke="${isSideExit ? "var(--err-fg)" : "var(--border)"}" stroke-width="${isSideExit ? "1.6" : "1.1"}"/>
+    <text x="28" y="135" font-size="9" font-weight="700" fill="var(--code-fg)">2. ISeq Bytecode</text>
+    <text x="28" y="151" font-size="8.4" fill="#C6B9A1">0000 getivar :@x</text>
+    <text x="28" y="166" font-size="8.4" font-weight="${optPlusHighlight ? "700" : "400"}" fill="${optPlusHighlight ? "#F2AD6E" : "#C6B9A1"}">0005 opt_plus (IC)</text>
+    <text x="28" y="181" font-size="8.4" fill="#C6B9A1">0008 opt_gt 0</text>
+    <text x="28" y="196" font-size="8.4" font-weight="${branchHighlight ? "700" : "400"}" fill="${branchHighlight ? "#6CD49E" : "#C6B9A1"}">000b branchunless</text>
+
+    <rect x="20" y="224" width="126" height="84" rx="5" fill="var(--card)" stroke="var(--border)" stroke-width="1.1"/>
+    <text x="28" y="242" font-size="9" font-weight="700" fill="var(--text)">Ngưỡng &amp; Cờ BOP</text>
+    <text x="28" y="260" font-size="8.6" fill="var(--muted)">calls = ${calls} / ${thr}</text>
+    <text x="28" y="276" font-size="8.6" fill="var(--muted)">shape_id = S2 (0x2)</text>
+    <text x="28" y="292" font-size="8.6" font-weight="700" fill="${isSideExit ? "var(--err-fg)" : "var(--ok-fg)"}">${isSideExit ? "Guard/BOP: LỖI!" : "BOP Int#+: 1 (OK)"}</text>
+
+    <!-- Right: YJIT LBBV -->
+    <rect x="172" y="46" width="276" height="272" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.3"/>
+    <text x="184" y="64" font-size="10" font-weight="700" fill="var(--text)">YJIT LBBV Code Cache (x86-64/ARM64)</text>
+
+    <rect x="184" y="74" width="252" height="72" rx="6" fill="${b0Fill}" stroke="${b0Stroke}" stroke-width="${b0 ? "1.6" : "1.2"}"${b0Dash}/>
+    <text x="194" y="92" font-size="9.8" font-weight="700" fill="${b0 ? (isSideExit ? "var(--err-fg)" : "var(--ok-fg)") : "var(--muted)"}">${b0 ? "Basic Block B0 (64B Native)" : "Basic Block B0 (Chưa biên dịch)"}</text>
+    <text x="194" y="108" font-size="8.8" fill="var(--text)">${b0 ? "guard: self.shape_id == S2 &amp;&amp; arg &amp; 1" : "Đang chạy trên YARV Interpreter"}</text>
+    <text x="194" y="123" font-size="8.8" fill="var(--muted)">${b0 ? "ctx truyền đi: {@x: Fixnum, arg: Fixnum}" : "Chờ calls đạt ngưỡng 30 để sinh B0"}</text>
+    <text x="194" y="138" font-size="8.6" font-weight="700" fill="${isSideExit ? "var(--err-fg)" : "var(--accent)"}">${isSideExit ? "FAIL: Float / Monkey-Patch -> Exit!" : (b0 ? "Không qua LLVM (sinh mã trực tiếp)" : "0 byte Code Cache")}</text>
+
+    <rect x="184" y="176" width="122" height="86" rx="6" fill="${b1Fill}" stroke="${b1Stroke}" stroke-width="${b1 ? "1.6" : "1.2"}"${b1Dash}/>
+    <text x="192" y="194" font-size="9.2" font-weight="700" fill="${b1 ? "var(--ok-fg)" : (b0 ? "var(--accent)" : "var(--muted)")}">${b1 ? "Block B1 (48B)" : (b0 ? "Stub True (12B)" : "Nhánh True")}</text>
+    <text x="192" y="211" font-size="8.4" fill="var(--text)">${b1 ? "Kế thừa kiểu B0" : (b0 ? "Biên dịch lười" : "Chưa có stub")}</text>
+    <text x="192" y="226" font-size="8.4" fill="var(--muted)">${b1 ? "0 guard lặp lại" : (b0 ? "ở lần hit đầu" : "0 byte RAM")}</text>
+    <text x="192" y="242" font-size="8.4" font-weight="700" fill="${b1 ? "var(--ok-fg)" : "var(--muted)"}">${b1 ? "Vá jmp B0 -> B1" : (b0 ? "Đang chờ hit" : "—")}</text>
+
+    <rect x="314" y="176" width="122" height="86" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2" stroke-dasharray="4 3"/>
+    <text x="322" y="194" font-size="9.2" font-weight="700" fill="var(--muted)">${b0 ? "Stub False (12B)" : "Nhánh False"}</text>
+    <text x="322" y="211" font-size="8.4" fill="var(--muted)">Nhánh lạnh (cold)</text>
+    <text x="322" y="226" font-size="8.4" fill="var(--muted)">Không biên dịch</text>
+    <text x="322" y="242" font-size="8.4" font-weight="700" fill="var(--ok-fg)">${b0 ? "Tiết kiệm RAM!" : "0 byte RAM"}</text>
+
+    <rect x="184" y="274" width="252" height="34" rx="6" fill="${isSideExit ? "var(--err-bg)" : "var(--surface)"}" stroke="${isSideExit ? "var(--err-fg)" : "var(--border)"}" stroke-width="${isSideExit ? "1.6" : "1"}"/>
+    <text x="194" y="295" font-size="9.1" font-weight="700" fill="${isSideExit ? "var(--err-fg)" : "var(--muted)"}">${isSideExit ? "SIDE-EXIT: Lưu stack -> về YARV PC 0x0005!" : "Side-Exit Stub: Dự phòng thoát về YARV"}</text>
+
+    ${hotArrow}
+    ${b0ToB1Arrow}
+    ${b0ToFalseArrow}
+    ${sideExitArrow}
+  `;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

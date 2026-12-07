@@ -1,0 +1,2628 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thực thi Conv2D trên GPU: im2col + GEMM vs Implicit GEMM</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 40%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 300" role="img" aria-label="Thực thi Conv2D trên GPU: im2col + GEMM vs Implicit GEMM"></svg>
+      </div>
+      <p class="hint-note">Mẹo: Nhấn vào các tọa độ đầu ra (0,0)..(1,1) hoặc cột X_col để trượt cửa sổ tích chập 3×3.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/4</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Thực thi Conv2D trên GPU: im2col + GEMM vs Implicit GEMM",
+  "subtitle": "Ánh xạ cửa sổ 3×3 thành phép nhân ma trận & tránh nhân bản VRAM",
+  "modes": [
+    {
+      "id": "im2col-s1",
+      "label": "im2col + cuBLAS GEMM",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Dữ liệu Đầu vào X (4×4) & Kernel W (2×3×3)",
+          "explanation": "Đầu vào X (1×4×4) chiếm 64 byte và hai bộ lọc K0, K1 (2×1×3×3) chiếm 72 byte trên HBM. Chạy trực tiếp 6 vòng lặp lồng nhau trên GPU sẽ đọc bộ nhớ rải rác và không dùng được lệnh ma trận Tensor Core.",
+          "activePhase": "HBM Input & Filter",
+          "modeType": "im2col",
+          "X": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            [
+              5,
+              6,
+              7,
+              8
+            ],
+            [
+              9,
+              10,
+              11,
+              12
+            ],
+            [
+              13,
+              14,
+              15,
+              16
+            ]
+          ],
+          "W_flat": [
+            [
+              1,
+              0,
+              1,
+              0,
+              -1,
+              0,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              1,
+              2,
+              1,
+              0,
+              1,
+              0
+            ]
+          ],
+          "X_col": null,
+          "Y_gemm": null,
+          "Y_out": null,
+          "activeWindow": {
+            "oi": 0,
+            "oj": 0
+          },
+          "metrics": {
+            "inputBytes": 64,
+            "kernelBytes": 72,
+            "extraHbmBytes": 0,
+            "duplicationFactor": "1.00×",
+            "tensorCoreUtil": "Chưa sẵn sàng (dạng 4D)",
+            "outputBytes": 0
+          }
+        },
+        {
+          "step": 2,
+          "title": "im2col: Trải phẳng 4 cửa sổ 3×3 thành X_col (9×4)",
+          "explanation": "Mỗi cửa sổ 3×3 tại các vị trí đầu ra (0,0)..(1,1) được sao chép thành một cột 9 phần tử của ma trận X_col trên HBM. Phép sao chép này làm tổng dung lượng dữ liệu đầu vào phình thành 144 byte (gấp 2.25× ở ảnh 4×4 và tới 9× ở ảnh lớn).",
+          "activePhase": "Materialize X_col on HBM",
+          "modeType": "im2col",
+          "X": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            [
+              5,
+              6,
+              7,
+              8
+            ],
+            [
+              9,
+              10,
+              11,
+              12
+            ],
+            [
+              13,
+              14,
+              15,
+              16
+            ]
+          ],
+          "W_flat": [
+            [
+              1,
+              0,
+              1,
+              0,
+              -1,
+              0,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              1,
+              2,
+              1,
+              0,
+              1,
+              0
+            ]
+          ],
+          "X_col": [
+            [
+              1,
+              2,
+              5,
+              6
+            ],
+            [
+              2,
+              3,
+              6,
+              7
+            ],
+            [
+              3,
+              4,
+              7,
+              8
+            ],
+            [
+              5,
+              6,
+              9,
+              10
+            ],
+            [
+              6,
+              7,
+              10,
+              11
+            ],
+            [
+              7,
+              8,
+              11,
+              12
+            ],
+            [
+              9,
+              10,
+              13,
+              14
+            ],
+            [
+              10,
+              11,
+              14,
+              15
+            ],
+            [
+              11,
+              12,
+              15,
+              16
+            ]
+          ],
+          "X_col_coords": [
+            [
+              "X[0,0]",
+              "X[0,1]",
+              "X[1,0]",
+              "X[1,1]"
+            ],
+            [
+              "X[0,1]",
+              "X[0,2]",
+              "X[1,1]",
+              "X[1,2]"
+            ],
+            [
+              "X[0,2]",
+              "X[0,3]",
+              "X[1,2]",
+              "X[1,3]"
+            ],
+            [
+              "X[1,0]",
+              "X[1,1]",
+              "X[2,0]",
+              "X[2,1]"
+            ],
+            [
+              "X[1,1]",
+              "X[1,2]",
+              "X[2,1]",
+              "X[2,2]"
+            ],
+            [
+              "X[1,2]",
+              "X[1,3]",
+              "X[2,2]",
+              "X[2,3]"
+            ],
+            [
+              "X[2,0]",
+              "X[2,1]",
+              "X[3,0]",
+              "X[3,1]"
+            ],
+            [
+              "X[2,1]",
+              "X[2,2]",
+              "X[3,1]",
+              "X[3,2]"
+            ],
+            [
+              "X[2,2]",
+              "X[2,3]",
+              "X[3,2]",
+              "X[3,3]"
+            ]
+          ],
+          "Y_gemm": null,
+          "Y_out": null,
+          "activeWindow": {
+            "oi": 0,
+            "oj": 1
+          },
+          "metrics": {
+            "inputBytes": 64,
+            "kernelBytes": 72,
+            "extraHbmBytes": 144,
+            "duplicationFactor": "2.25× (tới 9× thực tế)",
+            "tensorCoreUtil": "Đã chuẩn hóa thành cột 9×4",
+            "outputBytes": 0
+          }
+        },
+        {
+          "step": 3,
+          "title": "Một phép GEMM duy nhất: Y = W_flat(2×9) @ X_col(9×4)",
+          "explanation": "Nhân ma trận phẳng W_flat với X_col qua một lời gọi cuBLAS GEMM duy nhất để bão hòa Tensor Core. Hàng 0 cho [18, 21, 30, 33] và hàng 1 cho [36, 42, 60, 66] với độ chính xác tuyệt đối.",
+          "activePhase": "cuBLAS GEMM",
+          "modeType": "im2col",
+          "X": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            [
+              5,
+              6,
+              7,
+              8
+            ],
+            [
+              9,
+              10,
+              11,
+              12
+            ],
+            [
+              13,
+              14,
+              15,
+              16
+            ]
+          ],
+          "W_flat": [
+            [
+              1,
+              0,
+              1,
+              0,
+              -1,
+              0,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              1,
+              2,
+              1,
+              0,
+              1,
+              0
+            ]
+          ],
+          "X_col": [
+            [
+              1,
+              2,
+              5,
+              6
+            ],
+            [
+              2,
+              3,
+              6,
+              7
+            ],
+            [
+              3,
+              4,
+              7,
+              8
+            ],
+            [
+              5,
+              6,
+              9,
+              10
+            ],
+            [
+              6,
+              7,
+              10,
+              11
+            ],
+            [
+              7,
+              8,
+              11,
+              12
+            ],
+            [
+              9,
+              10,
+              13,
+              14
+            ],
+            [
+              10,
+              11,
+              14,
+              15
+            ],
+            [
+              11,
+              12,
+              15,
+              16
+            ]
+          ],
+          "X_col_coords": [
+            [
+              "X[0,0]",
+              "X[0,1]",
+              "X[1,0]",
+              "X[1,1]"
+            ],
+            [
+              "X[0,1]",
+              "X[0,2]",
+              "X[1,1]",
+              "X[1,2]"
+            ],
+            [
+              "X[0,2]",
+              "X[0,3]",
+              "X[1,2]",
+              "X[1,3]"
+            ],
+            [
+              "X[1,0]",
+              "X[1,1]",
+              "X[2,0]",
+              "X[2,1]"
+            ],
+            [
+              "X[1,1]",
+              "X[1,2]",
+              "X[2,1]",
+              "X[2,2]"
+            ],
+            [
+              "X[1,2]",
+              "X[1,3]",
+              "X[2,2]",
+              "X[2,3]"
+            ],
+            [
+              "X[2,0]",
+              "X[2,1]",
+              "X[3,0]",
+              "X[3,1]"
+            ],
+            [
+              "X[2,1]",
+              "X[2,2]",
+              "X[3,1]",
+              "X[3,2]"
+            ],
+            [
+              "X[2,2]",
+              "X[2,3]",
+              "X[3,2]",
+              "X[3,3]"
+            ]
+          ],
+          "Y_gemm": [
+            [
+              18,
+              21,
+              30,
+              33
+            ],
+            [
+              36,
+              42,
+              60,
+              66
+            ]
+          ],
+          "Y_out": null,
+          "activeWindow": null,
+          "metrics": {
+            "inputBytes": 64,
+            "kernelBytes": 72,
+            "extraHbmBytes": 144,
+            "duplicationFactor": "2.25× (đang đọc từ HBM)",
+            "tensorCoreUtil": "Bão hòa Tensor Core GEMM",
+            "outputBytes": 32
+          }
+        },
+        {
+          "step": 4,
+          "title": "Reshape về Out (2×2×2) & Gánh nặng VRAM",
+          "explanation": "Ma trận Y (2×4) được xem lại (zero-copy view) thành tensor 3D đầu ra Out (2×2×2) chiếm 32 byte. Dù GEMM chạy rất nhanh, bộ đệm X_col ngốn +144 byte phụ (tăng 9× kích hoạt với nhân 3×3) khiến nút cổ chai HBM xuất hiện.",
+          "activePhase": "Reshape Output & Memory Audit",
+          "modeType": "im2col",
+          "X": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            [
+              5,
+              6,
+              7,
+              8
+            ],
+            [
+              9,
+              10,
+              11,
+              12
+            ],
+            [
+              13,
+              14,
+              15,
+              16
+            ]
+          ],
+          "W_flat": [
+            [
+              1,
+              0,
+              1,
+              0,
+              -1,
+              0,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              1,
+              2,
+              1,
+              0,
+              1,
+              0
+            ]
+          ],
+          "X_col": [
+            [
+              1,
+              2,
+              5,
+              6
+            ],
+            [
+              2,
+              3,
+              6,
+              7
+            ],
+            [
+              3,
+              4,
+              7,
+              8
+            ],
+            [
+              5,
+              6,
+              9,
+              10
+            ],
+            [
+              6,
+              7,
+              10,
+              11
+            ],
+            [
+              7,
+              8,
+              11,
+              12
+            ],
+            [
+              9,
+              10,
+              13,
+              14
+            ],
+            [
+              10,
+              11,
+              14,
+              15
+            ],
+            [
+              11,
+              12,
+              15,
+              16
+            ]
+          ],
+          "X_col_coords": [
+            [
+              "X[0,0]",
+              "X[0,1]",
+              "X[1,0]",
+              "X[1,1]"
+            ],
+            [
+              "X[0,1]",
+              "X[0,2]",
+              "X[1,1]",
+              "X[1,2]"
+            ],
+            [
+              "X[0,2]",
+              "X[0,3]",
+              "X[1,2]",
+              "X[1,3]"
+            ],
+            [
+              "X[1,0]",
+              "X[1,1]",
+              "X[2,0]",
+              "X[2,1]"
+            ],
+            [
+              "X[1,1]",
+              "X[1,2]",
+              "X[2,1]",
+              "X[2,2]"
+            ],
+            [
+              "X[1,2]",
+              "X[1,3]",
+              "X[2,2]",
+              "X[2,3]"
+            ],
+            [
+              "X[2,0]",
+              "X[2,1]",
+              "X[3,0]",
+              "X[3,1]"
+            ],
+            [
+              "X[2,1]",
+              "X[2,2]",
+              "X[3,1]",
+              "X[3,2]"
+            ],
+            [
+              "X[2,2]",
+              "X[2,3]",
+              "X[3,2]",
+              "X[3,3]"
+            ]
+          ],
+          "Y_gemm": [
+            [
+              18,
+              21,
+              30,
+              33
+            ],
+            [
+              36,
+              42,
+              60,
+              66
+            ]
+          ],
+          "Y_out": [
+            [
+              [
+                18,
+                21
+              ],
+              [
+                30,
+                33
+              ]
+            ],
+            [
+              [
+                36,
+                42
+              ],
+              [
+                60,
+                66
+              ]
+            ]
+          ],
+          "activeWindow": null,
+          "metrics": {
+            "inputBytes": 64,
+            "kernelBytes": 72,
+            "extraHbmBytes": 144,
+            "duplicationFactor": "2.25× (+144 B dư trên HBM)",
+            "tensorCoreUtil": "Cao nhưng tốn băng thông ghi X_col",
+            "outputBytes": 32
+          }
+        }
+      ]
+    },
+    {
+      "id": "implicit-gemm",
+      "label": "Implicit GEMM (SRAM, 0 B phụ)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Giữ nguyên X (4×4) & W trên HBM (Không tạo X_col)",
+          "explanation": "Implicit GEMM (chuẩn CUTLASS/cuDNN) không bao giờ cấp phát hay ghi ma trận X_col ra bộ nhớ HBM. Chỉ có 64 byte của X và 72 byte của W nằm trên HBM ngay từ đầu.",
+          "activePhase": "Zero-Extra HBM Setup",
+          "modeType": "implicit",
+          "X": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            [
+              5,
+              6,
+              7,
+              8
+            ],
+            [
+              9,
+              10,
+              11,
+              12
+            ],
+            [
+              13,
+              14,
+              15,
+              16
+            ]
+          ],
+          "W_flat": [
+            [
+              1,
+              0,
+              1,
+              0,
+              -1,
+              0,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              1,
+              2,
+              1,
+              0,
+              1,
+              0
+            ]
+          ],
+          "X_col": null,
+          "Y_gemm": null,
+          "Y_out": null,
+          "indexSamples": null,
+          "activeWindow": {
+            "oi": 0,
+            "oj": 0
+          },
+          "metrics": {
+            "inputBytes": 64,
+            "kernelBytes": 72,
+            "extraHbmBytes": 0,
+            "duplicationFactor": "1.00× (0 B phụ)",
+            "tensorCoreUtil": "Chuẩn bị lập lịch tile",
+            "outputBytes": 0
+          }
+        },
+        {
+          "step": 2,
+          "title": "Tính chỉ số (c, h, w) động ngay trong thanh ghi",
+          "explanation": "Thay vì đọc X_col, từng luồng CUDA tự giải mã tọa độ đầu vào (h, w) = (i·s + k//3, j·s + k%3) từ cặp chỉ số GEMM (k, n) ngay trong thanh ghi. Mọi giá trị đều được định vị trực tiếp từ X gốc mà không phát sinh giao dịch ghi HBM trung gian.",
+          "activePhase": "On-the-Fly Address Arithmetic",
+          "modeType": "implicit",
+          "X": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            [
+              5,
+              6,
+              7,
+              8
+            ],
+            [
+              9,
+              10,
+              11,
+              12
+            ],
+            [
+              13,
+              14,
+              15,
+              16
+            ]
+          ],
+          "W_flat": [
+            [
+              1,
+              0,
+              1,
+              0,
+              -1,
+              0,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              1,
+              2,
+              1,
+              0,
+              1,
+              0
+            ]
+          ],
+          "X_col": null,
+          "Y_gemm": null,
+          "Y_out": null,
+          "indexSamples": [
+            {
+              "outCoord": "(0,0)",
+              "n": 0,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 0,
+                  "uv": "(0,0)",
+                  "rc": "(0,0)",
+                  "val": 1,
+                  "byteOffset": "+0x00"
+                },
+                {
+                  "k": 4,
+                  "n": 0,
+                  "uv": "(1,1)",
+                  "rc": "(1,1)",
+                  "val": 6,
+                  "byteOffset": "+0x14"
+                },
+                {
+                  "k": 8,
+                  "n": 0,
+                  "uv": "(2,2)",
+                  "rc": "(2,2)",
+                  "val": 11,
+                  "byteOffset": "+0x28"
+                }
+              ]
+            },
+            {
+              "outCoord": "(0,1)",
+              "n": 1,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 1,
+                  "uv": "(0,0)",
+                  "rc": "(0,1)",
+                  "val": 2,
+                  "byteOffset": "+0x04"
+                },
+                {
+                  "k": 4,
+                  "n": 1,
+                  "uv": "(1,1)",
+                  "rc": "(1,2)",
+                  "val": 7,
+                  "byteOffset": "+0x18"
+                },
+                {
+                  "k": 8,
+                  "n": 1,
+                  "uv": "(2,2)",
+                  "rc": "(2,3)",
+                  "val": 12,
+                  "byteOffset": "+0x2C"
+                }
+              ]
+            },
+            {
+              "outCoord": "(1,0)",
+              "n": 2,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 2,
+                  "uv": "(0,0)",
+                  "rc": "(1,0)",
+                  "val": 5,
+                  "byteOffset": "+0x10"
+                },
+                {
+                  "k": 4,
+                  "n": 2,
+                  "uv": "(1,1)",
+                  "rc": "(2,1)",
+                  "val": 10,
+                  "byteOffset": "+0x24"
+                },
+                {
+                  "k": 8,
+                  "n": 2,
+                  "uv": "(2,2)",
+                  "rc": "(3,2)",
+                  "val": 15,
+                  "byteOffset": "+0x38"
+                }
+              ]
+            },
+            {
+              "outCoord": "(1,1)",
+              "n": 3,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 3,
+                  "uv": "(0,0)",
+                  "rc": "(1,1)",
+                  "val": 6,
+                  "byteOffset": "+0x14"
+                },
+                {
+                  "k": 4,
+                  "n": 3,
+                  "uv": "(1,1)",
+                  "rc": "(2,2)",
+                  "val": 11,
+                  "byteOffset": "+0x28"
+                },
+                {
+                  "k": 8,
+                  "n": 3,
+                  "uv": "(2,2)",
+                  "rc": "(3,3)",
+                  "val": 16,
+                  "byteOffset": "+0x3C"
+                }
+              ]
+            }
+          ],
+          "activeWindow": {
+            "oi": 1,
+            "oj": 0
+          },
+          "metrics": {
+            "inputBytes": 64,
+            "kernelBytes": 72,
+            "extraHbmBytes": 0,
+            "duplicationFactor": "1.00× (tính chỉ số ở register)",
+            "tensorCoreUtil": "Nạp trực tiếp HBM -> Shared Mem",
+            "outputBytes": 0
+          }
+        },
+        {
+          "step": 3,
+          "title": "Nạp Tile vào Shared Memory & Chạy Tensor Core MMA",
+          "explanation": "Các tile dữ liệu được nạp thẳng từ HBM vào on-chip Shared Memory (SRAM) theo đúng ánh xạ logic của X_col rồi đưa vào lệnh mma của Tensor Core. Kết quả tích lũy ra đúng hai hàng [18, 21, 30, 33] và [36, 42, 60, 66] giống hệt im2col.",
+          "activePhase": "SRAM Tile + Tensor Core MMA",
+          "modeType": "implicit",
+          "X": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            [
+              5,
+              6,
+              7,
+              8
+            ],
+            [
+              9,
+              10,
+              11,
+              12
+            ],
+            [
+              13,
+              14,
+              15,
+              16
+            ]
+          ],
+          "W_flat": [
+            [
+              1,
+              0,
+              1,
+              0,
+              -1,
+              0,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              1,
+              2,
+              1,
+              0,
+              1,
+              0
+            ]
+          ],
+          "X_col": [
+            [
+              1,
+              2,
+              5,
+              6
+            ],
+            [
+              2,
+              3,
+              6,
+              7
+            ],
+            [
+              3,
+              4,
+              7,
+              8
+            ],
+            [
+              5,
+              6,
+              9,
+              10
+            ],
+            [
+              6,
+              7,
+              10,
+              11
+            ],
+            [
+              7,
+              8,
+              11,
+              12
+            ],
+            [
+              9,
+              10,
+              13,
+              14
+            ],
+            [
+              10,
+              11,
+              14,
+              15
+            ],
+            [
+              11,
+              12,
+              15,
+              16
+            ]
+          ],
+          "Y_gemm": [
+            [
+              18,
+              21,
+              30,
+              33
+            ],
+            [
+              36,
+              42,
+              60,
+              66
+            ]
+          ],
+          "Y_out": null,
+          "indexSamples": [
+            {
+              "outCoord": "(0,0)",
+              "n": 0,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 0,
+                  "uv": "(0,0)",
+                  "rc": "(0,0)",
+                  "val": 1,
+                  "byteOffset": "+0x00"
+                },
+                {
+                  "k": 4,
+                  "n": 0,
+                  "uv": "(1,1)",
+                  "rc": "(1,1)",
+                  "val": 6,
+                  "byteOffset": "+0x14"
+                },
+                {
+                  "k": 8,
+                  "n": 0,
+                  "uv": "(2,2)",
+                  "rc": "(2,2)",
+                  "val": 11,
+                  "byteOffset": "+0x28"
+                }
+              ]
+            },
+            {
+              "outCoord": "(0,1)",
+              "n": 1,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 1,
+                  "uv": "(0,0)",
+                  "rc": "(0,1)",
+                  "val": 2,
+                  "byteOffset": "+0x04"
+                },
+                {
+                  "k": 4,
+                  "n": 1,
+                  "uv": "(1,1)",
+                  "rc": "(1,2)",
+                  "val": 7,
+                  "byteOffset": "+0x18"
+                },
+                {
+                  "k": 8,
+                  "n": 1,
+                  "uv": "(2,2)",
+                  "rc": "(2,3)",
+                  "val": 12,
+                  "byteOffset": "+0x2C"
+                }
+              ]
+            },
+            {
+              "outCoord": "(1,0)",
+              "n": 2,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 2,
+                  "uv": "(0,0)",
+                  "rc": "(1,0)",
+                  "val": 5,
+                  "byteOffset": "+0x10"
+                },
+                {
+                  "k": 4,
+                  "n": 2,
+                  "uv": "(1,1)",
+                  "rc": "(2,1)",
+                  "val": 10,
+                  "byteOffset": "+0x24"
+                },
+                {
+                  "k": 8,
+                  "n": 2,
+                  "uv": "(2,2)",
+                  "rc": "(3,2)",
+                  "val": 15,
+                  "byteOffset": "+0x38"
+                }
+              ]
+            },
+            {
+              "outCoord": "(1,1)",
+              "n": 3,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 3,
+                  "uv": "(0,0)",
+                  "rc": "(1,1)",
+                  "val": 6,
+                  "byteOffset": "+0x14"
+                },
+                {
+                  "k": 4,
+                  "n": 3,
+                  "uv": "(1,1)",
+                  "rc": "(2,2)",
+                  "val": 11,
+                  "byteOffset": "+0x28"
+                },
+                {
+                  "k": 8,
+                  "n": 3,
+                  "uv": "(2,2)",
+                  "rc": "(3,3)",
+                  "val": 16,
+                  "byteOffset": "+0x3C"
+                }
+              ]
+            }
+          ],
+          "activeWindow": null,
+          "metrics": {
+            "inputBytes": 64,
+            "kernelBytes": 72,
+            "extraHbmBytes": 0,
+            "duplicationFactor": "1.00× (X_col chỉ ảo trong SRAM)",
+            "tensorCoreUtil": "Bão hòa 100% Tensor Core MMA",
+            "outputBytes": 32
+          }
+        },
+        {
+          "step": 4,
+          "title": "Ghi thẳng Out (2×2×2) & Tiết kiệm 100% VRAM phụ",
+          "explanation": "Tensor kết quả Out (2×2×2) khớp tuyệt đối với im2col + GEMM từng giá trị [18, 21, 30, 33] và [36, 42, 60, 66]. Lượng HBM phụ giảm từ 144 byte về 0 byte (tiết kiệm tới 9× dung lượng activation ở nhân 3×3 thực chiến).",
+          "activePhase": "Final Output & Zero Overhead",
+          "modeType": "implicit",
+          "X": [
+            [
+              1,
+              2,
+              3,
+              4
+            ],
+            [
+              5,
+              6,
+              7,
+              8
+            ],
+            [
+              9,
+              10,
+              11,
+              12
+            ],
+            [
+              13,
+              14,
+              15,
+              16
+            ]
+          ],
+          "W_flat": [
+            [
+              1,
+              0,
+              1,
+              0,
+              -1,
+              0,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              1,
+              2,
+              1,
+              0,
+              1,
+              0
+            ]
+          ],
+          "X_col": null,
+          "Y_gemm": [
+            [
+              18,
+              21,
+              30,
+              33
+            ],
+            [
+              36,
+              42,
+              60,
+              66
+            ]
+          ],
+          "Y_out": [
+            [
+              [
+                18,
+                21
+              ],
+              [
+                30,
+                33
+              ]
+            ],
+            [
+              [
+                36,
+                42
+              ],
+              [
+                60,
+                66
+              ]
+            ]
+          ],
+          "indexSamples": [
+            {
+              "outCoord": "(0,0)",
+              "n": 0,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 0,
+                  "uv": "(0,0)",
+                  "rc": "(0,0)",
+                  "val": 1,
+                  "byteOffset": "+0x00"
+                },
+                {
+                  "k": 4,
+                  "n": 0,
+                  "uv": "(1,1)",
+                  "rc": "(1,1)",
+                  "val": 6,
+                  "byteOffset": "+0x14"
+                },
+                {
+                  "k": 8,
+                  "n": 0,
+                  "uv": "(2,2)",
+                  "rc": "(2,2)",
+                  "val": 11,
+                  "byteOffset": "+0x28"
+                }
+              ]
+            },
+            {
+              "outCoord": "(0,1)",
+              "n": 1,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 1,
+                  "uv": "(0,0)",
+                  "rc": "(0,1)",
+                  "val": 2,
+                  "byteOffset": "+0x04"
+                },
+                {
+                  "k": 4,
+                  "n": 1,
+                  "uv": "(1,1)",
+                  "rc": "(1,2)",
+                  "val": 7,
+                  "byteOffset": "+0x18"
+                },
+                {
+                  "k": 8,
+                  "n": 1,
+                  "uv": "(2,2)",
+                  "rc": "(2,3)",
+                  "val": 12,
+                  "byteOffset": "+0x2C"
+                }
+              ]
+            },
+            {
+              "outCoord": "(1,0)",
+              "n": 2,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 2,
+                  "uv": "(0,0)",
+                  "rc": "(1,0)",
+                  "val": 5,
+                  "byteOffset": "+0x10"
+                },
+                {
+                  "k": 4,
+                  "n": 2,
+                  "uv": "(1,1)",
+                  "rc": "(2,1)",
+                  "val": 10,
+                  "byteOffset": "+0x24"
+                },
+                {
+                  "k": 8,
+                  "n": 2,
+                  "uv": "(2,2)",
+                  "rc": "(3,2)",
+                  "val": 15,
+                  "byteOffset": "+0x38"
+                }
+              ]
+            },
+            {
+              "outCoord": "(1,1)",
+              "n": 3,
+              "items": [
+                {
+                  "k": 0,
+                  "n": 3,
+                  "uv": "(0,0)",
+                  "rc": "(1,1)",
+                  "val": 6,
+                  "byteOffset": "+0x14"
+                },
+                {
+                  "k": 4,
+                  "n": 3,
+                  "uv": "(1,1)",
+                  "rc": "(2,2)",
+                  "val": 11,
+                  "byteOffset": "+0x28"
+                },
+                {
+                  "k": 8,
+                  "n": 3,
+                  "uv": "(2,2)",
+                  "rc": "(3,3)",
+                  "val": 16,
+                  "byteOffset": "+0x3C"
+                }
+              ]
+            }
+          ],
+          "activeWindow": null,
+          "metrics": {
+            "inputBytes": 64,
+            "kernelBytes": 72,
+            "extraHbmBytes": 0,
+            "duplicationFactor": "1.00× (Tiết kiệm 144 B / 100% phụ)",
+            "tensorCoreUtil": "Đỉnh hiệu năng + 0 B HBM phụ",
+            "outputBytes": 32
+          }
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Dữ liệu Đầu vào X (4×4) & Kernel W (2×3×3)",
+      "explanation": "Đầu vào X (1×4×4) chiếm 64 byte và hai bộ lọc K0, K1 (2×1×3×3) chiếm 72 byte trên HBM. Chạy trực tiếp 6 vòng lặp lồng nhau trên GPU sẽ đọc bộ nhớ rải rác và không dùng được lệnh ma trận Tensor Core.",
+      "activePhase": "HBM Input & Filter",
+      "modeType": "im2col",
+      "X": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          5,
+          6,
+          7,
+          8
+        ],
+        [
+          9,
+          10,
+          11,
+          12
+        ],
+        [
+          13,
+          14,
+          15,
+          16
+        ]
+      ],
+      "W_flat": [
+        [
+          1,
+          0,
+          1,
+          0,
+          -1,
+          0,
+          1,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          0,
+          1,
+          2,
+          1,
+          0,
+          1,
+          0
+        ]
+      ],
+      "X_col": null,
+      "Y_gemm": null,
+      "Y_out": null,
+      "activeWindow": {
+        "oi": 0,
+        "oj": 0
+      },
+      "metrics": {
+        "inputBytes": 64,
+        "kernelBytes": 72,
+        "extraHbmBytes": 0,
+        "duplicationFactor": "1.00×",
+        "tensorCoreUtil": "Chưa sẵn sàng (dạng 4D)",
+        "outputBytes": 0
+      }
+    },
+    {
+      "step": 2,
+      "title": "im2col: Trải phẳng 4 cửa sổ 3×3 thành X_col (9×4)",
+      "explanation": "Mỗi cửa sổ 3×3 tại các vị trí đầu ra (0,0)..(1,1) được sao chép thành một cột 9 phần tử của ma trận X_col trên HBM. Phép sao chép này làm tổng dung lượng dữ liệu đầu vào phình thành 144 byte (gấp 2.25× ở ảnh 4×4 và tới 9× ở ảnh lớn).",
+      "activePhase": "Materialize X_col on HBM",
+      "modeType": "im2col",
+      "X": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          5,
+          6,
+          7,
+          8
+        ],
+        [
+          9,
+          10,
+          11,
+          12
+        ],
+        [
+          13,
+          14,
+          15,
+          16
+        ]
+      ],
+      "W_flat": [
+        [
+          1,
+          0,
+          1,
+          0,
+          -1,
+          0,
+          1,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          0,
+          1,
+          2,
+          1,
+          0,
+          1,
+          0
+        ]
+      ],
+      "X_col": [
+        [
+          1,
+          2,
+          5,
+          6
+        ],
+        [
+          2,
+          3,
+          6,
+          7
+        ],
+        [
+          3,
+          4,
+          7,
+          8
+        ],
+        [
+          5,
+          6,
+          9,
+          10
+        ],
+        [
+          6,
+          7,
+          10,
+          11
+        ],
+        [
+          7,
+          8,
+          11,
+          12
+        ],
+        [
+          9,
+          10,
+          13,
+          14
+        ],
+        [
+          10,
+          11,
+          14,
+          15
+        ],
+        [
+          11,
+          12,
+          15,
+          16
+        ]
+      ],
+      "X_col_coords": [
+        [
+          "X[0,0]",
+          "X[0,1]",
+          "X[1,0]",
+          "X[1,1]"
+        ],
+        [
+          "X[0,1]",
+          "X[0,2]",
+          "X[1,1]",
+          "X[1,2]"
+        ],
+        [
+          "X[0,2]",
+          "X[0,3]",
+          "X[1,2]",
+          "X[1,3]"
+        ],
+        [
+          "X[1,0]",
+          "X[1,1]",
+          "X[2,0]",
+          "X[2,1]"
+        ],
+        [
+          "X[1,1]",
+          "X[1,2]",
+          "X[2,1]",
+          "X[2,2]"
+        ],
+        [
+          "X[1,2]",
+          "X[1,3]",
+          "X[2,2]",
+          "X[2,3]"
+        ],
+        [
+          "X[2,0]",
+          "X[2,1]",
+          "X[3,0]",
+          "X[3,1]"
+        ],
+        [
+          "X[2,1]",
+          "X[2,2]",
+          "X[3,1]",
+          "X[3,2]"
+        ],
+        [
+          "X[2,2]",
+          "X[2,3]",
+          "X[3,2]",
+          "X[3,3]"
+        ]
+      ],
+      "Y_gemm": null,
+      "Y_out": null,
+      "activeWindow": {
+        "oi": 0,
+        "oj": 1
+      },
+      "metrics": {
+        "inputBytes": 64,
+        "kernelBytes": 72,
+        "extraHbmBytes": 144,
+        "duplicationFactor": "2.25× (tới 9× thực tế)",
+        "tensorCoreUtil": "Đã chuẩn hóa thành cột 9×4",
+        "outputBytes": 0
+      }
+    },
+    {
+      "step": 3,
+      "title": "Một phép GEMM duy nhất: Y = W_flat(2×9) @ X_col(9×4)",
+      "explanation": "Nhân ma trận phẳng W_flat với X_col qua một lời gọi cuBLAS GEMM duy nhất để bão hòa Tensor Core. Hàng 0 cho [18, 21, 30, 33] và hàng 1 cho [36, 42, 60, 66] với độ chính xác tuyệt đối.",
+      "activePhase": "cuBLAS GEMM",
+      "modeType": "im2col",
+      "X": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          5,
+          6,
+          7,
+          8
+        ],
+        [
+          9,
+          10,
+          11,
+          12
+        ],
+        [
+          13,
+          14,
+          15,
+          16
+        ]
+      ],
+      "W_flat": [
+        [
+          1,
+          0,
+          1,
+          0,
+          -1,
+          0,
+          1,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          0,
+          1,
+          2,
+          1,
+          0,
+          1,
+          0
+        ]
+      ],
+      "X_col": [
+        [
+          1,
+          2,
+          5,
+          6
+        ],
+        [
+          2,
+          3,
+          6,
+          7
+        ],
+        [
+          3,
+          4,
+          7,
+          8
+        ],
+        [
+          5,
+          6,
+          9,
+          10
+        ],
+        [
+          6,
+          7,
+          10,
+          11
+        ],
+        [
+          7,
+          8,
+          11,
+          12
+        ],
+        [
+          9,
+          10,
+          13,
+          14
+        ],
+        [
+          10,
+          11,
+          14,
+          15
+        ],
+        [
+          11,
+          12,
+          15,
+          16
+        ]
+      ],
+      "X_col_coords": [
+        [
+          "X[0,0]",
+          "X[0,1]",
+          "X[1,0]",
+          "X[1,1]"
+        ],
+        [
+          "X[0,1]",
+          "X[0,2]",
+          "X[1,1]",
+          "X[1,2]"
+        ],
+        [
+          "X[0,2]",
+          "X[0,3]",
+          "X[1,2]",
+          "X[1,3]"
+        ],
+        [
+          "X[1,0]",
+          "X[1,1]",
+          "X[2,0]",
+          "X[2,1]"
+        ],
+        [
+          "X[1,1]",
+          "X[1,2]",
+          "X[2,1]",
+          "X[2,2]"
+        ],
+        [
+          "X[1,2]",
+          "X[1,3]",
+          "X[2,2]",
+          "X[2,3]"
+        ],
+        [
+          "X[2,0]",
+          "X[2,1]",
+          "X[3,0]",
+          "X[3,1]"
+        ],
+        [
+          "X[2,1]",
+          "X[2,2]",
+          "X[3,1]",
+          "X[3,2]"
+        ],
+        [
+          "X[2,2]",
+          "X[2,3]",
+          "X[3,2]",
+          "X[3,3]"
+        ]
+      ],
+      "Y_gemm": [
+        [
+          18,
+          21,
+          30,
+          33
+        ],
+        [
+          36,
+          42,
+          60,
+          66
+        ]
+      ],
+      "Y_out": null,
+      "activeWindow": null,
+      "metrics": {
+        "inputBytes": 64,
+        "kernelBytes": 72,
+        "extraHbmBytes": 144,
+        "duplicationFactor": "2.25× (đang đọc từ HBM)",
+        "tensorCoreUtil": "Bão hòa Tensor Core GEMM",
+        "outputBytes": 32
+      }
+    },
+    {
+      "step": 4,
+      "title": "Reshape về Out (2×2×2) & Gánh nặng VRAM",
+      "explanation": "Ma trận Y (2×4) được xem lại (zero-copy view) thành tensor 3D đầu ra Out (2×2×2) chiếm 32 byte. Dù GEMM chạy rất nhanh, bộ đệm X_col ngốn +144 byte phụ (tăng 9× kích hoạt với nhân 3×3) khiến nút cổ chai HBM xuất hiện.",
+      "activePhase": "Reshape Output & Memory Audit",
+      "modeType": "im2col",
+      "X": [
+        [
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          5,
+          6,
+          7,
+          8
+        ],
+        [
+          9,
+          10,
+          11,
+          12
+        ],
+        [
+          13,
+          14,
+          15,
+          16
+        ]
+      ],
+      "W_flat": [
+        [
+          1,
+          0,
+          1,
+          0,
+          -1,
+          0,
+          1,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          0,
+          1,
+          2,
+          1,
+          0,
+          1,
+          0
+        ]
+      ],
+      "X_col": [
+        [
+          1,
+          2,
+          5,
+          6
+        ],
+        [
+          2,
+          3,
+          6,
+          7
+        ],
+        [
+          3,
+          4,
+          7,
+          8
+        ],
+        [
+          5,
+          6,
+          9,
+          10
+        ],
+        [
+          6,
+          7,
+          10,
+          11
+        ],
+        [
+          7,
+          8,
+          11,
+          12
+        ],
+        [
+          9,
+          10,
+          13,
+          14
+        ],
+        [
+          10,
+          11,
+          14,
+          15
+        ],
+        [
+          11,
+          12,
+          15,
+          16
+        ]
+      ],
+      "X_col_coords": [
+        [
+          "X[0,0]",
+          "X[0,1]",
+          "X[1,0]",
+          "X[1,1]"
+        ],
+        [
+          "X[0,1]",
+          "X[0,2]",
+          "X[1,1]",
+          "X[1,2]"
+        ],
+        [
+          "X[0,2]",
+          "X[0,3]",
+          "X[1,2]",
+          "X[1,3]"
+        ],
+        [
+          "X[1,0]",
+          "X[1,1]",
+          "X[2,0]",
+          "X[2,1]"
+        ],
+        [
+          "X[1,1]",
+          "X[1,2]",
+          "X[2,1]",
+          "X[2,2]"
+        ],
+        [
+          "X[1,2]",
+          "X[1,3]",
+          "X[2,2]",
+          "X[2,3]"
+        ],
+        [
+          "X[2,0]",
+          "X[2,1]",
+          "X[3,0]",
+          "X[3,1]"
+        ],
+        [
+          "X[2,1]",
+          "X[2,2]",
+          "X[3,1]",
+          "X[3,2]"
+        ],
+        [
+          "X[2,2]",
+          "X[2,3]",
+          "X[3,2]",
+          "X[3,3]"
+        ]
+      ],
+      "Y_gemm": [
+        [
+          18,
+          21,
+          30,
+          33
+        ],
+        [
+          36,
+          42,
+          60,
+          66
+        ]
+      ],
+      "Y_out": [
+        [
+          [
+            18,
+            21
+          ],
+          [
+            30,
+            33
+          ]
+        ],
+        [
+          [
+            36,
+            42
+          ],
+          [
+            60,
+            66
+          ]
+        ]
+      ],
+      "activeWindow": null,
+      "metrics": {
+        "inputBytes": 64,
+        "kernelBytes": 72,
+        "extraHbmBytes": 144,
+        "duplicationFactor": "2.25× (+144 B dư trên HBM)",
+        "tensorCoreUtil": "Cao nhưng tốn băng thông ghi X_col",
+        "outputBytes": 32
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+  selectedCell: null,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-mode-idx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      state.selectedCell = null;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      state.selectedCell = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      state.selectedCell = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    state.selectedCell = null;
+    renderAll();
+  });
+}
+
+
+function renderStep(st) {
+  const X = st.X;
+  const W_flat = st.W_flat;
+  const X_col = st.X_col;
+  const Y_gemm = st.Y_gemm;
+  const Y_out = st.Y_out;
+  const m = st.metrics;
+
+  const outCoords = [[0, 0], [0, 1], [1, 0], [1, 1]];
+  let activePatchIdx = 0;
+  if (state.selectedCell !== null && state.selectedCell >= 0 && state.selectedCell < 4) {
+    activePatchIdx = state.selectedCell;
+  } else if (st.activeWindow) {
+    activePatchIdx = st.activeWindow.oi * 2 + st.activeWindow.oj;
+  }
+  const [aoi, aoj] = outCoords[activePatchIdx];
+
+  const svgParts = [];
+  svgParts.push(`<defs>
+    <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--accent)"/>
+    </marker>
+  </defs>`);
+
+  // Top banner
+  const isImp = st.modeType === "implicit";
+  const topBg = isImp ? "var(--ok-bg)" : (m.extraHbmBytes > 0 ? "var(--warn-bg)" : "var(--card)");
+  const topFg = isImp ? "var(--ok-fg)" : (m.extraHbmBytes > 0 ? "var(--warn-fg)" : "var(--text)");
+  svgParts.push(`<rect x="10" y="8" width="400" height="28" rx="6" fill="${topBg}" stroke="${topFg}"/>`);
+  svgParts.push(`<text x="210" y="26" text-anchor="middle" fill="${topFg}" font-size="9.8" font-weight="700">${esc(st.activePhase)} | Extra HBM: ${m.extraHbmBytes} B (${esc(m.duplicationFactor)})</text>`);
+
+  // Left: Input X (4x4)
+  svgParts.push(`<rect x="10" y="44" width="148" height="142" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="84" y="59" text-anchor="middle" fill="var(--muted)" font-size="10" font-weight="700">Input X (1×4×4, 64 B)</text>`);
+  const x0 = 24, y0 = 66, cw = 28, ch = 26, cg = 2;
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const inPatch = r >= aoi && r < aoi + 3 && c >= aoj && c < aoj + 3;
+      const cx = x0 + c * (cw + cg);
+      const cy = y0 + r * (ch + cg);
+      svgParts.push(`<rect x="${cx}" y="${cy}" width="${cw}" height="${ch}" rx="3" fill="${inPatch ? "var(--accent-soft)" : "var(--surface)"}" stroke="${inPatch ? "var(--accent)" : "var(--border)"}" stroke-width="${inPatch ? 1.5 : 0.9}"/>`);
+      svgParts.push(`<text x="${cx + cw / 2}" y="${cy + 17}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10.5" font-weight="${inPatch ? 700 : 500}">${X[r][c]}</text>`);
+    }
+  }
+  // 3x3 patch border
+  const px = x0 + aoj * (cw + cg) - 1;
+  const py = y0 + aoi * (ch + cg) - 1;
+  const pw = 3 * cw + 2 * cg + 2;
+  const ph = 3 * ch + 2 * cg + 2;
+  svgParts.push(`<rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="4" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 2"/>`);
+
+  // Patch selector buttons inside SVG below X? Or clickable outputs!
+  svgParts.push(`<text x="84" y="181" text-anchor="middle" fill="var(--accent)" font-size="9.5" font-weight="600">Patch (${aoi},${aoj}) — nhấn cột/ô Y để đổi</text>`);
+
+  // Arrow from X to Right Panel
+  svgParts.push(`<path d="M 160 115 L 178 115" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-acc)"/>`);
+
+  // Right Panel: X_col OR Implicit Indexer
+  svgParts.push(`<rect x="182" y="44" width="228" height="142" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  if (X_col && (!isImp || st.step === 3)) {
+    const titleRight = isImp ? "SRAM Tile Ảo (Nạp trực tiếp)" : "X_col trên HBM (9×4 = 144 B)";
+    svgParts.push(`<text x="296" y="59" text-anchor="middle" fill="${isImp ? "var(--ok-fg)" : "var(--warn-fg)"}" font-size="10" font-weight="700">${titleRight}</text>`);
+    const colW = 44, rowH = 11.5, gx = 212, gy = 74;
+    for (let n = 0; n < 4; n++) {
+      const isSelCol = n === activePatchIdx;
+      const hx = gx + n * (colW + 4);
+      svgParts.push(`<g class="patch-pick" data-p="${n}" style="cursor:pointer">`);
+      svgParts.push(`<text x="${hx + colW / 2}" y="70" text-anchor="middle" fill="${isSelCol ? "var(--accent)" : "var(--muted)"}" font-size="8.5" font-weight="700">(${outCoords[n][0]},${outCoords[n][1]})</text>`);
+      for (let k = 0; k < 9; k++) {
+        const ky = gy + k * (rowH + 0.8);
+        svgParts.push(`<rect x="${hx}" y="${ky}" width="${colW}" height="${rowH}" rx="2" fill="${isSelCol ? "var(--accent-soft)" : "var(--surface)"}" stroke="${isSelCol ? "var(--accent)" : "var(--border)"}" stroke-width="0.8"/>`);
+        svgParts.push(`<text x="${hx + colW / 2}" y="${ky + 9}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="8.5" font-weight="${isSelCol ? 700 : 400}">${X_col[k][n]}</text>`);
+      }
+      svgParts.push(`</g>`);
+    }
+  } else if (isImp && st.indexSamples) {
+    const smp = st.indexSamples[activePatchIdx];
+    svgParts.push(`<text x="296" y="59" text-anchor="middle" fill="var(--ok-fg)" font-size="10" font-weight="700">Register Indexer — 0 B X_col</text>`);
+    svgParts.push(`<text x="192" y="77" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5">h = ${aoi} + k//3, w = ${aoj} + k%3</text>`);
+    smp.items.forEach((it, idx) => {
+      const ry = 92 + idx * 24;
+      svgParts.push(`<rect x="192" y="${ry}" width="208" height="19" rx="4" fill="var(--surface)" stroke="var(--border)"/>`);
+      svgParts.push(`<text x="198" y="${ry + 13}" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5">k=${it.k},n=${it.n} -> X${it.rc}=${it.val} (${it.byteOffset})</text>`);
+    });
+    svgParts.push(`<text x="296" y="177" text-anchor="middle" fill="var(--muted)" font-size="9">Đọc thẳng HBM vào Shared Mem (SRAM)</text>`);
+  } else {
+    svgParts.push(`<text x="296" y="62" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="700">Bộ lọc W (2×1×3×3, 72 B)</text>`);
+    svgParts.push(`<text x="194" y="88" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5">K0: [${W_flat[0].join(",")}]</text>`);
+    svgParts.push(`<text x="194" y="108" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5">K1: [${W_flat[1].join(",")}]</text>`);
+    svgParts.push(`<rect x="194" y="124" width="204" height="44" rx="6" fill="var(--surface)" stroke="var(--border)"/>`);
+    svgParts.push(`<text x="296" y="143" text-anchor="middle" fill="var(--muted)" font-size="9.5">${isImp ? "Không vật chất hóa X_col trên HBM" : "Chưa trải phẳng im2col"}</text>`);
+    svgParts.push(`<text x="296" y="158" text-anchor="middle" fill="var(--accent)" font-size="9.5" font-weight="600">Bấm 'Tiếp →' để chạy bước tiếp</text>`);
+  }
+
+  // Bottom Row: W_flat & Output Y / Out
+  svgParts.push(`<rect x="10" y="194" width="186" height="96" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="103" y="210" text-anchor="middle" fill="var(--muted)" font-size="10" font-weight="700">Kernel Phẳng W_flat (2×9)</text>`);
+  svgParts.push(`<rect x="18" y="218" width="170" height="28" rx="4" fill="var(--surface)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="103" y="236" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="8.8">f0:[${W_flat[0].join(",")}]</text>`);
+  svgParts.push(`<rect x="18" y="252" width="170" height="28" rx="4" fill="var(--surface)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="103" y="270" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="8.8">f1:[${W_flat[1].join(",")}]</text>`);
+
+  svgParts.push(`<rect x="204" y="194" width="206" height="96" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  if (Y_out) {
+    svgParts.push(`<text x="307" y="210" text-anchor="middle" fill="var(--ok-fg)" font-size="10" font-weight="700">Out (2×2×2) = 32 B</text>`);
+    for (let f = 0; f < 2; f++) {
+      const gx = 222 + f * 94;
+      svgParts.push(`<text x="${gx + 36}" y="224" text-anchor="middle" fill="var(--muted)" font-size="9" font-weight="700">Ch ${f}</text>`);
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 2; c++) {
+          const pIdx = r * 2 + c;
+          const isSel = pIdx === activePatchIdx;
+          const ox = gx + c * 36;
+          const oy = 229 + r * 26;
+          svgParts.push(`<g class="patch-pick" data-p="${pIdx}" style="cursor:pointer">`);
+          svgParts.push(`<rect x="${ox}" y="${oy}" width="34" height="24" rx="4" fill="${isSel ? "var(--accent-soft)" : "var(--surface)"}" stroke="${isSel ? "var(--accent)" : "var(--border)"}" stroke-width="${isSel ? 1.6 : 1}"/>`);
+          svgParts.push(`<text x="${ox + 17}" y="${oy + 16}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700">${Y_out[f][r][c]}</text>`);
+          svgParts.push(`</g>`);
+        }
+      }
+    }
+  } else if (Y_gemm) {
+    svgParts.push(`<text x="307" y="210" text-anchor="middle" fill="var(--accent)" font-size="10" font-weight="700">GEMM: Y = W_flat @ X_col (2×4)</text>`);
+    for (let f = 0; f < 2; f++) {
+      for (let n = 0; n < 4; n++) {
+        const isSel = n === activePatchIdx;
+        const ox = 216 + n * 46;
+        const oy = 222 + f * 30;
+        svgParts.push(`<g class="patch-pick" data-p="${n}" style="cursor:pointer">`);
+        svgParts.push(`<rect x="${ox}" y="${oy}" width="42" height="25" rx="4" fill="${isSel ? "var(--accent-soft)" : "var(--surface)"}" stroke="${isSel ? "var(--accent)" : "var(--border)"}" stroke-width="${isSel ? 1.6 : 1}"/>`);
+        svgParts.push(`<text x="${ox + 21}" y="${oy + 16}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700">${Y_gemm[f][n]}</text>`);
+        svgParts.push(`</g>`);
+      }
+    }
+  } else {
+    svgParts.push(`<text x="307" y="210" text-anchor="middle" fill="var(--muted)" font-size="10" font-weight="700">Đầu ra Y (2×4) — Chưa tính GEMM</text>`);
+    for (let n = 0; n < 4; n++) {
+      const isSel = n === activePatchIdx;
+      const ox = 216 + n * 46;
+      svgParts.push(`<g class="patch-pick" data-p="${n}" style="cursor:pointer">`);
+      svgParts.push(`<rect x="${ox}" y="232" width="42" height="34" rx="4" fill="${isSel ? "var(--accent-soft)" : "var(--surface)"}" stroke="${isSel ? "var(--accent)" : "var(--border)"}"/>`);
+      svgParts.push(`<text x="${ox + 21}" y="253" text-anchor="middle" fill="var(--muted)" font-size="9.5">(${outCoords[n][0]},${outCoords[n][1]})</text>`);
+      svgParts.push(`</g>`);
+    }
+  }
+
+  const svgEl = document.getElementById("lab-svg");
+  svgEl.setAttribute("viewBox", "0 0 420 298");
+  svgEl.innerHTML = svgParts.join("");
+
+  svgEl.querySelectorAll(".patch-pick").forEach((g) => {
+    g.addEventListener("click", () => {
+      state.selectedCell = Number(g.dataset.p);
+      renderAll();
+    });
+  });
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+  document.getElementById("alert-banner").hidden = true;
+
+  const rowsHtml = [
+    ["Pha Thực thi", st.activePhase],
+    ["Kích thước Input / Kernel", `X (1×4×4) = ${m.inputBytes} B | W (2×1×3×3) = ${m.kernelBytes} B`],
+    ["Bộ đệm HBM phụ (X_col)", `${m.extraHbmBytes} B (${m.duplicationFactor})`],
+    ["Tensor Core / Băng thông", m.tensorCoreUtil],
+    ["Bộ nhớ Đầu ra", `${m.outputBytes} B (Out 2×2×2)`],
+  ]
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+  document.getElementById("state-tbody").innerHTML = rowsHtml;
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+  renderStep(st);
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

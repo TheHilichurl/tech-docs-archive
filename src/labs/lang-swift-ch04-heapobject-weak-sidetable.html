@@ -1,0 +1,1597 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bố cục HeapObject 64-bit, ARC &amp; Lazy Weak Side-Table</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--bg); color: var(--text);
+  font-family: var(--font-sans); line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%; max-width: 780px;
+  margin: 0 auto; padding: 12px;
+}
+.lab-header {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+}
+.lab-title {
+  margin: 0 0 4px 0; font-size: 16px; font-weight: 700;
+  color: var(--text); line-height: 1.3;
+}
+.lab-subtitle { margin: 0; font-size: 13px; color: var(--muted); }
+.mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.mode-btn {
+  flex: 1 1 150px; min-height: 42px; padding: 8px 10px;
+  border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text);
+  font-family: var(--font-sans); font-size: 12.5px; font-weight: 600;
+  cursor: pointer; text-align: center;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent); border-color: var(--accent); color: #FAF6EF;
+}
+.stage-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 10px; margin-bottom: 10px;
+}
+.stage-meta {
+  display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 6px; margin-bottom: 8px;
+}
+.badge {
+  display: inline-block; padding: 3px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border);
+}
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.mode-summary { font-size: 12.5px; color: var(--muted); margin: 0 0 8px 0; }
+.svg-frame {
+  width: 100%; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 9px;
+  padding: 4px; overflow: hidden;
+}
+.svg-frame svg {
+  display: block; width: 100%; max-width: 100%; height: auto;
+  font-family: var(--font-sans);
+}
+.controls {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 8px; margin-bottom: 10px;
+}
+.ctrl-btn {
+  min-height: 42px; padding: 8px 12px;
+  border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text);
+  font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent); border-color: var(--accent); color: #FAF6EF;
+}
+.ctrl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.step-counter {
+  flex: 1 1 80px; text-align: center;
+  font-size: 13px; font-weight: 700; color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.explain-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-left: 4px solid var(--accent); border-radius: 10px;
+  padding: 10px 12px; margin-bottom: 10px;
+}
+.explain-title { margin: 0 0 4px 0; font-size: 14px; font-weight: 700; color: var(--text); }
+.explain-text { margin: 0 0 8px 0; font-size: 13px; color: var(--text); }
+.code-pill {
+  display: block; width: 100%; background: var(--code-bg); color: var(--code-text);
+  font-family: var(--font-mono); font-size: 11.5px;
+  padding: 7px 10px; border-radius: 7px; overflow-x: auto; white-space: nowrap;
+}
+.table-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden;
+}
+.table-wrap { width: 100%; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td {
+  padding: 8px 10px; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: top;
+}
+th {
+  background: var(--surface-alt); color: var(--muted);
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+}
+tr:last-child td { border-bottom: none; }
+.mono {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; word-break: break-word;
+}
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 500 370" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thành phần</th><th>Giá trị</th><th>Ý nghĩa Swift Runtime</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Bố cục HeapObject 64-bit, ARC & Lazy Weak Side-Table",
+  "subtitle": "Theo dõi từng bit InlineRefCounts (+0x08), 5 trạng thái vòng đời và giải phóng HeapObject lớn vs Side-Table 32B",
+  "modes": [
+    {
+      "id": "weak-sidetable",
+      "label": "weak (Side-Table 32B)",
+      "badge": "GIẢI PHÓNG 4096B SỚM • GIỮ 32B",
+      "tone": "ok",
+      "summary": "Lần tạo weak đầu tiên cấp phát lười Side-Table 32B và bật bit62=1; khi strongRC về 0, toàn bộ 4096B được free ngay."
+    },
+    {
+      "id": "unowned-inline",
+      "label": "unowned (Ghim HeapObject)",
+      "badge": "0B PHỤ • GHIM 4096B ĐẾN DEAD",
+      "tone": "warn",
+      "summary": "unowned tăng unownedRC ngay trong +0x08 (0B phụ), nhưng buộc ghim trọn 4096B ở trạng thái Deinited đến khi unownedRC == 0."
+    },
+    {
+      "id": "strong-atomic",
+      "label": "strong ARC & Atomic MESI",
+      "badge": "LOCK XADD / LDADDAL • TẤT ĐỊNH",
+      "tone": "info",
+      "summary": "swift_retain / swift_release cập nhật nguyên tử bits[33..61] trên +0x08 và chạy deinit tất định ngay khi strongRC chạm 0."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Cấp phát HeapObject 64-bit qua swift_allocObject",
+      "explanation": "Mọi thực thể class trên kiến trúc 64-bit mở đầu bằng 16 byte Header cố định: +0x00 trỏ TypeMetadata/VTable và +0x08 chứa 64-bit InlineRefCounts nguyên tử. Đối tượng CacheBuffer 4096B khởi tạo ở trạng thái Live với strongRC=1 và bias unownedRC=1.",
+      "byMode": {
+        "weak-sidetable": {
+          "explanation": "swift_allocObject cấp phát 4096B tại 0x600001000000 gồm 16B Header và 4080B payload. Ô +0x08 InlineRefCounts mang giá trị 0x0000000000000003 (bit0=PureSwift, bit1=unownedRC 1, bit62=0).",
+          "lifecycle": "Live",
+          "statusBadge": "Heap: 4096B • Live",
+          "statusTone": "ok",
+          "codeLine": "var obj: CacheBuffer? = CacheBuffer() // 4096B @ 0x600001000000",
+          "bit62": "0 (Inline)",
+          "strongRC": "1 (extra=0)",
+          "unownedRC": "1 (+1 bias)",
+          "weakRC": "-",
+          "heapBytes": 4096,
+          "stackRefs": [
+            {
+              "name": "obj (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "obj",
+              "val": "0x600001000000",
+              "sub": "-> HeapObject +0x00",
+              "tone": "ok"
+            }
+          ],
+          "heapObj": {
+            "exists": true,
+            "freed": false,
+            "addr": "0x600001000000",
+            "size": "4096 B",
+            "tone": "ok",
+            "isa": "CacheBuffer.Type",
+            "inlineWord": "0x0000000000000003",
+            "inlineSub": "bit62=0 | sExtra=0 | u=1",
+            "payloadLabel": "4080B dữ liệu (Live)",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "Chưa cấp phát",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "-",
+            "tone": "meta"
+          },
+          "table": [
+            {
+              "k": "HeapObject +0x00",
+              "v": "0x104008100 (8B)",
+              "note": "isa / TypeMetadata* + VTable"
+            },
+            {
+              "k": "InlineRefCounts +0x08",
+              "v": "0x0000000000000003",
+              "note": "bit62=0, strongRC=1, unownedRC=1"
+            },
+            {
+              "k": "Side-Table",
+              "v": "0 B (chưa có)",
+              "note": "Không tốn bộ nhớ khi chưa có weak"
+            },
+            {
+              "k": "Tổng Heap giữ",
+              "v": "4096 B",
+              "note": "Trạng thái vòng đời: Live"
+            }
+          ]
+        },
+        "unowned-inline": {
+          "explanation": "swift_allocObject cấp phát 4096B tại 0x600001000000 gồm 16B Header và 4080B payload. Ô +0x08 InlineRefCounts mang giá trị 0x0000000000000003 (bit62=0, strongRC=1, unownedRC=1).",
+          "lifecycle": "Live",
+          "statusBadge": "Heap: 4096B • Live",
+          "statusTone": "ok",
+          "codeLine": "var obj: CacheBuffer? = CacheBuffer() // 4096B @ 0x600001000000",
+          "bit62": "0 (Inline)",
+          "strongRC": "1 (extra=0)",
+          "unownedRC": "1 (+1 bias)",
+          "weakRC": "-",
+          "heapBytes": 4096,
+          "stackRefs": [
+            {
+              "name": "obj (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "obj",
+              "val": "0x600001000000",
+              "sub": "-> HeapObject +0x00",
+              "tone": "ok"
+            }
+          ],
+          "heapObj": {
+            "exists": true,
+            "freed": false,
+            "addr": "0x600001000000",
+            "size": "4096 B",
+            "tone": "ok",
+            "isa": "CacheBuffer.Type",
+            "inlineWord": "0x0000000000000003",
+            "inlineSub": "bit62=0 | sExtra=0 | u=1",
+            "payloadLabel": "4080B dữ liệu (Live)",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "Không dùng",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "-",
+            "tone": "meta"
+          },
+          "table": [
+            {
+              "k": "HeapObject +0x00",
+              "v": "0x104008100 (8B)",
+              "note": "isa / TypeMetadata* + VTable"
+            },
+            {
+              "k": "InlineRefCounts +0x08",
+              "v": "0x0000000000000003",
+              "note": "bit62=0, strongRC=1, unownedRC=1"
+            },
+            {
+              "k": "Side-Table",
+              "v": "0 B (không tạo)",
+              "note": "unowned dùng trực tiếp trường nội tuyến"
+            },
+            {
+              "k": "Tổng Heap giữ",
+              "v": "4096 B",
+              "note": "Trạng thái vòng đời: Live"
+            }
+          ]
+        },
+        "strong-atomic": {
+          "explanation": "swift_allocObject cấp phát 4096B tại 0x600001000000 với 16B Header và 4080B payload. Giá trị +0x08 khởi tạo 0x0000000000000003 tương ứng strongRC=1 nằm gọn trên cache line 64B đầu tiên.",
+          "lifecycle": "Live",
+          "statusBadge": "Heap: 4096B • Live",
+          "statusTone": "ok",
+          "codeLine": "var a: CacheBuffer? = CacheBuffer() // 4096B @ 0x600001000000",
+          "bit62": "0 (Inline)",
+          "strongRC": "1 (extra=0)",
+          "unownedRC": "1 (+1 bias)",
+          "weakRC": "-",
+          "heapBytes": 4096,
+          "stackRefs": [
+            {
+              "name": "a (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "obj",
+              "val": "0x600001000000",
+              "sub": "-> HeapObject +0x00",
+              "tone": "ok"
+            }
+          ],
+          "heapObj": {
+            "exists": true,
+            "freed": false,
+            "addr": "0x600001000000",
+            "size": "4096 B",
+            "tone": "ok",
+            "isa": "CacheBuffer.Type",
+            "inlineWord": "0x0000000000000003",
+            "inlineSub": "bit62=0 | sExtra=0 | u=1",
+            "payloadLabel": "4080B dữ liệu (Live)",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "Không dùng",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "-",
+            "tone": "meta"
+          },
+          "table": [
+            {
+              "k": "HeapObject +0x00",
+              "v": "0x104008100 (8B)",
+              "note": "isa / TypeMetadata*"
+            },
+            {
+              "k": "InlineRefCounts +0x08",
+              "v": "0x0000000000000003",
+              "note": "bit62=0, strongExtra=0 => strongRC=1"
+            },
+            {
+              "k": "Cache Line 64B",
+              "v": "0x600001000000..+3F",
+              "note": "Chứa Header 16B + 48B đầu payload"
+            },
+            {
+              "k": "Tổng Heap giữ",
+              "v": "4096 B",
+              "note": "Trạng thái vòng đời: Live"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "2. Tạo tham chiếu phụ (weak / unowned / retain)",
+      "explanation": "Các loại tham chiếu tác động rất khác nhau lên từ khóa 64-bit +0x08. Chỉ tham chiếu weak mới kích hoạt cấp phát lười Side-Table, còn unowned và strong chỉ biến đổi các bit ngay tại chỗ.",
+      "byMode": {
+        "weak-sidetable": {
+          "explanation": "Tạo weak var w = obj lần đầu khiến runtime cấp phát lười HeapObjectSideTableEntry (32B tại 0x600008400020) và dời bộ đếm sang đó. Ô +0x08 trên đối tượng gốc bật bit62=1 (UseSlowRC) để lưu con trỏ dịch phải 3 bit trỏ tới Side-Table.",
+          "lifecycle": "Live (SlowRC)",
+          "statusBadge": "4096B + 32B SideTable",
+          "statusTone": "info",
+          "codeLine": "weak var w = obj // Lazy alloc SideTable 32B @ 0x600008400020",
+          "bit62": "1 (UseSlowRC)",
+          "strongRC": "1 (ở SideTable)",
+          "unownedRC": "1 (ở SideTable)",
+          "weakRC": "1 (+1)",
+          "heapBytes": 4128,
+          "stackRefs": [
+            {
+              "name": "obj (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "obj",
+              "val": "0x600001000000",
+              "sub": "-> HeapObject +0x00",
+              "tone": "ok"
+            },
+            {
+              "name": "w (weak)",
+              "addr": "0x7FFE0010A8",
+              "target": "side",
+              "val": "0x600008400020",
+              "sub": "-> SideTable (trực tiếp)",
+              "tone": "info"
+            }
+          ],
+          "heapObj": {
+            "exists": true,
+            "freed": false,
+            "addr": "0x600001000000",
+            "size": "4096 B",
+            "tone": "ok",
+            "isa": "CacheBuffer.Type",
+            "inlineWord": "0x40000C0001080004",
+            "inlineSub": "bit62=1 | ptr=(Side>>3)",
+            "payloadLabel": "4080B dữ liệu (Live)",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": true,
+            "addr": "0x600008400020",
+            "size": "32 B",
+            "tone": "info",
+            "objPtr": "0x600001000000 (Live)",
+            "counts": "strong=1, unowned=1",
+            "weakVal": "weakRC = 1"
+          },
+          "table": [
+            {
+              "k": "InlineRefCounts +0x08",
+              "v": "0x40000C0001080004",
+              "note": "bit62=1 (UseSlowRC), bits[0..61]=SideTable>>3"
+            },
+            {
+              "k": "SideTable +0x00",
+              "v": "0x600001000000 (8B)",
+              "note": "Trỏ ngược về HeapObject gốc"
+            },
+            {
+              "k": "SideTable +0x08..+0x10",
+              "v": "strong=1 | weak=1",
+              "note": "8B refCounts + 4B weakRC + 4B pad (32B slot)"
+            },
+            {
+              "k": "Con trỏ biến w",
+              "v": "0x600008400020",
+              "note": "weak trỏ tới Side-Table, KHÔNG trỏ HeapObject"
+            }
+          ]
+        },
+        "unowned-inline": {
+          "explanation": "Tạo unowned let u = obj chỉ dùng CAS/LDADDAL tăng trường unownedRC từ 1 lên 2 ngay trong +0x08 (0x0000000000000005). Không có Side-Table hay khối nhớ phụ nào được cấp phát thêm.",
+          "lifecycle": "Live",
+          "statusBadge": "4096B + 0B phụ",
+          "statusTone": "info",
+          "codeLine": "unowned let u = obj // Atomic unownedRC: 1 -> 2 (0B alloc)",
+          "bit62": "0 (Inline)",
+          "strongRC": "1 (extra=0)",
+          "unownedRC": "2 (1 bias + 1u)",
+          "weakRC": "-",
+          "heapBytes": 4096,
+          "stackRefs": [
+            {
+              "name": "obj (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "obj",
+              "val": "0x600001000000",
+              "sub": "-> HeapObject +0x00",
+              "tone": "ok"
+            },
+            {
+              "name": "u (unowned)",
+              "addr": "0x7FFE0010A8",
+              "target": "obj",
+              "val": "0x600001000000",
+              "sub": "-> HeapObject +0x00",
+              "tone": "warn"
+            }
+          ],
+          "heapObj": {
+            "exists": true,
+            "freed": false,
+            "addr": "0x600001000000",
+            "size": "4096 B",
+            "tone": "ok",
+            "isa": "CacheBuffer.Type",
+            "inlineWord": "0x0000000000000005",
+            "inlineSub": "bit62=0 | sExtra=0 | u=2",
+            "payloadLabel": "4080B dữ liệu (Live)",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "Không dùng",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "-",
+            "tone": "meta"
+          },
+          "table": [
+            {
+              "k": "InlineRefCounts +0x08",
+              "v": "0x0000000000000005",
+              "note": "unownedRC tăng 1->2 tại bits[1..31]"
+            },
+            {
+              "k": "Side-Table",
+              "v": "0 B",
+              "note": "Ưu điểm của unowned: không tốn heap phụ"
+            },
+            {
+              "k": "Con trỏ biến u",
+              "v": "0x600001000000",
+              "note": "Trỏ thẳng HeapObject (tốn 0 bước gián tiếp)"
+            },
+            {
+              "k": "Tổng Heap giữ",
+              "v": "4096 B",
+              "note": "Live với 1 strong + 1 unowned"
+            }
+          ]
+        },
+        "strong-atomic": {
+          "explanation": "Gán let b = a sang Task khác chèn swift_retain dùng LOCK XADD / LDADDAL tăng bits[33..61] (StrongExtra 0 → 1), nâng từ +0x08 lên 0x0000000200000003. Nếu nhiều lõi CPU cùng giữ/thả liên tục, cache line 64B bị giằng co theo giao thức MESI.",
+          "lifecycle": "Live (Shared)",
+          "statusBadge": "strongRC=2 • MESI Hot",
+          "statusTone": "warn",
+          "codeLine": "let b = a // LOCK XADD / LDADDAL => StrongExtra: 0->1 (RC=2)",
+          "bit62": "0 (Inline)",
+          "strongRC": "2 (extra=1)",
+          "unownedRC": "1 (+1 bias)",
+          "weakRC": "-",
+          "heapBytes": 4096,
+          "stackRefs": [
+            {
+              "name": "a (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "obj",
+              "val": "0x600001000000",
+              "sub": "-> HeapObject +0x00",
+              "tone": "ok"
+            },
+            {
+              "name": "b (strong)",
+              "addr": "0x7FFE0010A8",
+              "target": "obj",
+              "val": "0x600001000000",
+              "sub": "-> HeapObject +0x00",
+              "tone": "info"
+            }
+          ],
+          "heapObj": {
+            "exists": true,
+            "freed": false,
+            "addr": "0x600001000000",
+            "size": "4096 B",
+            "tone": "warn",
+            "isa": "CacheBuffer.Type",
+            "inlineWord": "0x0000000200000003",
+            "inlineSub": "bit62=0 | sExtra=1 | u=1",
+            "payloadLabel": "4080B dữ liệu (Shared)",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "Không dùng",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "-",
+            "tone": "meta"
+          },
+          "table": [
+            {
+              "k": "InlineRefCounts +0x08",
+              "v": "0x0000000200000003",
+              "note": "bits[33..61] = 1 => strongRC = 2"
+            },
+            {
+              "k": "Chỉ thị CPU",
+              "v": "LOCK XADD / LDADDAL",
+              "note": "Chi phí đồng bộ cache-line bouncing (MESI)"
+            },
+            {
+              "k": "Biến a & b",
+              "v": "0x600001000000",
+              "note": "Hai biến cùng giữ tham chiếu mạnh"
+            },
+            {
+              "k": "Tổng Heap giữ",
+              "v": "4096 B",
+              "note": "Live (strongRC=2)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "3. strongRC chạm 0 → deinit() chạy tất định",
+      "explanation": "Khi tham chiếu mạnh cuối cùng bị hủy, Swift chuyển đối tượng qua pha Deiniting → Deinited và thực thi deinit() ngay trên luồng thả tham chiếu. Tuy nhiên quyết định giữ hay trả lại 4096B cho OS phụ thuộc hoàn toàn vào loại tham chiếu còn lại.",
+      "byMode": {
+        "weak-sidetable": {
+          "explanation": "obj = nil đưa strongRC trong Side-Table về 0 và hạ bias unownedRC xuống 0, kích hoạt deinit() chạy tức thì. Runtime ngắt object* trong Side-Table (Deinited) chuẩn bị trả toàn bộ 4096B về allocator.",
+          "lifecycle": "Deinited",
+          "statusBadge": "Deinit chạy • strongRC=0",
+          "statusTone": "warn",
+          "codeLine": "obj = nil // strongRC: 1->0, deinit() chạy, SideTable.unownedRC->0",
+          "bit62": "1 (UseSlowRC)",
+          "strongRC": "0 (Deinit xong)",
+          "unownedRC": "0",
+          "weakRC": "1 (w còn sống)",
+          "heapBytes": 4128,
+          "stackRefs": [
+            {
+              "name": "obj (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Đã hủy tham chiếu mạnh",
+              "tone": "meta"
+            },
+            {
+              "name": "w (weak)",
+              "addr": "0x7FFE0010A8",
+              "target": "side",
+              "val": "0x600008400020",
+              "sub": "-> SideTable (chuẩn bị nil)",
+              "tone": "info"
+            }
+          ],
+          "heapObj": {
+            "exists": true,
+            "freed": false,
+            "addr": "0x600001000000",
+            "size": "4096 B",
+            "tone": "warn",
+            "isa": "CacheBuffer.Type",
+            "inlineWord": "0x40000C0001080004",
+            "inlineSub": "bit62=1 (Deinited)",
+            "payloadLabel": "deinit() vừa chạy xong",
+            "payloadTone": "warn"
+          },
+          "sideTable": {
+            "exists": true,
+            "addr": "0x600008400020",
+            "size": "32 B",
+            "tone": "info",
+            "objPtr": "0x0 (Cleared)",
+            "counts": "strong=0, unowned=0",
+            "weakVal": "weakRC = 1"
+          },
+          "table": [
+            {
+              "k": "Trạng thái vòng đời",
+              "v": "Deiniting -> Deinited",
+              "note": "deinit() chạy ngay, không đợi GC"
+            },
+            {
+              "k": "SideTable +0x08",
+              "v": "strong=0 | unowned=0",
+              "note": "unownedRC=0 cho phép giải phóng 4096B"
+            },
+            {
+              "k": "SideTable +0x00",
+              "v": "0x000000000000 (Cleared)",
+              "note": "w đọc qua Side-Table sẽ nhận nil"
+            },
+            {
+              "k": "Weak ref w",
+              "v": "weakRC = 1 @ 0x600008400020",
+              "note": "Side-Table 32B tiếp tục giữ trạng thái"
+            }
+          ]
+        },
+        "unowned-inline": {
+          "explanation": "obj = nil đưa strongRC về 0, chạy deinit() và hạ bias +1 của unownedRC: 2 → 1 (0x0000000000000003 với cờ IsDeiniting=1). Vì unownedRC vẫn bằng 1 (> 0), toàn bộ 4096B chưa thể free().",
+          "lifecycle": "Deinited (Ghim!)",
+          "statusBadge": "GHIM 4096B • unownedRC=1",
+          "statusTone": "err",
+          "codeLine": "obj = nil // strongRC=0, deinit() chạy, unownedRC: 2->1 (CHƯA FREE!)",
+          "bit62": "0 (Inline)",
+          "strongRC": "0",
+          "unownedRC": "1 (còn u)",
+          "weakRC": "-",
+          "heapBytes": 4096,
+          "stackRefs": [
+            {
+              "name": "obj (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Đã hủy tham chiếu mạnh",
+              "tone": "meta"
+            },
+            {
+              "name": "u (unowned)",
+              "addr": "0x7FFE0010A8",
+              "target": "obj",
+              "val": "0x600001000000",
+              "sub": "Trỏ xác 4096B (Deinited)",
+              "tone": "err"
+            }
+          ],
+          "heapObj": {
+            "exists": true,
+            "freed": false,
+            "addr": "0x600001000000",
+            "size": "4096 B",
+            "tone": "err",
+            "isa": "CacheBuffer.Type",
+            "inlineWord": "0x0000000100000003",
+            "inlineSub": "bit32=Deinit | u=1",
+            "payloadLabel": "4080B BỊ GHIM (Deinited)",
+            "payloadTone": "err"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "Không dùng",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "-",
+            "tone": "meta"
+          },
+          "table": [
+            {
+              "k": "InlineRefCounts +0x08",
+              "v": "0x0000000100000003",
+              "note": "bit32=1 (IsDeiniting), unownedRC=1"
+            },
+            {
+              "k": "Vùng nhớ 4096B",
+              "v": "PINNED @ 0x600001000000",
+              "note": "Không thể free() khi unownedRC > 0!"
+            },
+            {
+              "k": "Nếu đọc biến u",
+              "v": "Fatal error / Trap",
+              "note": "Đọc cờ IsDeiniting để dừng an toàn"
+            },
+            {
+              "k": "Lãng phí bộ nhớ",
+              "v": "4096 B",
+              "note": "Ngược với weak: đối tượng lớn chưa được thu hồi"
+            }
+          ]
+        },
+        "strong-atomic": {
+          "explanation": "a = nil gọi swift_release nguyên tử giảm strongRC từ 2 xuống 1 (+0x08 trở lại 0x0000000000000003). Vì biến b vẫn giữ strongRC=1, đối tượng vẫn Live và deinit() chưa được kích hoạt.",
+          "lifecycle": "Live (RC=1)",
+          "statusBadge": "Release #1 • strongRC=1",
+          "statusTone": "ok",
+          "codeLine": "a = nil // swift_release nguyên tử => strongRC: 2->1 (Chưa deinit)",
+          "bit62": "0 (Inline)",
+          "strongRC": "1 (extra=0)",
+          "unownedRC": "1 (+1 bias)",
+          "weakRC": "-",
+          "heapBytes": 4096,
+          "stackRefs": [
+            {
+              "name": "a (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Đã giải phóng ref a",
+              "tone": "meta"
+            },
+            {
+              "name": "b (strong)",
+              "addr": "0x7FFE0010A8",
+              "target": "obj",
+              "val": "0x600001000000",
+              "sub": "-> HeapObject +0x00",
+              "tone": "ok"
+            }
+          ],
+          "heapObj": {
+            "exists": true,
+            "freed": false,
+            "addr": "0x600001000000",
+            "size": "4096 B",
+            "tone": "ok",
+            "isa": "CacheBuffer.Type",
+            "inlineWord": "0x0000000000000003",
+            "inlineSub": "bit62=0 | sExtra=0 | u=1",
+            "payloadLabel": "4080B dữ liệu (Live)",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "Không dùng",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "-",
+            "tone": "meta"
+          },
+          "table": [
+            {
+              "k": "InlineRefCounts +0x08",
+              "v": "0x0000000000000003",
+              "note": "LOCK XADD -1 trên bits[33..61]"
+            },
+            {
+              "k": "Trạng thái vòng đời",
+              "v": "Live",
+              "note": "Còn b giữ strongRC=1 nên không deinit"
+            },
+            {
+              "k": "Side-Table",
+              "v": "0 B",
+              "note": "Không dùng Side-Table"
+            },
+            {
+              "k": "Tổng Heap giữ",
+              "v": "4096 B",
+              "note": "Đợi b = nil để thu hồi"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "4. Trạng thái Freed: Giải phóng 4096B vs Ghim bộ nhớ",
+      "explanation": "Ở bước này bộc lộ sự khác biệt kiến trúc cốt lõi giữa weak và unowned. weak cho phép giải phóng ngay 4096B của đối tượng lớn trong khi chỉ giữ lại 32B Side-Table; ngược lại unowned giữ nguyên toàn bộ 4096B.",
+      "byMode": {
+        "weak-sidetable": {
+          "explanation": "Vì unownedRC == 0, allocator thu hồi trọn vẹn 4096B tại 0x600001000000 (trạng thái Freed) dù weak w vẫn tồn tại! Heap lúc này chỉ còn đúng 32B Side-Table (tiết kiệm 99.2% RAM); khi giải tham chiếu w sẽ trả về nil.",
+          "lifecycle": "Freed (Còn 32B)",
+          "statusBadge": "Đã FREE 4096B • Còn 32B",
+          "statusTone": "ok",
+          "codeLine": "print(w) // nil! 4096B đã trả về OS; chỉ còn 32B SideTable",
+          "bit62": "-",
+          "strongRC": "0",
+          "unownedRC": "0",
+          "weakRC": "1 (w -> nil)",
+          "heapBytes": 32,
+          "stackRefs": [
+            {
+              "name": "obj (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Đã giải phóng",
+              "tone": "meta"
+            },
+            {
+              "name": "w (weak)",
+              "addr": "0x7FFE0010A8",
+              "target": "side",
+              "val": "0x600008400020",
+              "sub": "swift_weakLoad -> nil",
+              "tone": "info"
+            }
+          ],
+          "heapObj": {
+            "exists": false,
+            "freed": true,
+            "addr": "0x600001000000",
+            "size": "0 B (Freed)",
+            "tone": "ok",
+            "isa": "FREED",
+            "inlineWord": "Trả về Allocator",
+            "inlineSub": "4096B đã thu hồi 100%",
+            "payloadLabel": "Đã giải phóng 4096B",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": true,
+            "addr": "0x600008400020",
+            "size": "32 B",
+            "tone": "info",
+            "objPtr": "0x0 (Freed)",
+            "counts": "strong=0, unowned=0",
+            "weakVal": "weakRC = 1"
+          },
+          "table": [
+            {
+              "k": "HeapObject 4096B",
+              "v": "FREED (0 B còn giữ)",
+              "note": "Giải phóng 100% đối tượng lớn ngay khi hết strong"
+            },
+            {
+              "k": "Side-Table 32B",
+              "v": "LIVE @ 0x600008400020",
+              "note": "Chi phí tồn đọng duy nhất của weak = 32B"
+            },
+            {
+              "k": "Đọc weak var w",
+              "v": "nil (an toàn)",
+              "note": "Kiểm tra nguyên tử thấy strong=0 nên trả nil"
+            },
+            {
+              "k": "Tiết kiệm RAM",
+              "v": "4096B -> 32B (99.2%)",
+              "note": "Lý do thực thụ tồn tại kiến trúc Side-Table"
+            }
+          ]
+        },
+        "unowned-inline": {
+          "explanation": "Nếu mã vô tình truy cập u.read(), runtime kiểm tra +0x08 thấy cờ Deinited nên trap (crash có kiểm soát) thay vì đọc rác bộ nhớ. Suốt thời gian u chưa bị hủy, toàn bộ 4096B vẫn nằm chết trên Heap (zombie 4KB!).",
+          "lifecycle": "Deinited (Zombie)",
+          "statusBadge": "TRAP nếu đọc • 4096B kẹt",
+          "statusTone": "err",
+          "codeLine": "_ = u.size // Fatal error: Attempted to read unowned reference (4096B kẹt!)",
+          "bit62": "0 (Inline)",
+          "strongRC": "0",
+          "unownedRC": "1 (giữ zombie)",
+          "weakRC": "-",
+          "heapBytes": 4096,
+          "stackRefs": [
+            {
+              "name": "obj (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Đã hủy tham chiếu mạnh",
+              "tone": "meta"
+            },
+            {
+              "name": "u (unowned)",
+              "addr": "0x7FFE0010A8",
+              "target": "obj",
+              "val": "0x600001000000",
+              "sub": "Truy cập -> TRAP (Deinited)",
+              "tone": "err"
+            }
+          ],
+          "heapObj": {
+            "exists": true,
+            "freed": false,
+            "addr": "0x600001000000",
+            "size": "4096 B",
+            "tone": "err",
+            "isa": "CacheBuffer.Type",
+            "inlineWord": "0x0000000100000003",
+            "inlineSub": "Deinited | unownedRC=1",
+            "payloadLabel": "Xác 4080B chưa free()",
+            "payloadTone": "err"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "Không dùng",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "-",
+            "tone": "meta"
+          },
+          "table": [
+            {
+              "k": "Trạng thái vòng đời",
+              "v": "Deinited (chưa Freed)",
+              "note": "Chặn use-after-free bằng trap có kiểm soát"
+            },
+            {
+              "k": "Vùng nhớ 4096B",
+              "v": "Vẫn chiếm 4096B",
+              "note": "Mọi stored property đã giải phóng nhưng khung vẫn kẹt"
+            },
+            {
+              "k": "Truy cập u",
+              "v": "SIGILL / Trap",
+              "note": "swift_unownedRetainStrong thất bại khi IsDeiniting=1"
+            },
+            {
+              "k": "Bài học thiết kế",
+              "v": "Cẩn thận với class lớn",
+              "note": "Đừng giữ unowned sống lâu hơn đối tượng gốc quá lâu"
+            }
+          ]
+        },
+        "strong-atomic": {
+          "explanation": "b = nil gọi swift_release lần cuối đưa strongRC: 1 → 0 ngay lập tức. Không cần chờ vòng quét GC, luồng cuối cùng chạy thẳng deinit() rồi gọi free() giải phóng tất định 4096B.",
+          "lifecycle": "Deiniting -> Freed",
+          "statusBadge": "strongRC=0 • Freed 4096B",
+          "statusTone": "ok",
+          "codeLine": "b = nil // strongRC: 1->0 => deinit() + free(0x600001000000) tức thì",
+          "bit62": "-",
+          "strongRC": "0",
+          "unownedRC": "0",
+          "weakRC": "-",
+          "heapBytes": 0,
+          "stackRefs": [
+            {
+              "name": "a (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Đã giải phóng",
+              "tone": "meta"
+            },
+            {
+              "name": "b (strong)",
+              "addr": "0x7FFE0010A8",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Luồng cuối gọi deinit+free",
+              "tone": "ok"
+            }
+          ],
+          "heapObj": {
+            "exists": false,
+            "freed": true,
+            "addr": "0x600001000000",
+            "size": "0 B (Freed)",
+            "tone": "ok",
+            "isa": "FREED",
+            "inlineWord": "Trả về Allocator",
+            "inlineSub": "deinit() + free() tất định",
+            "payloadLabel": "0B stop-the-world pause",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "Không dùng",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "-",
+            "tone": "meta"
+          },
+          "table": [
+            {
+              "k": "strongRC cuối",
+              "v": "1 -> 0 (tức thì)",
+              "note": "Deinit chạy đồng bộ ngay tại lệnh b = nil"
+            },
+            {
+              "k": "Heap 4096B",
+              "v": "FREED (0 B)",
+              "note": "Tail latency ổn định, không có GC pause"
+            },
+            {
+              "k": "Tổng Heap giữ",
+              "v": "0 B",
+              "note": "Sạch sẽ hoàn toàn"
+            },
+            {
+              "k": "Trạng thái",
+              "v": "Freed -> Dead",
+              "note": "Không còn bất kỳ con trỏ nào tồn tại"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "5. Trạng thái Dead: Thu hồi nốt Side-Table / Xác đối tượng",
+      "explanation": "Vòng đời kết thúc hoàn toàn ở trạng thái Dead khi bộ đếm cuối cùng (weakRC hoặc unownedRC) trở về 0. Mọi byte còn sót lại trên Heap đều được trả về cho trình cấp phát bộ nhớ.",
+      "byMode": {
+        "weak-sidetable": {
+          "explanation": "Khi biến w rời khỏi phạm vi (hoặc gán w = nil), swift_weakDestroy giảm weakRC: 1 → 0. Runtime giải phóng nốt 32B Side-Table tại 0x600008400020, hoàn tất chu trình 5 trạng thái với 0B rò rỉ.",
+          "lifecycle": "Dead (0 B)",
+          "statusBadge": "Dead • 0B trên Heap",
+          "statusTone": "ok",
+          "codeLine": "w = nil // swift_weakDestroy => weakRC: 1->0, free(SideTable 32B)",
+          "bit62": "-",
+          "strongRC": "0",
+          "unownedRC": "0",
+          "weakRC": "0 (Đã free)",
+          "heapBytes": 0,
+          "stackRefs": [
+            {
+              "name": "obj (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Đã hủy",
+              "tone": "meta"
+            },
+            {
+              "name": "w (weak)",
+              "addr": "0x7FFE0010A8",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Đã gọi swift_weakDestroy",
+              "tone": "meta"
+            }
+          ],
+          "heapObj": {
+            "exists": false,
+            "freed": true,
+            "addr": "0x600001000000",
+            "size": "0 B (Dead)",
+            "tone": "ok",
+            "isa": "DEAD",
+            "inlineWord": "Đã thu hồi",
+            "inlineSub": "4096B đã trả ở Bước 4",
+            "payloadLabel": "Không còn tồn tại",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "FREED (0 B)",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "0",
+            "tone": "ok"
+          },
+          "table": [
+            {
+              "k": "weakRC",
+              "v": "1 -> 0",
+              "note": "swift_weakDestroy hạ bộ đếm yếu về 0"
+            },
+            {
+              "k": "Side-Table 32B",
+              "v": "FREED (0 B)",
+              "note": "Trả 32B về malloc bucket"
+            },
+            {
+              "k": "Tổng Heap còn",
+              "v": "0 B",
+              "note": "Hoàn tất Live->Deiniting->Deinited->Freed->Dead"
+            },
+            {
+              "k": "Tổng kết weak",
+              "v": "Tốn 32B + 1 bước gián tiếp",
+              "note": "Đổi lại không bao giờ ghim HeapObject lớn"
+            }
+          ]
+        },
+        "unowned-inline": {
+          "explanation": "Khi biến u rời phạm vi, swift_unownedRelease giảm unownedRC: 1 → 0. Lúc này trình cấp phát mới được phép giải phóng toàn bộ 4096B của HeapObject gốc, khép lại chu trình ở trạng thái Dead.",
+          "lifecycle": "Dead (0 B)",
+          "statusBadge": "Dead • Giải phóng 4096B",
+          "statusTone": "ok",
+          "codeLine": "// u rời scope => swift_unownedRelease: unownedRC 1->0 => free(4096B)",
+          "bit62": "-",
+          "strongRC": "0",
+          "unownedRC": "0 (Đã free)",
+          "weakRC": "-",
+          "heapBytes": 0,
+          "stackRefs": [
+            {
+              "name": "obj (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Đã hủy",
+              "tone": "meta"
+            },
+            {
+              "name": "u (unowned)",
+              "addr": "0x7FFE0010A8",
+              "target": "none",
+              "val": "out of scope",
+              "sub": "swift_unownedRelease -> 0",
+              "tone": "meta"
+            }
+          ],
+          "heapObj": {
+            "exists": false,
+            "freed": true,
+            "addr": "0x600001000000",
+            "size": "0 B (Dead)",
+            "tone": "ok",
+            "isa": "DEAD",
+            "inlineWord": "Đã thu hồi",
+            "inlineSub": "4096B vừa được free()",
+            "payloadLabel": "Trả về OS (unowned=0)",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "Không dùng",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "-",
+            "tone": "meta"
+          },
+          "table": [
+            {
+              "k": "unownedRC",
+              "v": "1 -> 0",
+              "note": "swift_unownedRelease kích hoạt free()"
+            },
+            {
+              "k": "HeapObject 4096B",
+              "v": "FREED (0 B)",
+              "note": "Cuối cùng cũng được thu hồi tại trạng thái Dead"
+            },
+            {
+              "k": "Tổng Heap còn",
+              "v": "0 B",
+              "note": "Không rò rỉ sau khi tất cả tham chiếu rời scope"
+            },
+            {
+              "k": "Tổng kết unowned",
+              "v": "0B phụ, đọc nhanh",
+              "note": "Chỉ dùng khi chắc chắn sống ngắn hơn đối tượng gốc"
+            }
+          ]
+        },
+        "strong-atomic": {
+          "explanation": "Vòng đời ARC tất định hoàn tất ở trạng thái Dead với 0B trên Heap và không có chi phí Side-Table. Đối với đối tượng nhỏ (như NodeClass 32B) chia sẻ liên tục giữa luồng, giá trị hoặc actor cô lập sẽ tránh được contention trên +0x08.",
+          "lifecycle": "Dead (0 B)",
+          "statusBadge": "Dead • 0B rò rỉ",
+          "statusTone": "ok",
+          "codeLine": "// 0B còn lại trên Heap; NodeClass 32B = 16B header + 8B id + 1B bool + 7B pad",
+          "bit62": "-",
+          "strongRC": "0",
+          "unownedRC": "0",
+          "weakRC": "-",
+          "heapBytes": 0,
+          "stackRefs": [
+            {
+              "name": "a (strong)",
+              "addr": "0x7FFE0010A0",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Đã giải phóng",
+              "tone": "meta"
+            },
+            {
+              "name": "b (strong)",
+              "addr": "0x7FFE0010A8",
+              "target": "none",
+              "val": "nil (0x0)",
+              "sub": "Đã giải phóng",
+              "tone": "meta"
+            }
+          ],
+          "heapObj": {
+            "exists": false,
+            "freed": true,
+            "addr": "0x600001000000",
+            "size": "0 B (Dead)",
+            "tone": "ok",
+            "isa": "DEAD",
+            "inlineWord": "Đã thu hồi",
+            "inlineSub": "ARC tất định 100%",
+            "payloadLabel": "Không cần Tracing GC",
+            "payloadTone": "ok"
+          },
+          "sideTable": {
+            "exists": false,
+            "addr": "Không dùng",
+            "size": "0 B",
+            "objPtr": "-",
+            "counts": "-",
+            "weakVal": "-",
+            "tone": "meta"
+          },
+          "table": [
+            {
+              "k": "NodeClass 32B",
+              "v": "16B hdr + 8B + 1B + 7B pad",
+              "note": "Mọi class đều chịu 16B HeapObject Header"
+            },
+            {
+              "k": "CompactStruct",
+              "v": "size=10B, stride=16B",
+              "note": "Struct tự xếp lại [8B][1B][1B][6B pad], 0B Header"
+            },
+            {
+              "k": "Optional<NodeClass>",
+              "v": "size = 8 B",
+              "note": "Nhồi .none vào extra inhabitant 0x0..0xFFF"
+            },
+            {
+              "k": "Tổng Heap còn",
+              "v": "0 B",
+              "note": "Dead"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function renderDiagram(mode, stepObj, m) {
+  const svg = document.getElementById("diagram");
+  const out = [];
+
+  out.push(`<rect x="8" y="8" width="484" height="34" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="29" font-size="11" font-weight="700" fill="var(--text)">STACK REFS</text>`);
+  out.push(`<text x="206" y="29" font-size="11" font-weight="700" fill="var(--text)">HEAP (64-BIT SWIFT RUNTIME)</text>`);
+  out.push(`<text x="484" y="29" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--accent)">${escHtml(clipText(m.lifecycle, 20))}</text>`);
+
+  out.push(`<rect x="8" y="50" width="182" height="312" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  const refAnchors = {};
+  let sy = 58;
+  (m.stackRefs || []).forEach((ref, idx) => {
+    const tc = toneColors(ref.tone);
+    const sh = 60;
+    refAnchors[ref.target + "_" + idx] = { target: ref.target, y: sy + sh / 2, x: 184, color: tc.stroke };
+    out.push(`<rect x="14" y="${sy}" width="170" height="${sh}" rx="7" fill="${tc.fill}" stroke="${tc.stroke}" stroke-width="1.3"/>`);
+    out.push(`<text x="20" y="${sy + 15}" font-size="10" font-weight="700" fill="var(--text)">${escHtml(clipText(ref.name, 14))}</text>`);
+    out.push(`<text x="178" y="${sy + 15}" font-size="8.5" font-family="var(--font-mono)" text-anchor="end" fill="var(--muted)">${escHtml(ref.addr)}</text>`);
+    out.push(`<text x="20" y="${sy + 34}" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${tc.text}">${escHtml(clipText(ref.val, 20))}</text>`);
+    out.push(`<text x="20" y="${sy + 50}" font-size="9" fill="var(--muted)">${escHtml(clipText(ref.sub, 27))}</text>`);
+    sy += sh + 8;
+  });
+
+  out.push(`<rect x="14" y="198" width="170" height="156" rx="8" fill="var(--surface-alt)" stroke="var(--border)"/>`);
+  out.push(`<text x="22" y="216" font-size="9.5" font-weight="700" fill="var(--text)">BỘ ĐẾM TRÊN +0x08</text>`);
+  const bitRows = [
+    ["bit62 (Slow)", m.bit62],
+    ["strongRC", m.strongRC],
+    ["unownedRC", m.unownedRC],
+    ["weakRC", m.weakRC]
+  ];
+  let by = 236;
+  bitRows.forEach(([k, v]) => {
+    out.push(`<text x="22" y="${by}" font-size="9.5" fill="var(--muted)">${escHtml(k)}</text>`);
+    out.push(`<text x="178" y="${by}" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--text)">${escHtml(clipText(v, 16))}</text>`);
+    out.push(`<line x1="22" y1="${by + 6}" x2="178" y2="${by + 6}" stroke="var(--border)" stroke-opacity="0.5"/>`);
+    by += 24;
+  });
+  const heapColor = m.heapBytes === 0 ? "var(--ok)" : (m.heapBytes > 1000 && m.lifecycle.includes("Deinited") ? "var(--err)" : "var(--accent)");
+  out.push(`<text x="22" y="341" font-size="10" font-weight="700" fill="var(--muted)">Heap giữ:</text>`);
+  out.push(`<text x="178" y="341" font-size="11" font-weight="800" font-family="var(--font-mono)" text-anchor="end" fill="${heapColor}">${m.heapBytes} B</text>`);
+
+  out.push(`<rect x="206" y="50" width="286" height="312" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+
+  const ho = m.heapObj;
+  const hoTc = toneColors(ho.tone);
+  const hoTargetY = 82;
+  const dashHo = ho.freed ? 'stroke-dasharray="5,4"' : '';
+  out.push(`<rect x="214" y="58" width="270" height="168" rx="8" fill="${ho.freed ? 'var(--bg)' : hoTc.fill}" stroke="${hoTc.stroke}" stroke-width="1.4" ${dashHo}/>`);
+  out.push(`<text x="222" y="75" font-size="10" font-weight="700" fill="var(--text)">HeapObject @ ${escHtml(ho.addr)}</text>`);
+  out.push(`<text x="476" y="75" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${hoTc.text}">${escHtml(ho.size)}</text>`);
+
+  const hoRows = [
+    { off: "+0x00", title: "metadata / isa*", sz: "8B", val: ho.isa, sub: "TypeMetadata + VTable", tone: ho.freed ? "meta" : "info" },
+    { off: "+0x08", title: "InlineRefCounts", sz: "8B", val: ho.inlineWord, sub: ho.inlineSub, tone: ho.tone },
+    { off: "+0x10", title: "Stored Properties", sz: "4080B", val: ho.payloadLabel, sub: ho.freed ? "Đã trả allocator" : "Payload CacheBuffer", tone: ho.payloadTone }
+  ];
+  let hy = 84;
+  hoRows.forEach((r) => {
+    const rtc = toneColors(r.tone);
+    out.push(`<rect x="220" y="${hy}" width="258" height="42" rx="6" fill="var(--surface)" stroke="${rtc.stroke}" stroke-width="1.1"/>`);
+    out.push(`<rect x="225" y="${hy + 5}" width="44" height="14" rx="4" fill="var(--bg)" stroke="var(--border)"/>`);
+    out.push(`<text x="247" y="${hy + 15}" font-size="8.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${escHtml(r.off)}</text>`);
+    out.push(`<text x="275" y="${hy + 15}" font-size="9.5" font-weight="700" fill="var(--text)">${escHtml(r.title)}</text>`);
+    out.push(`<text x="472" y="${hy + 15}" font-size="9" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${rtc.text}">${escHtml(r.sz)}</text>`);
+    out.push(`<text x="226" y="${hy + 34}" font-size="9" font-weight="700" font-family="var(--font-mono)" fill="${rtc.text}">${escHtml(clipText(r.val, 24))}</text>`);
+    out.push(`<text x="472" y="${hy + 34}" font-size="8.5" text-anchor="end" fill="var(--muted)">${escHtml(clipText(r.sub, 26))}</text>`);
+    hy += 46;
+  });
+
+  const st = m.sideTable;
+  const stTc = toneColors(st.tone);
+  const stTargetY = 262;
+  const dashSt = st.exists ? '' : 'stroke-dasharray="5,4"';
+  out.push(`<rect x="214" y="236" width="270" height="118" rx="8" fill="${st.exists ? stTc.fill : 'var(--bg)'}" stroke="${stTc.stroke}" stroke-width="1.4" ${dashSt}/>`);
+  out.push(`<text x="222" y="253" font-size="10" font-weight="700" fill="var(--text)">SideTableEntry @ ${escHtml(clipText(st.addr, 15))}</text>`);
+  out.push(`<text x="476" y="253" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${stTc.text}">${escHtml(st.size)}</text>`);
+
+  if (st.exists) {
+    const stRows = [
+      ["+0x00", "object* (8B)", st.objPtr],
+      ["+0x08", "refCounts (8B)", st.counts],
+      ["+0x10", "weakRC (4B+pad)", st.weakVal]
+    ];
+    let sty = 262;
+    stRows.forEach(([off, lbl, val]) => {
+      out.push(`<rect x="220" y="${sty}" width="258" height="26" rx="5" fill="var(--surface)" stroke="${stTc.stroke}" stroke-width="1"/>`);
+      out.push(`<text x="226" y="${sty + 16}" font-size="8.5" font-weight="700" font-family="var(--font-mono)" fill="var(--muted)">${escHtml(off)}</text>`);
+      out.push(`<text x="266" y="${sty + 16}" font-size="9" font-weight="700" fill="var(--text)">${escHtml(lbl)}</text>`);
+      out.push(`<text x="472" y="${sty + 16}" font-size="9" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${stTc.text}">${escHtml(clipText(val, 22))}</text>`);
+      sty += 29;
+    });
+  } else {
+    out.push(`<text x="349" y="294" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--muted)">Không có HeapObjectSideTableEntry</text>`);
+    out.push(`<text x="349" y="314" font-size="9.5" text-anchor="middle" fill="var(--muted)">bit62 = 0 (Mọi bộ đếm nằm tại +0x08)</text>`);
+  }
+
+  Object.values(refAnchors).forEach((a) => {
+    if (a.target === "obj") {
+      out.push(`<path d="M ${a.x} ${a.y} C 198 ${a.y}, 200 ${hoTargetY}, 212 ${hoTargetY}" fill="none" stroke="${a.color}" stroke-width="2"/>`);
+      out.push(`<polygon points="208,${hoTargetY - 4} 214,${hoTargetY} 208,${hoTargetY + 4}" fill="${a.color}"/>`);
+    } else if (a.target === "side") {
+      out.push(`<path d="M ${a.x} ${a.y} C 199 ${a.y}, 201 ${stTargetY}, 212 ${stTargetY}" fill="none" stroke="${a.color}" stroke-width="2"/>`);
+      out.push(`<polygon points="208,${stTargetY - 4} 214,${stTargetY} 208,${stTargetY + 4}" fill="${a.color}"/>`);
+    }
+  });
+
+  if (st.exists && !ho.freed) {
+    out.push(`<path d="M 478 151 C 489 151, 489 246, 484 246" fill="none" stroke="var(--info)" stroke-width="1.8" stroke-dasharray="3,2"/>`);
+  }
+
+  svg.innerHTML = out.join("");
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "--surface-alt", "bgElevated", "bgCard", "surfaceAlt");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  switch (tone) {
+    case "ok": return { fill: "var(--ok-bg)", stroke: "var(--ok)", text: "var(--ok)" };
+    case "warn": return { fill: "var(--warn-bg)", stroke: "var(--warn)", text: "var(--warn)" };
+    case "err": return { fill: "var(--err-bg)", stroke: "var(--err)", text: "var(--err)" };
+    case "info": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "accent": return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+    case "meta": return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--muted)" };
+    default: return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+  }
+}
+
+function clipText(s, maxLen) {
+  const str = String(s || "");
+  return str.length > maxLen ? str.slice(0, maxLen - 1) + "…" : str;
+}
+
+const state = { modeIdx: 0, stepIdx: 0 };
+
+function renderShell() {
+  const mode = LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+  const steps = LAB_DATA.steps;
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const stepObj = steps[state.stepIdx];
+  const mData = stepObj.byMode[mode.id];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.tone || "info");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = mData.statusBadge;
+  stBadge.className = "badge " + (mData.statusTone || "info");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = stepObj.title;
+  document.getElementById("stepExplain").textContent = mData.explanation || stepObj.explanation;
+  document.getElementById("stepCode").textContent = mData.codeLine || "";
+
+  renderDiagram(mode, stepObj, mData);
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = (mData.table || []).map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.k)}</strong></td><td class="mono">${escHtml(r.v)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

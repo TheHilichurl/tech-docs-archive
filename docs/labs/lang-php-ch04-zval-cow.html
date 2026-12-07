@@ -1,0 +1,1504 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cấu trúc zval 16-Byte, Copy-on-Write &amp; u2 Space Reuse</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #181410;
+  --surface: #211B16;
+  --card: #28211B;
+  --text: #EFE7DB;
+  --muted: #B9AA96;
+  --accent: #D98258;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --border: #483D32;
+  --code-bg: #14110E;
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">PHP 8.3/8.4 INTERNALS · ZVAL 16-BYTE &amp; COPY-ON-WRITE</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trực quan">
+      <svg id="lab-svg" viewBox="0 0 420 354" role="img" aria-label="Cấu trúc zval 16-Byte, Copy-on-Write &amp; u2 Space Reuse"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/1</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái kỹ thuật">
+      <table class="state-table">
+        <thead>
+          <tr>
+            <th>Trường / Thành phần</th>
+            <th>Giá trị / Hex</th>
+            <th>Diễn giải Zend Engine</th>
+          </tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Cấu trúc zval 16-Byte, Copy-on-Write & u2 Space Reuse",
+  "subtitle": "Giải phẫu bố cục 16 byte struct _zval_struct trên x86_64 và đối chiếu Array Value-Semantics (CoW), Object Handle và OPcache SHM.",
+  "modes": [
+    {
+      "id": "cow-array",
+      "label": "Mảng (CoW Value-Semantics)",
+      "note": "Chế độ mặc định cho PHP array: $b = $a chỉ sao chép 16 byte zval và tăng refcount; tách vùng nhớ (SEPARATE_ARRAY) chỉ diễn ra khi ghi lúc refcount > 1."
+    },
+    {
+      "id": "obj-handle",
+      "label": "Đối tượng (Handle Semantics)",
+      "note": "zend_object KHÔNG dùng Copy-on-Write: mọi bản sao zval dùng chung một handle trên heap và ghi $b->name làm thay đổi trực tiếp dữ liệu nhìn thấy qua $a."
+    },
+    {
+      "id": "shm-immutable",
+      "label": "Hằng OPcache SHM (Immutable)",
+      "note": "Hằng mảng hoặc Interned String trong OPcache SHM tắt cờ IS_TYPE_REFCOUNTED (type_flags = 0x00) để bỏ qua refcount và tránh cache-line bouncing giữa các worker."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1: Scalar inline không cấp phát heap ($a = 42)",
+      "explanation": "Biến $a lưu trực tiếp int64_t 42 (0x2A) vào 8 byte đầu value.lval của zval mà không cấp phát heap. Cờ type_flags bằng 0x00 nên Engine bỏ qua mọi thao tác refcounting.",
+      "byMode": {
+        "cow-array": {
+          "code": "$a = 42;",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_LONG",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "2A 00 00 00 00 00 00 00 04 00 00 00 00 00 00 00",
+            "valHex": "0x000000000000002A",
+            "u1Hex": "0x00000004",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_UNDEF",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+            "valHex": "0x0000000000000000",
+            "u1Hex": "0x00000000",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [],
+          "bytesCopied": 0,
+          "u2Note": "Scalar nằm trọn trong value.lval (8B), không dùng heap.",
+          "table": [
+            [
+              "$a (Offset 0..7)",
+              "0x000000000000002A",
+              "value.lval = 42 (inline 64-bit)"
+            ],
+            [
+              "$a.u1 (Offset 8..11)",
+              "type=0x04 | flags=0x00",
+              "IS_LONG, không có REFCOUNTED"
+            ],
+            [
+              "$a.u2 (Offset 12..15)",
+              "0x00000000",
+              "4B padding trống (sẵn sàng tái dụng)"
+            ],
+            [
+              "Heap ZendMM",
+              "0 bytes",
+              "Không cấp phát zend_refcounted_h"
+            ]
+          ]
+        },
+        "obj-handle": {
+          "code": "$a = 42;",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_LONG",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "2A 00 00 00 00 00 00 00 04 00 00 00 00 00 00 00",
+            "valHex": "0x000000000000002A",
+            "u1Hex": "0x00000004",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_UNDEF",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+            "valHex": "0x0000000000000000",
+            "u1Hex": "0x00000000",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [],
+          "bytesCopied": 0,
+          "u2Note": "Scalar nằm trọn trong value.lval (8B), không dùng heap.",
+          "table": [
+            [
+              "$a (Offset 0..7)",
+              "0x000000000000002A",
+              "value.lval = 42 (inline 64-bit)"
+            ],
+            [
+              "$a.u1 (Offset 8..11)",
+              "type=0x04 | flags=0x00",
+              "IS_LONG, không có REFCOUNTED"
+            ],
+            [
+              "$a.u2 (Offset 12..15)",
+              "0x00000000",
+              "4B padding chưa sử dụng"
+            ],
+            [
+              "Heap ZendMM",
+              "0 bytes",
+              "Không cấp phát zend_refcounted_h"
+            ]
+          ]
+        },
+        "shm-immutable": {
+          "code": "$a = 42;",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_LONG",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "2A 00 00 00 00 00 00 00 04 00 00 00 00 00 00 00",
+            "valHex": "0x000000000000002A",
+            "u1Hex": "0x00000004",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_UNDEF",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+            "valHex": "0x0000000000000000",
+            "u1Hex": "0x00000000",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [],
+          "bytesCopied": 0,
+          "u2Note": "Scalar nằm trọn trong value.lval (8B), không dùng heap.",
+          "table": [
+            [
+              "$a (Offset 0..7)",
+              "0x000000000000002A",
+              "value.lval = 42 (inline 64-bit)"
+            ],
+            [
+              "$a.u1 (Offset 8..11)",
+              "type=0x04 | flags=0x00",
+              "IS_LONG, không có REFCOUNTED"
+            ],
+            [
+              "$a.u2 (Offset 12..15)",
+              "0x00000000",
+              "4B padding chưa sử dụng"
+            ],
+            [
+              "OPcache SHM",
+              "0 bytes",
+              "Scalar lưu thẳng trong CV stack"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Bước 2: Cấp phát thực thể phức hợp & header zend_refcounted_h",
+      "explanation": "Kiểu phức hợp cấp phát trên heap (hoặc trỏ vào SHM) với header 8 byte zend_refcounted_h chứa refcount và type_info. Trường value của zval chuyển thành con trỏ 64-bit trỏ tới header đó.",
+      "byMode": {
+        "cow-array": {
+          "code": "$a = [10, 20];",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_ARRAY",
+            "flags": "0x0C",
+            "u2Role": "unused (0)",
+            "hex16": "80 00 40 10 8A 7F 00 00 07 0C 00 00 00 00 00 00",
+            "valHex": "0x00007F8A10400080",
+            "u1Hex": "0x00000C07",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_UNDEF",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+            "valHex": "0x0000000000000000",
+            "u1Hex": "0x00000000",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [
+            {
+              "id": "H1",
+              "addr": "0x7F8A10400080",
+              "kind": "zend_array",
+              "rc": 1,
+              "flags": "COLLECTABLE",
+              "payload": "[10, 20] (Packed, 184B)",
+              "zone": "heap"
+            }
+          ],
+          "bytesCopied": 184,
+          "u2Note": "type_flags = 0x0C (REFCOUNTED 0x04 | COLLECTABLE 0x08).",
+          "table": [
+            [
+              "$a.value.arr",
+              "0x00007F8A10400080",
+              "Trỏ tới zend_array* trên ZendMM"
+            ],
+            [
+              "$a.u1 (type|flags)",
+              "0x07 | 0x0C",
+              "IS_ARRAY + REFCOUNTED|COLLECTABLE"
+            ],
+            [
+              "Heap H1 gc.refcount",
+              "1",
+              "zend_refcounted_h (8B đầu cấu trúc)"
+            ],
+            [
+              "Kích thước H1",
+              "184 bytes",
+              "56B header + 8*16B Packed zval"
+            ]
+          ]
+        },
+        "obj-handle": {
+          "code": "$a = new User('Minh');",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_OBJECT",
+            "flags": "0x0C",
+            "u2Role": "unused (0)",
+            "hex16": "00 01 42 10 8A 7F 00 00 08 0C 00 00 00 00 00 00",
+            "valHex": "0x00007F8A10420100",
+            "u1Hex": "0x00000C08",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_UNDEF",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+            "valHex": "0x0000000000000000",
+            "u1Hex": "0x00000000",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [
+            {
+              "id": "H1",
+              "addr": "0x7F8A10420100",
+              "kind": "zend_object",
+              "rc": 1,
+              "flags": "COLLECTABLE",
+              "payload": "handle=#1, name='Minh'",
+              "zone": "heap"
+            }
+          ],
+          "bytesCopied": 56,
+          "u2Note": "type_flags = 0x0C (REFCOUNTED | COLLECTABLE); handle = 1.",
+          "table": [
+            [
+              "$a.value.obj",
+              "0x00007F8A10420100",
+              "Trỏ tới zend_object* trên ZendMM"
+            ],
+            [
+              "$a.u1 (type|flags)",
+              "0x08 | 0x0C",
+              "IS_OBJECT + REFCOUNTED|COLLECTABLE"
+            ],
+            [
+              "Heap H1 gc.refcount",
+              "1",
+              "zend_refcounted_h tại offset 0..7"
+            ],
+            [
+              "properties_table[0]",
+              "'Minh' (16B)",
+              "Lưu phẳng tại offset +40 trong object"
+            ]
+          ]
+        },
+        "shm-immutable": {
+          "code": "$a = CONST_MAP; // [10, 20] từ OPcache SHM",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_ARRAY",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 04 12 E0 89 7F 00 00 07 00 00 00 00 00 00 00",
+            "valHex": "0x00007F89E0120400",
+            "u1Hex": "0x00000007",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_UNDEF",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+            "valHex": "0x0000000000000000",
+            "u1Hex": "0x00000000",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [
+            {
+              "id": "SHM",
+              "addr": "0x7F89E0120400",
+              "kind": "zend_array (SHM)",
+              "rc": "IMMUTABLE",
+              "flags": "IS_ARRAY_IMMUTABLE",
+              "payload": "[10, 20] (Read-Only SHM)",
+              "zone": "shm"
+            }
+          ],
+          "bytesCopied": 0,
+          "u2Note": "type_flags = 0x00 dù là IS_ARRAY: không chạm vào gc.refcount.",
+          "table": [
+            [
+              "$a.value.arr",
+              "0x00007F89E0120400",
+              "Trỏ thẳng vào vùng OPcache SHM"
+            ],
+            [
+              "$a.u1 (type|flags)",
+              "0x07 | 0x00",
+              "IS_ARRAY nhưng KHÔNG bật REFCOUNTED"
+            ],
+            [
+              "SHM gc.type_info",
+              "GC_IMMUTABLE",
+              "Khóa chỉ đọc dùng chung mọi worker"
+            ],
+            [
+              "Chi phí cấp phát",
+              "0 bytes",
+              "Không sao chép vào ZendMM request"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Bước 3: Phép gán $b = $a sao chép đúng 16 byte zval",
+      "explanation": "Lệnh gán $b = $a chỉ thực hiện phép chép 16 byte zval giữa hai khe CV mà không nhân bản dữ liệu heap. Nếu type_flags bật IS_TYPE_REFCOUNTED, Engine tăng gc.refcount từ 1 lên 2.",
+      "byMode": {
+        "cow-array": {
+          "code": "$b = $a; // 16-byte zval copy",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_ARRAY",
+            "flags": "0x0C",
+            "u2Role": "unused (0)",
+            "hex16": "80 00 40 10 8A 7F 00 00 07 0C 00 00 00 00 00 00",
+            "valHex": "0x00007F8A10400080",
+            "u1Hex": "0x00000C07",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_ARRAY",
+            "flags": "0x0C",
+            "u2Role": "unused (0)",
+            "hex16": "80 00 40 10 8A 7F 00 00 07 0C 00 00 00 00 00 00",
+            "valHex": "0x00007F8A10400080",
+            "u1Hex": "0x00000C07",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [
+            {
+              "id": "H1",
+              "addr": "0x7F8A10400080",
+              "kind": "zend_array",
+              "rc": 2,
+              "flags": "SHARED (CoW)",
+              "payload": "[10, 20]",
+              "zone": "heap"
+            }
+          ],
+          "bytesCopied": 16,
+          "u2Note": "0 byte mảng bị sao chép; chỉ 16B zval + refcount++ (1 -> 2).",
+          "table": [
+            [
+              "$a.value.arr == $b",
+              "0x00007F8A10400080",
+              "Cùng trỏ một địa chỉ zend_array*"
+            ],
+            [
+              "Bytes sao chép",
+              "16 bytes",
+              "Chỉ chép struct _zval_struct (2x 64-bit)"
+            ],
+            [
+              "Heap H1 gc.refcount",
+              "2",
+              "Tăng từ 1 -> 2 qua Z_TRY_ADDREF"
+            ],
+            [
+              "Trạng thái CoW",
+              "Dùng chung",
+              "Chưa gọi SEPARATE_ARRAY"
+            ]
+          ]
+        },
+        "obj-handle": {
+          "code": "$b = $a; // 16-byte zval handle copy",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_OBJECT",
+            "flags": "0x0C",
+            "u2Role": "unused (0)",
+            "hex16": "00 01 42 10 8A 7F 00 00 08 0C 00 00 00 00 00 00",
+            "valHex": "0x00007F8A10420100",
+            "u1Hex": "0x00000C08",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_OBJECT",
+            "flags": "0x0C",
+            "u2Role": "unused (0)",
+            "hex16": "00 01 42 10 8A 7F 00 00 08 0C 00 00 00 00 00 00",
+            "valHex": "0x00007F8A10420100",
+            "u1Hex": "0x00000C08",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [
+            {
+              "id": "H1",
+              "addr": "0x7F8A10420100",
+              "kind": "zend_object",
+              "rc": 2,
+              "flags": "HANDLE SHARED",
+              "payload": "handle=#1, name='Minh'",
+              "zone": "heap"
+            }
+          ],
+          "bytesCopied": 16,
+          "u2Note": "Cả $a và $b nắm cùng handle #1 (refcount 1 -> 2).",
+          "table": [
+            [
+              "$a.value.obj == $b",
+              "0x00007F8A10420100",
+              "Cùng trỏ một thực thể zend_object*"
+            ],
+            [
+              "Bytes sao chép",
+              "16 bytes",
+              "Chỉ chép struct _zval_struct"
+            ],
+            [
+              "Heap H1 gc.refcount",
+              "2",
+              "Tăng từ 1 -> 2 qua Z_TRY_ADDREF"
+            ],
+            [
+              "Ngữ nghĩa",
+              "Handle semantics",
+              "Không tách bản sao khi ghi thuộc tính"
+            ]
+          ]
+        },
+        "shm-immutable": {
+          "code": "$b = $a; // zero refcount write!",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_ARRAY",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 04 12 E0 89 7F 00 00 07 00 00 00 00 00 00 00",
+            "valHex": "0x00007F89E0120400",
+            "u1Hex": "0x00000007",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_ARRAY",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 04 12 E0 89 7F 00 00 07 00 00 00 00 00 00 00",
+            "valHex": "0x00007F89E0120400",
+            "u1Hex": "0x00000007",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [
+            {
+              "id": "SHM",
+              "addr": "0x7F89E0120400",
+              "kind": "zend_array (SHM)",
+              "rc": "IMMUTABLE",
+              "flags": "NO ADDREF",
+              "payload": "[10, 20] (SHM Read-Only)",
+              "zone": "shm"
+            }
+          ],
+          "bytesCopied": 16,
+          "u2Note": "type_flags == 0x00 nên Z_TRY_ADDREF bỏ qua ghi vào SHM.",
+          "table": [
+            [
+              "$a.value.arr == $b",
+              "0x00007F89E0120400",
+              "Cùng trỏ vào OPcache SHM"
+            ],
+            [
+              "Ghi lên SHM",
+              "0 bytes",
+              "Tránh cache-line bouncing đa tiến trình"
+            ],
+            [
+              "SHM gc.refcount",
+              "Bất biến",
+              "Không bao giờ tăng/giảm"
+            ],
+            [
+              "Cờ bảo vệ",
+              "IS_ARRAY_IMMUTABLE",
+              "An toàn tuyệt đối cho mọi worker FPM"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Bước 4: Rẽ nhánh thao tác ghi ($b[] = 30 vs $b->name = 'An')",
+      "explanation": "Với array, Engine thấy refcount > 1 (hoặc bất biến) nên gọi SEPARATE_ARRAY để nhân bản sang vùng ZendMM mới trước khi ghi. Ngược lại, object ghi trực tiếp lên thực thể chung nên $a lập tức thấy giá trị mới.",
+      "byMode": {
+        "cow-array": {
+          "code": "$b[] = 30; // GC_REFCOUNT(H1) > 1 -> SEPARATE_ARRAY!",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_ARRAY",
+            "flags": "0x0C",
+            "u2Role": "unused (0)",
+            "hex16": "80 00 40 10 8A 7F 00 00 07 0C 00 00 00 00 00 00",
+            "valHex": "0x00007F8A10400080",
+            "u1Hex": "0x00000C07",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_ARRAY",
+            "flags": "0x0C",
+            "u2Role": "unused (0)",
+            "hex16": "00 02 40 10 8A 7F 00 00 07 0C 00 00 00 00 00 00",
+            "valHex": "0x00007F8A10400200",
+            "u1Hex": "0x00000C07",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [
+            {
+              "id": "H1",
+              "addr": "0x7F8A10400080",
+              "kind": "zend_array",
+              "rc": 1,
+              "flags": "ISOLATED",
+              "payload": "[10, 20]",
+              "zone": "heap"
+            },
+            {
+              "id": "H2",
+              "addr": "0x7F8A10400200",
+              "kind": "zend_array (New)",
+              "rc": 1,
+              "flags": "NEW COPY",
+              "payload": "[10, 20, 30]",
+              "zone": "heap"
+            }
+          ],
+          "bytesCopied": 184,
+          "u2Note": "SEPARATE_ARRAY giảm H1.rc (2->1) và cấp phát H2 (rc=1).",
+          "table": [
+            [
+              "$a.value.arr",
+              "0x00007F8A10400080",
+              "Giữ nguyên mảng gốc [10, 20], rc = 1"
+            ],
+            [
+              "$b.value.arr",
+              "0x00007F8A10400200",
+              "Trỏ bản sao mới [10, 20, 30], rc = 1"
+            ],
+            [
+              "Kích hoạt CoW",
+              "GC_REFCOUNT > 1",
+              "Gọi SEPARATE_ARRAY() sao chép 184B"
+            ],
+            [
+              "Độ cô lập",
+              "Tách hoàn toàn",
+              "$a không bị ảnh hưởng bởi $b[] = 30"
+            ]
+          ]
+        },
+        "obj-handle": {
+          "code": "$b->name = 'An'; // Không tách CoW, sửa trực tiếp!",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_OBJECT",
+            "flags": "0x0C",
+            "u2Role": "cache_slot=2",
+            "hex16": "00 01 42 10 8A 7F 00 00 08 0C 00 00 02 00 00 00",
+            "valHex": "0x00007F8A10420100",
+            "u1Hex": "0x00000C08",
+            "u2Hex": "0x00000002"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_OBJECT",
+            "flags": "0x0C",
+            "u2Role": "cache_slot=2",
+            "hex16": "00 01 42 10 8A 7F 00 00 08 0C 00 00 02 00 00 00",
+            "valHex": "0x00007F8A10420100",
+            "u1Hex": "0x00000C08",
+            "u2Hex": "0x00000002"
+          },
+          "heaps": [
+            {
+              "id": "H1",
+              "addr": "0x7F8A10420100",
+              "kind": "zend_object",
+              "rc": 2,
+              "flags": "MUTATED IN-PLACE",
+              "payload": "handle=#1, name='An'",
+              "zone": "heap"
+            }
+          ],
+          "bytesCopied": 0,
+          "u2Note": "u2.cache_slot = 2 lưu vị trí cache tra cứu offset thuộc tính name.",
+          "table": [
+            [
+              "$a->name / $b->name",
+              "'An'",
+              "Cả hai đọc cùng vùng nhớ H1"
+            ],
+            [
+              "SEPARATE?",
+              "KHÔNG xảy ra",
+              "Muốn tách buộc dùng clone $a"
+            ],
+            [
+              "Heap H1 gc.refcount",
+              "2",
+              "Vẫn dùng chung một zend_object*"
+            ],
+            [
+              "u2.cache_slot",
+              "0x00000002",
+              "Cache vị trí thuộc tính ngay trong 4B u2"
+            ]
+          ]
+        },
+        "shm-immutable": {
+          "code": "$b[] = 30; // Hằng SHM -> tách bản ghi vào ZendMM request!",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_ARRAY",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 04 12 E0 89 7F 00 00 07 00 00 00 00 00 00 00",
+            "valHex": "0x00007F89E0120400",
+            "u1Hex": "0x00000007",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_ARRAY",
+            "flags": "0x0C",
+            "u2Role": "unused (0)",
+            "hex16": "00 02 40 10 8A 7F 00 00 07 0C 00 00 00 00 00 00",
+            "valHex": "0x00007F8A10400200",
+            "u1Hex": "0x00000C07",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [
+            {
+              "id": "SHM",
+              "addr": "0x7F89E0120400",
+              "kind": "zend_array (SHM)",
+              "rc": "IMMUTABLE",
+              "flags": "UNTOUCHED",
+              "payload": "[10, 20] (SHM)",
+              "zone": "shm"
+            },
+            {
+              "id": "H2",
+              "addr": "0x7F8A10400200",
+              "kind": "zend_array (ZendMM)",
+              "rc": 1,
+              "flags": "MUTABLE COPY",
+              "payload": "[10, 20, 30]",
+              "zone": "heap"
+            }
+          ],
+          "bytesCopied": 184,
+          "u2Note": "$b chuyển sang type_flags = 0x0C (REFCOUNTED) trên ZendMM riêng.",
+          "table": [
+            [
+              "$a.value.arr",
+              "0x00007F89E0120400",
+              "Vẫn trỏ hằng SHM (type_flags = 0x00)"
+            ],
+            [
+              "$b.value.arr",
+              "0x00007F8A10400200",
+              "Bản sao mới trên ZendMM (flags = 0x0C)"
+            ],
+            [
+              "Heap H2 gc.refcount",
+              "1",
+              "Sẽ tự hủy khi kết thúc request"
+            ],
+            [
+              "An toàn SHM",
+              "Tuyệt đối",
+              "OPcache SHM không bao giờ bị ghi đè"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Bước 5: unset($a) & tái sử dụng 4 byte padding u2.next",
+      "explanation": "Khi unset($a), Engine đặt slot $a về IS_UNDEF và giảm refcount (giải phóng ngay nếu chạm 0). Đồng thời 4 byte u2 ở cuối zval được tái dụng làm u2.next nối chuỗi va chạm băm trong HashTable mà không phình struct.",
+      "byMode": {
+        "cow-array": {
+          "code": "unset($a); // H1.rc: 1 -> 0 (free!); Bucket.val dùng u2.next",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_UNDEF",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+            "valHex": "0x0000000000000000",
+            "u1Hex": "0x00000000",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_ARRAY",
+            "flags": "0x0C",
+            "u2Role": "u2.next=1 (Bucket)",
+            "hex16": "00 02 40 10 8A 7F 00 00 07 0C 00 00 01 00 00 00",
+            "valHex": "0x00007F8A10400200",
+            "u1Hex": "0x00000C07",
+            "u2Hex": "0x00000001"
+          },
+          "heaps": [
+            {
+              "id": "H2",
+              "addr": "0x7F8A10400200",
+              "kind": "zend_array",
+              "rc": 1,
+              "flags": "LIVE",
+              "payload": "[10, 20, 30] | Bucket.val.u2.next=1",
+              "zone": "heap"
+            }
+          ],
+          "bytesCopied": 0,
+          "u2Note": "H1 bị giải phóng ngay (rc=0); trong Bucket, u2.next lưu index va chạm.",
+          "table": [
+            [
+              "$a (sau unset)",
+              "0x00000000",
+              "IS_UNDEF (0x00); H1 trả về ZendMM"
+            ],
+            [
+              "H1 gc.refcount",
+              "1 -> 0 (FREED)",
+              "Deterministic destruction tức thì"
+            ],
+            [
+              "H2 gc.refcount",
+              "1",
+              "$b vẫn giữ H2 [10, 20, 30]"
+            ],
+            [
+              "u2.next trong Bucket",
+              "0x00000001",
+              "Nhét chỉ mục va chạm vào 4B padding"
+            ]
+          ]
+        },
+        "obj-handle": {
+          "code": "unset($a); // H1.rc: 2 -> 1 (chưa gọi __destruct vì $b còn giữ!)",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_UNDEF",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+            "valHex": "0x0000000000000000",
+            "u1Hex": "0x00000000",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_OBJECT",
+            "flags": "0x0C",
+            "u2Role": "cache_slot=2",
+            "hex16": "00 01 42 10 8A 7F 00 00 08 0C 00 00 02 00 00 00",
+            "valHex": "0x00007F8A10420100",
+            "u1Hex": "0x00000C08",
+            "u2Hex": "0x00000002"
+          },
+          "heaps": [
+            {
+              "id": "H1",
+              "addr": "0x7F8A10420100",
+              "kind": "zend_object",
+              "rc": 1,
+              "flags": "ALIVE",
+              "payload": "handle=#1, name='An'",
+              "zone": "heap"
+            }
+          ],
+          "bytesCopied": 0,
+          "u2Note": "H1 chỉ hủy khi $b cũng bị unset (rc chạm 0) hoặc lúc RSHUTDOWN.",
+          "table": [
+            [
+              "$a (sau unset)",
+              "0x00000000",
+              "IS_UNDEF (0x00)"
+            ],
+            [
+              "Heap H1 gc.refcount",
+              "2 -> 1",
+              "Đối tượng vẫn sống vì $b giữ handle"
+            ],
+            [
+              "__destruct()",
+              "Chưa gọi",
+              "Chỉ kích hoạt khi refcount chạm 0"
+            ],
+            [
+              "$b->name",
+              "'An'",
+              "Vẫn truy xuất bình thường qua $b"
+            ]
+          ]
+        },
+        "shm-immutable": {
+          "code": "unset($a); // Bỏ qua DELREF SHM; chỉ $b trên ZendMM cần thu hồi",
+          "slotA": {
+            "name": "$a (CV[0])",
+            "type": "IS_UNDEF",
+            "flags": "0x00",
+            "u2Role": "unused (0)",
+            "hex16": "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+            "valHex": "0x0000000000000000",
+            "u1Hex": "0x00000000",
+            "u2Hex": "0x00000000"
+          },
+          "slotB": {
+            "name": "$b (CV[1])",
+            "type": "IS_ARRAY",
+            "flags": "0x0C",
+            "u2Role": "unused (0)",
+            "hex16": "00 02 40 10 8A 7F 00 00 07 0C 00 00 00 00 00 00",
+            "valHex": "0x00007F8A10400200",
+            "u1Hex": "0x00000C07",
+            "u2Hex": "0x00000000"
+          },
+          "heaps": [
+            {
+              "id": "SHM",
+              "addr": "0x7F89E0120400",
+              "kind": "zend_array (SHM)",
+              "rc": "IMMUTABLE",
+              "flags": "PERSISTENT",
+              "payload": "[10, 20] (SHM)",
+              "zone": "shm"
+            },
+            {
+              "id": "H2",
+              "addr": "0x7F8A10400200",
+              "kind": "zend_array (ZendMM)",
+              "rc": 1,
+              "flags": "REQUEST LOCAL",
+              "payload": "[10, 20, 30]",
+              "zone": "heap"
+            }
+          ],
+          "bytesCopied": 0,
+          "u2Note": "SHM tồn tại xuyên suốt tiến trình PHP-FPM; H2 thuộc riêng request.",
+          "table": [
+            [
+              "$a (sau unset)",
+              "0x00000000",
+              "IS_UNDEF; bỏ qua Z_TRY_DELREF với SHM"
+            ],
+            [
+              "OPcache SHM",
+              "Tồn tại vĩnh viễn",
+              "Phục vụ miễn phí cho mọi request kế"
+            ],
+            [
+              "Heap H2 gc.refcount",
+              "1",
+              "Chỉ H2 nằm trong arena của request hiện tại"
+            ],
+            [
+              "Chi phí dọn RSHUTDOWN",
+              "O(1)",
+              "ZendMM xả H2 khi kết thúc request"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+
+function renderZvalBox(x, y, slot) {
+  const isUndef = slot.type === "IS_UNDEF";
+  const isScalar = slot.type === "IS_LONG";
+  const isShm = slot.flags === "0x00" && slot.type === "IS_ARRAY";
+  let badgeFill = "var(--surface)";
+  let badgeText = "var(--muted)";
+  if (isScalar) { badgeFill = "var(--ok-bg)"; badgeText = "var(--ok-fg)"; }
+  else if (isShm) { badgeFill = "var(--warn-bg)"; badgeText = "var(--warn-fg)"; }
+  else if (!isUndef) { badgeFill = "var(--accent-soft)"; badgeText = "var(--accent)"; }
+
+  const stroke = isUndef ? "var(--border)" : (isShm ? "var(--warn-fg)" : "var(--accent)");
+  const op = isUndef ? 0.55 : 1;
+
+  return `
+    <g opacity="${op}">
+      <rect x="${x}" y="${y}" width="196" height="128" rx="8" fill="var(--surface)" stroke="${stroke}" stroke-width="1.4"/>
+      <rect x="${x}" y="${y}" width="196" height="24" rx="8" fill="${badgeFill}"/>
+      <rect x="${x}" y="${y + 16}" width="196" height="8" fill="${badgeFill}"/>
+      <text x="${x + 8}" y="${y + 16}" font-size="8.6" font-weight="700" fill="var(--text)">${esc(slot.name)}</text>
+      <text x="${x + 188}" y="${y + 16}" text-anchor="end" font-size="8.0" font-weight="700" fill="${badgeText}">${esc(slot.type)}</text>
+
+      <rect x="${x + 6}" y="${y + 29}" width="184" height="30" rx="5" fill="var(--card)" stroke="var(--border)" stroke-width="0.9"/>
+      <text x="${x + 11}" y="${y + 40}" font-size="7.2" fill="var(--muted)">0..7 (8B) zend_value</text>
+      <text x="${x + 11}" y="${y + 53}" font-size="8.3" font-weight="700" fill="var(--text)">${esc(slot.valHex)}</text>
+
+      <rect x="${x + 6}" y="${y + 63}" width="184" height="28" rx="5" fill="var(--card)" stroke="var(--border)" stroke-width="0.9"/>
+      <text x="${x + 11}" y="${y + 74}" font-size="7.2" fill="var(--muted)">8..11 (4B) union u1</text>
+      <text x="${x + 11}" y="${y + 86}" font-size="7.8" font-weight="700" fill="${badgeText}">flags=${esc(slot.flags)} | ${esc(slot.u1Hex)}</text>
+
+      <rect x="${x + 6}" y="${y + 95}" width="184" height="27" rx="5" fill="var(--card)" stroke="var(--border)" stroke-width="0.9"/>
+      <text x="${x + 11}" y="${y + 105}" font-size="7.2" fill="var(--muted)">12..15 (4B) union u2</text>
+      <text x="${x + 11}" y="${y + 117}" font-size="7.6" font-weight="700" fill="var(--text)">${esc(trunc(slot.u2Hex + " " + slot.u2Role, 31))}</text>
+    </g>
+  `;
+}
+
+function renderSvg(svgEl, mode, step, st) {
+  const heaps = st.heaps || [];
+  let heapSvg = "";
+  let arrowsSvg = "";
+
+  if (heaps.length === 0) {
+    heapSvg = `
+      <rect x="8" y="230" width="404" height="76" rx="8" fill="var(--ok-bg)" stroke="var(--ok-fg)" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="210" y="258" text-anchor="middle" font-size="9.2" font-weight="700" fill="var(--ok-fg)">KHÔNG CẤP PHÁT HEAP (Scalar Inline 64-bit)</text>
+      <text x="210" y="276" text-anchor="middle" font-size="8.0" fill="var(--text)">Giá trị int64_t 42 nằm gọn trong Offset 0..7; IS_TYPE_REFCOUNTED = 0</text>
+      <text x="210" y="292" text-anchor="middle" font-size="7.8" fill="var(--muted)">Gán $b = $a chỉ chép 16 byte trên thanh ghi / stack</text>
+    `;
+  } else if (heaps.length === 1) {
+    const h = heaps[0];
+    const isShm = h.zone === "shm";
+    const stroke = isShm ? "var(--warn-fg)" : "var(--accent)";
+    const fill = isShm ? "var(--warn-bg)" : "var(--surface)";
+    const tagCol = isShm ? "var(--warn-fg)" : "var(--ok-fg)";
+    heapSvg = `
+      <rect x="44" y="232" width="332" height="76" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+      <text x="54" y="250" font-size="8.6" font-weight="700" fill="${stroke}">${esc(h.id)} · ${esc(h.kind)} (${esc(h.addr)})</text>
+      <text x="366" y="250" text-anchor="end" font-size="8.2" font-weight="700" fill="${tagCol}">rc=${esc(h.rc)}</text>
+      <rect x="54" y="257" width="312" height="20" rx="4" fill="var(--card)" stroke="var(--border)" stroke-width="0.9"/>
+      <text x="60" y="270" font-size="7.8" fill="var(--text)">zend_refcounted_h (8B): refcount=${esc(h.rc)} | ${esc(h.flags)}</text>
+      <text x="54" y="296" font-size="8.2" font-weight="700" fill="var(--text)">Payload: ${esc(trunc(h.payload, 46))}</text>
+    `;
+    if (st.slotA.type !== "IS_UNDEF") {
+      arrowsSvg += `<path d="M 106 190 L 106 212 L 150 212 L 150 230" fill="none" stroke="${stroke}" stroke-width="1.5" marker-end="url(#arr-php1)"/>`;
+    }
+    if (st.slotB.type !== "IS_UNDEF") {
+      arrowsSvg += `<path d="M 314 190 L 314 212 L 270 212 L 270 230" fill="none" stroke="${stroke}" stroke-width="1.5" marker-end="url(#arr-php1)"/>`;
+    }
+  } else {
+    const h1 = heaps[0];
+    const h2 = heaps[1];
+    const renderOne = (hx, h) => {
+      const isShm = h.zone === "shm";
+      const stroke = isShm ? "var(--warn-fg)" : "var(--accent)";
+      const fill = isShm ? "var(--warn-bg)" : "var(--surface)";
+      return `
+        <rect x="${hx}" y="232" width="196" height="76" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+        <text x="${hx + 8}" y="249" font-size="8.2" font-weight="700" fill="${stroke}">${esc(h.id)} (${esc(h.addr.slice(-6))})</text>
+        <text x="${hx + 188}" y="249" text-anchor="end" font-size="8.0" font-weight="700" fill="var(--ok-fg)">rc=${esc(h.rc)}</text>
+        <text x="${hx + 8}" y="266" font-size="7.6" fill="var(--muted)">${esc(h.kind)} | ${esc(h.flags)}</text>
+        <rect x="${hx + 6}" y="274" width="184" height="26" rx="4" fill="var(--card)" stroke="var(--border)" stroke-width="0.9"/>
+        <text x="${hx + 12}" y="290" font-size="7.8" font-weight="700" fill="var(--text)">${esc(trunc(h.payload, 28))}</text>
+      `;
+    };
+    heapSvg = renderOne(8, h1) + renderOne(216, h2);
+    arrowsSvg = `
+      <path d="M 106 190 L 106 230" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#arr-php1)"/>
+      <path d="M 314 190 L 314 230" fill="none" stroke="var(--ok-fg)" stroke-width="1.5" marker-end="url(#arr-php1)"/>
+    `;
+  }
+
+  svgEl.innerHTML = `
+    <defs>
+      <marker id="arr-php1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+    </defs>
+
+    <rect x="8" y="8" width="404" height="28" rx="6" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1"/>
+    <text x="16" y="25" font-size="8.6" font-weight="700" fill="var(--code-fg)">${esc(trunc(st.code, 54))}</text>
+
+    <text x="8" y="54" font-size="9.2" font-weight="700" fill="var(--accent)">[A] Compiled Variables (16B zval)</text>
+    <text x="412" y="54" text-anchor="end" font-size="8.4" font-weight="700" fill="var(--muted)">Copied: ${esc(st.bytesCopied)} B</text>
+
+    ${renderZvalBox(8, 62, st.slotA)}
+    ${renderZvalBox(216, 62, st.slotB)}
+
+    <text x="8" y="212" font-size="9.2" font-weight="700" fill="var(--accent)">[B] Heap ZendMM / OPcache SHM</text>
+    <text x="412" y="212" text-anchor="end" font-size="8.0" fill="var(--muted)">zend_refcounted_h = 8B</text>
+
+    ${arrowsSvg}
+    ${heapSvg}
+
+    <rect x="8" y="316" width="404" height="30" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+    <text x="210" y="334" text-anchor="middle" font-size="8.0" font-weight="700" fill="var(--text)">${esc(trunc(st.u2Note, 62))}</text>
+  `;
+}
+
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function trunc(s, max) {
+  const str = String(s ?? "");
+  return str.length > max ? str.slice(0, max - 1) + "…" : str;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+
+  </script>
+</body>
+</html>

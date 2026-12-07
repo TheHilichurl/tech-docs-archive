@@ -1,0 +1,2136 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Triton GEMM L2 Cache Swizzling (GROUP_M)</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+
+.mode-summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.asm-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 440 310" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="asm-pill" id="stepAsm"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thành phần</th><th>Giá trị</th><th>Ý nghĩa &amp; Bộ nhớ L2</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Triton GEMM: L2 Cache Swizzling (GROUP_M) & Block Pointers",
+  "subtitle": "So sánh thứ tự lập lịch CTA (pid → pid_m, pid_n) trên lưới 4×4 và tỉ lệ trúng L2 64 KB (ch02/14)",
+  "gridRows": 4,
+  "gridCols": 4,
+  "l2Capacity": 4,
+  "modes": [
+    {
+      "id": "group-m-2",
+      "label": "GROUP_M = 2 (Swizzled Tối ưu)",
+      "badge": "TỐI ƯU • 62.5% L2 HIT",
+      "statusKind": "ok",
+      "group_m": 2,
+      "summary": "Lưới 4×4 (BM=128, BN=128, BK=64, FP16), L2 giữ 4 tile (64 KB). Nhóm 2 hàng tạo cửa sổ vuông 2×2 khớp khít L2, giảm lưu lượng HBM còn 192 KB.",
+      "finalHits": 20,
+      "finalMisses": 12,
+      "finalHbmKb": 192,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Bước 1: pid=0 khởi tạo Block (0,0) và L2 lạnh",
+          "explanation": "Lệnh tl.program_id(0)=0 ánh xạ tới tọa độ (0,0), khởi tạo a_block_ptr tại 0x10000000 và b_block_ptr tại 0x20000000. Vì L2 còn trống, cả A0 và B0 đều MISS (nạp 32 KB từ HBM) vào bộ nhớ đệm 64 KB.",
+          "asm": "pid=0 -> group_id=0, pid_m=0, pid_n=0 | L2=['A0', 'B0'] | HBM=32 KB",
+          "status": "warn",
+          "statusLabel": "A0:MISS • B0:MISS",
+          "pid": 0,
+          "pid_m": 0,
+          "pid_n": 0,
+          "group_id": 0,
+          "a_tile": "A0",
+          "b_tile": "B0",
+          "a_res": "MISS",
+          "b_res": "MISS",
+          "l2_slots": [
+            "A0",
+            "B0"
+          ],
+          "hits": 0,
+          "misses": 2,
+          "hbm_kb": 32,
+          "final_hits": 20,
+          "final_misses": 12,
+          "final_hbm_kb": 192,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=0 → (0, 0)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A0 @ 0x10000000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B0 @ 0x20000000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "A0, B0",
+              "note": "Đầy 2/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "32 KB (0 HIT / 2 MISS)",
+              "note": "Tổng 16 CTA: 20/32 HIT (62.5%), 192 KB"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Bước 2: pid=1 swizzle sang (1,0), HIT ngay B0",
+          "explanation": "Với GROUP_M=2, pid=1 nhảy xuống hàng dưới (1,0) thay vì sang ngang, nên tải A1 (MISS) nhưng tái sử dụng ngay B0 (L2 HIT). L2 hiện giữ [A0, A1, B0] (48 KB/64 KB), giúp tiết kiệm 16 KB băng thông HBM.",
+          "asm": "pid=1 -> group_id=0, pid_m=1, pid_n=0 | L2=['A0', 'A1', 'B0'] | HBM=48 KB",
+          "status": "warn",
+          "statusLabel": "A1:MISS • B0:HIT",
+          "pid": 1,
+          "pid_m": 1,
+          "pid_n": 0,
+          "group_id": 0,
+          "a_tile": "A1",
+          "b_tile": "B0",
+          "a_res": "MISS",
+          "b_res": "HIT",
+          "l2_slots": [
+            "A0",
+            "A1",
+            "B0"
+          ],
+          "hits": 1,
+          "misses": 3,
+          "hbm_kb": 48,
+          "final_hits": 20,
+          "final_misses": 12,
+          "final_hbm_kb": 192,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 1,
+              "n": 0,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=1 → (1, 0)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A1 @ 0x10004000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B0 @ 0x20000000",
+              "note": "Trạng thái L2: HIT (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "A0, A1, B0",
+              "note": "Đầy 3/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "48 KB (1 HIT / 3 MISS)",
+              "note": "Tổng 16 CTA: 20/32 HIT (62.5%), 192 KB"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Bước 3: pid=2 qua cột (0,1), HIT A0 và nạp B1",
+          "explanation": "Sau khi hết 2 hàng của cột 0, pid=2 chuyển sang cột N=1 tại (0,1), truy cập A0 đang nóng trong L2 (HIT) và nạp mới B1 (MISS). Lúc này đủ 4 tile [A1, B0, A0, B1] lấp đầy vừa khít 64 KB dung lượng L2.",
+          "asm": "pid=2 -> group_id=0, pid_m=0, pid_n=1 | L2=['A1', 'B0', 'A0', 'B1'] | HBM=64 KB",
+          "status": "warn",
+          "statusLabel": "A0:HIT • B1:MISS",
+          "pid": 2,
+          "pid_m": 0,
+          "pid_n": 1,
+          "group_id": 0,
+          "a_tile": "A0",
+          "b_tile": "B1",
+          "a_res": "HIT",
+          "b_res": "MISS",
+          "l2_slots": [
+            "A1",
+            "B0",
+            "A0",
+            "B1"
+          ],
+          "hits": 2,
+          "misses": 4,
+          "hbm_kb": 64,
+          "final_hits": 20,
+          "final_misses": 12,
+          "final_hbm_kb": 192,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 1,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 2,
+              "m": 0,
+              "n": 1,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=2 → (0, 1)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A0 @ 0x10000000",
+              "note": "Trạng thái L2: HIT (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B1 @ 0x20004000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "A1, B0, A0, B1",
+              "note": "Đầy 4/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "64 KB (2 HIT / 4 MISS)",
+              "note": "Tổng 16 CTA: 20/32 HIT (62.5%), 192 KB"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Bước 4: pid=3 hoàn tất ô vuông 2×2 tại (1,1) — DOUBLE HIT!",
+          "explanation": "Tại pid=3 (1,1), cả A1 và B1 đều đã có sẵn trong L2 nên đạt 2/2 L2 HIT (0 KB đọc HBM). Tỉ lệ trúng L2 tích lũy tăng lên 50.0% (4/8 lần nạp) so với 50.0% ở cách duyệt thường.",
+          "asm": "pid=3 -> group_id=0, pid_m=1, pid_n=1 | L2=['B0', 'A0', 'A1', 'B1'] | HBM=64 KB",
+          "status": "ok",
+          "statusLabel": "A1:HIT • B1:HIT",
+          "pid": 3,
+          "pid_m": 1,
+          "pid_n": 1,
+          "group_id": 0,
+          "a_tile": "A1",
+          "b_tile": "B1",
+          "a_res": "HIT",
+          "b_res": "HIT",
+          "l2_slots": [
+            "B0",
+            "A0",
+            "A1",
+            "B1"
+          ],
+          "hits": 4,
+          "misses": 4,
+          "hbm_kb": 64,
+          "final_hits": 20,
+          "final_misses": 12,
+          "final_hbm_kb": 192,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 1,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 2,
+              "m": 0,
+              "n": 1,
+              "gid": 0
+            },
+            {
+              "pid": 3,
+              "m": 1,
+              "n": 1,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=3 → (1, 1)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A1 @ 0x10004000",
+              "note": "Trạng thái L2: HIT (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B1 @ 0x20004000",
+              "note": "Trạng thái L2: HIT (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "B0, A0, A1, B1",
+              "note": "Đầy 4/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "64 KB (4 HIT / 4 MISS)",
+              "note": "Tổng 16 CTA: 20/32 HIT (62.5%), 192 KB"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Bước 5: pid=4 mở rộng sang (0,2) — HIT A0 & toàn lưới 62.5%",
+          "explanation": "Tiến sang cột N=2 tại (0,2), A0 vẫn còn trong L2 (HIT) và chỉ đẩy B0 cũ nhất để nhường chỗ cho B2. Chạy hết 16 CTA, GROUP_M=2 đạt 20/32 L2 HIT (62.5%), giảm HBM còn 192 KB thay vì 320 KB.",
+          "asm": "pid=4 -> group_id=0, pid_m=0, pid_n=2 | L2=['A1', 'B1', 'A0', 'B2'] | HBM=80 KB",
+          "status": "warn",
+          "statusLabel": "A0:HIT • B2:MISS",
+          "pid": 4,
+          "pid_m": 0,
+          "pid_n": 2,
+          "group_id": 0,
+          "a_tile": "A0",
+          "b_tile": "B2",
+          "a_res": "HIT",
+          "b_res": "MISS",
+          "l2_slots": [
+            "A1",
+            "B1",
+            "A0",
+            "B2"
+          ],
+          "hits": 5,
+          "misses": 5,
+          "hbm_kb": 80,
+          "final_hits": 20,
+          "final_misses": 12,
+          "final_hbm_kb": 192,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 1,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 2,
+              "m": 0,
+              "n": 1,
+              "gid": 0
+            },
+            {
+              "pid": 3,
+              "m": 1,
+              "n": 1,
+              "gid": 0
+            },
+            {
+              "pid": 4,
+              "m": 0,
+              "n": 2,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=4 → (0, 2)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A0 @ 0x10000000",
+              "note": "Trạng thái L2: HIT (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B2 @ 0x20008000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "A1, B1, A0, B2",
+              "note": "Đầy 4/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "80 KB (5 HIT / 5 MISS)",
+              "note": "Tổng 16 CTA: 20/32 HIT (62.5%), 192 KB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "group-m-1",
+      "label": "GROUP_M = 1 (Row-Major Mặc định)",
+      "badge": "LÃNG PHÍ L2 • 37.5% HIT",
+      "statusKind": "err",
+      "group_m": 1,
+      "summary": "Duyệt tuần tự từng hàng (GROUP_M=1): 4 khối cột quét hết 4 tile B rồi đẩy sạch B0 khỏi L2 trước khi sang hàng M=1, tốn 320 KB HBM.",
+      "finalHits": 12,
+      "finalMisses": 20,
+      "finalHbmKb": 320,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Bước 1: pid=0 khởi tạo Block (0,0) và L2 lạnh",
+          "explanation": "Lệnh tl.program_id(0)=0 ánh xạ tới tọa độ (0,0), khởi tạo a_block_ptr tại 0x10000000 và b_block_ptr tại 0x20000000. Vì L2 còn trống, cả A0 và B0 đều MISS (nạp 32 KB từ HBM) vào bộ nhớ đệm 64 KB.",
+          "asm": "pid=0 -> group_id=0, pid_m=0, pid_n=0 | L2=['A0', 'B0'] | HBM=32 KB",
+          "status": "warn",
+          "statusLabel": "A0:MISS • B0:MISS",
+          "pid": 0,
+          "pid_m": 0,
+          "pid_n": 0,
+          "group_id": 0,
+          "a_tile": "A0",
+          "b_tile": "B0",
+          "a_res": "MISS",
+          "b_res": "MISS",
+          "l2_slots": [
+            "A0",
+            "B0"
+          ],
+          "hits": 0,
+          "misses": 2,
+          "hbm_kb": 32,
+          "final_hits": 12,
+          "final_misses": 20,
+          "final_hbm_kb": 320,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=0 → (0, 0)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A0 @ 0x10000000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B0 @ 0x20000000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "A0, B0",
+              "note": "Đầy 2/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "32 KB (0 HIT / 2 MISS)",
+              "note": "Tổng 16 CTA: 12/32 HIT (37.5%), 320 KB"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Bước 2: pid=1 quét ngang sang (0,1) — HIT A0, MISS B1",
+          "explanation": "Do GROUP_M=1, pid=1 đi ngang sang (0,1) nên tái sử dụng A0 (HIT) nhưng phải đọc mới B1 (MISS) từ HBM. Tập tile B bắt đầu phình to theo chiều ngang qua từng cột.",
+          "asm": "pid=1 -> group_id=0, pid_m=0, pid_n=1 | L2=['B0', 'A0', 'B1'] | HBM=48 KB",
+          "status": "warn",
+          "statusLabel": "A0:HIT • B1:MISS",
+          "pid": 1,
+          "pid_m": 0,
+          "pid_n": 1,
+          "group_id": 0,
+          "a_tile": "A0",
+          "b_tile": "B1",
+          "a_res": "HIT",
+          "b_res": "MISS",
+          "l2_slots": [
+            "B0",
+            "A0",
+            "B1"
+          ],
+          "hits": 1,
+          "misses": 3,
+          "hbm_kb": 48,
+          "final_hits": 12,
+          "final_misses": 20,
+          "final_hbm_kb": 320,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 0,
+              "n": 1,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=1 → (0, 1)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A0 @ 0x10000000",
+              "note": "Trạng thái L2: HIT (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B1 @ 0x20004000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "B0, A0, B1",
+              "note": "Đầy 3/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "48 KB (1 HIT / 3 MISS)",
+              "note": "Tổng 16 CTA: 12/32 HIT (37.5%), 320 KB"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Bước 3: pid=2 tiếp tục ngang sang (0,2) — nạp thêm B2",
+          "explanation": "pid=2 tiến tới (0,2), tái sử dụng A0 (HIT) nhưng tiếp tục nạp B2 (MISS), chiếm trọn 4 khe L2 [B0, B1, A0, B2]. Mỗi cột mới đều tốn thêm 16 KB từ HBM cho một mảnh B hoàn toàn mới.",
+          "asm": "pid=2 -> group_id=0, pid_m=0, pid_n=2 | L2=['B0', 'B1', 'A0', 'B2'] | HBM=64 KB",
+          "status": "warn",
+          "statusLabel": "A0:HIT • B2:MISS",
+          "pid": 2,
+          "pid_m": 0,
+          "pid_n": 2,
+          "group_id": 0,
+          "a_tile": "A0",
+          "b_tile": "B2",
+          "a_res": "HIT",
+          "b_res": "MISS",
+          "l2_slots": [
+            "B0",
+            "B1",
+            "A0",
+            "B2"
+          ],
+          "hits": 2,
+          "misses": 4,
+          "hbm_kb": 64,
+          "final_hits": 12,
+          "final_misses": 20,
+          "final_hbm_kb": 320,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 0,
+              "n": 1,
+              "gid": 0
+            },
+            {
+              "pid": 2,
+              "m": 0,
+              "n": 2,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=2 → (0, 2)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A0 @ 0x10000000",
+              "note": "Trạng thái L2: HIT (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B2 @ 0x20008000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "B0, B1, A0, B2",
+              "note": "Đầy 4/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "64 KB (2 HIT / 4 MISS)",
+              "note": "Tổng 16 CTA: 12/32 HIT (37.5%), 320 KB"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Bước 4: pid=3 chạm cạnh (0,3) — B3 đẩy văng B0 khỏi L2!",
+          "explanation": "Tại cột cuối (0,3), nạp B3 làm tràn giới hạn 4 tile của L2 và buộc LRU phải đẩy B0 ra khỏi cache. Việc giữ A0 lâu vô tình làm mất toàn bộ dữ liệu cột B đầu tiên.",
+          "asm": "pid=3 -> group_id=0, pid_m=0, pid_n=3 | L2=['B1', 'B2', 'A0', 'B3'] | HBM=80 KB",
+          "status": "warn",
+          "statusLabel": "A0:HIT • B3:MISS",
+          "pid": 3,
+          "pid_m": 0,
+          "pid_n": 3,
+          "group_id": 0,
+          "a_tile": "A0",
+          "b_tile": "B3",
+          "a_res": "HIT",
+          "b_res": "MISS",
+          "l2_slots": [
+            "B1",
+            "B2",
+            "A0",
+            "B3"
+          ],
+          "hits": 3,
+          "misses": 5,
+          "hbm_kb": 80,
+          "final_hits": 12,
+          "final_misses": 20,
+          "final_hbm_kb": 320,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 0,
+              "n": 1,
+              "gid": 0
+            },
+            {
+              "pid": 2,
+              "m": 0,
+              "n": 2,
+              "gid": 0
+            },
+            {
+              "pid": 3,
+              "m": 0,
+              "n": 3,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=3 → (0, 3)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A0 @ 0x10000000",
+              "note": "Trạng thái L2: HIT (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B3 @ 0x2000C000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "B1, B2, A0, B3",
+              "note": "Đầy 4/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "80 KB (3 HIT / 5 MISS)",
+              "note": "Tổng 16 CTA: 12/32 HIT (37.5%), 320 KB"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Bước 5: pid=4 xuống hàng (1,0) — DOUBLE MISS (thrashing!)",
+          "explanation": "Khi xuống hàng M=1 tại (1,0), cả A1 lẫn B0 đều MISS vì B0 vừa bị đẩy ở bước trước, làm HBM tăng vọt lên 112 KB. Chạy hết 16 CTA chỉ đạt 12/32 HIT (37.5%) và tiêu tốn tới 320 KB băng thông HBM.",
+          "asm": "pid=4 -> group_id=1, pid_m=1, pid_n=0 | L2=['A0', 'B3', 'A1', 'B0'] | HBM=112 KB",
+          "status": "err",
+          "statusLabel": "A1:MISS • B0:MISS",
+          "pid": 4,
+          "pid_m": 1,
+          "pid_n": 0,
+          "group_id": 1,
+          "a_tile": "A1",
+          "b_tile": "B0",
+          "a_res": "MISS",
+          "b_res": "MISS",
+          "l2_slots": [
+            "A0",
+            "B3",
+            "A1",
+            "B0"
+          ],
+          "hits": 3,
+          "misses": 7,
+          "hbm_kb": 112,
+          "final_hits": 12,
+          "final_misses": 20,
+          "final_hbm_kb": 320,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 0,
+              "n": 1,
+              "gid": 0
+            },
+            {
+              "pid": 2,
+              "m": 0,
+              "n": 2,
+              "gid": 0
+            },
+            {
+              "pid": 3,
+              "m": 0,
+              "n": 3,
+              "gid": 0
+            },
+            {
+              "pid": 4,
+              "m": 1,
+              "n": 0,
+              "gid": 1
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=4 → (1, 0)",
+              "note": "group_id=1, first_pid_m=1"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A1 @ 0x10004000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B0 @ 0x20000000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "A0, B3, A1, B0",
+              "note": "Đầy 4/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "112 KB (3 HIT / 7 MISS)",
+              "note": "Tổng 16 CTA: 12/32 HIT (37.5%), 320 KB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "group-m-4",
+      "label": "GROUP_M = 4 (Group Quá Lớn)",
+      "badge": "TRÀN L2 • 37.5% HIT",
+      "statusKind": "warn",
+      "group_m": 4,
+      "summary": "Nhóm cả 4 hàng (GROUP_M=4) nạp A0..A3 + B0 = 5 tile > dung lượng 4 tile L2, khiến A0 bị đẩy ra ngay trước khi qua cột N=1 (320 KB HBM).",
+      "finalHits": 12,
+      "finalMisses": 20,
+      "finalHbmKb": 320,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Bước 1: pid=0 khởi tạo Block (0,0) và L2 lạnh",
+          "explanation": "Lệnh tl.program_id(0)=0 ánh xạ tới tọa độ (0,0), khởi tạo a_block_ptr tại 0x10000000 và b_block_ptr tại 0x20000000. Vì L2 còn trống, cả A0 và B0 đều MISS (nạp 32 KB từ HBM) vào bộ nhớ đệm 64 KB.",
+          "asm": "pid=0 -> group_id=0, pid_m=0, pid_n=0 | L2=['A0', 'B0'] | HBM=32 KB",
+          "status": "warn",
+          "statusLabel": "A0:MISS • B0:MISS",
+          "pid": 0,
+          "pid_m": 0,
+          "pid_n": 0,
+          "group_id": 0,
+          "a_tile": "A0",
+          "b_tile": "B0",
+          "a_res": "MISS",
+          "b_res": "MISS",
+          "l2_slots": [
+            "A0",
+            "B0"
+          ],
+          "hits": 0,
+          "misses": 2,
+          "hbm_kb": 32,
+          "final_hits": 12,
+          "final_misses": 20,
+          "final_hbm_kb": 320,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=0 → (0, 0)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A0 @ 0x10000000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B0 @ 0x20000000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "A0, B0",
+              "note": "Đầy 2/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "32 KB (0 HIT / 2 MISS)",
+              "note": "Tổng 16 CTA: 12/32 HIT (37.5%), 320 KB"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Bước 2: pid=1 đi xuống (1,0) — HIT B0, giữ A1",
+          "explanation": "Với GROUP_M=4, pid=1 đi dọc xuống (1,0) nên tái sử dụng ngay B0 (HIT) và nạp thêm A1 (MISS). L2 hiện chứa [A0, A1, B0] và vẫn còn 1 khe trống.",
+          "asm": "pid=1 -> group_id=0, pid_m=1, pid_n=0 | L2=['A0', 'A1', 'B0'] | HBM=48 KB",
+          "status": "warn",
+          "statusLabel": "A1:MISS • B0:HIT",
+          "pid": 1,
+          "pid_m": 1,
+          "pid_n": 0,
+          "group_id": 0,
+          "a_tile": "A1",
+          "b_tile": "B0",
+          "a_res": "MISS",
+          "b_res": "HIT",
+          "l2_slots": [
+            "A0",
+            "A1",
+            "B0"
+          ],
+          "hits": 1,
+          "misses": 3,
+          "hbm_kb": 48,
+          "final_hits": 12,
+          "final_misses": 20,
+          "final_hbm_kb": 320,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 1,
+              "n": 0,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=1 → (1, 0)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A1 @ 0x10004000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B0 @ 0x20000000",
+              "note": "Trạng thái L2: HIT (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "A0, A1, B0",
+              "note": "Đầy 3/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "48 KB (1 HIT / 3 MISS)",
+              "note": "Tổng 16 CTA: 12/32 HIT (37.5%), 320 KB"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Bước 3: pid=2 xuống (2,0) — nạp đầy 4 khe L2",
+          "explanation": "pid=2 tại (2,0) tiếp tục tái sử dụng B0 (HIT) và nạp A2 (MISS), lấp đầy 4 khe [A0, A1, A2, B0]. Khối B0 đạt tái sử dụng cao, nhưng hàng A đang kéo dài quá 4 tile.",
+          "asm": "pid=2 -> group_id=0, pid_m=2, pid_n=0 | L2=['A0', 'A1', 'A2', 'B0'] | HBM=64 KB",
+          "status": "warn",
+          "statusLabel": "A2:MISS • B0:HIT",
+          "pid": 2,
+          "pid_m": 2,
+          "pid_n": 0,
+          "group_id": 0,
+          "a_tile": "A2",
+          "b_tile": "B0",
+          "a_res": "MISS",
+          "b_res": "HIT",
+          "l2_slots": [
+            "A0",
+            "A1",
+            "A2",
+            "B0"
+          ],
+          "hits": 2,
+          "misses": 4,
+          "hbm_kb": 64,
+          "final_hits": 12,
+          "final_misses": 20,
+          "final_hbm_kb": 320,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 1,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 2,
+              "m": 2,
+              "n": 0,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=2 → (2, 0)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A2 @ 0x10008000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B0 @ 0x20000000",
+              "note": "Trạng thái L2: HIT (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "A0, A1, A2, B0",
+              "note": "Đầy 4/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "64 KB (2 HIT / 4 MISS)",
+              "note": "Tổng 16 CTA: 12/32 HIT (37.5%), 320 KB"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Bước 4: pid=3 xuống (3,0) — A3 đẩy văng A0 khỏi L2!",
+          "explanation": "Tại hàng đáy (3,0), việc nạp A3 làm tràn L2 4-tile và đẩy ngay A0 ra ngoài trước khi sang cột kế tiếp. Lúc này GROUP_M=4 đã vượt quá kích thước tập làm việc của L2.",
+          "asm": "pid=3 -> group_id=0, pid_m=3, pid_n=0 | L2=['A1', 'A2', 'A3', 'B0'] | HBM=80 KB",
+          "status": "warn",
+          "statusLabel": "A3:MISS • B0:HIT",
+          "pid": 3,
+          "pid_m": 3,
+          "pid_n": 0,
+          "group_id": 0,
+          "a_tile": "A3",
+          "b_tile": "B0",
+          "a_res": "MISS",
+          "b_res": "HIT",
+          "l2_slots": [
+            "A1",
+            "A2",
+            "A3",
+            "B0"
+          ],
+          "hits": 3,
+          "misses": 5,
+          "hbm_kb": 80,
+          "final_hits": 12,
+          "final_misses": 20,
+          "final_hbm_kb": 320,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 1,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 2,
+              "m": 2,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 3,
+              "m": 3,
+              "n": 0,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=3 → (3, 0)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A3 @ 0x1000C000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B0 @ 0x20000000",
+              "note": "Trạng thái L2: HIT (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "A1, A2, A3, B0",
+              "note": "Đầy 4/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "80 KB (3 HIT / 5 MISS)",
+              "note": "Tổng 16 CTA: 12/32 HIT (37.5%), 320 KB"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Bước 5: pid=4 qua cột (0,1) — DOUBLE MISS vì A0 bị đẩy!",
+          "explanation": "Sang cột N=1 tại (0,1), cả A0 và B1 đều MISS vì A0 vừa bị chính cột 0 đẩy khỏi L2 ở bước trước. Chạy hết 16 CTA chỉ đạt 12/32 HIT (37.5%, 320 KB HBM), chứng minh vì sao @triton.autotune phải tinh chỉnh GROUP_M.",
+          "asm": "pid=4 -> group_id=0, pid_m=0, pid_n=1 | L2=['A3', 'B0', 'A0', 'B1'] | HBM=112 KB",
+          "status": "err",
+          "statusLabel": "A0:MISS • B1:MISS",
+          "pid": 4,
+          "pid_m": 0,
+          "pid_n": 1,
+          "group_id": 0,
+          "a_tile": "A0",
+          "b_tile": "B1",
+          "a_res": "MISS",
+          "b_res": "MISS",
+          "l2_slots": [
+            "A3",
+            "B0",
+            "A0",
+            "B1"
+          ],
+          "hits": 3,
+          "misses": 7,
+          "hbm_kb": 112,
+          "final_hits": 12,
+          "final_misses": 20,
+          "final_hbm_kb": 320,
+          "visited": [
+            {
+              "pid": 0,
+              "m": 0,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 1,
+              "m": 1,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 2,
+              "m": 2,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 3,
+              "m": 3,
+              "n": 0,
+              "gid": 0
+            },
+            {
+              "pid": 4,
+              "m": 0,
+              "n": 1,
+              "gid": 0
+            }
+          ],
+          "rows": [
+            {
+              "name": "pid / Tọa độ",
+              "val": "pid=4 → (0, 1)",
+              "note": "group_id=0, first_pid_m=0"
+            },
+            {
+              "name": "a_block_ptr",
+              "val": "A0 @ 0x10000000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "b_block_ptr",
+              "val": "B1 @ 0x20004000",
+              "note": "Trạng thái L2: MISS (16 KB FP16)"
+            },
+            {
+              "name": "L2 Cache (64 KB)",
+              "val": "A3, B0, A0, B1",
+              "note": "Đầy 4/4 khe (LRU)"
+            },
+            {
+              "name": "Băng thông HBM",
+              "val": "112 KB (3 HIT / 7 MISS)",
+              "note": "Tổng 16 CTA: 12/32 HIT (37.5%), 320 KB"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1: pid=0 khởi tạo Block (0,0) và L2 lạnh",
+      "explanation": "Lệnh tl.program_id(0)=0 ánh xạ tới tọa độ (0,0), khởi tạo a_block_ptr tại 0x10000000 và b_block_ptr tại 0x20000000. Vì L2 còn trống, cả A0 và B0 đều MISS (nạp 32 KB từ HBM) vào bộ nhớ đệm 64 KB.",
+      "asm": "pid=0 -> group_id=0, pid_m=0, pid_n=0 | L2=['A0', 'B0'] | HBM=32 KB",
+      "status": "warn",
+      "statusLabel": "A0:MISS • B0:MISS",
+      "pid": 0,
+      "pid_m": 0,
+      "pid_n": 0,
+      "group_id": 0,
+      "a_tile": "A0",
+      "b_tile": "B0",
+      "a_res": "MISS",
+      "b_res": "MISS",
+      "l2_slots": [
+        "A0",
+        "B0"
+      ],
+      "hits": 0,
+      "misses": 2,
+      "hbm_kb": 32,
+      "final_hits": 20,
+      "final_misses": 12,
+      "final_hbm_kb": 192,
+      "visited": [
+        {
+          "pid": 0,
+          "m": 0,
+          "n": 0,
+          "gid": 0
+        }
+      ],
+      "rows": [
+        {
+          "name": "pid / Tọa độ",
+          "val": "pid=0 → (0, 0)",
+          "note": "group_id=0, first_pid_m=0"
+        },
+        {
+          "name": "a_block_ptr",
+          "val": "A0 @ 0x10000000",
+          "note": "Trạng thái L2: MISS (16 KB FP16)"
+        },
+        {
+          "name": "b_block_ptr",
+          "val": "B0 @ 0x20000000",
+          "note": "Trạng thái L2: MISS (16 KB FP16)"
+        },
+        {
+          "name": "L2 Cache (64 KB)",
+          "val": "A0, B0",
+          "note": "Đầy 2/4 khe (LRU)"
+        },
+        {
+          "name": "Băng thông HBM",
+          "val": "32 KB (0 HIT / 2 MISS)",
+          "note": "Tổng 16 CTA: 20/32 HIT (62.5%), 192 KB"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Bước 2: pid=1 swizzle sang (1,0), HIT ngay B0",
+      "explanation": "Với GROUP_M=2, pid=1 nhảy xuống hàng dưới (1,0) thay vì sang ngang, nên tải A1 (MISS) nhưng tái sử dụng ngay B0 (L2 HIT). L2 hiện giữ [A0, A1, B0] (48 KB/64 KB), giúp tiết kiệm 16 KB băng thông HBM.",
+      "asm": "pid=1 -> group_id=0, pid_m=1, pid_n=0 | L2=['A0', 'A1', 'B0'] | HBM=48 KB",
+      "status": "warn",
+      "statusLabel": "A1:MISS • B0:HIT",
+      "pid": 1,
+      "pid_m": 1,
+      "pid_n": 0,
+      "group_id": 0,
+      "a_tile": "A1",
+      "b_tile": "B0",
+      "a_res": "MISS",
+      "b_res": "HIT",
+      "l2_slots": [
+        "A0",
+        "A1",
+        "B0"
+      ],
+      "hits": 1,
+      "misses": 3,
+      "hbm_kb": 48,
+      "final_hits": 20,
+      "final_misses": 12,
+      "final_hbm_kb": 192,
+      "visited": [
+        {
+          "pid": 0,
+          "m": 0,
+          "n": 0,
+          "gid": 0
+        },
+        {
+          "pid": 1,
+          "m": 1,
+          "n": 0,
+          "gid": 0
+        }
+      ],
+      "rows": [
+        {
+          "name": "pid / Tọa độ",
+          "val": "pid=1 → (1, 0)",
+          "note": "group_id=0, first_pid_m=0"
+        },
+        {
+          "name": "a_block_ptr",
+          "val": "A1 @ 0x10004000",
+          "note": "Trạng thái L2: MISS (16 KB FP16)"
+        },
+        {
+          "name": "b_block_ptr",
+          "val": "B0 @ 0x20000000",
+          "note": "Trạng thái L2: HIT (16 KB FP16)"
+        },
+        {
+          "name": "L2 Cache (64 KB)",
+          "val": "A0, A1, B0",
+          "note": "Đầy 3/4 khe (LRU)"
+        },
+        {
+          "name": "Băng thông HBM",
+          "val": "48 KB (1 HIT / 3 MISS)",
+          "note": "Tổng 16 CTA: 20/32 HIT (62.5%), 192 KB"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Bước 3: pid=2 qua cột (0,1), HIT A0 và nạp B1",
+      "explanation": "Sau khi hết 2 hàng của cột 0, pid=2 chuyển sang cột N=1 tại (0,1), truy cập A0 đang nóng trong L2 (HIT) và nạp mới B1 (MISS). Lúc này đủ 4 tile [A1, B0, A0, B1] lấp đầy vừa khít 64 KB dung lượng L2.",
+      "asm": "pid=2 -> group_id=0, pid_m=0, pid_n=1 | L2=['A1', 'B0', 'A0', 'B1'] | HBM=64 KB",
+      "status": "warn",
+      "statusLabel": "A0:HIT • B1:MISS",
+      "pid": 2,
+      "pid_m": 0,
+      "pid_n": 1,
+      "group_id": 0,
+      "a_tile": "A0",
+      "b_tile": "B1",
+      "a_res": "HIT",
+      "b_res": "MISS",
+      "l2_slots": [
+        "A1",
+        "B0",
+        "A0",
+        "B1"
+      ],
+      "hits": 2,
+      "misses": 4,
+      "hbm_kb": 64,
+      "final_hits": 20,
+      "final_misses": 12,
+      "final_hbm_kb": 192,
+      "visited": [
+        {
+          "pid": 0,
+          "m": 0,
+          "n": 0,
+          "gid": 0
+        },
+        {
+          "pid": 1,
+          "m": 1,
+          "n": 0,
+          "gid": 0
+        },
+        {
+          "pid": 2,
+          "m": 0,
+          "n": 1,
+          "gid": 0
+        }
+      ],
+      "rows": [
+        {
+          "name": "pid / Tọa độ",
+          "val": "pid=2 → (0, 1)",
+          "note": "group_id=0, first_pid_m=0"
+        },
+        {
+          "name": "a_block_ptr",
+          "val": "A0 @ 0x10000000",
+          "note": "Trạng thái L2: HIT (16 KB FP16)"
+        },
+        {
+          "name": "b_block_ptr",
+          "val": "B1 @ 0x20004000",
+          "note": "Trạng thái L2: MISS (16 KB FP16)"
+        },
+        {
+          "name": "L2 Cache (64 KB)",
+          "val": "A1, B0, A0, B1",
+          "note": "Đầy 4/4 khe (LRU)"
+        },
+        {
+          "name": "Băng thông HBM",
+          "val": "64 KB (2 HIT / 4 MISS)",
+          "note": "Tổng 16 CTA: 20/32 HIT (62.5%), 192 KB"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Bước 4: pid=3 hoàn tất ô vuông 2×2 tại (1,1) — DOUBLE HIT!",
+      "explanation": "Tại pid=3 (1,1), cả A1 và B1 đều đã có sẵn trong L2 nên đạt 2/2 L2 HIT (0 KB đọc HBM). Tỉ lệ trúng L2 tích lũy tăng lên 50.0% (4/8 lần nạp) so với 50.0% ở cách duyệt thường.",
+      "asm": "pid=3 -> group_id=0, pid_m=1, pid_n=1 | L2=['B0', 'A0', 'A1', 'B1'] | HBM=64 KB",
+      "status": "ok",
+      "statusLabel": "A1:HIT • B1:HIT",
+      "pid": 3,
+      "pid_m": 1,
+      "pid_n": 1,
+      "group_id": 0,
+      "a_tile": "A1",
+      "b_tile": "B1",
+      "a_res": "HIT",
+      "b_res": "HIT",
+      "l2_slots": [
+        "B0",
+        "A0",
+        "A1",
+        "B1"
+      ],
+      "hits": 4,
+      "misses": 4,
+      "hbm_kb": 64,
+      "final_hits": 20,
+      "final_misses": 12,
+      "final_hbm_kb": 192,
+      "visited": [
+        {
+          "pid": 0,
+          "m": 0,
+          "n": 0,
+          "gid": 0
+        },
+        {
+          "pid": 1,
+          "m": 1,
+          "n": 0,
+          "gid": 0
+        },
+        {
+          "pid": 2,
+          "m": 0,
+          "n": 1,
+          "gid": 0
+        },
+        {
+          "pid": 3,
+          "m": 1,
+          "n": 1,
+          "gid": 0
+        }
+      ],
+      "rows": [
+        {
+          "name": "pid / Tọa độ",
+          "val": "pid=3 → (1, 1)",
+          "note": "group_id=0, first_pid_m=0"
+        },
+        {
+          "name": "a_block_ptr",
+          "val": "A1 @ 0x10004000",
+          "note": "Trạng thái L2: HIT (16 KB FP16)"
+        },
+        {
+          "name": "b_block_ptr",
+          "val": "B1 @ 0x20004000",
+          "note": "Trạng thái L2: HIT (16 KB FP16)"
+        },
+        {
+          "name": "L2 Cache (64 KB)",
+          "val": "B0, A0, A1, B1",
+          "note": "Đầy 4/4 khe (LRU)"
+        },
+        {
+          "name": "Băng thông HBM",
+          "val": "64 KB (4 HIT / 4 MISS)",
+          "note": "Tổng 16 CTA: 20/32 HIT (62.5%), 192 KB"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Bước 5: pid=4 mở rộng sang (0,2) — HIT A0 & toàn lưới 62.5%",
+      "explanation": "Tiến sang cột N=2 tại (0,2), A0 vẫn còn trong L2 (HIT) và chỉ đẩy B0 cũ nhất để nhường chỗ cho B2. Chạy hết 16 CTA, GROUP_M=2 đạt 20/32 L2 HIT (62.5%), giảm HBM còn 192 KB thay vì 320 KB.",
+      "asm": "pid=4 -> group_id=0, pid_m=0, pid_n=2 | L2=['A1', 'B1', 'A0', 'B2'] | HBM=80 KB",
+      "status": "warn",
+      "statusLabel": "A0:HIT • B2:MISS",
+      "pid": 4,
+      "pid_m": 0,
+      "pid_n": 2,
+      "group_id": 0,
+      "a_tile": "A0",
+      "b_tile": "B2",
+      "a_res": "HIT",
+      "b_res": "MISS",
+      "l2_slots": [
+        "A1",
+        "B1",
+        "A0",
+        "B2"
+      ],
+      "hits": 5,
+      "misses": 5,
+      "hbm_kb": 80,
+      "final_hits": 20,
+      "final_misses": 12,
+      "final_hbm_kb": 192,
+      "visited": [
+        {
+          "pid": 0,
+          "m": 0,
+          "n": 0,
+          "gid": 0
+        },
+        {
+          "pid": 1,
+          "m": 1,
+          "n": 0,
+          "gid": 0
+        },
+        {
+          "pid": 2,
+          "m": 0,
+          "n": 1,
+          "gid": 0
+        },
+        {
+          "pid": 3,
+          "m": 1,
+          "n": 1,
+          "gid": 0
+        },
+        {
+          "pid": 4,
+          "m": 0,
+          "n": 2,
+          "gid": 0
+        }
+      ],
+      "rows": [
+        {
+          "name": "pid / Tọa độ",
+          "val": "pid=4 → (0, 2)",
+          "note": "group_id=0, first_pid_m=0"
+        },
+        {
+          "name": "a_block_ptr",
+          "val": "A0 @ 0x10000000",
+          "note": "Trạng thái L2: HIT (16 KB FP16)"
+        },
+        {
+          "name": "b_block_ptr",
+          "val": "B2 @ 0x20008000",
+          "note": "Trạng thái L2: MISS (16 KB FP16)"
+        },
+        {
+          "name": "L2 Cache (64 KB)",
+          "val": "A1, B1, A0, B2",
+          "note": "Đầy 4/4 khe (LRU)"
+        },
+        {
+          "name": "Băng thông HBM",
+          "val": "80 KB (5 HIT / 5 MISS)",
+          "note": "Tổng 16 CTA: 20/32 HIT (62.5%), 192 KB"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderLabSpecific(mode, st) {
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.statusKind || "ok");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = st.statusLabel;
+  stBadge.className = "badge " + (st.status || "ok");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  const svg = document.getElementById("diagram");
+  let out = "";
+
+  // Top B tiles (N=0..3)
+  out += `<text x="14" y="34" font-size="11" font-weight="700" fill="var(--muted)">A \ B</text>`;
+  for (let n = 0; n < 4; n++) {
+    const x = 60 + n * 42;
+    const isCur = n === st.pid_n;
+    const inL2 = st.l2_slots.includes("B" + n);
+    let fill = "var(--surface)";
+    let stroke = "var(--border)";
+    let txtFill = "var(--muted)";
+    if (isCur) {
+      fill = st.b_res === "HIT" ? "var(--ok-bg)" : "var(--warn-bg)";
+      stroke = st.b_res === "HIT" ? "var(--ok)" : "var(--warn)";
+      txtFill = stroke;
+    } else if (inL2) {
+      fill = "var(--info-bg)";
+      stroke = "var(--info)";
+      txtFill = "var(--info)";
+    }
+    out += `<rect x="${x}" y="16" width="38" height="24" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? 2 : 1.1}"/>`;
+    out += `<text x="${x + 19}" y="32" font-size="11" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${txtFill}">B${n}</text>`;
+  }
+
+  // Left A tiles (M=0..3)
+  for (let m = 0; m < 4; m++) {
+    const y = 48 + m * 42;
+    const isCur = m === st.pid_m;
+    const inL2 = st.l2_slots.includes("A" + m);
+    let fill = "var(--surface)";
+    let stroke = "var(--border)";
+    let txtFill = "var(--muted)";
+    if (isCur) {
+      fill = st.a_res === "HIT" ? "var(--ok-bg)" : "var(--warn-bg)";
+      stroke = st.a_res === "HIT" ? "var(--ok)" : "var(--warn)";
+      txtFill = stroke;
+    } else if (inL2) {
+      fill = "var(--info-bg)";
+      stroke = "var(--info)";
+      txtFill = "var(--info)";
+    }
+    out += `<rect x="14" y="${y}" width="38" height="38" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${isCur ? 2 : 1.1}"/>`;
+    out += `<text x="33" y="${y + 23}" font-size="11" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${txtFill}">A${m}</text>`;
+  }
+
+  // 4x4 Output Tile Grid C[m, n]
+  const visitMap = {};
+  (st.visited || []).forEach((v) => { visitMap[v.m + "," + v.n] = v; });
+
+  for (let m = 0; m < 4; m++) {
+    for (let n = 0; n < 4; n++) {
+      const x = 60 + n * 42;
+      const y = 48 + m * 42;
+      const key = m + "," + n;
+      const vis = visitMap[key];
+      const isCur = m === st.pid_m && n === st.pid_n;
+
+      let fill = "var(--surface)";
+      let stroke = "var(--border)";
+      let sw = 1;
+      if (isCur) {
+        fill = "var(--accent-soft)";
+        stroke = "var(--accent)";
+        sw = 2.4;
+      } else if (vis) {
+        fill = "var(--surface-alt)";
+        stroke = "var(--muted)";
+        sw = 1.2;
+      }
+      out += `<rect x="${x}" y="${y}" width="38" height="38" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      if (vis) {
+        out += `<text x="${x + 19}" y="${y + 18}" font-size="11.5" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="${isCur ? "var(--accent)" : "var(--text)"}">#${vis.pid}</text>`;
+        out += `<text x="${x + 19}" y="${y + 31}" font-size="9" font-weight="600" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">(${m},${n})</text>`;
+      } else {
+        out += `<text x="${x + 19}" y="${y + 23}" font-size="9.5" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">(${m},${n})</text>`;
+      }
+    }
+  }
+
+  // Bottom Left Formula Card
+  out += `<rect x="14" y="222" width="210" height="74" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="24" y="241" font-size="10.5" font-weight="700" fill="var(--muted)">ÁNH XẠ TỌA ĐỘ TRITON</text>`;
+  out += `<text x="24" y="261" font-size="11.5" font-weight="700" font-family="var(--font-mono)" fill="var(--text)">pid=${st.pid} → (${st.pid_m}, ${st.pid_n}) [grp ${st.group_id}]</text>`;
+  const aCol = st.a_res === "HIT" ? "var(--ok)" : "var(--warn)";
+  const bCol = st.b_res === "HIT" ? "var(--ok)" : "var(--warn)";
+  out += `<text x="24" y="281" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="${aCol}">${escHtml(st.a_tile)}:${escHtml(st.a_res)}</text>`;
+  out += `<text x="122" y="281" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="${bCol}">${escHtml(st.b_tile)}:${escHtml(st.b_res)}</text>`;
+
+  // Right Top: L2 Cache 4 Slots (64 KB)
+  out += `<rect x="236" y="16" width="190" height="162" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="331" y="36" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--muted)">L2 CACHE (4 KHE • 64 KB)</text>`;
+  for (let i = 0; i < 4; i++) {
+    const sy = 46 + i * 31;
+    const item = st.l2_slots[i];
+    const isFresh = item && (item === st.a_tile || item === st.b_tile);
+    const sFill = item ? (isFresh ? "var(--ok-bg)" : "var(--info-bg)") : "var(--bg)";
+    const sStroke = item ? (isFresh ? "var(--ok)" : "var(--info)") : "var(--border)";
+    out += `<rect x="246" y="${sy}" width="170" height="25" rx="5" fill="${sFill}" stroke="${sStroke}" ${item ? "" : 'stroke-dasharray="3 3"'}/>`;
+    out += `<text x="254" y="${sy + 16}" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--muted)">Khe ${i}</text>`;
+    out += `<text x="408" y="${sy + 16}" font-size="11" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${item ? "var(--text)" : "var(--muted)"}">${item ? escHtml(item) + " (16 KB)" : "<trống>"}</text>`;
+  }
+
+  // Right Bottom: Traffic Summary Card
+  out += `<rect x="236" y="188" width="190" height="108" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="331" y="207" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--muted)">TÍCH LŨY &amp; TOÀN LƯỚI 16 CTA</text>`;
+  out += `<text x="248" y="228" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--ok)">HIT: ${st.hits}</text>`;
+  out += `<text x="326" y="228" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--err)">MISS: ${st.misses}</text>`;
+  out += `<text x="248" y="248" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="var(--text)">HBM hiện tại: ${st.hbm_kb} KB</text>`;
+
+  // Bar comparing full-wave HBM traffic (192 KB vs 320 KB)
+  out += `<rect x="248" y="258" width="166" height="10" rx="4" fill="var(--surface-alt)" stroke="var(--border)"/>`;
+  const ratio = Math.min(1, st.final_hbm_kb / 320);
+  const barCol = mode.statusKind === "ok" ? "var(--ok)" : (mode.statusKind === "warn" ? "var(--warn)" : "var(--err)");
+  out += `<rect x="248" y="258" width="${Math.round(166 * ratio)}" height="10" rx="4" fill="${barCol}"/>`;
+  out += `<text x="331" y="285" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${barCol}">16 CTA: ${st.final_hits}/32 HIT (${st.final_hbm_kb} KB)</text>`;
+
+  svg.innerHTML = out;
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = st.rows.map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.name)}</strong></td><td class="mono">${escHtml(r.val)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+function renderShell() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const st = steps[state.stepIdx];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepExplain").textContent = st.explanation;
+  document.getElementById("stepAsm").textContent = st.asm || "";
+
+  renderLabSpecific(mode, st, steps);
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  const steps = currentSteps();
+  if (state.stepIdx < steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < currentSteps().length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cơ chế va_list &amp; Truy xuất Tham số Chuỗi Định dạng</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 10px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">CTF WIKI · INTERACTIVE ANATOMY LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 330" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Trường / Thanh ghi</th><th>Ngữ nghĩa ABI</th><th>Giá trị hiện tại</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Cơ chế va_list & Truy xuất Tham số Chuỗi Định dạng",
+  "subtitle": "Theo dõi gp_offset (Register Save Area) nhảy sang overflow_arg_area trên x86-64 ABI và đối chiếu với x86 32-bit cdecl.",
+  "modes": [
+    {
+      "id": "x64",
+      "label": "x86-64 (System V ABI)",
+      "note": "5 đối số định dạng đầu (%1$..%5$) đọc từ Register Save Area (RSI..R9); từ %6$ mới bước lên Stack!"
+    },
+    {
+      "id": "x86",
+      "label": "x86 32-bit (cdecl)",
+      "note": "100% đối số nằm tuyến tính trên ngăn xếp: %1$ bắt đầu ngay tại [ESP+0x08] với bước nhảy 4 byte."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Khởi tạo va_list tại đầu hàm printf(fmt)",
+      "explanation": "Khi hàm gọi truyền chuỗi fmt không kiểm soát vào printf(user_fmt), vfprintf() không biết số lượng đối số thực tế. Nó chỉ dựa vào cấu trúc va_list để đọc tuần tự bộ nhớ theo quy ước ABI của kiến trúc.",
+      "byMode": {
+        "x64": {
+          "title": "Prologue x86-64 dựng Register Save Area & đặt gp_offset = 8",
+          "explanation": "Prologue của printf sao lưu 6 thanh ghi nguyên (48 byte) vào Register Save Area tại 0x7fffffffe050 và đặt overflow_arg_area tại 0x7fffffffe110. Vì RDI đã giữ tham số cố định fmt, gp_offset khởi đầu bằng 8 (bỏ qua khe +0x00).",
+          "gpOffset": 8,
+          "overflowPtr": "0x7fffffffe110",
+          "sourceKind": "init",
+          "activeIdx": -1,
+          "argSpec": "fmt = \"%1$p.%5$p.%6$p\"",
+          "lastVal": "—",
+          "slots": [
+            {
+              "slot": "RDI (+0x00)",
+              "tag": "fmt (cố định)",
+              "addr": "0x7fffffffe050",
+              "val": "0x7fffffffe120",
+              "state": "fixed"
+            },
+            {
+              "slot": "RSI (+0x08)",
+              "tag": "%1$",
+              "addr": "0x7fffffffe058",
+              "val": "0x0000000000000020",
+              "state": "idle"
+            },
+            {
+              "slot": "RDX (+0x10)",
+              "tag": "%2$",
+              "addr": "0x7fffffffe060",
+              "val": "0x00007ffff7d14a20",
+              "state": "idle"
+            },
+            {
+              "slot": "RCX (+0x18)",
+              "tag": "%3$",
+              "addr": "0x7fffffffe068",
+              "val": "0x0000000000000000",
+              "state": "idle"
+            },
+            {
+              "slot": "R8  (+0x20)",
+              "tag": "%4$",
+              "addr": "0x7fffffffe070",
+              "val": "0x00007fffffffe140",
+              "state": "idle"
+            },
+            {
+              "slot": "R9  (+0x28)",
+              "tag": "%5$",
+              "addr": "0x7fffffffe078",
+              "val": "0x000000000040119a",
+              "state": "idle"
+            },
+            {
+              "slot": "Stack +0x08",
+              "tag": "%6$",
+              "addr": "0x7fffffffe110",
+              "val": "0x00007fffffffe120",
+              "state": "stack"
+            },
+            {
+              "slot": "Stack +0x10",
+              "tag": "%7$",
+              "addr": "0x7fffffffe118",
+              "val": "0x702436252e702435",
+              "state": "buf"
+            }
+          ],
+          "table": [
+            [
+              "va_list.reg_save_area",
+              "Nền vùng lưu thanh ghi",
+              "0x7fffffffe050"
+            ],
+            [
+              "va_list.gp_offset",
+              "8 / 48",
+              "Bỏ qua +0x00 (RDI là fmt)"
+            ],
+            [
+              "va_list.overflow_arg_area",
+              "Con trỏ ngăn xếp caller",
+              "0x7fffffffe110 ([RSP_entry+0x08])"
+            ],
+            [
+              "Nguồn đọc hiện tại",
+              "Chưa đọc đặc tả",
+              "Chuẩn bị phân tích fmt"
+            ]
+          ]
+        },
+        "x86": {
+          "title": "Quy ước x86 cdecl đặt toàn bộ tham số trên Stack",
+          "explanation": "Trên x86 32-bit, bên gọi đẩy tham số từ phải sang trái lên ngăn xếp trước lệnh call nên ESP trỏ tới địa chỉ trả về và [ESP+0x04] là fmt. Con trỏ ap của va_list khởi tạo ngay tại [ESP+0x08] (0xffffd108) mà không cần vùng lưu thanh ghi.",
+          "gpOffset": 0,
+          "overflowPtr": "0xffffd108",
+          "sourceKind": "init",
+          "activeIdx": -1,
+          "argSpec": "fmt = \"%1$x.%3$x.%4$x\"",
+          "lastVal": "—",
+          "slots": [
+            {
+              "slot": "[ESP+0x00]",
+              "tag": "ret_addr",
+              "addr": "0xffffd100",
+              "val": "0x080491c4",
+              "state": "fixed"
+            },
+            {
+              "slot": "[ESP+0x04]",
+              "tag": "fmt (cố định)",
+              "addr": "0xffffd104",
+              "val": "0xffffd114",
+              "state": "fixed"
+            },
+            {
+              "slot": "[ESP+0x08]",
+              "tag": "%1$",
+              "addr": "0xffffd108",
+              "val": "0x00000020",
+              "state": "stack"
+            },
+            {
+              "slot": "[ESP+0x0c]",
+              "tag": "%2$",
+              "addr": "0xffffd10c",
+              "val": "0xf7e12000",
+              "state": "stack"
+            },
+            {
+              "slot": "[ESP+0x10]",
+              "tag": "%3$",
+              "addr": "0xffffd110",
+              "val": "0xffffd114",
+              "state": "stack"
+            },
+            {
+              "slot": "[ESP+0x14]",
+              "tag": "%4$ (buf)",
+              "addr": "0xffffd114",
+              "val": "0x78243125",
+              "state": "buf"
+            },
+            {
+              "slot": "[ESP+0x18]",
+              "tag": "%5$ (buf+4)",
+              "addr": "0xffffd118",
+              "val": "0x78243325",
+              "state": "buf"
+            },
+            {
+              "slot": "[ESP+0x1c]",
+              "tag": "%6$ (buf+8)",
+              "addr": "0xffffd11c",
+              "val": "0x00782434",
+              "state": "buf"
+            }
+          ],
+          "table": [
+            [
+              "Kiến trúc ABI",
+              "x86-32 cdecl",
+              "Mọi đối số truyền qua Stack"
+            ],
+            [
+              "[ESP+0x04]",
+              "Tham số cố định fmt",
+              "0xffffd114"
+            ],
+            [
+              "Con trỏ ap (va_list)",
+              "Độ rộng 4 byte / ô",
+              "Khởi tạo tại 0xffffd108 ([ESP+0x08])"
+            ],
+            [
+              "Nguồn đọc hiện tại",
+              "Chưa đọc đặc tả",
+              "Chuẩn bị đọc trực tiếp từ Stack"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Đọc đặc tả đầu tiên (%1$)",
+      "explanation": "Bộ phân tích gặp chỉ thị đầu tiên nhưng bên gọi không truyền thêm đối số nào vào sau fmt. vfprintf() vẫn đọc thẳng từ vị trí va_list hiện tại và dịch chuyển con trỏ bước sang khe kế tiếp.",
+      "byMode": {
+        "x64": {
+          "title": "%1$p đọc thanh ghi RSI (gp_offset: 8 -> 16)",
+          "explanation": "Vì gp_offset = 8 < 48, vfprintf() đọc 8 byte tại reg_save_area + 8 (khe RSI) thu được 0x20 và tăng gp_offset lên 16. Do đó, các đặc tả đầu tiên trên x86-64 trả về giá trị tồn đọng trong thanh ghi chứ chưa chạm tới ngăn xếp.",
+          "gpOffset": 16,
+          "overflowPtr": "0x7fffffffe110",
+          "sourceKind": "reg",
+          "activeIdx": 1,
+          "argSpec": "%1$p -> RSI",
+          "lastVal": "0x0000000000000020",
+          "slots": [
+            {
+              "slot": "RDI (+0x00)",
+              "tag": "fmt (cố định)",
+              "addr": "0x7fffffffe050",
+              "val": "0x7fffffffe120",
+              "state": "fixed"
+            },
+            {
+              "slot": "RSI (+0x08)",
+              "tag": "%1$ (ĐỌC)",
+              "addr": "0x7fffffffe058",
+              "val": "0x0000000000000020",
+              "state": "active"
+            },
+            {
+              "slot": "RDX (+0x10)",
+              "tag": "%2$",
+              "addr": "0x7fffffffe060",
+              "val": "0x00007ffff7d14a20",
+              "state": "idle"
+            },
+            {
+              "slot": "RCX (+0x18)",
+              "tag": "%3$",
+              "addr": "0x7fffffffe068",
+              "val": "0x0000000000000000",
+              "state": "idle"
+            },
+            {
+              "slot": "R8  (+0x20)",
+              "tag": "%4$",
+              "addr": "0x7fffffffe070",
+              "val": "0x00007fffffffe140",
+              "state": "idle"
+            },
+            {
+              "slot": "R9  (+0x28)",
+              "tag": "%5$",
+              "addr": "0x7fffffffe078",
+              "val": "0x000000000040119a",
+              "state": "idle"
+            },
+            {
+              "slot": "Stack +0x08",
+              "tag": "%6$",
+              "addr": "0x7fffffffe110",
+              "val": "0x00007fffffffe120",
+              "state": "stack"
+            },
+            {
+              "slot": "Stack +0x10",
+              "tag": "%7$",
+              "addr": "0x7fffffffe118",
+              "val": "0x702436252e702435",
+              "state": "buf"
+            }
+          ],
+          "table": [
+            [
+              "Điều kiện kiểm tra",
+              "gp_offset (8) < 48",
+              "Đúng -> Đọc Register Save Area"
+            ],
+            [
+              "Địa chỉ đọc",
+              "0x7fffffffe050 + 8",
+              "0x7fffffffe058 (bản sao RSI)"
+            ],
+            [
+              "Giá trị xuất (%1$p)",
+              "0x0000000000000020",
+              "Rác thanh ghi RSI trước lời gọi"
+            ],
+            [
+              "Cập nhật gp_offset",
+              "8 + 8 = 16",
+              "Chưa chạm overflow_arg_area"
+            ]
+          ]
+        },
+        "x86": {
+          "title": "%1$x đọc ngay [ESP+0x08] trên ngăn xếp",
+          "explanation": "Con trỏ ap đọc ngay 4 byte tại 0xffffd108 ([ESP+0x08]) thu được 0x00000020 rồi tiến lên 0xffffd10c. Khác với x86-64, ngay từ vị trí %1$ chương trình đã đọc dữ liệu nằm trực tiếp trong khung ngăn xếp của hàm gọi.",
+          "gpOffset": 0,
+          "overflowPtr": "0xffffd10c",
+          "sourceKind": "stack",
+          "activeIdx": 2,
+          "argSpec": "%1$x -> [ESP+0x08]",
+          "lastVal": "0x00000020",
+          "slots": [
+            {
+              "slot": "[ESP+0x00]",
+              "tag": "ret_addr",
+              "addr": "0xffffd100",
+              "val": "0x080491c4",
+              "state": "fixed"
+            },
+            {
+              "slot": "[ESP+0x04]",
+              "tag": "fmt (cố định)",
+              "addr": "0xffffd104",
+              "val": "0xffffd114",
+              "state": "fixed"
+            },
+            {
+              "slot": "[ESP+0x08]",
+              "tag": "%1$ (ĐỌC)",
+              "addr": "0xffffd108",
+              "val": "0x00000020",
+              "state": "active"
+            },
+            {
+              "slot": "[ESP+0x0c]",
+              "tag": "%2$",
+              "addr": "0xffffd10c",
+              "val": "0xf7e12000",
+              "state": "stack"
+            },
+            {
+              "slot": "[ESP+0x10]",
+              "tag": "%3$",
+              "addr": "0xffffd110",
+              "val": "0xffffd114",
+              "state": "stack"
+            },
+            {
+              "slot": "[ESP+0x14]",
+              "tag": "%4$ (buf)",
+              "addr": "0xffffd114",
+              "val": "0x78243125",
+              "state": "buf"
+            },
+            {
+              "slot": "[ESP+0x18]",
+              "tag": "%5$ (buf+4)",
+              "addr": "0xffffd118",
+              "val": "0x78243325",
+              "state": "buf"
+            },
+            {
+              "slot": "[ESP+0x1c]",
+              "tag": "%6$ (buf+8)",
+              "addr": "0xffffd11c",
+              "val": "0x00782434",
+              "state": "buf"
+            }
+          ],
+          "table": [
+            [
+              "Cơ chế truy cập",
+              "Đọc tuyến tính Stack",
+              "Không có bước thanh ghi"
+            ],
+            [
+              "Địa chỉ đọc",
+              "[ESP+0x08]",
+              "0xffffd108"
+            ],
+            [
+              "Giá trị xuất (%1$x)",
+              "0x00000020",
+              "Biến cục bộ / ô stack liền kề"
+            ],
+            [
+              "Cập nhật con trỏ ap",
+              "0xffffd108 + 4",
+              "0xffffd10c"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Duyệt qua các khe liền kề (%2$..%5$)",
+      "explanation": "Các tham số tiếp theo tiếp tục dịch chuyển vị trí đọc theo từng bước kích thước từ máy (8 byte trên x64, 4 byte trên x86). Trên x86-64, bước này tiêu thụ nốt các khe thanh ghi còn lại cho đến ngưỡng 48.",
+      "byMode": {
+        "x64": {
+          "title": "Quét hết RDX..R9: gp_offset chạm ngưỡng 48",
+          "explanation": "Lần lượt qua %2$..%5$, bộ phân tích đọc RDX (+0x10), RCX (+0x18), R8 (+0x20) và cuối cùng là R9 (+0x28 = 0x40119a). Sau khe thứ 5 này, gp_offset tăng từ 40 lên đúng 48, đóng lại hoàn toàn vùng Register Save Area.",
+          "gpOffset": 48,
+          "overflowPtr": "0x7fffffffe110",
+          "sourceKind": "reg",
+          "activeIdx": 5,
+          "argSpec": "%5$p -> R9 (+0x28)",
+          "lastVal": "0x000000000040119a",
+          "slots": [
+            {
+              "slot": "RDI (+0x00)",
+              "tag": "fmt (cố định)",
+              "addr": "0x7fffffffe050",
+              "val": "0x7fffffffe120",
+              "state": "fixed"
+            },
+            {
+              "slot": "RSI (+0x08)",
+              "tag": "%1$ (đã đọc)",
+              "addr": "0x7fffffffe058",
+              "val": "0x0000000000000020",
+              "state": "done"
+            },
+            {
+              "slot": "RDX (+0x10)",
+              "tag": "%2$ (đã đọc)",
+              "addr": "0x7fffffffe060",
+              "val": "0x00007ffff7d14a20",
+              "state": "done"
+            },
+            {
+              "slot": "RCX (+0x18)",
+              "tag": "%3$ (đã đọc)",
+              "addr": "0x7fffffffe068",
+              "val": "0x0000000000000000",
+              "state": "done"
+            },
+            {
+              "slot": "R8  (+0x20)",
+              "tag": "%4$ (đã đọc)",
+              "addr": "0x7fffffffe070",
+              "val": "0x00007fffffffe140",
+              "state": "done"
+            },
+            {
+              "slot": "R9  (+0x28)",
+              "tag": "%5$ (ĐỌC)",
+              "addr": "0x7fffffffe078",
+              "val": "0x000000000040119a",
+              "state": "active"
+            },
+            {
+              "slot": "Stack +0x08",
+              "tag": "%6$",
+              "addr": "0x7fffffffe110",
+              "val": "0x00007fffffffe120",
+              "state": "stack"
+            },
+            {
+              "slot": "Stack +0x10",
+              "tag": "%7$",
+              "addr": "0x7fffffffe118",
+              "val": "0x702436252e702435",
+              "state": "buf"
+            }
+          ],
+          "table": [
+            [
+              "Các khe vừa đọc",
+              "%2$..%4$ (RDX, RCX, R8)",
+              "gp_offset: 16 -> 24 -> 32 -> 40"
+            ],
+            [
+              "Khe %5$ hiện tại",
+              "0x7fffffffe050 + 0x28",
+              "0x7fffffffe078 (bản sao R9)"
+            ],
+            [
+              "Giá trị xuất (%5$p)",
+              "0x000000000040119a",
+              "Địa chỉ mã / giá trị cũ trong R9"
+            ],
+            [
+              "Cập nhật gp_offset",
+              "40 + 8 = 48 (Chạm trần!)",
+              "Lần kế sẽ chuyển sang Stack"
+            ]
+          ]
+        },
+        "x86": {
+          "title": "Đọc nối tiếp [ESP+0x0c] và [ESP+0x10] (%2$, %3$)",
+          "explanation": "Với %2$x và %3$x, ap đọc lần lượt 0xf7e12000 tại [ESP+0x0c] và 0xffffd114 (chính là địa chỉ đầu bộ đệm buf) tại [ESP+0x10]. Chỉ sau 3 ô 4 byte, bộ phân tích đã tiến sát tới vùng dữ liệu chuỗi nhập vào của người dùng.",
+          "gpOffset": 0,
+          "overflowPtr": "0xffffd114",
+          "sourceKind": "stack",
+          "activeIdx": 4,
+          "argSpec": "%3$x -> [ESP+0x10]",
+          "lastVal": "0xffffd114",
+          "slots": [
+            {
+              "slot": "[ESP+0x00]",
+              "tag": "ret_addr",
+              "addr": "0xffffd100",
+              "val": "0x080491c4",
+              "state": "fixed"
+            },
+            {
+              "slot": "[ESP+0x04]",
+              "tag": "fmt (cố định)",
+              "addr": "0xffffd104",
+              "val": "0xffffd114",
+              "state": "fixed"
+            },
+            {
+              "slot": "[ESP+0x08]",
+              "tag": "%1$ (đã đọc)",
+              "addr": "0xffffd108",
+              "val": "0x00000020",
+              "state": "done"
+            },
+            {
+              "slot": "[ESP+0x0c]",
+              "tag": "%2$ (đã đọc)",
+              "addr": "0xffffd10c",
+              "val": "0xf7e12000",
+              "state": "done"
+            },
+            {
+              "slot": "[ESP+0x10]",
+              "tag": "%3$ (ĐỌC)",
+              "addr": "0xffffd110",
+              "val": "0xffffd114",
+              "state": "active"
+            },
+            {
+              "slot": "[ESP+0x14]",
+              "tag": "%4$ (buf)",
+              "addr": "0xffffd114",
+              "val": "0x78243125",
+              "state": "buf"
+            },
+            {
+              "slot": "[ESP+0x18]",
+              "tag": "%5$ (buf+4)",
+              "addr": "0xffffd118",
+              "val": "0x78243325",
+              "state": "buf"
+            },
+            {
+              "slot": "[ESP+0x1c]",
+              "tag": "%6$ (buf+8)",
+              "addr": "0xffffd11c",
+              "val": "0x00782434",
+              "state": "buf"
+            }
+          ],
+          "table": [
+            [
+              "Giá trị %2$x",
+              "[ESP+0x0c] (0xffffd10c)",
+              "0xf7e12000"
+            ],
+            [
+              "Giá trị %3$x",
+              "[ESP+0x10] (0xffffd110)",
+              "0xffffd114 (&buf trên Stack)"
+            ],
+            [
+              "Con trỏ ap kế tiếp",
+              "0xffffd110 + 4",
+              "0xffffd114 (đầu mảng buf!)"
+            ],
+            [
+              "Khoảng cách tới buf",
+              "Chỉ 4 ô (16 byte)",
+              "Ngắn hơn nhiều so với x86-64"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Bước vào vùng đệm trên Stack (%6$ / %4$)",
+      "explanation": "Khi hết vùng thanh ghi (x64) hoặc đi tới vị trí biến cục bộ (x86), vfprintf() đọc trực tiếp các byte trong khung ngăn xếp của hàm gọi. Nếu dữ liệu người dùng nằm ngay tại đây, chuỗi định dạng tự đọc lại chính nội dung của nó.",
+      "byMode": {
+        "x64": {
+          "title": "gp_offset == 48: Chuyển sang overflow_arg_area (%6$p, %7$p)",
+          "explanation": "Vì gp_offset == 48 không còn nhỏ hơn 48, vfprintf() đọc 8 byte tại overflow_arg_area (0x7fffffffe110) cho %6$p và tăng con trỏ này lên 0x7fffffffe118. Tại %7$p, nó đọc chính 8 byte của mảng chuỗi \"%1$p.%5$p.%6$p\" nằm trên stack hàm gọi.",
+          "gpOffset": 48,
+          "overflowPtr": "0x7fffffffe118",
+          "sourceKind": "stack",
+          "activeIdx": 6,
+          "argSpec": "%6$p -> overflow_arg_area",
+          "lastVal": "0x00007fffffffe120",
+          "slots": [
+            {
+              "slot": "RDI (+0x00)",
+              "tag": "fmt (cố định)",
+              "addr": "0x7fffffffe050",
+              "val": "0x7fffffffe120",
+              "state": "fixed"
+            },
+            {
+              "slot": "RSI (+0x08)",
+              "tag": "%1$ (đã đọc)",
+              "addr": "0x7fffffffe058",
+              "val": "0x0000000000000020",
+              "state": "done"
+            },
+            {
+              "slot": "RDX (+0x10)",
+              "tag": "%2$ (đã đọc)",
+              "addr": "0x7fffffffe060",
+              "val": "0x00007ffff7d14a20",
+              "state": "done"
+            },
+            {
+              "slot": "RCX (+0x18)",
+              "tag": "%3$ (đã đọc)",
+              "addr": "0x7fffffffe068",
+              "val": "0x0000000000000000",
+              "state": "done"
+            },
+            {
+              "slot": "R8  (+0x20)",
+              "tag": "%4$ (đã đọc)",
+              "addr": "0x7fffffffe070",
+              "val": "0x00007fffffffe140",
+              "state": "done"
+            },
+            {
+              "slot": "R9  (+0x28)",
+              "tag": "%5$ (đã đọc)",
+              "addr": "0x7fffffffe078",
+              "val": "0x000000000040119a",
+              "state": "done"
+            },
+            {
+              "slot": "Stack +0x08",
+              "tag": "%6$ (ĐỌC)",
+              "addr": "0x7fffffffe110",
+              "val": "0x00007fffffffe120",
+              "state": "active"
+            },
+            {
+              "slot": "Stack +0x10",
+              "tag": "%7$ (buf)",
+              "addr": "0x7fffffffe118",
+              "val": "0x702436252e702435",
+              "state": "buf"
+            }
+          ],
+          "table": [
+            [
+              "Điều kiện rẽ nhánh",
+              "gp_offset == 48",
+              "Rẽ sang overflow_arg_area!"
+            ],
+            [
+              "Địa chỉ đọc (%6$p)",
+              "0x7fffffffe110",
+              "Khung Stack của hàm caller"
+            ],
+            [
+              "Địa chỉ kế (%7$p)",
+              "0x7fffffffe118",
+              "Chứa 8 byte ASCII (\"5$p.%6$p\")"
+            ],
+            [
+              "Lưu ý fprintf(fp,fmt)",
+              "RDI=fp, RSI=fmt",
+              "Chỉ còn 4 reg (%1$..%4$); Stack từ %5$"
+            ]
+          ]
+        },
+        "x86": {
+          "title": "Con trỏ ap chạm thẳng buf[0..3] tại %4$x",
+          "explanation": "Tại [ESP+0x14] (0xffffd114), ap đọc 4 byte đầu tiên 0x78243125 (tức chuỗi ASCII \"%1$x\" theo thứ tự Little-Endian). Vì chính đầu vào người dùng nằm ngay tại vị trí %4$, mọi dữ liệu ghi vào buf đều có thể bị diễn giải thành đối số của vfprintf().",
+          "gpOffset": 0,
+          "overflowPtr": "0xffffd118",
+          "sourceKind": "stack",
+          "activeIdx": 5,
+          "argSpec": "%4$x -> [ESP+0x14] (buf)",
+          "lastVal": "0x78243125",
+          "slots": [
+            {
+              "slot": "[ESP+0x00]",
+              "tag": "ret_addr",
+              "addr": "0xffffd100",
+              "val": "0x080491c4",
+              "state": "fixed"
+            },
+            {
+              "slot": "[ESP+0x04]",
+              "tag": "fmt (cố định)",
+              "addr": "0xffffd104",
+              "val": "0xffffd114",
+              "state": "fixed"
+            },
+            {
+              "slot": "[ESP+0x08]",
+              "tag": "%1$ (đã đọc)",
+              "addr": "0xffffd108",
+              "val": "0x00000020",
+              "state": "done"
+            },
+            {
+              "slot": "[ESP+0x0c]",
+              "tag": "%2$ (đã đọc)",
+              "addr": "0xffffd10c",
+              "val": "0xf7e12000",
+              "state": "done"
+            },
+            {
+              "slot": "[ESP+0x10]",
+              "tag": "%3$ (đã đọc)",
+              "addr": "0xffffd110",
+              "val": "0xffffd114",
+              "state": "done"
+            },
+            {
+              "slot": "[ESP+0x14]",
+              "tag": "%4$ (ĐỌC buf)",
+              "addr": "0xffffd114",
+              "val": "0x78243125",
+              "state": "active"
+            },
+            {
+              "slot": "[ESP+0x18]",
+              "tag": "%5$ (buf+4)",
+              "addr": "0xffffd118",
+              "val": "0x78243325",
+              "state": "buf"
+            },
+            {
+              "slot": "[ESP+0x1c]",
+              "tag": "%6$ (buf+8)",
+              "addr": "0xffffd11c",
+              "val": "0x00782434",
+              "state": "buf"
+            }
+          ],
+          "table": [
+            [
+              "Vị trí khớp đầu buf",
+              "%4$ ([ESP+0x14])",
+              "0xffffd114"
+            ],
+            [
+              "Nội dung 4 byte đọc ra",
+              "0x78243125",
+              "Little-Endian của \"%1$x\""
+            ],
+            [
+              "Bất biến bị phá vỡ",
+              "Dữ liệu == Tham số",
+              "Chuỗi định dạng tự tham chiếu bộ đệm"
+            ],
+            [
+              "Rủi ro đặc tả %s/%n",
+              "Giải tham chiếu ô nhớ",
+              "Có thể đọc hoặc ghi theo địa chỉ trên stack"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Cơ chế ghi %n & Chốt chặn Phòng thủ Trình biên dịch",
+      "explanation": "Đặc tả %n không in ký tự mà lấy đối số tại vị trí tương ứng làm con trỏ để ghi số byte đã xuất vào RAM. Để ngăn chặn tận gốc, các trình biên dịch và thư viện chuẩn áp dụng kiểm tra tĩnh lẫn runtime.",
+      "byMode": {
+        "x64": {
+          "title": "Bảo vệ %n trên x86-64: -Wformat=2 & _FORTIFY_SOURCE=3",
+          "explanation": "Nếu %7$s hoặc %7$n đọc một giá trị 8 byte không hợp lệ từ vùng nhớ trên stack, tiến trình có thể giải tham chiếu con trỏ sai lệch hoặc ghi đè dữ liệu. Khi bật -Wformat-security cùng _FORTIFY_SOURCE>=2, glibc kiểm tra chuỗi fmt và chặn %n nếu fmt nằm trong vùng nhớ khả ghi.",
+          "gpOffset": 48,
+          "overflowPtr": "0x7fffffffe120",
+          "sourceKind": "guard",
+          "activeIdx": 7,
+          "argSpec": "Chốt chặn %n & fmt tĩnh",
+          "lastVal": "ABORT / Chặn lúc biên dịch",
+          "slots": [
+            {
+              "slot": "RDI (+0x00)",
+              "tag": "fmt (cố định)",
+              "addr": "0x7fffffffe050",
+              "val": "0x7fffffffe120",
+              "state": "fixed"
+            },
+            {
+              "slot": "RSI (+0x08)",
+              "tag": "%1$ (đã đọc)",
+              "addr": "0x7fffffffe058",
+              "val": "0x0000000000000020",
+              "state": "done"
+            },
+            {
+              "slot": "RDX (+0x10)",
+              "tag": "%2$ (đã đọc)",
+              "addr": "0x7fffffffe060",
+              "val": "0x00007ffff7d14a20",
+              "state": "done"
+            },
+            {
+              "slot": "RCX (+0x18)",
+              "tag": "%3$ (đã đọc)",
+              "addr": "0x7fffffffe068",
+              "val": "0x0000000000000000",
+              "state": "done"
+            },
+            {
+              "slot": "R8  (+0x20)",
+              "tag": "%4$ (đã đọc)",
+              "addr": "0x7fffffffe070",
+              "val": "0x00007fffffffe140",
+              "state": "done"
+            },
+            {
+              "slot": "R9  (+0x28)",
+              "tag": "%5$ (đã đọc)",
+              "addr": "0x7fffffffe078",
+              "val": "0x000000000040119a",
+              "state": "done"
+            },
+            {
+              "slot": "Stack +0x08",
+              "tag": "%6$ (đã đọc)",
+              "addr": "0x7fffffffe110",
+              "val": "0x00007fffffffe120",
+              "state": "done"
+            },
+            {
+              "slot": "Stack +0x10",
+              "tag": "%7$ (CHẶN)",
+              "addr": "0x7fffffffe118",
+              "val": "fmt trong vùng RW-",
+              "state": "guard"
+            }
+          ],
+          "table": [
+            [
+              "Sửa đúng ở mã C",
+              "printf(\"%s\", user_input)",
+              "Tách chuỗi fmt hằng số (.rodata)"
+            ],
+            [
+              "Cờ trình biên dịch",
+              "-Wformat=2 -Werror=format-security",
+              "Báo lỗi ngay khi fmt không phải literal"
+            ],
+            [
+              "__printf_chk (glibc)",
+              "_FORTIFY_SOURCE >= 2",
+              "Cấm %n khi fmt ở vùng khả ghi (RW-)"
+            ],
+            [
+              "Giới hạn %k$ khi bật",
+              "Kiểm tra tham số liên tục",
+              "Chặn nhảy cóc tới vị trí tùy ý"
+            ]
+          ]
+        },
+        "x86": {
+          "title": "Bảo vệ %n trên x86-32: Tách fmt hằng số & __printf_chk",
+          "explanation": "Dù dùng 32-bit hay 64-bit, nguyên tắc phòng thủ bắt buộc là luôn truyền chuỗi định dạng hằng số tĩnh như printf(\"%s\", buf). Kết hợp cờ -Wformat=2 và _FORTIFY_SOURCE, glibc thay printf bằng __printf_chk để ngăn chặn hoàn toàn đặc tả %n từ vùng nhớ khả ghi.",
+          "gpOffset": 0,
+          "overflowPtr": "0xffffd118",
+          "sourceKind": "guard",
+          "activeIdx": 5,
+          "argSpec": "Chốt chặn %n & fmt tĩnh",
+          "lastVal": "ABORT / Chặn lúc biên dịch",
+          "slots": [
+            {
+              "slot": "[ESP+0x00]",
+              "tag": "ret_addr",
+              "addr": "0xffffd100",
+              "val": "0x080491c4",
+              "state": "fixed"
+            },
+            {
+              "slot": "[ESP+0x04]",
+              "tag": "fmt (cố định)",
+              "addr": "0xffffd104",
+              "val": "0xffffd114",
+              "state": "fixed"
+            },
+            {
+              "slot": "[ESP+0x08]",
+              "tag": "%1$ (đã đọc)",
+              "addr": "0xffffd108",
+              "val": "0x00000020",
+              "state": "done"
+            },
+            {
+              "slot": "[ESP+0x0c]",
+              "tag": "%2$ (đã đọc)",
+              "addr": "0xffffd10c",
+              "val": "0xf7e12000",
+              "state": "done"
+            },
+            {
+              "slot": "[ESP+0x10]",
+              "tag": "%3$ (đã đọc)",
+              "addr": "0xffffd110",
+              "val": "0xffffd114",
+              "state": "done"
+            },
+            {
+              "slot": "[ESP+0x14]",
+              "tag": "%4$ (CHẶN)",
+              "addr": "0xffffd114",
+              "val": "fmt trong vùng RW-",
+              "state": "guard"
+            },
+            {
+              "slot": "[ESP+0x18]",
+              "tag": "%5$ (buf+4)",
+              "addr": "0xffffd118",
+              "val": "0x78243325",
+              "state": "done"
+            },
+            {
+              "slot": "[ESP+0x1c]",
+              "tag": "%6$ (buf+8)",
+              "addr": "0xffffd11c",
+              "val": "0x00782434",
+              "state": "done"
+            }
+          ],
+          "table": [
+            [
+              "Sửa đúng ở mã C",
+              "printf(\"%s\", user_input)",
+              "Giữ chuỗi định dạng trong .rodata"
+            ],
+            [
+              "Cờ trình biên dịch",
+              "-Wformat=2 -Werror=format-security",
+              "Phát hiện lỗi tĩnh trước khi phát hành"
+            ],
+            [
+              "__printf_chk (glibc)",
+              "_FORTIFY_SOURCE >= 2",
+              "Dừng tiến trình nếu gặp %n khả nghi"
+            ],
+            [
+              "Lưu ý snprintf()",
+              "Trả về độ dài dự kiến",
+              "Không cộng dồn pos += snprintf(...) mù quáng"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+function renderSvg(svg, mode, step, st) {
+  const isX64 = mode.id === "x64";
+  const slots = st.slots || [];
+  const gpOff = Number(st.gpOffset || 0);
+  const pct = Math.min(100, Math.round((gpOff / 48) * 100));
+  const isStack = st.sourceKind === "stack";
+  const isGuard = st.sourceKind === "guard";
+
+  const rowsHtml = slots.map((item, idx) => {
+    const y = 52 + idx * 29;
+    let fill = "var(--surface)";
+    let stroke = "var(--border)";
+    let tagClr = "var(--muted)";
+    let valClr = "var(--text)";
+    let sw = "1";
+
+    if (item.state === "active") {
+      fill = "var(--warn-bg)";
+      stroke = "var(--accent)";
+      tagClr = "var(--accent)";
+      valClr = "var(--accent)";
+      sw = "2";
+    } else if (item.state === "guard") {
+      fill = "var(--err-bg)";
+      stroke = "var(--err-fg)";
+      tagClr = "var(--err-fg)";
+      valClr = "var(--err-fg)";
+      sw = "2";
+    } else if (item.state === "buf") {
+      fill = "var(--accent-soft)";
+      stroke = "var(--accent)";
+      tagClr = "var(--accent)";
+    } else if (item.state === "done") {
+      fill = "var(--ok-bg)";
+      stroke = "var(--ok-fg)";
+      tagClr = "var(--ok-fg)";
+    } else if (item.state === "fixed") {
+      fill = "var(--card)";
+      stroke = "var(--border)";
+    }
+
+    return `
+      <rect x="172" y="${y}" width="276" height="25" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+      <text x="177" y="${y + 16}" font-size="9.5" font-weight="700" fill="var(--text)">${esc(item.slot)}</text>
+      <text x="247" y="${y + 16}" font-size="9.3" font-weight="700" fill="${tagClr}">${esc(item.tag)}</text>
+      <text x="443" y="${y + 16}" font-size="9.3" text-anchor="end" fill="${valClr}">${esc(item.val)}</text>
+    `;
+  }).join("");
+
+  let pointerPath = "";
+  if (typeof st.activeIdx === "number" && st.activeIdx >= 0 && st.activeIdx < slots.length) {
+    const ty = 52 + st.activeIdx * 29 + 12.5;
+    const sy = isX64 ? (isStack || isGuard ? 228 : 138) : 148;
+    const pClr = isGuard ? "var(--err-fg)" : "var(--accent)";
+    pointerPath = `<path d="M 150 ${sy} C 161 ${sy}, 161 ${ty}, 170 ${ty}" fill="none" stroke="${pClr}" stroke-width="2.3" marker-end="url(#arr-abi)"/>`;
+  }
+
+  const leftCardHtml = isX64 ? `
+    <rect x="12" y="48" width="138" height="236" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.4"/>
+    <text x="20" y="66" font-size="11" font-weight="700" fill="var(--text)">struct va_list</text>
+    <text x="20" y="83" font-size="10" fill="var(--muted)">gp_offset = ${gpOff} / 48</text>
+    <rect x="20" y="90" width="122" height="10" rx="5" fill="var(--card)" stroke="var(--border)"/>
+    <rect x="20" y="90" width="${Math.round(1.22 * pct)}" height="10" rx="5" fill="${gpOff >= 48 ? "var(--err-fg)" : "var(--accent)"}"/>
+
+    <rect x="20" y="110" width="122" height="58" rx="6" fill="${st.sourceKind === "reg" ? "var(--warn-bg)" : "var(--card)"}" stroke="${st.sourceKind === "reg" ? "var(--accent)" : "var(--border)"}" stroke-width="1.4"/>
+    <text x="26" y="126" font-size="10" font-weight="700" fill="var(--text)">gp_offset &lt; 48</text>
+    <text x="26" y="141" font-size="9.5" fill="var(--muted)">reg_save_area</text>
+    <text x="26" y="156" font-size="9.5" fill="var(--accent)">0x7fffffffe050</text>
+
+    <rect x="20" y="178" width="122" height="96" rx="6" fill="${(isStack || isGuard) ? "var(--warn-bg)" : "var(--card)"}" stroke="${(isStack || isGuard) ? "var(--accent)" : "var(--border)"}" stroke-width="1.4"/>
+    <text x="26" y="195" font-size="10" font-weight="700" fill="var(--text)">gp_offset == 48</text>
+    <text x="26" y="210" font-size="9.5" fill="var(--muted)">overflow_arg_area</text>
+    <text x="26" y="225" font-size="9.5" fill="var(--accent)">${esc(st.overflowPtr)}</text>
+    <text x="26" y="244" font-size="9.2" fill="var(--muted)">Bước sang khung</text>
+    <text x="26" y="257" font-size="9.2" fill="var(--muted)">Stack của caller!</text>
+  ` : `
+    <rect x="12" y="48" width="138" height="236" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.4"/>
+    <text x="20" y="66" font-size="11" font-weight="700" fill="var(--text)">va_list (cdecl)</text>
+    <text x="20" y="83" font-size="10" fill="var(--muted)">char *ap (4B/bước)</text>
+
+    <rect x="20" y="96" width="122" height="82" rx="6" fill="var(--warn-bg)" stroke="var(--accent)" stroke-width="1.4"/>
+    <text x="26" y="114" font-size="10" font-weight="700" fill="var(--text)">Đọc thẳng Stack</text>
+    <text x="26" y="131" font-size="9.5" fill="var(--muted)">ap hiện tại:</text>
+    <text x="26" y="147" font-size="10" font-weight="700" fill="var(--accent)">${esc(st.overflowPtr)}</text>
+    <text x="26" y="164" font-size="9.2" fill="var(--muted)">Không có Reg Area</text>
+
+    <rect x="20" y="190" width="122" height="82" rx="6" fill="var(--card)" stroke="var(--border)"/>
+    <text x="26" y="208" font-size="10" font-weight="700" fill="var(--text)">Hệ quả cdecl</text>
+    <text x="26" y="224" font-size="9.2" fill="var(--muted)">%1$ = [ESP+0x08]</text>
+    <text x="26" y="239" font-size="9.2" fill="var(--muted)">%4$ = đầu buf[]</text>
+    <text x="26" y="254" font-size="9.2" fill="var(--muted)">Chạm Stack ngay</text>
+  `;
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arr-abi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="${isGuard ? "var(--err-fg)" : "var(--accent)"}"/>
+      </marker>
+    </defs>
+
+    <rect x="12" y="8" width="436" height="28" rx="6" fill="${isGuard ? "var(--err-bg)" : "var(--accent-soft)"}" stroke="${isGuard ? "var(--err-fg)" : "var(--accent)"}" stroke-width="1"/>
+    <text x="22" y="26" font-size="11" font-weight="700" fill="${isGuard ? "var(--err-fg)" : "var(--accent)"}">${esc(st.argSpec)}</text>
+    <text x="438" y="26" font-size="10.5" font-weight="700" text-anchor="end" fill="var(--text)">${isX64 ? "gp_offset: " + gpOff + "/48" : "ap: " + esc(st.overflowPtr)}</text>
+
+    ${leftCardHtml}
+    ${rowsHtml}
+    ${pointerPath}
+
+    <rect x="12" y="294" width="436" height="26" rx="6" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1"/>
+    <text x="22" y="311" font-size="10.5" fill="var(--code-fg)">Giá trị đọc / Kết quả: ${esc(st.lastVal)}</text>
+  `;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

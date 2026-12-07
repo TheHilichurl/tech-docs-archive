@@ -1,0 +1,2761 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dart VM: Generational GC & Store Buffer</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-soft: rgba(185, 28, 28, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #171411;
+  --surface: #211C17;
+  --surface-alt: #2B241E;
+  --text: #F2ECE1;
+  --muted: #C2B6A3;
+  --accent: #D98254;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --border: #473D32;
+  --code-bg: #120F0C;
+  --code-text: #F2ECE1;
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.16);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  margin: 0 0 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-soft); color: var(--err); border-color: var(--err); }
+
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+
+.state-table th {
+  width: 42%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 36px;
+  }
+  .state-table th,
+  .state-table td {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">Dart 3 Internals · Ch.04 · Block 16</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <div class="stage-meta">
+        <span class="badge" id="stage-badge"></span>
+        <span class="badge" id="mode-meta-pill"></span>
+      </div>
+      <div class="svg-wrap">
+        <svg id="lab-svg" viewBox="0 0 540 392" role="img" aria-label="Sơ đồ Bộ thu gom rác Hai thế hệ Cheney Scavenger & Store Buffer"></svg>
+      </div>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-pill" id="step-pill" aria-live="polite">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <div class="table-scroll">
+        <table class="state-table">
+          <tbody id="state-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Generational GC: New Space Cheney Scavenger & Store Buffer",
+  "subtitle": "Ch.04 · Block 16 · Theo dõi con trỏ top/scan/free, Write Barrier Old→New và lịch GC nhàn rỗi 120 Hz",
+  "modes": [
+    {
+      "id": "cheney-scavenge",
+      "label": "Cheney Scavenger (New Space)",
+      "summary": "From-Space (256 B) chứa 8 đối tượng, trong đó 5 Widget đã chết (160 B). Thuật toán Cheney chỉ sao chép 3 đối tượng sống (96 B) sang To-Space và bỏ qua toàn bộ rác với chi phí 0 lệnh.",
+      "fromRange": "0x10000000..0x10000100",
+      "toRange": "0x10000200..0x10000300",
+      "oldRange": "0x20004000..0x20004200",
+      "snapshots": {
+        "step1": {
+          "badge": "BUMP-POINTER ĐẦY (top == end)",
+          "badgeKind": "accent",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000200",
+          "free": "0x10000200",
+          "storeBuf": [],
+          "roots": [
+            "R0 → StateObj (0x10000020)",
+            "R1 → EventCfg (0x100000C0)"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 1,
+              "childAddr": "0x10000060",
+              "fwdAddr": "0x10000200",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000240",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            }
+          ],
+          "toSlots": [],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "null",
+              "remembered": false,
+              "promoted": false
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 0,
+          "idleWindow": "Chu kỳ Scavenger thông thường",
+          "code": "if (top + 32 <= end) { obj = top; top += 32; } else { TriggerScavenge(); }",
+          "tableRows": [
+            [
+              "Con trỏ cấp phát top",
+              "0x10000100 (đụng giới hạn end = 0x10000100)"
+            ],
+            [
+              "Đối tượng trong From-Space",
+              "8 slots × 32 B = 256 B (3 sống / 5 chết)"
+            ],
+            [
+              "To-Space (scan / free)",
+              "0x10000200 / 0x10000200 (trống 256 B)"
+            ],
+            [
+              "Store Buffer (Old → New)",
+              "Rỗng (0 mục)"
+            ],
+            [
+              "Trạng thái",
+              "Kích hoạt Parallel Scavenger"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "QUÉT STACK ROOTS → TO-SPACE",
+          "badgeKind": "accent",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000200",
+          "free": "0x10000240",
+          "storeBuf": [],
+          "roots": [
+            "R0 → 0x10000200 (StateObj)",
+            "R1 → 0x10000220 (EventCfg)"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 1,
+              "childAddr": "0x10000060",
+              "fwdAddr": "0x10000200",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000240",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            }
+          ],
+          "toSlots": [
+            {
+              "addr": "0x10000200",
+              "name": "StateObj",
+              "age": 2,
+              "child": "0x10000060 (Chưa cập nhật)",
+              "scanned": false
+            },
+            {
+              "addr": "0x10000220",
+              "name": "EventCfg",
+              "age": 2,
+              "child": null,
+              "scanned": false
+            }
+          ],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "null",
+              "remembered": false,
+              "promoted": false
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 0,
+          "idleWindow": "Đang tạm dừng mutator ngắn (~0.2 ms)",
+          "code": "Copy(StateObj -> 0x10000200); Fwd[0x10000020]=0x10000200; Copy(EventCfg -> 0x10000220); free = 0x10000240",
+          "tableRows": [
+            [
+              "Đã sao chép từ Roots",
+              "StateObj → 0x10000200, EventCfg → 0x10000220"
+            ],
+            [
+              "Con trỏ Cheney scan",
+              "0x10000200 (chờ quét StateObj)"
+            ],
+            [
+              "Con trỏ Cheney free",
+              "0x10000240 (+64 B trong To-Space)"
+            ],
+            [
+              "Forwarding Pointer ghi đè",
+              "Tại 0x10000020 và 0x100000C0 (tránh copy lặp)"
+            ],
+            [
+              "StateObj.child hiện tại",
+              "Vẫn trỏ tới 0x10000060 (From-Space)"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "CHENEY BFS: QUÉT StateObj → COPY TextNode",
+          "badgeKind": "ok",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000220",
+          "free": "0x10000260",
+          "storeBuf": [],
+          "roots": [
+            "R0 → 0x10000200",
+            "R1 → 0x10000220"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 1,
+              "childAddr": "0x10000060",
+              "fwdAddr": "0x10000200",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000240",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            }
+          ],
+          "toSlots": [
+            {
+              "addr": "0x10000200",
+              "name": "StateObj",
+              "age": 2,
+              "child": "0x10000240 (Đã vá!)",
+              "scanned": true
+            },
+            {
+              "addr": "0x10000220",
+              "name": "EventCfg",
+              "age": 2,
+              "child": null,
+              "scanned": false
+            },
+            {
+              "addr": "0x10000240",
+              "name": "TextNode",
+              "age": 1,
+              "child": null,
+              "scanned": false
+            }
+          ],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "null",
+              "remembered": false,
+              "promoted": false
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 0,
+          "idleWindow": "Hàng đợi BFS nằm ngay trong To-Space [scan..free)",
+          "code": "Scan(0x10000200): thấy child=0x10000060 -> Copy(0x10000240); StateObj.child=0x10000240; scan+=32; free+=32",
+          "tableRows": [
+            [
+              "Đối tượng vừa quét",
+              "StateObj @ 0x10000200"
+            ],
+            [
+              "Tham chiếu con tìm thấy",
+              "TextNode @ 0x10000060 → copy sang 0x10000240"
+            ],
+            [
+              "Con trỏ Cheney scan",
+              "0x10000220 (tiến +32 B)"
+            ],
+            [
+              "Con trỏ Cheney free",
+              "0x10000260 (tiến +32 B)"
+            ],
+            [
+              "Bộ nhớ phụ trợ Stack BFS",
+              "0 byte (scan & free tự làm hàng đợi!)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "KẾT THÚC BFS (scan == free) • BỎ QUA 5 RÁC",
+          "badgeKind": "ok",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000260",
+          "free": "0x10000260",
+          "storeBuf": [],
+          "roots": [
+            "R0 → 0x10000200",
+            "R1 → 0x10000220"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 1,
+              "childAddr": "0x10000060",
+              "fwdAddr": "0x10000200",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000240",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            }
+          ],
+          "toSlots": [
+            {
+              "addr": "0x10000200",
+              "name": "StateObj",
+              "age": 2,
+              "child": "0x10000240",
+              "scanned": true
+            },
+            {
+              "addr": "0x10000220",
+              "name": "EventCfg",
+              "age": 2,
+              "child": null,
+              "scanned": true
+            },
+            {
+              "addr": "0x10000240",
+              "name": "TextNode",
+              "age": 1,
+              "child": null,
+              "scanned": true
+            }
+          ],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "null",
+              "remembered": false,
+              "promoted": false
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 5,
+          "idleWindow": "Chi phí thu gom 5 Widget chết = 0 lệnh!",
+          "code": "scan == free == 0x10000260 -> Hoàn tất quét! 5 đối tượng chết (160 B) không hề bị chạm tới.",
+          "tableRows": [
+            [
+              "Điều kiện dừng Cheney",
+              "scan (0x10000260) == free (0x10000260)"
+            ],
+            [
+              "Tổng byte sống đã sao chép",
+              "96 byte (3 đối tượng nén khít liên tiếp)"
+            ],
+            [
+              "Số đối tượng chết bị bỏ qua",
+              "5 Widget (160 byte) — 0 lệnh quét rác!"
+            ],
+            [
+              "Phân mảnh bộ nhớ sau gom",
+              "0 byte (compact tự động sang To-Space)"
+            ],
+            [
+              "Thao tác kế tiếp",
+              "Hoán đổi vai trò From-Space ↔ To-Space"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "HOÁN ĐỔI SEMI-SPACE • SẴN SÀNG BUMP-PTR",
+          "badgeKind": "ok",
+          "top": "0x10000260",
+          "end": "0x10000300",
+          "scan": "0x10000000",
+          "free": "0x10000000",
+          "storeBuf": [],
+          "roots": [
+            "R0 → 0x10000200",
+            "R1 → 0x10000220"
+          ],
+          "fromSlots": [],
+          "toSlots": [
+            {
+              "addr": "0x10000200",
+              "name": "StateObj",
+              "age": 2,
+              "child": "0x10000240",
+              "scanned": true
+            },
+            {
+              "addr": "0x10000220",
+              "name": "EventCfg",
+              "age": 2,
+              "child": null,
+              "scanned": true
+            },
+            {
+              "addr": "0x10000240",
+              "name": "TextNode",
+              "age": 1,
+              "child": null,
+              "scanned": true
+            }
+          ],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "null",
+              "remembered": false,
+              "promoted": false
+            }
+          ],
+          "flipped": true,
+          "deadSkipped": 5,
+          "idleWindow": "Còn trống 160 B (62.5%) cho frame tiếp theo",
+          "code": "Swap(From, To); top = 0x10000260; end = 0x10000300; // From cũ (0x10000000..0x10000100) xóa trắng O(1)",
+          "tableRows": [
+            [
+              "From-Space mới",
+              "0x10000200 .. 0x10000300"
+            ],
+            [
+              "Con trỏ bump-pointer top mới",
+              "0x10000260 (còn trống 160 byte liên tiếp)"
+            ],
+            [
+              "To-Space dự phòng mới",
+              "0x10000000 .. 0x10000100 (xóa trắng O(1))"
+            ],
+            [
+              "Tổng số byte thu hồi được",
+              "160 byte (62.5% dung lượng New Space)"
+            ],
+            [
+              "Tốc độ cấp phát tiếp theo",
+              "3–5 lệnh máy (top += sz)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "write-barrier",
+      "label": "Write Barrier Old→New & Store Buffer",
+      "summary": "CacheMap nằm sẵn ở Old Space (0x20004000) nhưng lại trỏ vào TextNode (0x10000060) trong New Space. Nhờ Write Barrier ghi lại địa chỉ vào Store Buffer, Scavenger không cần quét toàn bộ Old Space.",
+      "fromRange": "0x10000000..0x10000100",
+      "toRange": "0x10000200..0x10000300",
+      "oldRange": "0x20004000..0x20004200",
+      "snapshots": {
+        "step1": {
+          "badge": "CẤP PHÁT TextNode TRONG NEW SPACE",
+          "badgeKind": "accent",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000200",
+          "free": "0x10000200",
+          "storeBuf": [],
+          "roots": [
+            "R0 → StateObj (0x10000020)",
+            "R1 → EventCfg (0x100000C0)"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000200",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000240",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            }
+          ],
+          "toSlots": [],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "null",
+              "remembered": false,
+              "promoted": false
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 0,
+          "idleWindow": "StateObj.child = null; TextNode chỉ sắp được CacheMap giữ!",
+          "code": "TextNode @ 0x10000060 được cấp phát trong New Space; top chạm end = 0x10000100.",
+          "tableRows": [
+            [
+              "CacheMap (Old Space)",
+              "0x20004000 (ref = null, RememberedBit = 0)"
+            ],
+            [
+              "TextNode (New Space)",
+              "0x10000060 (không có Stack Root trực tiếp)"
+            ],
+            [
+              "Store Buffer",
+              "Rỗng (0 mục)"
+            ],
+            [
+              "Rủi ro nếu thiếu Barrier",
+              "Scavenger tưởng TextNode đã chết và xóa nhầm!"
+            ],
+            [
+              "Con trỏ top / end",
+              "0x10000100 / 0x10000100"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "WRITE BARRIER BẬT STORE BUFFER",
+          "badgeKind": "warn",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000200",
+          "free": "0x10000200",
+          "storeBuf": [
+            "0x20004000 (CacheMap)"
+          ],
+          "roots": [
+            "R0 → StateObj",
+            "R1 → EventCfg",
+            "StoreBuf[0] → 0x20004000"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000200",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000240",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            }
+          ],
+          "toSlots": [],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "0x10000060 (New!)",
+              "remembered": true,
+              "promoted": false
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 0,
+          "idleWindow": "Write Barrier: Old(0x20004000) -> New(0x10000060)!",
+          "code": "cacheMap.latest = textNode;  // Barrier: (src=Old && dst=New && !Rem) -> SetRem(0x20004000); StoreBuf.Push(0x20004000)",
+          "tableRows": [
+            [
+              "Lệnh gán gây kích hoạt",
+              "cacheMap.latest = textNode (Old → New)"
+            ],
+            [
+              "Header CacheMap (Remembered)",
+              "Bật từ 0 → 1 (tránh đẩy trùng vào Store Buffer)"
+            ],
+            [
+              "Nội dung Store Buffer",
+              "[0x20004000] (1 mục duy nhất)"
+            ],
+            [
+              "Chi phí quét Old Space tránh được",
+              "Không cần quét hàng trăm MB Old Space!"
+            ],
+            [
+              "Liên kết mới tạo",
+              "0x20004000.latest = 0x10000061"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "SCAVENGER QUÉT ROOTS + STORE BUFFER",
+          "badgeKind": "ok",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000200",
+          "free": "0x10000260",
+          "storeBuf": [
+            "0x20004000 (Đang quét)"
+          ],
+          "roots": [
+            "R0 → 0x10000200",
+            "R1 → 0x10000220",
+            "StoreBuf → 0x10000240"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000200",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000240",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            }
+          ],
+          "toSlots": [
+            {
+              "addr": "0x10000200",
+              "name": "StateObj",
+              "age": 2,
+              "child": null,
+              "scanned": false
+            },
+            {
+              "addr": "0x10000220",
+              "name": "EventCfg",
+              "age": 2,
+              "child": null,
+              "scanned": false
+            },
+            {
+              "addr": "0x10000240",
+              "name": "TextNode",
+              "age": 1,
+              "child": null,
+              "scanned": false
+            }
+          ],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "0x10000240 (Đã vá!)",
+              "remembered": true,
+              "promoted": false
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 0,
+          "idleWindow": "TextNode được cứu sống nhờ Store Buffer!",
+          "code": "ScanStoreBuffer(0x20004000): copy TextNode(0x10000060 -> 0x10000240); CacheMap.latest = 0x10000241",
+          "tableRows": [
+            [
+              "Nguồn cứu TextNode",
+              "Store Buffer [0x20004000] (thay vì quét Old Space)"
+            ],
+            [
+              "TextNode sao chép tới",
+              "0x10000240 trong To-Space"
+            ],
+            [
+              "Cập nhật con trỏ Old Space",
+              "CacheMap.latest: 0x10000061 → 0x10000241"
+            ],
+            [
+              "Con trỏ To-Space free",
+              "0x10000260 (3 đối tượng = 96 B)"
+            ],
+            [
+              "Các trang Old Space còn lại",
+              "0 trang bị quét (tốc độ O(|StoreBuffer|))"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "HOÀN TẤT CHENEY & BỎ QUA 5 WIDGET CHẾT",
+          "badgeKind": "ok",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000260",
+          "free": "0x10000260",
+          "storeBuf": [
+            "0x20004000 (Còn giữ ref New Space)"
+          ],
+          "roots": [
+            "R0 → 0x10000200",
+            "R1 → 0x10000220",
+            "StoreBuf → 0x10000240"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000200",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000240",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            }
+          ],
+          "toSlots": [
+            {
+              "addr": "0x10000200",
+              "name": "StateObj",
+              "age": 2,
+              "child": null,
+              "scanned": true
+            },
+            {
+              "addr": "0x10000220",
+              "name": "EventCfg",
+              "age": 2,
+              "child": null,
+              "scanned": true
+            },
+            {
+              "addr": "0x10000240",
+              "name": "TextNode",
+              "age": 1,
+              "child": null,
+              "scanned": true
+            }
+          ],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "0x10000240",
+              "remembered": true,
+              "promoted": false
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 5,
+          "idleWindow": "5 rác bị bỏ qua + CacheMap giữ RememberedBit cho chu kỳ sau",
+          "code": "scan == free == 0x10000260; 0x20004000 vẫn trỏ vào New Space nên giữ lại trong Store Buffer.",
+          "tableRows": [
+            [
+              "scan / free",
+              "0x10000260 / 0x10000260 (dừng BFS)"
+            ],
+            [
+              "Trạng thái Store Buffer",
+              "Giữ 0x20004000 vì TextNode còn ở New Space"
+            ],
+            [
+              "Số rác bỏ qua",
+              "5 đối tượng (160 B) — 0 chi phí thu gom"
+            ],
+            [
+              "Dangling pointer",
+              "0 (CacheMap.latest đã trỏ đúng 0x10000241)"
+            ],
+            [
+              "Chuẩn bị lật không gian",
+              "From ↔ To swap"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "LẬT SEMI-SPACE • GIỮ TOÀN VẸN OLD→NEW",
+          "badgeKind": "ok",
+          "top": "0x10000260",
+          "end": "0x10000300",
+          "scan": "0x10000000",
+          "free": "0x10000000",
+          "storeBuf": [
+            "0x20004000 (Sẵn sàng cho minor GC tới)"
+          ],
+          "roots": [
+            "R0 → 0x10000200",
+            "R1 → 0x10000220"
+          ],
+          "fromSlots": [],
+          "toSlots": [
+            {
+              "addr": "0x10000200",
+              "name": "StateObj",
+              "age": 2,
+              "child": null,
+              "scanned": true
+            },
+            {
+              "addr": "0x10000220",
+              "name": "EventCfg",
+              "age": 2,
+              "child": null,
+              "scanned": true
+            },
+            {
+              "addr": "0x10000240",
+              "name": "TextNode",
+              "age": 1,
+              "child": null,
+              "scanned": true
+            }
+          ],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "0x10000240",
+              "remembered": true,
+              "promoted": false
+            }
+          ],
+          "flipped": true,
+          "deadSkipped": 5,
+          "idleWindow": "160 B trống sẵn sàng bump-pointer, 0 lỗi con trỏ treo",
+          "code": "Swap(From, To); top = 0x10000260; // CacheMap @ 0x20004000 trỏ hợp lệ tới TextNode @ 0x10000240",
+          "tableRows": [
+            [
+              "From-Space mới",
+              "0x10000200 .. 0x10000300 (top = 0x10000260)"
+            ],
+            [
+              "CacheMap.latest (Old Space)",
+              "0x10000241 (hợp lệ tuyệt đối)"
+            ],
+            [
+              "Store Buffer sau chu kỳ",
+              "Vẫn theo dõi 0x20004000 tới khi TextNode lên Old"
+            ],
+            [
+              "Dung lượng trống mới",
+              "160 byte liên tiếp"
+            ],
+            [
+              "Thời gian tạm dừng",
+              "Tỷ lệ với |Live New| + |Store Buffer|, độc lập kích thước Old Space"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "promotion-idle",
+      "label": "Thăng hạng Old Space & Idle-Time GC",
+      "summary": "StateObj (age = 2) đạt ngưỡng thăng hạng nên được chuyển thẳng lên Old Space (0x20004100) giải phóng thêm chỗ ở New Space; pha dọn Old Space chạy lén trong 2.43 ms rỗi của khung hình 120 Hz.",
+      "fromRange": "0x10000000..0x10000100",
+      "toRange": "0x10000200..0x10000300",
+      "oldRange": "0x20004000..0x20004200",
+      "snapshots": {
+        "step1": {
+          "badge": "NGƯỠNG TUỔI = 2 & KHUNG HÌNH 120Hz (8.33ms)",
+          "badgeKind": "accent",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000200",
+          "free": "0x10000200",
+          "storeBuf": [],
+          "roots": [
+            "R0 → StateObj (age=2!)",
+            "R1 → EventCfg (age=1)"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 2,
+              "childAddr": "0x10000060",
+              "fwdAddr": "0x20004100",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000200",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            }
+          ],
+          "toSlots": [],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "null",
+              "remembered": false,
+              "promoted": false
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 0,
+          "idleWindow": "GPU nhận xong lệnh lúc 5.90 ms → dư 2.43 ms trước mốc 8.33 ms",
+          "code": "NotifyIdle(deadline = +2.43 ms);  // StateObj có age=2 >= ngưỡng promotion -> đẩy lên Old Space!",
+          "tableRows": [
+            [
+              "Chu kỳ khung hình 120 Hz",
+              "8.33 ms (1000 / 120)"
+            ],
+            [
+              "Thời gian vẽ frame + GPU submit",
+              "5.90 ms (dư 2.43 ms thời gian nhàn rỗi)"
+            ],
+            [
+              "StateObj @ 0x10000020",
+              "age = 2 (đạt ngưỡng thăng hạng Old Space!)"
+            ],
+            [
+              "EventCfg @ 0x100000C0",
+              "age = 1 (chưa đủ tuổi → giữ ở To-Space)"
+            ],
+            [
+              "Tín hiệu Flutter Engine",
+              "NotifyIdle(deadline = 8.33 ms)"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "THĂNG HẠNG StateObj → OLD SPACE (0x20004100)",
+          "badgeKind": "ok",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000200",
+          "free": "0x10000220",
+          "storeBuf": [
+            "0x20004100 (StateObj thăng hạng)"
+          ],
+          "roots": [
+            "R0 → 0x20004100 (Old!)",
+            "R1 → 0x10000200 (To-Space)"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 2,
+              "childAddr": "0x10000060",
+              "fwdAddr": "0x20004100",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000200",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            }
+          ],
+          "toSlots": [
+            {
+              "addr": "0x10000200",
+              "name": "EventCfg",
+              "age": 2,
+              "child": null,
+              "scanned": false
+            }
+          ],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "null",
+              "remembered": false,
+              "promoted": false
+            },
+            {
+              "addr": "0x20004100",
+              "name": "StateObj (Promoted)",
+              "ref": "0x10000060 (New)",
+              "remembered": true,
+              "promoted": true
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 0,
+          "idleWindow": "Đang dùng 0.35 ms / 2.43 ms idle slack",
+          "code": "Promote(StateObj -> Old 0x20004100); Copy(EventCfg -> To 0x10000200); StoreBuf.Push(0x20004100)",
+          "tableRows": [
+            [
+              "StateObj thăng hạng tới",
+              "Old Space @ 0x20004100 (không tốn chỗ To-Space!)"
+            ],
+            [
+              "Vì sao đẩy vào Store Buffer?",
+              "StateObj giờ ở Old Space nhưng .child vẫn ở New Space"
+            ],
+            [
+              "EventCfg sao chép tới",
+              "To-Space @ 0x10000200 (age: 1 → 2)"
+            ],
+            [
+              "To-Space đã dùng",
+              "32 B (thay vì 64 B!)"
+            ],
+            [
+              "Ngân sách idle còn lại",
+              "2.08 ms / 2.43 ms"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "QUÉT StateObj (OLD) → COPY TextNode VÀO TO-SPACE",
+          "badgeKind": "ok",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000220",
+          "free": "0x10000240",
+          "storeBuf": [
+            "0x20004100 (StateObj → 0x10000220)"
+          ],
+          "roots": [
+            "R0 → 0x20004100",
+            "R1 → 0x10000200"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 2,
+              "childAddr": "0x10000060",
+              "fwdAddr": "0x20004100",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000200",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "alloc",
+              "size": 32
+            }
+          ],
+          "toSlots": [
+            {
+              "addr": "0x10000200",
+              "name": "EventCfg",
+              "age": 2,
+              "child": null,
+              "scanned": true
+            },
+            {
+              "addr": "0x10000220",
+              "name": "TextNode",
+              "age": 1,
+              "child": null,
+              "scanned": false
+            }
+          ],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "null",
+              "remembered": false,
+              "promoted": false
+            },
+            {
+              "addr": "0x20004100",
+              "name": "StateObj (Promoted)",
+              "ref": "0x10000220 (Đã vá!)",
+              "remembered": true,
+              "promoted": true
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 0,
+          "idleWindow": "Đang dùng 0.60 ms / 2.43 ms idle slack",
+          "code": "ScanPromoted(0x20004100): copy TextNode(0x10000060 -> 0x10000220); StateObj.child = 0x10000221",
+          "tableRows": [
+            [
+              "TextNode (age=0) sao chép tới",
+              "To-Space @ 0x10000220 (age → 1)"
+            ],
+            [
+              "Vá con trỏ trong Old Space",
+              "0x20004100.child = 0x10000221"
+            ],
+            [
+              "To-Space scan / free",
+              "0x10000220 / 0x10000240"
+            ],
+            [
+              "Số đối tượng còn ở New Space",
+              "Chỉ còn 2 (64 B thay vì 96 B!)"
+            ],
+            [
+              "Ngân sách idle còn lại",
+              "1.83 ms / 2.43 ms"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "CONCURRENT MARK-SWEEP TRONG KHOẢNG IDLE",
+          "badgeKind": "ok",
+          "top": "0x10000100",
+          "end": "0x10000100",
+          "scan": "0x10000240",
+          "free": "0x10000240",
+          "storeBuf": [
+            "0x20004100"
+          ],
+          "roots": [
+            "R0 → 0x20004100",
+            "R1 → 0x10000200"
+          ],
+          "fromSlots": [
+            {
+              "slot": 0,
+              "addr": "0x10000000",
+              "name": "Widget#1",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 1,
+              "addr": "0x10000020",
+              "name": "StateObj",
+              "live": true,
+              "age": 2,
+              "childAddr": "0x10000060",
+              "fwdAddr": "0x20004100",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 2,
+              "addr": "0x10000040",
+              "name": "PaddingB",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 3,
+              "addr": "0x10000060",
+              "name": "TextNode",
+              "live": true,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": "0x10000220",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 4,
+              "addr": "0x10000080",
+              "name": "Widget#2",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 5,
+              "addr": "0x100000A0",
+              "name": "IconNode",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            },
+            {
+              "slot": 6,
+              "addr": "0x100000C0",
+              "name": "EventCfg",
+              "live": true,
+              "age": 1,
+              "childAddr": null,
+              "fwdAddr": "0x10000200",
+              "state": "forwarded",
+              "size": 32
+            },
+            {
+              "slot": 7,
+              "addr": "0x100000E0",
+              "name": "BuildCtx",
+              "live": false,
+              "age": 0,
+              "childAddr": null,
+              "fwdAddr": null,
+              "state": "dead",
+              "size": 32
+            }
+          ],
+          "toSlots": [
+            {
+              "addr": "0x10000200",
+              "name": "EventCfg",
+              "age": 2,
+              "child": null,
+              "scanned": true
+            },
+            {
+              "addr": "0x10000220",
+              "name": "TextNode",
+              "age": 1,
+              "child": null,
+              "scanned": true
+            }
+          ],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "null",
+              "remembered": false,
+              "promoted": false
+            },
+            {
+              "addr": "0x20004100",
+              "name": "StateObj (Promoted)",
+              "ref": "0x10000220",
+              "remembered": true,
+              "promoted": true
+            }
+          ],
+          "flipped": false,
+          "deadSkipped": 5,
+          "idleWindow": "Background marker xong Old Space tại 7.40 ms (< 8.33 ms!)",
+          "code": "New Space: scan==free==0x10000240; Old Space Concurrent Mark-Sweep hoàn tất trước deadline 8.33 ms!",
+          "tableRows": [
+            [
+              "New Space sau Scavenge",
+              "Chỉ còn 64 B (trống 192 B = 75%)"
+            ],
+            [
+              "Old Space Mark-Sweep",
+              "Chạy đồng thời trên luồng nền trong idle slack"
+            ],
+            [
+              "Thời điểm kết thúc GC",
+              "7.40 ms (còn dư 0.93 ms trước VSync kế!)"
+            ],
+            [
+              "Số rác bỏ qua ở New Space",
+              "5 Widget (160 B) — 0 lệnh"
+            ],
+            [
+              "Số khung hình bị giật (Jank)",
+              "0 frame dropped (120 fps ổn định)"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "HOÀN TẤT TRƯỚC VSYNC 8.33ms • 75% NEW SPACE TRỐNG",
+          "badgeKind": "ok",
+          "top": "0x10000240",
+          "end": "0x10000300",
+          "scan": "0x10000000",
+          "free": "0x10000000",
+          "storeBuf": [
+            "0x20004100"
+          ],
+          "roots": [
+            "R0 → 0x20004100 (Old)",
+            "R1 → 0x10000200 (New)"
+          ],
+          "fromSlots": [],
+          "toSlots": [
+            {
+              "addr": "0x10000200",
+              "name": "EventCfg",
+              "age": 2,
+              "child": null,
+              "scanned": true
+            },
+            {
+              "addr": "0x10000220",
+              "name": "TextNode",
+              "age": 1,
+              "child": null,
+              "scanned": true
+            }
+          ],
+          "oldSlots": [
+            {
+              "addr": "0x20004000",
+              "name": "CacheMap",
+              "ref": "null",
+              "remembered": false,
+              "promoted": false
+            },
+            {
+              "addr": "0x20004100",
+              "name": "StateObj (Promoted)",
+              "ref": "0x10000220",
+              "remembered": true,
+              "promoted": true
+            }
+          ],
+          "flipped": true,
+          "deadSkipped": 5,
+          "idleWindow": "Dọn xong cả 2 thế hệ trước VSync tiếp theo (8.33 ms)",
+          "code": "Swap(From, To); top = 0x10000240; // Đạt 192 B trống (75%) trong New Space, 0 jank!",
+          "tableRows": [
+            [
+              "From-Space mới",
+              "0x10000200 .. 0x10000300 (top = 0x10000240)"
+            ],
+            [
+              "Dung lượng trống New Space",
+              "192 / 256 byte (75% trống nhờ promotion)"
+            ],
+            [
+              "Đối tượng ổn định ở Old Space",
+              "CacheMap (0x20004000) & StateObj (0x20004100)"
+            ],
+            [
+              "Chênh lệch deadline 120 Hz",
+              "7.40 ms < 8.33 ms (An toàn)"
+            ],
+            [
+              "Tổng kết cơ chế",
+              "Bump-Ptr + Cheney + StoreBuf + NotifyIdle"
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấp phát Bump-Pointer (top += sz) tới khi đầy From-Space",
+      "explanation": "New Space chia làm hai nửa From-Space và To-Space nên cấp phát đối tượng mới chỉ là cộng con trỏ top += sz trong 3–5 lệnh máy. Khi top chạm ranh giới end (0x10000100), Dart VM kích hoạt bộ thu gom Scavenger.",
+      "snapshotKey": "step1"
+    },
+    {
+      "step": 2,
+      "title": "Quét Stack Roots & Store Buffer (Tránh quét cả Old Space)",
+      "explanation": "Scavenger sao chép các đối tượng sống trực tiếp từ Stack Roots sang To-Space và để lại Forwarding Pointer ở vị trí cũ. Nếu có tham chiếu Old → New, Write Barrier đã ghi sẵn vào Store Buffer nên VM không bao giờ phải quét lại toàn bộ Old Space.",
+      "snapshotKey": "step2"
+    },
+    {
+      "step": 3,
+      "title": "Duyệt BFS Cheney (Con trỏ scan đuổi theo free)",
+      "explanation": "Thuật toán Cheney sử dụng vùng nhớ đã copy [scan..free) làm hàng đợi BFS tại chỗ mà không tốn thêm Stack phụ trợ. Khi quét thấy con trỏ còn trỏ về From-Space, nó copy đối tượng con tới vị trí free và vá lại địa chỉ ngay lập tức.",
+      "snapshotKey": "step3"
+    },
+    {
+      "step": 4,
+      "title": "Kết thúc Quét (scan == free): 5 Widget Chết Tốn 0 Lệnh",
+      "explanation": "Khi scan bắt kịp free, toàn bộ đồ thị đối tượng sống đã nằm gọn ở To-Space hoặc thăng hạng lên Old Space. Mọi đối tượng Widget ngắn hạn đã chết trong From-Space hoàn toàn bị bỏ qua với chi phí thu gom bằng 0.",
+      "snapshotKey": "step4"
+    },
+    {
+      "step": 5,
+      "title": "Hoán đổi Semi-Space & Đặt lại Con trỏ top (0 Phân mảnh)",
+      "explanation": "Hai nửa From-Space và To-Space hoán đổi vai trò trong O(1), xóa sạch phần rác cũ mà không cần bước gom mảnh (compaction). Con trỏ top đặt ngay sau khối dữ liệu sống, sẵn sàng cho tốc độ cấp phát như Stack ở khung hình tiếp theo.",
+      "snapshotKey": "step5"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+const state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+
+function renderDiagram(mode, step, snap) {
+  const svg = document.getElementById("lab-svg");
+  const hasStoreBuf = snap.storeBuf.length > 0;
+
+  // Top strip: Roots & Store Buffer (y: 10..56)
+  let top = `
+    <rect x="12" y="10" width="248" height="46" rx="7" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="20" y="26" font-size="10.5" font-weight="700" fill="var(--text)">Stack Roots (Isolate)</text>
+    <text x="20" y="44" font-size="9.5" fill="var(--ok)" font-weight="700" font-family="var(--font-mono)">${esc(snap.roots.slice(0, 2).join(" | "))}</text>
+
+    <rect x="270" y="10" width="258" height="46" rx="7" fill="${hasStoreBuf ? "var(--warn-soft)" : "var(--surface)"}" stroke="${hasStoreBuf ? "var(--warn)" : "var(--border)"}"/>
+    <text x="280" y="26" font-size="10.5" font-weight="700" fill="${hasStoreBuf ? "var(--warn)" : "var(--text)"}">Store Buffer (Write Barrier Old→New)</text>
+    <text x="280" y="44" font-size="9.5" font-weight="700" fill="${hasStoreBuf ? "var(--warn)" : "var(--muted)"}" font-family="var(--font-mono)">${hasStoreBuf ? esc(snap.storeBuf.join(", ")) : "Rỗng (0 mục)"}</text>
+  `;
+
+  // Left Semi-space (From-Space) (x: 12..260, y: 64..298)
+  const fromTitle = snap.flipped
+    ? "TO-SPACE MỚI (0x10000000)"
+    : "FROM-SPACE (0x10000000..0x100)";
+  let left = `
+    <rect x="12" y="64" width="248" height="234" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="20" y="82" font-size="10.5" font-weight="700" fill="var(--text)">${fromTitle}</text>
+  `;
+
+  if (snap.flipped) {
+    left += `
+      <rect x="24" y="96" width="224" height="176" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" stroke-dasharray="5 3"/>
+      <text x="136" y="158" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ok)">ĐÃ HOÁN ĐỔI VAI TRÒ O(1)</text>
+      <text x="136" y="178" text-anchor="middle" font-size="10" fill="var(--text)">Toàn bộ 5 Widget rác (160 B)</text>
+      <text x="136" y="195" text-anchor="middle" font-size="10" fill="var(--text)">đã được xóa trắng không tốn lệnh!</text>
+      <text x="136" y="220" text-anchor="middle" font-size="10" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">scan = free = 0x10000000</text>
+    `;
+  } else {
+    snap.fromSlots.forEach((s, i) => {
+      const sy = 90 + i * 25;
+      let fill = "var(--bg)";
+      let stroke = "var(--border)";
+      let tag = s.live ? `age=${s.age}` : "DEAD";
+      let tagCol = s.live ? "var(--ok)" : "var(--muted)";
+      if (s.state === "forwarded") {
+        fill = "var(--accent-soft)";
+        stroke = "var(--accent)";
+        tag = "FWD→" + (s.fwdAddr ? s.fwdAddr.slice(-4) : "");
+        tagCol = "var(--accent)";
+      } else if (s.state === "dead") {
+        fill = "var(--surface-alt)";
+        stroke = "var(--border)";
+        tag = "SKIP 0c";
+        tagCol = "var(--muted)";
+      } else if (s.live) {
+        fill = "var(--ok-soft)";
+        stroke = "var(--ok)";
+      }
+      left += `
+        <rect x="20" y="${sy}" width="232" height="21" rx="4" fill="${fill}" stroke="${stroke}"/>
+        <text x="26" y="${sy + 14}" font-size="9.2" fill="var(--muted)" font-family="var(--font-mono)">${esc("0x" + s.addr.slice(-2))}</text>
+        <text x="58" y="${sy + 14}" font-size="10" font-weight="700" fill="var(--text)">${esc(s.name)}</text>
+        <text x="246" y="${sy + 14}" text-anchor="end" font-size="9.2" font-weight="700" fill="${tagCol}" font-family="var(--font-mono)">${esc(tag)}</text>
+      `;
+    });
+  }
+
+  // Right Semi-space (To-Space) (x: 270..528, y: 64..298)
+  const toTitle = snap.flipped
+    ? "NEW FROM-SPACE (0x10000200)"
+    : "TO-SPACE (0x10000200..0x300)";
+  let right = `
+    <rect x="270" y="64" width="258" height="234" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="280" y="82" font-size="10.5" font-weight="700" fill="var(--text)">${toTitle}</text>
+    <text x="518" y="82" text-anchor="end" font-size="9.2" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">${snap.flipped ? "top=" + snap.top : "free=" + snap.free}</text>
+  `;
+
+  snap.toSlots.forEach((t, i) => {
+    const ty = 92 + i * 38;
+    const isScanned = t.scanned;
+    right += `
+      <rect x="280" y="${ty}" width="238" height="32" rx="5" fill="${isScanned ? "var(--ok-soft)" : "var(--accent-soft)"}" stroke="${isScanned ? "var(--ok)" : "var(--accent)"}"/>
+      <text x="288" y="${ty + 13}" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(t.addr)} · ${esc(t.name)}</text>
+      <text x="510" y="${ty + 13}" text-anchor="end" font-size="9" font-weight="700" fill="${isScanned ? "var(--ok)" : "var(--accent)"}">${isScanned ? "SCANNED" : "CHỜ SCAN"}</text>
+      <text x="288" y="${ty + 26}" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">age=${t.age}${t.child ? " | child→" + esc(t.child) : ""}</text>
+    `;
+  });
+
+  const usedH = snap.toSlots.length * 38;
+  const freeY = 94 + usedH;
+  const freeH = Math.max(36, 286 - freeY);
+  const usedBytes = snap.toSlots.length * 32;
+  const freeBytes = 256 - usedBytes;
+  right += `
+    <rect x="280" y="${freeY}" width="238" height="${freeH}" rx="5" fill="var(--bg)" stroke="var(--border)" stroke-dasharray="4 3"/>
+    <text x="399" y="${freeY + freeH / 2 - 4}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--muted)">Vùng trống liên tiếp: ${freeBytes} B / 256 B</text>
+    <text x="399" y="${freeY + freeH / 2 + 12}" text-anchor="middle" font-size="9.5" fill="var(--ok)" font-family="var(--font-mono)">${snap.flipped ? "Bump-Ptr top = " + snap.top : "scan = " + snap.scan + " | free = " + snap.free}</text>
+  `;
+
+  // Bottom Old Space & Idle GC bar (x: 12..528, y: 306..382)
+  let bot = `
+    <rect x="12" y="306" width="516" height="76" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="324" font-size="10.5" font-weight="700" fill="var(--text)">OLD SPACE (0x20004000..0x200)</text>
+    <text x="518" y="324" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--accent)">${esc(snap.idleWindow.slice(0, 44))}</text>
+  `;
+
+  snap.oldSlots.forEach((o, i) => {
+    const ox = 22 + i * 252;
+    const isRem = o.remembered;
+    bot += `
+      <rect x="${ox}" y="332" width="242" height="40" rx="5" fill="${isRem ? "var(--warn-soft)" : "var(--bg)"}" stroke="${isRem ? "var(--warn)" : "var(--border)"}"/>
+      <text x="${ox + 8}" y="348" font-size="10" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(o.addr)} · ${esc(o.name)}</text>
+      <text x="${ox + 234}" y="348" text-anchor="end" font-size="9" font-weight="700" fill="${isRem ? "var(--warn)" : "var(--muted)"}">Rem=${isRem ? 1 : 0}</text>
+      <text x="${ox + 8}" y="364" font-size="9.2" fill="var(--muted)" font-family="var(--font-mono)">ref → ${esc(o.ref)}</text>
+    `;
+  });
+
+  svg.innerHTML = top + left + right + bot;
+}
+
+
+function renderCommon() {
+  const mode = getMode();
+  const step = getStep();
+  const snap = mode.snapshots[step.snapshotKey];
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.setAttribute("aria-pressed", idx === state.modeIdx ? "true" : "false");
+  });
+  document.getElementById("mode-note").textContent = mode.summary;
+
+  const b1 = document.getElementById("stage-badge");
+  b1.textContent = snap.badge;
+  b1.className = "badge " + (snap.badgeKind || "");
+
+  const b2 = document.getElementById("mode-meta-pill");
+  b2.textContent = mode.label;
+
+  document.getElementById("step-pill").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-heading").textContent = `${step.step}. ${step.title}`;
+  document.getElementById("step-text").textContent = step.explanation;
+  document.getElementById("code-strip").textContent = snap.code;
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+
+  document.getElementById("state-tbody").innerHTML = snap.tableRows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, step, snap);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" aria-pressed="${i === 0 ? "true" : "false"}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".mode-btn");
+    if (!btn) return;
+    state.modeIdx = Number(btn.dataset.idx);
+    renderCommon();
+  });
+
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderCommon(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; renderCommon(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderCommon();
+  });
+
+  renderCommon();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+
+  </script>
+</body>
+</html>

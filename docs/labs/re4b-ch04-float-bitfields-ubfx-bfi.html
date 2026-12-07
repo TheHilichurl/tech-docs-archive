@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Bitfields IEEE-754 float (x86-64 vs ARM64)</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.14);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.15);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.15);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.12);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+}
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.badge.accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.insn-bar {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--code-bg);
+  color: var(--code-text);
+  padding: 8px 10px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px;
+  margin-bottom: 8px;
+}
+svg {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.controls-group {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+}
+.ctrl-btn {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 82px;
+  text-align: center;
+}
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.explain-body {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  overflow-x: auto;
+}
+.state-title {
+  margin: 0 0 6px 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+th, td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+th {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 700;
+}
+td.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+tr:last-child td { border-bottom: none; }
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { padding: 8px 10px; font-size: 12.5px; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+    <nav class="mode-bar" id="modeBar" aria-label="Chế độ tương tác"></nav>
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge accent" id="modeBadge"></span>
+        <span class="badge info" id="stepBadge"></span>
+      </div>
+      <div class="insn-bar" id="insnBar"></div>
+      <div class="svg-wrap">
+        <svg id="diagram" viewBox="0 0 460 255" role="img" aria-label="Sơ đồ bitfields 32-bit IEEE-754 float trên x86-64 và ARM64"></svg>
+      </div>
+      <div class="controls-bar">
+        <div class="controls-group">
+          <button type="button" class="ctrl-btn" id="prevBtn">← Trước</button>
+          <span class="step-counter" id="stepCounter">Bước 1 / 5</span>
+          <button type="button" class="ctrl-btn primary" id="nextBtn">Tiếp →</button>
+        </div>
+        <button type="button" class="ctrl-btn" id="resetBtn">Đặt lại</button>
+      </div>
+    </section>
+    <section class="explain-card">
+      <h2 class="explain-title" id="explainTitle"></h2>
+      <p class="explain-body" id="explainBody"></p>
+    </section>
+    <section class="state-card">
+      <h3 class="state-title" id="stateTitle">Trạng thái Chi tiết</h3>
+      <table id="stateTable"></table>
+    </section>
+  </main>
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Bitfields IEEE-754 float: x86-64 (SHR/AND/OR) vs ARM64 (UBFX/BFI)",
+  "subtitle": "Theo dõi từng bit dấu [31], số mũ [30:23] và định trị [22:0] khi dịch/cắt/chèn bitfields trong modify_float()",
+  "modes": [
+    {
+      "id": "x64-normal",
+      "label": "x86-64 (+3.25f)",
+      "badge": "GCC/Clang x64 -O2 · 6 lệnh",
+      "summary": "movd -> shr 23 -> add 2 + and 0xFF -> shl 23 + and/or -> or sign",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp 32 bit thô từ XMM0 sang EAX",
+          "insn": "movd eax, xmm0",
+          "explanation": "Lệnh MOVD sao chép nguyên vẹn 32 bit 0x40500000 từ XMM0 sang thanh ghi đa dụng EAX mà không ép kiểu số học. Nhờ vậy ba vùng [S=0 | E=128 | M=0x500000] giữ nguyên vị trí bit để thao tác mặt nạ.",
+          "regs": {
+            "r1Name": "EAX",
+            "r1Val": "0x40500000",
+            "r2Name": "EDX",
+            "r2Val": "????????",
+            "fpName": "XMM0",
+            "fpVal": "+3.25f"
+          },
+          "bits": {
+            "hex": "0x40500000",
+            "floatStr": "+3.25f",
+            "sign": 0,
+            "exp": 128,
+            "expHex": "0x80",
+            "unbiasedExp": 1,
+            "fracHex": "0x500000",
+            "signBin": "0",
+            "expBin": "10000000",
+            "fracBin": "10100000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": false,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "MOVD (32-bit raw)",
+          "maskNote": "Tách bit: chưa dịch chuyển"
+        },
+        {
+          "step": 2,
+          "title": "Dịch phải 23 bit trích trường exponent",
+          "insn": "mov edx, eax ; shr edx, 23",
+          "explanation": "CPU nhân bản EAX sang EDX rồi dịch phải 23 bit để kéo trường exponent (bit 23..30) xuống vị trí bit 0..7. Vì bit dấu S=0 nên EDX nhận đúng giá trị 0x00000080 (128, tức số mũ thực +1).",
+          "regs": {
+            "r1Name": "EAX",
+            "r1Val": "0x40500000",
+            "r2Name": "EDX",
+            "r2Val": "0x00000080",
+            "fpName": "XMM0",
+            "fpVal": "+3.25f"
+          },
+          "bits": {
+            "hex": "0x40500000",
+            "floatStr": "+3.25f",
+            "sign": 0,
+            "exp": 128,
+            "expHex": "0x80",
+            "unbiasedExp": 1,
+            "fracHex": "0x500000",
+            "signBin": "0",
+            "expBin": "10000000",
+            "fracBin": "10100000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": true,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "SHR EDX, 23",
+          "maskNote": "0x40500000 >> 23 = 0x80 (128)"
+        },
+        {
+          "step": 3,
+          "title": "Cộng 2 và khóa chặt 8 bit bằng AND 0xFF",
+          "insn": "add edx, 2 ; and edx, 0xFF",
+          "explanation": "Cộng thêm 2 vào trường số mũ tương đương nhân độ lớn với 2^2 = 4, đưa exponent từ 128 lên 130 (0x82). Phép AND 0xFF cắt gọn kết quả trong đúng 8 bit để tránh tràn sang bit dấu 31 ở bước lắp ghép.",
+          "regs": {
+            "r1Name": "EAX",
+            "r1Val": "0x40500000",
+            "r2Name": "EDX",
+            "r2Val": "0x00000082",
+            "fpName": "XMM0",
+            "fpVal": "+3.25f"
+          },
+          "bits": {
+            "hex": "0x40500000",
+            "floatStr": "+3.25f",
+            "sign": 0,
+            "exp": 128,
+            "expHex": "0x80",
+            "unbiasedExp": 1,
+            "fracHex": "0x500000",
+            "signBin": "0",
+            "expBin": "10000000",
+            "fracBin": "10100000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": true,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "ADD 2 + AND 0xFF",
+          "maskNote": "(0x80 + 2) & 0xFF = 0x82 (130)"
+        },
+        {
+          "step": 4,
+          "title": "Xóa bit 23..31 cũ và lắp exponent mới",
+          "insn": "shl edx, 23 ; and eax, 0x007FFFFF ; or eax, edx",
+          "explanation": "Mặt nạ AND 0x007FFFFF xóa sạch bit 23..31 của EAX nhưng bảo toàn toàn bộ 23 bit fraction 0x500000. Sau đó EDX dịch trái 23 bit thành 0x41000000 rồi OR vào EAX tạo ra +13.0f (0x41500000).",
+          "regs": {
+            "r1Name": "EAX",
+            "r1Val": "0x41500000",
+            "r2Name": "EDX",
+            "r2Val": "0x41000000",
+            "fpName": "XMM0",
+            "fpVal": "+3.25f"
+          },
+          "bits": {
+            "hex": "0x41500000",
+            "floatStr": "+13f",
+            "sign": 0,
+            "exp": 130,
+            "expHex": "0x82",
+            "unbiasedExp": 3,
+            "fracHex": "0x500000",
+            "signBin": "0",
+            "expBin": "10000010",
+            "fracBin": "10100000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": true,
+              "frac": true
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "SHL 23 + AND + OR",
+          "maskNote": "0x00500000 | 0x41000000 = 0x41500000"
+        },
+        {
+          "step": 5,
+          "title": "Bật bit dấu 31 và trả về XMM0",
+          "insn": "or eax, 0x80000000 ; movd xmm0, eax",
+          "explanation": "Lệnh OR 0x80000000 bật bit 31 lên 1 (tức t.sign = 1), đổi dấu giá trị thành -13.0f (0xC1500000). Cuối cùng MOVD chép chuỗi bit hoàn chỉnh trả lại thanh ghi XMM0.",
+          "regs": {
+            "r1Name": "EAX",
+            "r1Val": "0xC1500000",
+            "r2Name": "EDX",
+            "r2Val": "0x41000000",
+            "fpName": "XMM0",
+            "fpVal": "-13.0f"
+          },
+          "bits": {
+            "hex": "0xC1500000",
+            "floatStr": "-13f",
+            "sign": 1,
+            "exp": 130,
+            "expHex": "0x82",
+            "unbiasedExp": 3,
+            "fracHex": "0x500000",
+            "signBin": "1",
+            "expBin": "10000010",
+            "fracBin": "10100000000000000000000",
+            "hl": {
+              "sign": true,
+              "exp": false,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "OR 0x80000000 + MOVD",
+          "maskNote": "0x41500000 | 0x80000000 = 0xC1500000"
+        }
+      ]
+    },
+    {
+      "id": "arm64-ubfx",
+      "label": "ARM64 UBFX/BFI (+3.25f)",
+      "badge": "ARM64 -O2 · 2 lệnh UBFX+BFI",
+      "summary": "fmov -> ubfx #23,#8 -> add #2 -> bfi #23,#8 -> orr sign",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp 32 bit thô từ S0 sang W0",
+          "insn": "fmov w0, s0",
+          "explanation": "Trên ARM64, lệnh FMOV sao chép nguyên 32 bit 0x40500000 từ thanh ghi số thực S0 sang thanh ghi nguyên W0. Mọi bit dấu, số mũ và phần định trị đều giữ nguyên vị trí không qua ép kiểu.",
+          "regs": {
+            "r1Name": "W0",
+            "r1Val": "0x40500000",
+            "r2Name": "W1",
+            "r2Val": "????????",
+            "fpName": "S0",
+            "fpVal": "+3.25f"
+          },
+          "bits": {
+            "hex": "0x40500000",
+            "floatStr": "+3.25f",
+            "sign": 0,
+            "exp": 128,
+            "expHex": "0x80",
+            "unbiasedExp": 1,
+            "fracHex": "0x500000",
+            "signBin": "0",
+            "expBin": "10000000",
+            "fracBin": "10100000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": false,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "FMOV W0, S0",
+          "maskNote": "Cấu trúc bit: [31:S][30..23:E][22..0:M]"
+        },
+        {
+          "step": 2,
+          "title": "Trích đúng 8 bit bằng 1 lệnh UBFX",
+          "insn": "ubfx w1, w0, #23, #8",
+          "explanation": "Lệnh UBFX (Unsigned Bitfield Extract) cắt lấy đúng 8 bit kể từ vị trí #23 (tức bit 23..30) của W0 vào W1 và điền 0 vào 24 bit cao. Chỉ một lệnh duy nhất thay thế cả chuỗi MOV + SHR + AND trên x86-64.",
+          "regs": {
+            "r1Name": "W0",
+            "r1Val": "0x40500000",
+            "r2Name": "W1",
+            "r2Val": "0x00000080",
+            "fpName": "S0",
+            "fpVal": "+3.25f"
+          },
+          "bits": {
+            "hex": "0x40500000",
+            "floatStr": "+3.25f",
+            "sign": 0,
+            "exp": 128,
+            "expHex": "0x80",
+            "unbiasedExp": 1,
+            "fracHex": "0x500000",
+            "signBin": "0",
+            "expBin": "10000000",
+            "fracBin": "10100000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": true,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "UBFX #23, #8",
+          "maskNote": "lsb=#23, width=#8 -> W1 = 0x80 (128)"
+        },
+        {
+          "step": 3,
+          "title": "Cộng 2 vào trường số mũ trong W1",
+          "insn": "add w1, w1, #2",
+          "explanation": "CPU cộng 2 vào W1 đưa số mũ từ 128 (0x80) lên 130 (0x82), tương ứng nhân giá trị thực với 4. ARM64 không cần lệnh AND 0xFF riêng vì lệnh BFI kế tiếp chỉ ghi đúng 8 bit thấp.",
+          "regs": {
+            "r1Name": "W0",
+            "r1Val": "0x40500000",
+            "r2Name": "W1",
+            "r2Val": "0x00000082",
+            "fpName": "S0",
+            "fpVal": "+3.25f"
+          },
+          "bits": {
+            "hex": "0x40500000",
+            "floatStr": "+3.25f",
+            "sign": 0,
+            "exp": 128,
+            "expHex": "0x80",
+            "unbiasedExp": 1,
+            "fracHex": "0x500000",
+            "signBin": "0",
+            "expBin": "10000000",
+            "fracBin": "10100000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": true,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "ADD W1, W1, #2",
+          "maskNote": "W1 = 0x80 + 2 = 0x82 (130)"
+        },
+        {
+          "step": 4,
+          "title": "Chèn 8 bit vào bit 23..30 bằng 1 lệnh BFI",
+          "insn": "bfi w0, w1, #23, #8",
+          "explanation": "Lệnh BFI (Bitfield Insert) lấy 8 bit thấp của W1 chèn thẳng vào vùng bit 23..30 của W0 mà không chạm tới bit dấu 31 hay 23 bit fraction. Toàn bộ thao tác AND 0x007FFFFF và SHL 23 bị loại bỏ hoàn toàn.",
+          "regs": {
+            "r1Name": "W0",
+            "r1Val": "0x41500000",
+            "r2Name": "W1",
+            "r2Val": "0x00000082",
+            "fpName": "S0",
+            "fpVal": "+3.25f"
+          },
+          "bits": {
+            "hex": "0x41500000",
+            "floatStr": "+13f",
+            "sign": 0,
+            "exp": 130,
+            "expHex": "0x82",
+            "unbiasedExp": 3,
+            "fracHex": "0x500000",
+            "signBin": "0",
+            "expBin": "10000010",
+            "fracBin": "10100000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": true,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "BFI #23, #8",
+          "maskNote": "W0[30:23] <- W1[7:0] = 0x82"
+        },
+        {
+          "step": 5,
+          "title": "Đặt bit dấu 31 và trả về S0",
+          "insn": "orr w0, w0, #0x80000000 ; fmov s0, w0",
+          "explanation": "Lệnh ORR bật bit 31 lên 1 biến 0x41500000 (+13.0f) thành 0xC1500000 (-13.0f). Cuối cùng FMOV chuyển kết quả từ W0 trở lại S0 để trả về hàm gọi.",
+          "regs": {
+            "r1Name": "W0",
+            "r1Val": "0xC1500000",
+            "r2Name": "W1",
+            "r2Val": "0x00000082",
+            "fpName": "S0",
+            "fpVal": "-13.0f"
+          },
+          "bits": {
+            "hex": "0xC1500000",
+            "floatStr": "-13f",
+            "sign": 1,
+            "exp": 130,
+            "expHex": "0x82",
+            "unbiasedExp": 3,
+            "fracHex": "0x500000",
+            "signBin": "1",
+            "expBin": "10000010",
+            "fracBin": "10100000000000000000000",
+            "hl": {
+              "sign": true,
+              "exp": false,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "ORR + FMOV S0, W0",
+          "maskNote": "0x41500000 | 0x80000000 = 0xC1500000"
+        }
+      ]
+    },
+    {
+      "id": "x64-overflow",
+      "label": "Bẫy Tràn 8-bit (E=254)",
+      "badge": "Cắt 8-bit AND 0xFF · Quay vòng E=0",
+      "summary": "E=254 + 2 = 256 (0x100) -> cắt 0xFF thành E=0x00 (Subnormal)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp số thực gần cực đại (E = 254)",
+          "insn": "movd eax, xmm0",
+          "explanation": "Xét đầu vào lớn sát ngưỡng E=254 (0xFE): 0x7F400000 (+2.552e+38f) với S=0, E=254, M=0x400000. Ở mức mã máy, phép gán bitfield C thao tác thuần túy như số nguyên 32-bit mà không kiểm tra tràn IEEE-754.",
+          "regs": {
+            "r1Name": "EAX",
+            "r1Val": "0x7F400000",
+            "r2Name": "EDX",
+            "r2Val": "????????",
+            "fpName": "XMM0",
+            "fpVal": "+2.55e+38f"
+          },
+          "bits": {
+            "hex": "0x7F400000",
+            "floatStr": "+2.552e+38f",
+            "sign": 0,
+            "exp": 254,
+            "expHex": "0xFE",
+            "unbiasedExp": 127,
+            "fracHex": "0x400000",
+            "signBin": "0",
+            "expBin": "11111110",
+            "fracBin": "10000000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": false,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "MOVD (E=0xFE)",
+          "maskNote": "E = 254 (0xFE) — sát biên 8-bit 255!"
+        },
+        {
+          "step": 2,
+          "title": "Dịch phải 23 bit lấy E = 0xFE (254)",
+          "insn": "mov edx, eax ; shr edx, 23",
+          "explanation": "Dịch phải 23 bit đưa trường exponent 0xFE (254) xuống vị trí bit thấp của EDX. Do bit dấu ban đầu S=0 nên mọi bit phía trên bit 7 đều bằng 0.",
+          "regs": {
+            "r1Name": "EAX",
+            "r1Val": "0x7F400000",
+            "r2Name": "EDX",
+            "r2Val": "0x000000FE",
+            "fpName": "XMM0",
+            "fpVal": "+2.55e+38f"
+          },
+          "bits": {
+            "hex": "0x7F400000",
+            "floatStr": "+2.552e+38f",
+            "sign": 0,
+            "exp": 254,
+            "expHex": "0xFE",
+            "unbiasedExp": 127,
+            "fracHex": "0x400000",
+            "signBin": "0",
+            "expBin": "11111110",
+            "fracBin": "10000000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": true,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "SHR EDX, 23",
+          "maskNote": "0x7F400000 >> 23 = 0xFE (254)"
+        },
+        {
+          "step": 3,
+          "title": "Tràn bit 8 khi +2 và vai trò cắt 0xFF",
+          "insn": "add edx, 2 ; and edx, 0xFF",
+          "explanation": "Phép cộng 254 + 2 tạo ra 256 (0x100), bật bit thứ 8 vượt khỏi độ rộng 8 bit của trường exponent. Nhờ lệnh AND 0xFF cắt bỏ bit tràn, EDX quay vòng về 0x00000000 thay vì ghi đè sang bit dấu 31.",
+          "regs": {
+            "r1Name": "EAX",
+            "r1Val": "0x7F400000",
+            "r2Name": "EDX",
+            "r2Val": "0x00000000",
+            "fpName": "XMM0",
+            "fpVal": "+2.55e+38f"
+          },
+          "bits": {
+            "hex": "0x7F400000",
+            "floatStr": "+2.552e+38f",
+            "sign": 0,
+            "exp": 254,
+            "expHex": "0xFE",
+            "unbiasedExp": 127,
+            "fracHex": "0x400000",
+            "signBin": "0",
+            "expBin": "11111110",
+            "fracBin": "10000000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": true,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "0x100 & 0xFF -> 0x00",
+          "maskNote": "254+2 = 0x100 (tràn!) -> & 0xFF = 0x00"
+        },
+        {
+          "step": 4,
+          "title": "Lắp exponent quay vòng về 0 (Subnormal)",
+          "insn": "shl edx, 23 ; and eax, 0x007FFFFF ; or eax, edx",
+          "explanation": "Sau khi xóa bit 23..31 và OR với EDX=0, trường số mũ sụp về 0x00 (số dưới chuẩn subnormal). Thay vì nhân 4 thành vô cực, giá trị biến thành +5.877e-39f (0x00400000).",
+          "regs": {
+            "r1Name": "EAX",
+            "r1Val": "0x00400000",
+            "r2Name": "EDX",
+            "r2Val": "0x00000000",
+            "fpName": "XMM0",
+            "fpVal": "+2.55e+38f"
+          },
+          "bits": {
+            "hex": "0x00400000",
+            "floatStr": "+5.877e-39f",
+            "sign": 0,
+            "exp": 0,
+            "expHex": "0x00",
+            "unbiasedExp": -126,
+            "fracHex": "0x400000",
+            "signBin": "0",
+            "expBin": "00000000",
+            "fracBin": "10000000000000000000000",
+            "hl": {
+              "sign": false,
+              "exp": true,
+              "frac": true
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "E=0x00 (Quay vòng!)",
+          "maskNote": "EAX = 0x00400000 (E=0, Subnormal!)"
+        },
+        {
+          "step": 5,
+          "title": "Đặt bit dấu thành số dưới chuẩn âm",
+          "insn": "or eax, 0x80000000 ; movd xmm0, eax",
+          "explanation": "Phép OR 0x80000000 bật bit dấu thành 1 cho ra 0x80400000 (-5.877e-39f). Ví dụ này giải thích vì sao trình biên dịch luôn phải chèn AND 0xFF (hoặc BFI độ rộng 8 bit) để ngăn bit tràn làm hỏng bit kề bên.",
+          "regs": {
+            "r1Name": "EAX",
+            "r1Val": "0x80400000",
+            "r2Name": "EDX",
+            "r2Val": "0x00000000",
+            "fpName": "XMM0",
+            "fpVal": "-5.88e-39f"
+          },
+          "bits": {
+            "hex": "0x80400000",
+            "floatStr": "-5.877e-39f",
+            "sign": 1,
+            "exp": 0,
+            "expHex": "0x00",
+            "unbiasedExp": -126,
+            "fracHex": "0x400000",
+            "signBin": "1",
+            "expBin": "00000000",
+            "fracBin": "10000000000000000000000",
+            "hl": {
+              "sign": true,
+              "exp": false,
+              "frac": false
+            },
+            "activeReg": "R1"
+          },
+          "opBadge": "OR 0x80000000",
+          "maskNote": "0x00400000 | 0x80000000 = 0x80400000"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Nạp 32 bit thô từ XMM0 sang EAX",
+      "insn": "movd eax, xmm0",
+      "explanation": "Lệnh MOVD sao chép nguyên vẹn 32 bit 0x40500000 từ XMM0 sang thanh ghi đa dụng EAX mà không ép kiểu số học. Nhờ vậy ba vùng [S=0 | E=128 | M=0x500000] giữ nguyên vị trí bit để thao tác mặt nạ.",
+      "regs": {
+        "r1Name": "EAX",
+        "r1Val": "0x40500000",
+        "r2Name": "EDX",
+        "r2Val": "????????",
+        "fpName": "XMM0",
+        "fpVal": "+3.25f"
+      },
+      "bits": {
+        "hex": "0x40500000",
+        "floatStr": "+3.25f",
+        "sign": 0,
+        "exp": 128,
+        "expHex": "0x80",
+        "unbiasedExp": 1,
+        "fracHex": "0x500000",
+        "signBin": "0",
+        "expBin": "10000000",
+        "fracBin": "10100000000000000000000",
+        "hl": {
+          "sign": false,
+          "exp": false,
+          "frac": false
+        },
+        "activeReg": "R1"
+      },
+      "opBadge": "MOVD (32-bit raw)",
+      "maskNote": "Tách bit: chưa dịch chuyển"
+    },
+    {
+      "step": 2,
+      "title": "Dịch phải 23 bit trích trường exponent",
+      "insn": "mov edx, eax ; shr edx, 23",
+      "explanation": "CPU nhân bản EAX sang EDX rồi dịch phải 23 bit để kéo trường exponent (bit 23..30) xuống vị trí bit 0..7. Vì bit dấu S=0 nên EDX nhận đúng giá trị 0x00000080 (128, tức số mũ thực +1).",
+      "regs": {
+        "r1Name": "EAX",
+        "r1Val": "0x40500000",
+        "r2Name": "EDX",
+        "r2Val": "0x00000080",
+        "fpName": "XMM0",
+        "fpVal": "+3.25f"
+      },
+      "bits": {
+        "hex": "0x40500000",
+        "floatStr": "+3.25f",
+        "sign": 0,
+        "exp": 128,
+        "expHex": "0x80",
+        "unbiasedExp": 1,
+        "fracHex": "0x500000",
+        "signBin": "0",
+        "expBin": "10000000",
+        "fracBin": "10100000000000000000000",
+        "hl": {
+          "sign": false,
+          "exp": true,
+          "frac": false
+        },
+        "activeReg": "R1"
+      },
+      "opBadge": "SHR EDX, 23",
+      "maskNote": "0x40500000 >> 23 = 0x80 (128)"
+    },
+    {
+      "step": 3,
+      "title": "Cộng 2 và khóa chặt 8 bit bằng AND 0xFF",
+      "insn": "add edx, 2 ; and edx, 0xFF",
+      "explanation": "Cộng thêm 2 vào trường số mũ tương đương nhân độ lớn với 2^2 = 4, đưa exponent từ 128 lên 130 (0x82). Phép AND 0xFF cắt gọn kết quả trong đúng 8 bit để tránh tràn sang bit dấu 31 ở bước lắp ghép.",
+      "regs": {
+        "r1Name": "EAX",
+        "r1Val": "0x40500000",
+        "r2Name": "EDX",
+        "r2Val": "0x00000082",
+        "fpName": "XMM0",
+        "fpVal": "+3.25f"
+      },
+      "bits": {
+        "hex": "0x40500000",
+        "floatStr": "+3.25f",
+        "sign": 0,
+        "exp": 128,
+        "expHex": "0x80",
+        "unbiasedExp": 1,
+        "fracHex": "0x500000",
+        "signBin": "0",
+        "expBin": "10000000",
+        "fracBin": "10100000000000000000000",
+        "hl": {
+          "sign": false,
+          "exp": true,
+          "frac": false
+        },
+        "activeReg": "R1"
+      },
+      "opBadge": "ADD 2 + AND 0xFF",
+      "maskNote": "(0x80 + 2) & 0xFF = 0x82 (130)"
+    },
+    {
+      "step": 4,
+      "title": "Xóa bit 23..31 cũ và lắp exponent mới",
+      "insn": "shl edx, 23 ; and eax, 0x007FFFFF ; or eax, edx",
+      "explanation": "Mặt nạ AND 0x007FFFFF xóa sạch bit 23..31 của EAX nhưng bảo toàn toàn bộ 23 bit fraction 0x500000. Sau đó EDX dịch trái 23 bit thành 0x41000000 rồi OR vào EAX tạo ra +13.0f (0x41500000).",
+      "regs": {
+        "r1Name": "EAX",
+        "r1Val": "0x41500000",
+        "r2Name": "EDX",
+        "r2Val": "0x41000000",
+        "fpName": "XMM0",
+        "fpVal": "+3.25f"
+      },
+      "bits": {
+        "hex": "0x41500000",
+        "floatStr": "+13f",
+        "sign": 0,
+        "exp": 130,
+        "expHex": "0x82",
+        "unbiasedExp": 3,
+        "fracHex": "0x500000",
+        "signBin": "0",
+        "expBin": "10000010",
+        "fracBin": "10100000000000000000000",
+        "hl": {
+          "sign": false,
+          "exp": true,
+          "frac": true
+        },
+        "activeReg": "R1"
+      },
+      "opBadge": "SHL 23 + AND + OR",
+      "maskNote": "0x00500000 | 0x41000000 = 0x41500000"
+    },
+    {
+      "step": 5,
+      "title": "Bật bit dấu 31 và trả về XMM0",
+      "insn": "or eax, 0x80000000 ; movd xmm0, eax",
+      "explanation": "Lệnh OR 0x80000000 bật bit 31 lên 1 (tức t.sign = 1), đổi dấu giá trị thành -13.0f (0xC1500000). Cuối cùng MOVD chép chuỗi bit hoàn chỉnh trả lại thanh ghi XMM0.",
+      "regs": {
+        "r1Name": "EAX",
+        "r1Val": "0xC1500000",
+        "r2Name": "EDX",
+        "r2Val": "0x41000000",
+        "fpName": "XMM0",
+        "fpVal": "-13.0f"
+      },
+      "bits": {
+        "hex": "0xC1500000",
+        "floatStr": "-13f",
+        "sign": 1,
+        "exp": 130,
+        "expHex": "0x82",
+        "unbiasedExp": 3,
+        "fracHex": "0x500000",
+        "signBin": "1",
+        "expBin": "10000010",
+        "fracBin": "10100000000000000000000",
+        "hl": {
+          "sign": true,
+          "exp": false,
+          "frac": false
+        },
+        "activeReg": "R1"
+      },
+      "opBadge": "OR 0x80000000 + MOVD",
+      "maskNote": "0x41500000 | 0x80000000 = 0xC1500000"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function initShell() {
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn${idx === 0 ? " active" : ""}" data-mode-idx="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      renderAll();
+    });
+  });
+
+  document.getElementById("prevBtn").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderAll(); }
+  });
+  document.getElementById("nextBtn").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) { state.stepIdx++; renderAll(); }
+  });
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderAll();
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+}
+
+function renderAll() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx === state.modeIdx);
+  });
+
+  document.getElementById("prevBtn").disabled = state.stepIdx <= 0;
+  document.getElementById("nextBtn").disabled = state.stepIdx >= steps.length - 1;
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1} / ${steps.length}`;
+  document.getElementById("explainTitle").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("explainBody").textContent = st.explanation;
+
+  renderSpecific(mode, st);
+}
+
+
+function renderSpecific(mode, st) {
+  document.getElementById("modeBadge").textContent = mode.badge;
+  const isOvf = mode.id === "x64-overflow" && st.step >= 3;
+  const stBadge = document.getElementById("stepBadge");
+  stBadge.textContent = st.opBadge;
+  stBadge.className = "badge " + (isOvf ? "err" : (st.step === 5 ? "ok" : "info"));
+  document.getElementById("insnBar").textContent = st.insn;
+
+  const b = st.bits;
+  const r = st.regs;
+  const svg = document.getElementById("diagram");
+
+  const signFill = b.hl.sign ? "var(--err-bg)" : "var(--surface)";
+  const signStroke = b.hl.sign ? "var(--err)" : "var(--border)";
+  const expFill = b.hl.exp ? (isOvf ? "var(--err-bg)" : "var(--warn-bg)") : "var(--surface)";
+  const expStroke = b.hl.exp ? (isOvf ? "var(--err)" : "var(--warn)") : "var(--border)";
+  const fracFill = b.hl.frac ? "var(--ok-bg)" : "var(--surface)";
+  const fracStroke = b.hl.frac ? "var(--ok)" : "var(--border)";
+
+  svg.innerHTML = `
+    <rect x="10" y="10" width="130" height="44" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.4"/>
+    <text x="75" y="27" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">${escHtml(r.fpName)}</text>
+    <text x="75" y="45" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">${escHtml(r.fpVal)}</text>
+
+    <path d="M142 32 L162 32" stroke="var(--accent)" stroke-width="1.8"/>
+    <polygon points="160,28 167,32 160,36" fill="var(--accent)"/>
+
+    <rect x="169" y="10" width="136" height="44" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="237" y="27" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">${escHtml(r.r1Name)} (32-bit)</text>
+    <text x="237" y="45" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${escHtml(r.r1Val)}</text>
+
+    <path d="M307 32 L324 32" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="3 2"/>
+
+    <rect x="326" y="10" width="124" height="44" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.4"/>
+    <text x="388" y="27" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">${escHtml(r.r2Name)} (temp)</text>
+    <text x="388" y="45" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${escHtml(r.r2Val)}</text>
+
+    <text x="10" y="72" font-size="11" font-weight="700" fill="var(--muted)">Bố cục Bitfield 32-bit IEEE-754 (${escHtml(r.r1Name)} = ${escHtml(b.hex)})</text>
+
+    <rect x="10" y="80" width="60" height="72" rx="8" fill="${signFill}" stroke="${signStroke}" stroke-width="1.8"/>
+    <text x="40" y="96" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">bit 31</text>
+    <text x="40" y="114" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">sign</text>
+    <text x="40" y="132" text-anchor="middle" font-size="14" font-weight="700" fill="var(--err)" font-family="var(--font-mono)">${escHtml(b.signBin)}</text>
+    <text x="40" y="146" text-anchor="middle" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">${b.sign === 1 ? "Âm (-)" : "Dương (+)"}</text>
+
+    <rect x="76" y="80" width="136" height="72" rx="8" fill="${expFill}" stroke="${expStroke}" stroke-width="1.8"/>
+    <text x="144" y="96" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">bit 30..23 (8 bit)</text>
+    <text x="144" y="113" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">exp = ${b.exp} (${escHtml(b.expHex)})</text>
+    <text x="144" y="131" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--warn)" font-family="var(--font-mono)">${escHtml(b.expBin)}</text>
+    <text x="144" y="146" text-anchor="middle" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">E-127 = ${b.exp > 0 ? b.unbiasedExp : "Subnormal"}</text>
+
+    <rect x="218" y="80" width="232" height="72" rx="8" fill="${fracFill}" stroke="${fracStroke}" stroke-width="1.8"/>
+    <text x="334" y="96" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">bit 22..0 (23 bit)</text>
+    <text x="334" y="113" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">fraction = ${escHtml(b.fracHex)}</text>
+    <text x="334" y="131" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--ok)" font-family="var(--font-mono)">${escHtml(b.fracBin)}</text>
+    <text x="334" y="146" text-anchor="middle" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">Giữ nguyên bất biến qua cả 5 bước</text>
+
+    <rect x="10" y="164" width="440" height="78" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.4"/>
+    <text x="22" y="185" font-size="11" font-weight="700" fill="var(--accent)">Thao tác Bit:</text>
+    <text x="114" y="185" font-size="11.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${escHtml(st.maskNote)}</text>
+    <text x="22" y="207" font-size="11" font-weight="700" fill="var(--muted)">Giải mã hiện tại từ ${escHtml(r.r1Name)}:</text>
+    <text x="22" y="227" font-size="12" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${escHtml(b.hex)}  ==>  ${escHtml(b.floatStr)}  (S=${b.sign}, E=${b.exp}, M=${escHtml(b.fracHex)})</text>
+  `;
+
+  document.getElementById("stateTitle").textContent = "Bảng Thanh ghi & Bitfields";
+  document.getElementById("stateTable").innerHTML = `
+    <thead><tr><th>Thành phần</th><th>Giá trị</th><th>Ý nghĩa kỹ thuật</th></tr></thead>
+    <tbody>
+      <tr><td>${escHtml(r.r1Name)} (32-bit thô)</td><td class="mono">${escHtml(r.r1Val)}</td><td>Mẫu bit nguyên tương ứng ${escHtml(b.floatStr)}</td></tr>
+      <tr><td>${escHtml(r.r2Name)} (tạm)</td><td class="mono">${escHtml(r.r2Val)}</td><td>Thanh ghi tách/dịch trường exponent</td></tr>
+      <tr><td>sign (bit 31)</td><td class="mono">${b.sign}</td><td>${b.sign === 1 ? "Số âm (bit 31 = 1)" : "Số dương (bit 31 = 0)"}</td></tr>
+      <tr><td>exponent (bit 30..23)</td><td class="mono">${b.exp} (${escHtml(b.expHex)})</td><td>Số mũ lệch chuẩn Bias=127 (${b.exp > 0 ? "2^" + b.unbiasedExp : "Subnormal"})</td></tr>
+      <tr><td>fraction (bit 22..0)</td><td class="mono">${escHtml(b.fracHex)}</td><td>23 bit định trị được mặt nạ 0x007FFFFF / BFI giữ nguyên</td></tr>
+    </tbody>
+  `;
+}
+
+initShell();
+  </script>
+</body>
+</html>

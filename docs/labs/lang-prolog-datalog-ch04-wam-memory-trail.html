@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bộ nhớ WAM 4 Vùng, Tagged Pointer 64-bit &amp; Conditional Trail</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok: #1D6340;
+  --ok-soft: rgba(29, 99, 64, 0.13);
+  --warn: #9A5B13;
+  --warn-soft: rgba(154, 91, 19, 0.14);
+  --danger: #A12626;
+  --danger-soft: rgba(161, 38, 38, 0.14);
+  --blue: #245885;
+  --blue-soft: rgba(36, 88, 133, 0.13);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-kicker {
+  margin: 0 0 3px 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.03rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not([aria-pressed="true"]) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.93rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.mode-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-sans { font-family: var(--font-sans); }
+.svg-mono { font-family: var(--font-mono); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.step-counter {
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.explain-box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 0.86rem;
+  color: var(--text);
+}
+.code-strip {
+  margin: 0;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+  font-size: 0.81rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th,
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 40%;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<div class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">Phòng Thí Nghiệm • Warren Abstract Machine (Ch04)</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar"></div>
+  <div class="mode-note" id="mode-note"></div>
+
+  <section class="stage-card">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <span class="mode-badge" id="mode-badge"></span>
+    </div>
+
+    <svg class="diagram" id="diagram" viewBox="0 0 560 410" role="img" aria-label="Bộ nhớ WAM 4 Vùng, Tagged Pointer 64-bit &amp; Conditional Trail"></svg>
+
+    <div class="controls">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter"></div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box"></div>
+    <table class="state-table" id="state-table"></table>
+  </section>
+</div>
+<script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Bộ nhớ WAM 4 Vùng, Tagged Pointer 64-bit & Conditional Trail",
+  "subtitle": "Theo dõi thanh ghi H, HB, TR, E, B qua Heap (0x1000), Trail (0x2000), Local Stack (0x3000), quy tắc Addr < HB và giải phóng Heap O(1).",
+  "modes": [
+    {
+      "id": "cond_trail",
+      "label": "Biến X < HB (Ghi Trail & Reset)",
+      "badge": "0x1010 < 0x1020 => Ghi Trail",
+      "note": "Biến X được cấp phát trước Choice Point B nên Addr < HB: WAM phải ghi địa chỉ X vào Trail để có thể trả X về self-REF UNBOUND khi backtrack.",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Cấp phát f(X, 'a') trên Heap (Biến X tự do tại 0x1010)",
+          "explanation": "WAM tăng con trỏ đỉnh Heap H từ 0x1000 lên 0x1020 để đặt con trỏ STR (tag 001 = 0x1009), tiêu đề f/2, biến X tự tham chiếu chính nó (0x1010, tag 000 = REF) và hằng 'a' (tag 011 = CON). Vì chưa có Choice Point nào nên thanh ghi B = 0x0000 và mốc HB giữ ở đáy 0x1000.",
+          "regs": {
+            "H": "0x1020",
+            "HB": "0x1000",
+            "TR": "0x2000",
+            "E": "0x3000",
+            "B": "0x0000"
+          },
+          "trailCheck": "Chưa gán biến (HB = 0x1000)",
+          "trailDecision": "NONE",
+          "highlight": [
+            "heap-0x1010"
+          ],
+          "heap": [
+            {
+              "addr": "0x1000",
+              "val": "0x0000000000001009",
+              "tag": "001 STR",
+              "sym": "STR -> 0x1008",
+              "state": "live"
+            },
+            {
+              "addr": "0x1008",
+              "val": "0x0000000200000053",
+              "tag": "FUNCTOR",
+              "sym": "f/2",
+              "state": "live"
+            },
+            {
+              "addr": "0x1010",
+              "val": "0x0000000000001010",
+              "tag": "000 REF",
+              "sym": "X (UNBOUND)",
+              "state": "focus"
+            },
+            {
+              "addr": "0x1018",
+              "val": "0x0000000000000083",
+              "tag": "011 CON",
+              "sym": "'a'",
+              "state": "live"
+            }
+          ],
+          "trail": [],
+          "local": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV Frame E0 (CE=0x0, CP=ret, Y1=0x1000)"
+            }
+          ],
+          "stateRows": [
+            {
+              "k": "Word X tại 0x1010",
+              "v": "0x0000000000001010 (Payload == Addr => UNBOUND)"
+            },
+            {
+              "k": "Low-bit Tag 64-bit",
+              "v": "000=REF | 001=STR (0x1009) | 011=CON (0x83)"
+            },
+            {
+              "k": "Con trỏ Heap H / HB",
+              "v": "H = 0x1020 | HB = 0x1000 (chưa có Choice Point)"
+            },
+            {
+              "k": "Trail Stack (TR)",
+              "v": "0x2000 (rỗng, 0 byte)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Đẩy Choice Point B (0x3020) & Khóa mốc HB = 0x1020",
+          "explanation": "Trước khi rẽ vào nhánh 1, lệnh try_me_else đẩy Choice Point B lên Local Stack tại 0x3020, lưu lại bản chụp H = 0x1020 và TR = 0x2000. Mốc an toàn HB lập tức nhảy lên 0x1020 để bảo vệ toàn bộ ô nhớ Heap nằm bên dưới mốc này (trong đó có X tại 0x1010).",
+          "regs": {
+            "H": "0x1020",
+            "HB": "0x1020",
+            "TR": "0x2000",
+            "E": "0x3000",
+            "B": "0x3020"
+          },
+          "trailCheck": "HB cập nhật = B.H = 0x1020",
+          "trailDecision": "LOCKED",
+          "highlight": [
+            "local-B",
+            "hb-line"
+          ],
+          "heap": [
+            {
+              "addr": "0x1000",
+              "val": "0x0000000000001009",
+              "tag": "001 STR",
+              "sym": "STR -> 0x1008",
+              "state": "live"
+            },
+            {
+              "addr": "0x1008",
+              "val": "0x0000000200000053",
+              "tag": "FUNCTOR",
+              "sym": "f/2",
+              "state": "live"
+            },
+            {
+              "addr": "0x1010",
+              "val": "0x0000000000001010",
+              "tag": "000 REF",
+              "sym": "X (Addr < HB)",
+              "state": "below_hb"
+            },
+            {
+              "addr": "0x1018",
+              "val": "0x0000000000000083",
+              "tag": "011 CON",
+              "sym": "'a'",
+              "state": "live"
+            }
+          ],
+          "trail": [],
+          "local": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV Frame E0 (CE=0x0, CP=ret, Y1=0x1000)"
+            },
+            {
+              "addr": "0x3020",
+              "kind": "CP",
+              "label": "CHOICE POINT B (H=0x1020, TR=0x2000, Alt=C2)"
+            }
+          ],
+          "stateRows": [
+            {
+              "k": "Choice Point B",
+              "v": "0x3020 (Lưu B.H=0x1020, B.TR=0x2000, prevB=0x0)"
+            },
+            {
+              "k": "Vị trí biến X vs HB",
+              "v": "0x1010 < 0x1020 (Nằm TRƯỚC Choice Point B)"
+            },
+            {
+              "k": "Ngăn xếp Trail (TR)",
+              "v": "0x2000 (chưa có phép gán nào sau B)"
+            },
+            {
+              "k": "Ý nghĩa mốc HB",
+              "v": "Mọi ô Addr < HB bị ghi đè đều PHẢI ghi vào Trail"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Gán X = g('c'): Kiểm tra 0x1010 < HB => Ghi Trail",
+          "explanation": "Nhánh 1 cấp phát g('c') từ 0x1020..0x1028 (H = 0x1030) rồi ghi đè ô X tại 0x1010 thành con trỏ STR 0x1021 trỏ tới g/1. Vì địa chỉ 0x1010 nhỏ hơn HB (0x1020), WAM bắt buộc đẩy địa chỉ 0x1010 lên Trail tại 0x2000 và tăng TR lên 0x2008.",
+          "regs": {
+            "H": "0x1030",
+            "HB": "0x1020",
+            "TR": "0x2008",
+            "E": "0x3000",
+            "B": "0x3020"
+          },
+          "trailCheck": "0x1010 < HB (0x1020) => TRUE",
+          "trailDecision": "RECORDED",
+          "highlight": [
+            "heap-0x1010",
+            "trail-0x2000"
+          ],
+          "heap": [
+            {
+              "addr": "0x1000",
+              "val": "0x0000000000001009",
+              "tag": "001 STR",
+              "sym": "STR -> 0x1008",
+              "state": "live"
+            },
+            {
+              "addr": "0x1008",
+              "val": "0x0000000200000053",
+              "tag": "FUNCTOR",
+              "sym": "f/2",
+              "state": "live"
+            },
+            {
+              "addr": "0x1010",
+              "val": "0x0000000000001021",
+              "tag": "001 STR",
+              "sym": "X = STR->0x1020",
+              "state": "bound"
+            },
+            {
+              "addr": "0x1018",
+              "val": "0x0000000000000083",
+              "tag": "011 CON",
+              "sym": "'a'",
+              "state": "live"
+            },
+            {
+              "addr": "0x1020",
+              "val": "0x000000010000005b",
+              "tag": "FUNCTOR",
+              "sym": "g/1",
+              "state": "new"
+            },
+            {
+              "addr": "0x1028",
+              "val": "0x0000000000000093",
+              "tag": "011 CON",
+              "sym": "'c'",
+              "state": "new"
+            }
+          ],
+          "trail": [
+            {
+              "addr": "0x2000",
+              "target": "0x1010",
+              "note": "&Heap[X] (bị gán sau B)"
+            }
+          ],
+          "local": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV Frame E0 (CE=0x0, CP=ret, Y1=0x1000)"
+            },
+            {
+              "addr": "0x3020",
+              "kind": "CP",
+              "label": "CHOICE POINT B (H=0x1020, TR=0x2000, Alt=C2)"
+            }
+          ],
+          "stateRows": [
+            {
+              "k": "Giá trị mới *(0x1010)",
+              "v": "0x0000000000001021 (0x1020 | 0b001 = STR g/1)"
+            },
+            {
+              "k": "Điều kiện Trail",
+              "v": "0x1010 < 0x1020 (HB) => TRUE, ghi 0x1010 vào Trail"
+            },
+            {
+              "k": "Trail Stack (TR)",
+              "v": "0x2008 (+8 B: Trail[0x2000] = 0x1010)"
+            },
+            {
+              "k": "Heap Bump H",
+              "v": "0x1030 (+16 B cho g/1 và 'c')"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Thất bại & Quay lui O(1): Reset Trail + Hạ H = B.H",
+          "explanation": "Khi mục tiêu sau thất bại ('a' != 'b'), WAM quét ngược Trail từ TR (0x2008) về B.TR (0x2000) để khôi phục *(0x1010) = 0x1010 (biến tự do REF). Đồng thời, máy ảo chỉ cần gán H = B.H = 0x1020 để giải phóng tức thì 16 byte của g('c') mà không cần gọi free() hay GC.",
+          "regs": {
+            "H": "0x1020",
+            "HB": "0x1020",
+            "TR": "0x2000",
+            "E": "0x3000",
+            "B": "0x3020"
+          },
+          "trailCheck": "Unwind TR 0x2008 -> B.TR 0x2000",
+          "trailDecision": "UNWOUND",
+          "highlight": [
+            "heap-0x1010",
+            "heap-dead"
+          ],
+          "heap": [
+            {
+              "addr": "0x1000",
+              "val": "0x0000000000001009",
+              "tag": "001 STR",
+              "sym": "STR -> 0x1008",
+              "state": "live"
+            },
+            {
+              "addr": "0x1008",
+              "val": "0x0000000200000053",
+              "tag": "FUNCTOR",
+              "sym": "f/2",
+              "state": "live"
+            },
+            {
+              "addr": "0x1010",
+              "val": "0x0000000000001010",
+              "tag": "000 REF",
+              "sym": "X (RESET UNBOUND)",
+              "state": "focus"
+            },
+            {
+              "addr": "0x1018",
+              "val": "0x0000000000000083",
+              "tag": "011 CON",
+              "sym": "'a'",
+              "state": "live"
+            },
+            {
+              "addr": "0x1020",
+              "val": "0x000000010000005b",
+              "tag": "GARBAGE",
+              "sym": "g/1 (RECLAIMED O(1))",
+              "state": "dead"
+            },
+            {
+              "addr": "0x1028",
+              "val": "0x0000000000000093",
+              "tag": "GARBAGE",
+              "sym": "'c' (RECLAIMED O(1))",
+              "state": "dead"
+            }
+          ],
+          "trail": [],
+          "local": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV Frame E0 (CE=0x0, CP=ret, Y1=0x1000)"
+            },
+            {
+              "addr": "0x3020",
+              "kind": "CP",
+              "label": "CHOICE POINT B (H=0x1020, TR=0x2000, Alt=C2)"
+            }
+          ],
+          "stateRows": [
+            {
+              "k": "Thao tác trên Trail",
+              "v": "Đọc 0x1010 -> *0x1010 = 0x1010 (self-REF), TR = 0x2000"
+            },
+            {
+              "k": "Giải phóng Heap O(1)",
+              "v": "H = B.H = 0x1020 (thu hồi 16 B g('c') tức thì)"
+            },
+            {
+              "k": "So sánh với malloc/free",
+              "v": "0 lời gọi free(), 0 mảnh vỡ bộ nhớ"
+            },
+            {
+              "k": "Nhảy lệnh kế tiếp",
+              "v": "PC = B.NextClause (Nhánh 2)"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Nhánh 2 trust_me: Gỡ Choice Point B & Gán X = 'ok'",
+          "explanation": "Lệnh trust_me tại nhánh cuối gỡ Choice Point B khỏi Local Stack (B = 0x0000, HB hạ về 0x1000). Sau đó, phép gán X = 'ok' ghi 0x9B (CON 'ok') vào 0x1010 nhưng không cần ghi Trail nữa vì không còn Choice Point nào bảo vệ mốc cao hơn 0x1010.",
+          "regs": {
+            "H": "0x1020",
+            "HB": "0x1000",
+            "TR": "0x2000",
+            "E": "0x3000",
+            "B": "0x0000"
+          },
+          "trailCheck": "B == 0x0000 => Không cần Trail",
+          "trailDecision": "SKIPPED",
+          "highlight": [
+            "heap-0x1010"
+          ],
+          "heap": [
+            {
+              "addr": "0x1000",
+              "val": "0x0000000000001009",
+              "tag": "001 STR",
+              "sym": "STR -> 0x1008",
+              "state": "live"
+            },
+            {
+              "addr": "0x1008",
+              "val": "0x0000000200000053",
+              "tag": "FUNCTOR",
+              "sym": "f/2",
+              "state": "live"
+            },
+            {
+              "addr": "0x1010",
+              "val": "0x000000000000009b",
+              "tag": "011 CON",
+              "sym": "X = 'ok'",
+              "state": "bound"
+            },
+            {
+              "addr": "0x1018",
+              "val": "0x0000000000000083",
+              "tag": "011 CON",
+              "sym": "'a'",
+              "state": "live"
+            }
+          ],
+          "trail": [],
+          "local": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV Frame E0 (CE=0x0, CP=ret, Y1=0x1000)"
+            }
+          ],
+          "stateRows": [
+            {
+              "k": "trust_me (Pop CP)",
+              "v": "B = B.prevB = 0x0000 | HB = 0x1000"
+            },
+            {
+              "k": "Word X tại 0x1010",
+              "v": "0x000000000000009b ((0x13 << 3) | 0b011 = CON 'ok')"
+            },
+            {
+              "k": "Trail Stack (TR)",
+              "v": "0x2000 (0 byte tiêu tốn thêm)"
+            },
+            {
+              "k": "Bất biến an toàn",
+              "v": "Mọi nhánh dự phòng đã đóng -> xác định tất định"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "skip_trail",
+      "label": "Biến Y >= HB (Bỏ qua Trail)",
+      "badge": "0x1010 >= 0x1000 => Bỏ qua Trail",
+      "note": "Biến Y được cấp phát sau Choice Point B nên Addr >= HB: WAM bỏ qua ghi Trail vì hạ H = B.H lúc quay lui sẽ xóa sạch vùng nhớ này trong O(1).",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Đẩy Choice Point B sớm tại H = 0x1000 (HB = 0x1000)",
+          "explanation": "Trước khi cấp phát cấu trúc mới trên Heap, lệnh try_me_else đẩy Choice Point B lên Local Stack tại 0x3020 với B.H = 0x1000 và B.TR = 0x2000. Mốc an toàn HB được cố định tại 0x1000, nghĩa là mọi ô nhớ cấp phát từ 0x1000 trở lên đều là biến mới sinh sau B.",
+          "regs": {
+            "H": "0x1000",
+            "HB": "0x1000",
+            "TR": "0x2000",
+            "E": "0x3000",
+            "B": "0x3020"
+          },
+          "trailCheck": "HB = B.H = 0x1000",
+          "trailDecision": "LOCKED",
+          "highlight": [
+            "local-B",
+            "hb-line"
+          ],
+          "heap": [],
+          "trail": [],
+          "local": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV Frame E0 (CE=0x0, CP=ret)"
+            },
+            {
+              "addr": "0x3020",
+              "kind": "CP",
+              "label": "CHOICE POINT B (H=0x1000, TR=0x2000, Alt=C2)"
+            }
+          ],
+          "stateRows": [
+            {
+              "k": "Choice Point B",
+              "v": "0x3020 (B.H = 0x1000, B.TR = 0x2000)"
+            },
+            {
+              "k": "Mốc an toàn HB",
+              "v": "0x1000 (đỉnh Heap ngay lúc tạo B)"
+            },
+            {
+              "k": "Heap hiện tại (H)",
+              "v": "0x1000 (chưa có ô nào phía trên HB)"
+            },
+            {
+              "k": "Trail Stack (TR)",
+              "v": "0x2000 (rỗng)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Cấp phát h(Y) phía trên mốc HB (Y tại 0x1010 >= 0x1000)",
+          "explanation": "Trong nhánh 1, WAM đẩy H từ 0x1000 lên 0x1018 để tạo cấu trúc h(Y) với biến tự do Y nằm tại địa chỉ 0x1010. Vì 0x1010 lớn hơn hoặc bằng HB (0x1000), biến Y này sẽ hoàn toàn biến mất khi H quay về B.H lúc backtrack.",
+          "regs": {
+            "H": "0x1018",
+            "HB": "0x1000",
+            "TR": "0x2000",
+            "E": "0x3000",
+            "B": "0x3020"
+          },
+          "trailCheck": "Addr(Y)=0x1010 >= HB(0x1000)",
+          "trailDecision": "ABOVE_HB",
+          "highlight": [
+            "heap-0x1010"
+          ],
+          "heap": [
+            {
+              "addr": "0x1000",
+              "val": "0x0000000000001009",
+              "tag": "001 STR",
+              "sym": "STR -> 0x1008",
+              "state": "new"
+            },
+            {
+              "addr": "0x1008",
+              "val": "0x0000000100000063",
+              "tag": "FUNCTOR",
+              "sym": "h/1",
+              "state": "new"
+            },
+            {
+              "addr": "0x1010",
+              "val": "0x0000000000001010",
+              "tag": "000 REF",
+              "sym": "Y (Addr >= HB)",
+              "state": "focus"
+            }
+          ],
+          "trail": [],
+          "local": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV Frame E0 (CE=0x0, CP=ret)"
+            },
+            {
+              "addr": "0x3020",
+              "kind": "CP",
+              "label": "CHOICE POINT B (H=0x1000, TR=0x2000, Alt=C2)"
+            }
+          ],
+          "stateRows": [
+            {
+              "k": "Địa chỉ biến Y",
+              "v": "0x1010 (>= HB = 0x1000 => sinh SAU Choice Point B)"
+            },
+            {
+              "k": "Word Y ban đầu",
+              "v": "0x0000000000001010 (UNBOUND)"
+            },
+            {
+              "k": "Con trỏ Heap H",
+              "v": "0x1018 (+24 B cho h(Y))"
+            },
+            {
+              "k": "Trail Stack (TR)",
+              "v": "0x2000 (chưa chạm Trail)"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Gán Y = 'z': Kiểm tra 0x1010 < HB => FALSE (Bỏ qua Trail!)",
+          "explanation": "Phép hợp nhất ghi đè ô 0x1010 thành 0xA3 (CON 'z'), nhưng điều kiện Conditional Trail (0x1010 < 0x1000) trả về FALSE. WAM bỏ qua việc ghi vào Trail Stack, giữ nguyên TR = 0x2000 để tiết kiệm 100% băng thông và dung lượng Trail cho các biến cục bộ ngắn hạn.",
+          "regs": {
+            "H": "0x1018",
+            "HB": "0x1000",
+            "TR": "0x2000",
+            "E": "0x3000",
+            "B": "0x3020"
+          },
+          "trailCheck": "0x1010 < HB (0x1000) => FALSE",
+          "trailDecision": "SKIPPED",
+          "highlight": [
+            "heap-0x1010"
+          ],
+          "heap": [
+            {
+              "addr": "0x1000",
+              "val": "0x0000000000001009",
+              "tag": "001 STR",
+              "sym": "STR -> 0x1008",
+              "state": "new"
+            },
+            {
+              "addr": "0x1008",
+              "val": "0x0000000100000063",
+              "tag": "FUNCTOR",
+              "sym": "h/1",
+              "state": "new"
+            },
+            {
+              "addr": "0x1010",
+              "val": "0x00000000000000a3",
+              "tag": "011 CON",
+              "sym": "Y = 'z' (NO TRAIL!)",
+              "state": "bound"
+            }
+          ],
+          "trail": [],
+          "local": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV Frame E0 (CE=0x0, CP=ret)"
+            },
+            {
+              "addr": "0x3020",
+              "kind": "CP",
+              "label": "CHOICE POINT B (H=0x1000, TR=0x2000, Alt=C2)"
+            }
+          ],
+          "stateRows": [
+            {
+              "k": "Word Y tại 0x1010",
+              "v": "0x00000000000000a3 (CON 'z')"
+            },
+            {
+              "k": "Phép so sánh Trail",
+              "v": "0x1010 < 0x1000 (HB) => FALSE -> BỎ QUA GHI TRAIL"
+            },
+            {
+              "k": "Trail Stack (TR)",
+              "v": "0x2000 (0 byte ghi nhận!)"
+            },
+            {
+              "k": "Lý do an toàn",
+              "v": "Khi fail, H tụt về 0x1000 xóa sổ luôn ô 0x1010"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Thất bại & Backtrack: 0 vòng lặp Trail, Hạ H = 0x1000",
+          "explanation": "Khi nhánh 1 thất bại, vòng lặp giải phóng Trail thấy TR == B.TR (0x2000) nên thực hiện đúng 0 phép ghi reset bộ nhớ. Chỉ với 1 lệnh gán H = B.H = 0x1000, toàn bộ 24 byte của h('z') phía trên HB bị thu hồi tức thì.",
+          "regs": {
+            "H": "0x1000",
+            "HB": "0x1000",
+            "TR": "0x2000",
+            "E": "0x3000",
+            "B": "0x3020"
+          },
+          "trailCheck": "TR == B.TR (0x2000) => 0 vòng lặp",
+          "trailDecision": "UNWOUND",
+          "highlight": [
+            "heap-dead"
+          ],
+          "heap": [
+            {
+              "addr": "0x1000",
+              "val": "0x0000000000001009",
+              "tag": "GARBAGE",
+              "sym": "STR (RECLAIMED O(1))",
+              "state": "dead"
+            },
+            {
+              "addr": "0x1008",
+              "val": "0x0000000100000063",
+              "tag": "GARBAGE",
+              "sym": "h/1 (RECLAIMED O(1))",
+              "state": "dead"
+            },
+            {
+              "addr": "0x1010",
+              "val": "0x00000000000000a3",
+              "tag": "GARBAGE",
+              "sym": "'z' (RECLAIMED O(1))",
+              "state": "dead"
+            }
+          ],
+          "trail": [],
+          "local": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV Frame E0 (CE=0x0, CP=ret)"
+            },
+            {
+              "addr": "0x3020",
+              "kind": "CP",
+              "label": "CHOICE POINT B (H=0x1000, TR=0x2000, Alt=C2)"
+            }
+          ],
+          "stateRows": [
+            {
+              "k": "Số phần tử Trail đọc",
+              "v": "0 (TR = B.TR = 0x2000)"
+            },
+            {
+              "k": "Thu hồi Heap O(1)",
+              "v": "H = 0x1000 (xóa 24 B trong 1 chu kỳ)"
+            },
+            {
+              "k": "Biến Y cũ ở 0x1010",
+              "v": "Không cần reset vì không nhánh nào còn trỏ tới > HB"
+            },
+            {
+              "k": "Chuyển nhánh 2",
+              "v": "PC = B.NextClause"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "Nhánh 2 trust_me: Tái sử dụng ngay địa chỉ 0x1000",
+          "explanation": "Lệnh trust_me loại bỏ Choice Point B (B = 0x0000) và nhánh 2 cấp phát hằng 'done' (0xAB) ngay tại địa chỉ 0x1000 vừa thu hồi. Nhờ cơ chế Conditional Trailing (Addr < HB), phần lớn biến tạm thời trong Prolog không bao giờ chạm tới Trail Stack.",
+          "regs": {
+            "H": "0x1008",
+            "HB": "0x0000",
+            "TR": "0x2000",
+            "E": "0x3000",
+            "B": "0x0000"
+          },
+          "trailCheck": "Tái sử dụng 0x1000, TR vẫn = 0x2000",
+          "trailDecision": "SKIPPED",
+          "highlight": [
+            "heap-0x1000"
+          ],
+          "heap": [
+            {
+              "addr": "0x1000",
+              "val": "0x00000000000000ab",
+              "tag": "011 CON",
+              "sym": "'done' (tái cấp phát)",
+              "state": "new"
+            }
+          ],
+          "trail": [],
+          "local": [
+            {
+              "addr": "0x3000",
+              "kind": "ENV",
+              "label": "ENV Frame E0 (CE=0x0, CP=ret)"
+            }
+          ],
+          "stateRows": [
+            {
+              "k": "Ô Heap 0x1000",
+              "v": "0x00000000000000ab (CON 'done')"
+            },
+            {
+              "k": "Tổng Trail đã dùng",
+              "v": "0 bytes suốt toàn bộ nhánh suy diễn"
+            },
+            {
+              "k": "Con trỏ H / B",
+              "v": "H = 0x1008 | B = 0x0000"
+            },
+            {
+              "k": "Tổng kết bất biến",
+              "v": "Chỉ trail khi Addr < HB giúp Trail nhỏ gọn O(live)"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấp phát f(X, 'a') trên Heap (Biến X tự do tại 0x1010)",
+      "explanation": "WAM tăng con trỏ đỉnh Heap H từ 0x1000 lên 0x1020 để đặt con trỏ STR (tag 001 = 0x1009), tiêu đề f/2, biến X tự tham chiếu chính nó (0x1010, tag 000 = REF) và hằng 'a' (tag 011 = CON). Vì chưa có Choice Point nào nên thanh ghi B = 0x0000 và mốc HB giữ ở đáy 0x1000.",
+      "regs": {
+        "H": "0x1020",
+        "HB": "0x1000",
+        "TR": "0x2000",
+        "E": "0x3000",
+        "B": "0x0000"
+      },
+      "trailCheck": "Chưa gán biến (HB = 0x1000)",
+      "trailDecision": "NONE",
+      "highlight": [
+        "heap-0x1010"
+      ],
+      "heap": [
+        {
+          "addr": "0x1000",
+          "val": "0x0000000000001009",
+          "tag": "001 STR",
+          "sym": "STR -> 0x1008",
+          "state": "live"
+        },
+        {
+          "addr": "0x1008",
+          "val": "0x0000000200000053",
+          "tag": "FUNCTOR",
+          "sym": "f/2",
+          "state": "live"
+        },
+        {
+          "addr": "0x1010",
+          "val": "0x0000000000001010",
+          "tag": "000 REF",
+          "sym": "X (UNBOUND)",
+          "state": "focus"
+        },
+        {
+          "addr": "0x1018",
+          "val": "0x0000000000000083",
+          "tag": "011 CON",
+          "sym": "'a'",
+          "state": "live"
+        }
+      ],
+      "trail": [],
+      "local": [
+        {
+          "addr": "0x3000",
+          "kind": "ENV",
+          "label": "ENV Frame E0 (CE=0x0, CP=ret, Y1=0x1000)"
+        }
+      ],
+      "stateRows": [
+        {
+          "k": "Word X tại 0x1010",
+          "v": "0x0000000000001010 (Payload == Addr => UNBOUND)"
+        },
+        {
+          "k": "Low-bit Tag 64-bit",
+          "v": "000=REF | 001=STR (0x1009) | 011=CON (0x83)"
+        },
+        {
+          "k": "Con trỏ Heap H / HB",
+          "v": "H = 0x1020 | HB = 0x1000 (chưa có Choice Point)"
+        },
+        {
+          "k": "Trail Stack (TR)",
+          "v": "0x2000 (rỗng, 0 byte)"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Đẩy Choice Point B (0x3020) & Khóa mốc HB = 0x1020",
+      "explanation": "Trước khi rẽ vào nhánh 1, lệnh try_me_else đẩy Choice Point B lên Local Stack tại 0x3020, lưu lại bản chụp H = 0x1020 và TR = 0x2000. Mốc an toàn HB lập tức nhảy lên 0x1020 để bảo vệ toàn bộ ô nhớ Heap nằm bên dưới mốc này (trong đó có X tại 0x1010).",
+      "regs": {
+        "H": "0x1020",
+        "HB": "0x1020",
+        "TR": "0x2000",
+        "E": "0x3000",
+        "B": "0x3020"
+      },
+      "trailCheck": "HB cập nhật = B.H = 0x1020",
+      "trailDecision": "LOCKED",
+      "highlight": [
+        "local-B",
+        "hb-line"
+      ],
+      "heap": [
+        {
+          "addr": "0x1000",
+          "val": "0x0000000000001009",
+          "tag": "001 STR",
+          "sym": "STR -> 0x1008",
+          "state": "live"
+        },
+        {
+          "addr": "0x1008",
+          "val": "0x0000000200000053",
+          "tag": "FUNCTOR",
+          "sym": "f/2",
+          "state": "live"
+        },
+        {
+          "addr": "0x1010",
+          "val": "0x0000000000001010",
+          "tag": "000 REF",
+          "sym": "X (Addr < HB)",
+          "state": "below_hb"
+        },
+        {
+          "addr": "0x1018",
+          "val": "0x0000000000000083",
+          "tag": "011 CON",
+          "sym": "'a'",
+          "state": "live"
+        }
+      ],
+      "trail": [],
+      "local": [
+        {
+          "addr": "0x3000",
+          "kind": "ENV",
+          "label": "ENV Frame E0 (CE=0x0, CP=ret, Y1=0x1000)"
+        },
+        {
+          "addr": "0x3020",
+          "kind": "CP",
+          "label": "CHOICE POINT B (H=0x1020, TR=0x2000, Alt=C2)"
+        }
+      ],
+      "stateRows": [
+        {
+          "k": "Choice Point B",
+          "v": "0x3020 (Lưu B.H=0x1020, B.TR=0x2000, prevB=0x0)"
+        },
+        {
+          "k": "Vị trí biến X vs HB",
+          "v": "0x1010 < 0x1020 (Nằm TRƯỚC Choice Point B)"
+        },
+        {
+          "k": "Ngăn xếp Trail (TR)",
+          "v": "0x2000 (chưa có phép gán nào sau B)"
+        },
+        {
+          "k": "Ý nghĩa mốc HB",
+          "v": "Mọi ô Addr < HB bị ghi đè đều PHẢI ghi vào Trail"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Gán X = g('c'): Kiểm tra 0x1010 < HB => Ghi Trail",
+      "explanation": "Nhánh 1 cấp phát g('c') từ 0x1020..0x1028 (H = 0x1030) rồi ghi đè ô X tại 0x1010 thành con trỏ STR 0x1021 trỏ tới g/1. Vì địa chỉ 0x1010 nhỏ hơn HB (0x1020), WAM bắt buộc đẩy địa chỉ 0x1010 lên Trail tại 0x2000 và tăng TR lên 0x2008.",
+      "regs": {
+        "H": "0x1030",
+        "HB": "0x1020",
+        "TR": "0x2008",
+        "E": "0x3000",
+        "B": "0x3020"
+      },
+      "trailCheck": "0x1010 < HB (0x1020) => TRUE",
+      "trailDecision": "RECORDED",
+      "highlight": [
+        "heap-0x1010",
+        "trail-0x2000"
+      ],
+      "heap": [
+        {
+          "addr": "0x1000",
+          "val": "0x0000000000001009",
+          "tag": "001 STR",
+          "sym": "STR -> 0x1008",
+          "state": "live"
+        },
+        {
+          "addr": "0x1008",
+          "val": "0x0000000200000053",
+          "tag": "FUNCTOR",
+          "sym": "f/2",
+          "state": "live"
+        },
+        {
+          "addr": "0x1010",
+          "val": "0x0000000000001021",
+          "tag": "001 STR",
+          "sym": "X = STR->0x1020",
+          "state": "bound"
+        },
+        {
+          "addr": "0x1018",
+          "val": "0x0000000000000083",
+          "tag": "011 CON",
+          "sym": "'a'",
+          "state": "live"
+        },
+        {
+          "addr": "0x1020",
+          "val": "0x000000010000005b",
+          "tag": "FUNCTOR",
+          "sym": "g/1",
+          "state": "new"
+        },
+        {
+          "addr": "0x1028",
+          "val": "0x0000000000000093",
+          "tag": "011 CON",
+          "sym": "'c'",
+          "state": "new"
+        }
+      ],
+      "trail": [
+        {
+          "addr": "0x2000",
+          "target": "0x1010",
+          "note": "&Heap[X] (bị gán sau B)"
+        }
+      ],
+      "local": [
+        {
+          "addr": "0x3000",
+          "kind": "ENV",
+          "label": "ENV Frame E0 (CE=0x0, CP=ret, Y1=0x1000)"
+        },
+        {
+          "addr": "0x3020",
+          "kind": "CP",
+          "label": "CHOICE POINT B (H=0x1020, TR=0x2000, Alt=C2)"
+        }
+      ],
+      "stateRows": [
+        {
+          "k": "Giá trị mới *(0x1010)",
+          "v": "0x0000000000001021 (0x1020 | 0b001 = STR g/1)"
+        },
+        {
+          "k": "Điều kiện Trail",
+          "v": "0x1010 < 0x1020 (HB) => TRUE, ghi 0x1010 vào Trail"
+        },
+        {
+          "k": "Trail Stack (TR)",
+          "v": "0x2008 (+8 B: Trail[0x2000] = 0x1010)"
+        },
+        {
+          "k": "Heap Bump H",
+          "v": "0x1030 (+16 B cho g/1 và 'c')"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Thất bại & Quay lui O(1): Reset Trail + Hạ H = B.H",
+      "explanation": "Khi mục tiêu sau thất bại ('a' != 'b'), WAM quét ngược Trail từ TR (0x2008) về B.TR (0x2000) để khôi phục *(0x1010) = 0x1010 (biến tự do REF). Đồng thời, máy ảo chỉ cần gán H = B.H = 0x1020 để giải phóng tức thì 16 byte của g('c') mà không cần gọi free() hay GC.",
+      "regs": {
+        "H": "0x1020",
+        "HB": "0x1020",
+        "TR": "0x2000",
+        "E": "0x3000",
+        "B": "0x3020"
+      },
+      "trailCheck": "Unwind TR 0x2008 -> B.TR 0x2000",
+      "trailDecision": "UNWOUND",
+      "highlight": [
+        "heap-0x1010",
+        "heap-dead"
+      ],
+      "heap": [
+        {
+          "addr": "0x1000",
+          "val": "0x0000000000001009",
+          "tag": "001 STR",
+          "sym": "STR -> 0x1008",
+          "state": "live"
+        },
+        {
+          "addr": "0x1008",
+          "val": "0x0000000200000053",
+          "tag": "FUNCTOR",
+          "sym": "f/2",
+          "state": "live"
+        },
+        {
+          "addr": "0x1010",
+          "val": "0x0000000000001010",
+          "tag": "000 REF",
+          "sym": "X (RESET UNBOUND)",
+          "state": "focus"
+        },
+        {
+          "addr": "0x1018",
+          "val": "0x0000000000000083",
+          "tag": "011 CON",
+          "sym": "'a'",
+          "state": "live"
+        },
+        {
+          "addr": "0x1020",
+          "val": "0x000000010000005b",
+          "tag": "GARBAGE",
+          "sym": "g/1 (RECLAIMED O(1))",
+          "state": "dead"
+        },
+        {
+          "addr": "0x1028",
+          "val": "0x0000000000000093",
+          "tag": "GARBAGE",
+          "sym": "'c' (RECLAIMED O(1))",
+          "state": "dead"
+        }
+      ],
+      "trail": [],
+      "local": [
+        {
+          "addr": "0x3000",
+          "kind": "ENV",
+          "label": "ENV Frame E0 (CE=0x0, CP=ret, Y1=0x1000)"
+        },
+        {
+          "addr": "0x3020",
+          "kind": "CP",
+          "label": "CHOICE POINT B (H=0x1020, TR=0x2000, Alt=C2)"
+        }
+      ],
+      "stateRows": [
+        {
+          "k": "Thao tác trên Trail",
+          "v": "Đọc 0x1010 -> *0x1010 = 0x1010 (self-REF), TR = 0x2000"
+        },
+        {
+          "k": "Giải phóng Heap O(1)",
+          "v": "H = B.H = 0x1020 (thu hồi 16 B g('c') tức thì)"
+        },
+        {
+          "k": "So sánh với malloc/free",
+          "v": "0 lời gọi free(), 0 mảnh vỡ bộ nhớ"
+        },
+        {
+          "k": "Nhảy lệnh kế tiếp",
+          "v": "PC = B.NextClause (Nhánh 2)"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "Nhánh 2 trust_me: Gỡ Choice Point B & Gán X = 'ok'",
+      "explanation": "Lệnh trust_me tại nhánh cuối gỡ Choice Point B khỏi Local Stack (B = 0x0000, HB hạ về 0x1000). Sau đó, phép gán X = 'ok' ghi 0x9B (CON 'ok') vào 0x1010 nhưng không cần ghi Trail nữa vì không còn Choice Point nào bảo vệ mốc cao hơn 0x1010.",
+      "regs": {
+        "H": "0x1020",
+        "HB": "0x1000",
+        "TR": "0x2000",
+        "E": "0x3000",
+        "B": "0x0000"
+      },
+      "trailCheck": "B == 0x0000 => Không cần Trail",
+      "trailDecision": "SKIPPED",
+      "highlight": [
+        "heap-0x1010"
+      ],
+      "heap": [
+        {
+          "addr": "0x1000",
+          "val": "0x0000000000001009",
+          "tag": "001 STR",
+          "sym": "STR -> 0x1008",
+          "state": "live"
+        },
+        {
+          "addr": "0x1008",
+          "val": "0x0000000200000053",
+          "tag": "FUNCTOR",
+          "sym": "f/2",
+          "state": "live"
+        },
+        {
+          "addr": "0x1010",
+          "val": "0x000000000000009b",
+          "tag": "011 CON",
+          "sym": "X = 'ok'",
+          "state": "bound"
+        },
+        {
+          "addr": "0x1018",
+          "val": "0x0000000000000083",
+          "tag": "011 CON",
+          "sym": "'a'",
+          "state": "live"
+        }
+      ],
+      "trail": [],
+      "local": [
+        {
+          "addr": "0x3000",
+          "kind": "ENV",
+          "label": "ENV Frame E0 (CE=0x0, CP=ret, Y1=0x1000)"
+        }
+      ],
+      "stateRows": [
+        {
+          "k": "trust_me (Pop CP)",
+          "v": "B = B.prevB = 0x0000 | HB = 0x1000"
+        },
+        {
+          "k": "Word X tại 0x1010",
+          "v": "0x000000000000009b ((0x13 << 3) | 0b011 = CON 'ok')"
+        },
+        {
+          "k": "Trail Stack (TR)",
+          "v": "0x2000 (0 byte tiêu tốn thêm)"
+        },
+        {
+          "k": "Bất biến an toàn",
+          "v": "Mọi nhánh dự phòng đã đóng -> xác định tất định"
+        }
+      ]
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.16)");
+    } else {
+      root.setProperty("--ok", "#1D6340");
+      root.setProperty("--ok-soft", "rgba(29, 99, 64, 0.13)");
+      root.setProperty("--danger", "#A12626");
+      root.setProperty("--danger-soft", "rgba(161, 38, 38, 0.14)");
+      root.setProperty("--blue", "#245885");
+      root.setProperty("--blue-soft", "rgba(36, 88, 133, 0.13)");
+      root.setProperty("--warn", "#9A5B13");
+      root.setProperty("--warn-soft", "rgba(154, 91, 19, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.13)");
+    }
+  });
+  function notifyReady() {
+    if (window.parent && window.parent.postMessage) {
+      window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+    }
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var SVG_NS = document.getElementById("diagram").namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) el.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function addMarkers(svg) {
+    var defs = svgEl("defs", {});
+    function mk(id, color) {
+      var m = svgEl("marker", { id: id, viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "5.5", markerHeight: "5.5", orient: "auto-start-reverse" });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mk("arr-accent", "var(--accent)"));
+    defs.appendChild(mk("arr-ok", "var(--ok)"));
+    defs.appendChild(mk("arr-danger", "var(--danger)"));
+    svg.appendChild(defs);
+  }
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addMarkers(svg);
+
+    // Top 64-bit Tagged Word Anatomy strip
+    var focusCell = null;
+    for (var i = 0; i < st.heap.length; i++) {
+      if (st.heap[i].addr === "0x1010") { focusCell = st.heap[i]; break; }
+    }
+    var wordVal = focusCell ? focusCell.val : "0x0000000000000000";
+    var tagStr = focusCell ? focusCell.tag : "NONE";
+
+    svg.appendChild(svgEl("text", { x: 10, y: 20, fill: "var(--muted)", "font-size": 9.8, "font-weight": 700, class: "svg-sans" }, "Ô NHỚ WAM 64-BIT (ĐỊA CHỈ CĂN CHỈNH 8-BYTE | LOW-BIT TAGGING)"));
+    svg.appendChild(svgEl("rect", { x: 10, y: 26, width: 400, height: 36, rx: 6, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.2 }));
+    svg.appendChild(svgEl("text", { x: 20, y: 40, fill: "var(--muted)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "bits [63..3] Payload (Aligned Ptr / Atom ID)"));
+    svg.appendChild(svgEl("text", { x: 20, y: 55, fill: "var(--text)", "font-size": 10.5, "font-weight": 700, class: "svg-mono" }, wordVal));
+
+    svg.appendChild(svgEl("rect", { x: 416, y: 26, width: 134, height: 36, rx: 6, fill: "var(--accent-soft)", stroke: "var(--accent)", "stroke-width": 1.5 }));
+    svg.appendChild(svgEl("text", { x: 483, y: 40, "text-anchor": "middle", fill: "var(--accent)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "bits [2..0] Tag"));
+    svg.appendChild(svgEl("text", { x: 483, y: 55, "text-anchor": "middle", fill: "var(--accent)", "font-size": 10.5, "font-weight": 700, class: "svg-mono" }, tagStr));
+
+    // Three WAM Memory Regions
+    // 1. HEAP (x:10..248, y:72..322)
+    svg.appendChild(svgEl("rect", { x: 10, y: 72, width: 238, height: 250, rx: 8, fill: "var(--surface)", stroke: "var(--blue)", "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("text", { x: 20, y: 89, fill: "var(--blue)", "font-size": 9.8, "font-weight": 700, class: "svg-sans" }, "HEAP / GLOBAL (0x1000+)"));
+    svg.appendChild(svgEl("text", { x: 238, y: 89, "text-anchor": "end", fill: "var(--text)", "font-size": 9.2, "font-weight": 700, class: "svg-mono" }, "H=" + st.regs.H));
+
+    if (!st.heap.length) {
+      svg.appendChild(svgEl("text", { x: 129, y: 196, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.8, class: "svg-mono" }, "(Heap rỗng dưới HB = 0x1000)"));
+    } else {
+      var hbInt = parseInt(st.regs.HB, 16);
+      var hbDrawn = false;
+      st.heap.forEach(function (cell, idx) {
+        var y = 98 + idx * 36;
+        var addrInt = parseInt(cell.addr, 16);
+        if (hbInt > 0x1000 && !hbDrawn && addrInt >= hbInt) {
+          hbDrawn = true;
+          svg.appendChild(svgEl("line", { x1: 14, y1: y - 3, x2: 244, y2: y - 3, stroke: "var(--danger)", "stroke-width": 1.6, "stroke-dasharray": "4 2" }));
+          svg.appendChild(svgEl("text", { x: 240, y: y - 5, "text-anchor": "end", fill: "var(--danger)", "font-size": 8.4, "font-weight": 700, class: "svg-mono" }, "HB=" + st.regs.HB));
+        }
+        var isDead = cell.state === "dead";
+        var isFocus = cell.state === "focus" || cell.state === "bound";
+        var isBelow = cell.state === "below_hb";
+        var stroke = isDead ? "var(--danger)" : (isFocus ? "var(--accent)" : (isBelow ? "var(--warn)" : "var(--border)"));
+        var fill = isDead ? "var(--danger-soft)" : (isFocus ? "var(--accent-soft)" : (isBelow ? "var(--warn-soft)" : "var(--card)"));
+        svg.appendChild(svgEl("rect", { x: 18, y: y, width: 222, height: 26, rx: 5, fill: fill, stroke: stroke, "stroke-width": isFocus || isDead ? 1.6 : 1, "stroke-dasharray": isDead ? "3 2" : "none" }));
+        svg.appendChild(svgEl("text", { x: 24, y: y + 11, fill: isDead ? "var(--danger)" : "var(--muted)", "font-size": 8.5, "font-weight": 700, class: "svg-mono" }, cell.addr + " [" + cell.tag + "]"));
+        svg.appendChild(svgEl("text", { x: 24, y: y + 22, fill: isDead ? "var(--danger)" : "var(--text)", "font-size": 9, "font-weight": 700, class: "svg-mono" }, cell.sym));
+      });
+    }
+
+    // 2. TRAIL STACK (x:256..396, y:72..322)
+    var dec = st.trailDecision;
+    var trStroke = dec === "RECORDED" ? "var(--accent)" : (dec === "SKIPPED" ? "var(--ok)" : "var(--border)");
+    svg.appendChild(svgEl("rect", { x: 256, y: 72, width: 140, height: 250, rx: 8, fill: "var(--surface)", stroke: trStroke, "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("text", { x: 266, y: 89, fill: "var(--accent)", "font-size": 9.8, "font-weight": 700, class: "svg-sans" }, "TRAIL (0x2000+)"));
+    svg.appendChild(svgEl("text", { x: 388, y: 89, "text-anchor": "end", fill: "var(--text)", "font-size": 9, "font-weight": 700, class: "svg-mono" }, "TR=" + st.regs.TR));
+
+    var badgeFill = dec === "RECORDED" ? "var(--accent-soft)" : (dec === "SKIPPED" ? "var(--ok-soft)" : "var(--card)");
+    var badgeCol = dec === "RECORDED" ? "var(--accent)" : (dec === "SKIPPED" ? "var(--ok)" : "var(--muted)");
+    svg.appendChild(svgEl("rect", { x: 264, y: 98, width: 124, height: 34, rx: 6, fill: badgeFill, stroke: badgeCol, "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("text", { x: 326, y: 112, "text-anchor": "middle", fill: badgeCol, "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "Addr < HB ?"));
+    svg.appendChild(svgEl("text", { x: 326, y: 126, "text-anchor": "middle", fill: badgeCol, "font-size": 9, "font-weight": 700, class: "svg-mono" }, dec));
+
+    if (!st.trail.length) {
+      svg.appendChild(svgEl("text", { x: 326, y: 204, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.2, class: "svg-mono" }, "(Trail rỗng: 0 B)"));
+    } else {
+      st.trail.forEach(function (t, idx) {
+        var ty = 146 + idx * 42;
+        svg.appendChild(svgEl("rect", { x: 264, y: ty, width: 124, height: 36, rx: 5, fill: "var(--accent-soft)", stroke: "var(--accent)", "stroke-width": 1.6 }));
+        svg.appendChild(svgEl("text", { x: 270, y: ty + 14, fill: "var(--accent)", "font-size": 9, "font-weight": 700, class: "svg-mono" }, t.addr + ": " + t.target));
+        svg.appendChild(svgEl("text", { x: 270, y: ty + 28, fill: "var(--text)", "font-size": 8.4, class: "svg-mono" }, t.note));
+        svg.appendChild(svgEl("line", { x1: 240, y1: 183, x2: 261, y2: ty + 18, stroke: "var(--accent)", "stroke-width": 1.7, "marker-end": "url(#arr-accent)" }));
+      });
+    }
+
+    // 3. LOCAL STACK (x:404..550, y:72..322)
+    svg.appendChild(svgEl("rect", { x: 404, y: 72, width: 146, height: 250, rx: 8, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("text", { x: 412, y: 89, fill: "var(--text)", "font-size": 9.5, "font-weight": 700, class: "svg-sans" }, "LOCAL (0x3000+)"));
+    svg.appendChild(svgEl("text", { x: 542, y: 89, "text-anchor": "end", fill: "var(--muted)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "B=" + st.regs.B));
+
+    st.local.forEach(function (fr, idx) {
+      var fy = 102 + idx * 72;
+      var isCp = fr.kind === "CP";
+      var stroke = isCp ? "var(--danger)" : "var(--blue)";
+      var fill = isCp ? "var(--danger-soft)" : "var(--blue-soft)";
+      var parts = fr.label.split(" (");
+      var line1 = parts[0] || fr.label;
+      var line2 = parts[1] ? parts[1].replace(/\)$/, "") : "";
+      svg.appendChild(svgEl("rect", { x: 412, y: fy, width: 130, height: 60, rx: 6, fill: fill, stroke: stroke, "stroke-width": 1.5 }));
+      svg.appendChild(svgEl("text", { x: 418, y: fy + 15, fill: stroke, "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, fr.addr + " [" + fr.kind + "]"));
+      svg.appendChild(svgEl("text", { x: 418, y: fy + 31, fill: "var(--text)", "font-size": 8.2, "font-weight": 700, class: "svg-mono" }, line1.slice(0, 21)));
+      svg.appendChild(svgEl("text", { x: 418, y: fy + 46, fill: "var(--muted)", "font-size": 7.6, class: "svg-mono" }, line2.slice(0, 23)));
+    });
+
+    // Bottom Register File & Check Banner
+    svg.appendChild(svgEl("rect", { x: 10, y: 332, width: 540, height: 68, rx: 8, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.2 }));
+    var regNames = ["H", "HB", "TR", "E", "B"];
+    regNames.forEach(function (rk, idx) {
+      var rx = 18 + idx * 105;
+      svg.appendChild(svgEl("rect", { x: rx, y: 340, width: 98, height: 28, rx: 5, fill: "var(--card)", stroke: "var(--border)", "stroke-width": 1 }));
+      svg.appendChild(svgEl("text", { x: rx + 6, y: 358, fill: "var(--muted)", "font-size": 9, "font-weight": 700, class: "svg-mono" }, rk + ":"));
+      svg.appendChild(svgEl("text", { x: rx + 92, y: 358, "text-anchor": "end", fill: "var(--text)", "font-size": 9.4, "font-weight": 700, class: "svg-mono" }, st.regs[rk]));
+    });
+    svg.appendChild(svgEl("text", { x: 20, y: 388, fill: badgeCol, "font-size": 10, "font-weight": 700, class: "svg-mono" }, "Kiểm tra Conditional Trail: " + st.trailCheck));
+  }
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = mode.steps;
+    var st = steps[state.stepIdx];
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note").textContent = mode.note;
+    document.getElementById("step-heading").textContent = "Bước " + st.step + ": " + st.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        state.stepIdx = 0;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    st.stateRows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    var steps = LAB_DATA.modes[state.modeIdx].steps;
+    if (state.stepIdx < steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+
+</script>
+</body>
+</html>

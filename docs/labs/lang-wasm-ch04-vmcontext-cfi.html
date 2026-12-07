@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bố cục VMContext & Bảo vệ CFI 4 Bước cho call_indirect</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.controls-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.step-badge {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 10px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+  .state-table th, .state-table td { padding: 6px 8px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">WEBASSEMBLY INTERNALS · INTERACTIVE LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 330" role="img" aria-label="Sơ đồ minh họa kỹ thuật WebAssembly"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Địa chỉ</th><th>Ký hiệu / Vai trò</th><th>Giá trị / Trạng thái</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Bố cục VMContext & Bảo vệ CFI 4 Bước cho call_indirect",
+  "subtitle": "Giải phẫu từng byte struct VMContext/TableElem, kiểm tra type_id chuẩn hóa và hoán đổi con trỏ ngữ cảnh khi gọi gián tiếp.",
+  "modes": [
+    {
+      "id": "valid_cross",
+      "label": "Hợp lệ Xuyên Instance (index = 1)",
+      "note": "Khe TableElem[1] khớp type_id=0x0001 và trỏ sang Instance B: runtime kiểm tra đủ 4 bước CFI rồi đổi rdi sang vmctx của B."
+    },
+    {
+      "id": "cfi_mismatch",
+      "label": "Trap Sai Chữ Ký CFI (index = 2)",
+      "note": "Khe TableElem[2] nằm trong biên (2 < 4) nhưng mang type_id=0x0007 khác 0x0001: bước 3 chặn đứng ngay trước khi nạp vmctx hay call."
+    },
+    {
+      "id": "call_ref_wasm3",
+      "label": "Wasm 3.0 call_ref (Non-null Typed Ref)",
+      "note": "Với (ref $sig), chữ ký hàm và tính non-null đã được chứng minh tĩnh lúc biên dịch: bỏ qua kiểm tra bảng & type_id khi chạy."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1 CFI: Đọc VMContext và Kiểm tra Biên table0_len",
+      "explanation": "Mọi hàm Wasm đều nhận con trỏ VMContext của instance hiện tại qua thanh ghi ghim rdi. Khi gặp call_indirect, mã máy đọc table0_len tại [rdi + 0x18] để kiểm tra index < table0_len.",
+      "byMode": {
+        "valid_cross": {
+          "title": "Bước 1/4 CFI: Kiểm tra index (1) < table0_len (4)",
+          "explanation": "Caller thuộc Instance A (rdi = 0x0000_7f90_0002_0000) muốn gọi call_indirect (type 0x0001) tại index = 1. CPU đọc [rdi + 0x18] = 4 và xác nhận 1 < 4 hợp lệ vì Table không dùng Guard Page.",
+          "active": "step1_bounds",
+          "status": "OK",
+          "statusLabel": "BƯỚC 1/4: 1 < 4 (TRONG BIÊN TABLE)",
+          "rdiHex": "0x0000_7f90_0002_0000",
+          "raxHex": "0x0000_0000_0000_0001",
+          "targetSlot": 1,
+          "expectedType": "0x0001",
+          "actualType": "—",
+          "table": [
+            [
+              "VMContext +0x00",
+              "memory0_base",
+              "0x0000_7f80_0000_0000"
+            ],
+            [
+              "VMContext +0x08",
+              "memory0_len",
+              "0x0000_0000_0004_0000"
+            ],
+            [
+              "VMContext +0x10",
+              "table0_base",
+              "0x0000_7f90_0010_0000"
+            ],
+            [
+              "VMContext +0x18",
+              "table0_len",
+              "4 (Kiểm tra: 1 < 4 -> PASS)"
+            ],
+            [
+              "VMContext +0x28",
+              "fuel_remaining",
+              "10,000 (0x2710)"
+            ]
+          ]
+        },
+        "cfi_mismatch": {
+          "title": "Bước 1/4 CFI: Kiểm tra index (2) < table0_len (4)",
+          "explanation": "Caller tại Instance A truyền index = 2 với chữ ký kỳ vọng type_id = 0x0001 ((i32, i32) -> i32). Phép kiểm tra biên [rdi + 0x18] xác nhận 2 < 4 hợp lệ nên luồng tiếp tục đọc TableElem[2].",
+          "active": "step1_bounds",
+          "status": "OK",
+          "statusLabel": "BƯỚC 1/4: 2 < 4 (BIÊN HỢP LỆ)",
+          "rdiHex": "0x0000_7f90_0002_0000",
+          "raxHex": "0x0000_0000_0000_0002",
+          "targetSlot": 2,
+          "expectedType": "0x0001",
+          "actualType": "—",
+          "table": [
+            [
+              "VMContext +0x10",
+              "table0_base",
+              "0x0000_7f90_0010_0000"
+            ],
+            [
+              "VMContext +0x18",
+              "table0_len",
+              "4 (Kiểm tra: 2 < 4 -> PASS)"
+            ],
+            [
+              "Chữ ký kỳ vọng",
+              "canonical_type_id($sig)",
+              "0x0001 ((i32, i32) -> i32)"
+            ],
+            [
+              "Tại sao không Trap?",
+              "Mới chỉ kiểm tra kích thước mảng",
+              "Chưa kiểm tra kiểu chữ ký tại khe 2"
+            ]
+          ]
+        },
+        "call_ref_wasm3": {
+          "title": "Wasm 3.0 call_ref: Bỏ Qua Kiểm Tra Bảng Lúc Chạy",
+          "explanation": "Thay vì cầm chỉ số nguyên i32 và tra mảng table0, hàm gọi giữ sẵn một tham chiếu non-null có kiểu tĩnh (ref $sig). Vì kiểu đã khóa chặt ngay từ pha Single-Pass Validation, bước kiểm tra table0_len bị loại bỏ hoàn toàn.",
+          "active": "callref_skip",
+          "status": "OK",
+          "statusLabel": "WASM 3.0: ĐÃ XÁC THỰC TĨNH (0 BOUNDS CHECK)",
+          "rdiHex": "0x0000_7f90_0002_0000",
+          "raxHex": "0x0000_5555_5600_2480",
+          "targetSlot": 1,
+          "expectedType": "0x0001 (static)",
+          "actualType": "0x0001 (proven)",
+          "table": [
+            [
+              "Lệnh Wasm 3.0",
+              "call_ref $sig",
+              "Nhận (ref $sig) trên Operand Stack"
+            ],
+            [
+              "table0_len check",
+              "Bị loại bỏ hoàn toàn",
+              "Không truy cập [rdi + 0x18]"
+            ],
+            [
+              "Tính non-null",
+              "(ref $sig) không thể null",
+              "Không cần nhánh rẽ kiểm tra null"
+            ],
+            [
+              "Đích thực thi",
+              "FuncRef của Instance B",
+              "0x0000_5555_5600_2480"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Bước 2 CFI: Định vị và Tải Khe TableElem (24 byte/khe)",
+      "explanation": "Runtime đọc table0_base từ [rdi + 0x10] rồi tính địa chỉ khe đích theo công thức table0_base + index * 24. Mỗi khe TableElem gói chặt ba trường: func_ptr (+0x00), type_id (+0x08) và vmctx (+0x10).",
+      "byMode": {
+        "valid_cross": {
+          "title": "Bước 2/4 CFI: Đọc TableElem[1] tại 0x0000_7f90_0010_0018",
+          "explanation": "CPU tính 0x0000_7f90_0010_0000 + 1 * 0x18 = 0x0000_7f90_0010_0018 (tăng đúng 24 byte). Ba trường được nạp ra gồm func_ptr = 0x5555_5600_2480, type_id = 0x0001 và vmctx = 0x0000_7f90_0003_4000.",
+          "active": "step2_load",
+          "status": "OK",
+          "statusLabel": "BƯỚC 2/4: TẢI TABLEELEM[1] (24 B)",
+          "rdiHex": "0x0000_7f90_0002_0000",
+          "raxHex": "0x0000_7f90_0010_0018",
+          "targetSlot": 1,
+          "expectedType": "0x0001",
+          "actualType": "0x0001",
+          "table": [
+            [
+              "Địa chỉ khe [1]",
+              "table0_base + 1 × 24 (0x18)",
+              "0x0000_7f90_0010_0018"
+            ],
+            [
+              "+0x00 func_ptr",
+              "Địa chỉ mã máy đích",
+              "0x0000_5555_5600_2480"
+            ],
+            [
+              "+0x08 type_id",
+              "Canonical signature ID",
+              "0x0001 ((i32, i32) -> i32)"
+            ],
+            [
+              "+0x10 vmctx",
+              "Context của Instance B",
+              "0x0000_7f90_0003_4000"
+            ]
+          ]
+        },
+        "cfi_mismatch": {
+          "title": "Bước 2/4 CFI: Đọc TableElem[2] tại 0x0000_7f90_0010_0030",
+          "explanation": "CPU tính 0x0000_7f90_0010_0000 + 2 * 0x18 = 0x0000_7f90_0010_0030 và đọc khe TableElem[2]. Khe này chứa con trỏ tới một hàm hợp lệ của Instance A nhưng mang type_id = 0x0007 ((i64) -> f64).",
+          "active": "step2_load",
+          "status": "WARN",
+          "statusLabel": "BƯỚC 2/4: TẢI TABLEELEM[2] (type_id=0x0007)",
+          "rdiHex": "0x0000_7f90_0002_0000",
+          "raxHex": "0x0000_7f90_0010_0030",
+          "targetSlot": 2,
+          "expectedType": "0x0001",
+          "actualType": "0x0007",
+          "table": [
+            [
+              "Địa chỉ khe [2]",
+              "table0_base + 2 × 24 (0x30)",
+              "0x0000_7f90_0010_0030"
+            ],
+            [
+              "+0x00 func_ptr",
+              "Hàm khác chữ ký",
+              "0x0000_5555_5600_3910"
+            ],
+            [
+              "+0x08 type_id",
+              "Canonical signature ID",
+              "0x0007 ((i64) -> f64)"
+            ],
+            [
+              "+0x10 vmctx",
+              "Instance A",
+              "0x0000_7f90_0002_0000"
+            ]
+          ]
+        },
+        "call_ref_wasm3": {
+          "title": "call_ref: Giải Tham Chiếu Trực Tiếp FuncRef Tuple",
+          "explanation": "Thay vì nhân index * 24 trên table0, mã máy đọc thẳng hai trường (func_ptr, vmctx) từ con trỏ funcref trên thanh ghi. Nhờ không qua chỉ số bảng, dữ liệu ít bị miss cache L1 hơn hẳn.",
+          "active": "callref_load",
+          "status": "OK",
+          "statusLabel": "TRUY XUẤT TRỰC TIẾP (FUNC_PTR, VMCTX)",
+          "rdiHex": "0x0000_7f90_0002_0000",
+          "raxHex": "0x0000_5555_5600_2480",
+          "targetSlot": 1,
+          "expectedType": "0x0001 (static)",
+          "actualType": "0x0001 (static)",
+          "table": [
+            [
+              "Toán hạng Stack",
+              "(ref $sig) handle",
+              "Trỏ thẳng cặp đích"
+            ],
+            [
+              "func_ptr",
+              "Đọc 1 lần tại offset cố định",
+              "0x0000_5555_5600_2480"
+            ],
+            [
+              "vmctx đích",
+              "Instance B",
+              "0x0000_7f90_0003_4000"
+            ],
+            [
+              "Kiểm tra type_id",
+              "Không có lúc chạy",
+              "Đã chứng minh ở pha biên dịch"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Bước 3 CFI: So sánh elem.type_id == canonical_type_id($sig)",
+      "explanation": "Đây là chốt chặn Control-Flow Integrity (CFI) cốt lõi: runtime đối chiếu elem.type_id với mã chữ ký chuẩn hóa của lệnh gọi. Nếu sai khác hoặc func_ptr == 0, CPU phải trap ngay lập tức.",
+      "byMode": {
+        "valid_cross": {
+          "title": "Bước 3/4 CFI: Khớp 0x0001 == 0x0001 & func_ptr != 0",
+          "explanation": "Lệnh so sánh xác nhận elem.type_id (0x0001) trùng khớp tuyệt đối với canonical_type_id($sig) và func_ptr khác 0. Hàng rào CFI mở cửa cho bước hoán đổi ngữ cảnh sang Instance B.",
+          "active": "step3_cfi",
+          "status": "OK",
+          "statusLabel": "BƯỚC 3/4 CFI: TYPE_ID KHỚP (PASS)",
+          "rdiHex": "0x0000_7f90_0002_0000",
+          "raxHex": "0x0000_5555_5600_2480",
+          "targetSlot": 1,
+          "expectedType": "0x0001",
+          "actualType": "0x0001",
+          "table": [
+            [
+              "So sánh type_id",
+              "elem.type_id == 0x0001",
+              "0x0001 == 0x0001 -> KHỚP"
+            ],
+            [
+              "Kiểm tra null",
+              "elem.func_ptr != 0",
+              "0x5555_5600_2480 != 0 -> KHỚP"
+            ],
+            [
+              "Lý do an toàn",
+              "Linear Memory không chứa Table",
+              "Guest không thể sửa type_id"
+            ],
+            [
+              "Bước tiếp theo",
+              "Hoán đổi rdi sang vmctx đích",
+              "0x0000_7f90_0003_4000"
+            ]
+          ]
+        },
+        "cfi_mismatch": {
+          "title": "Bước 3/4 CFI: Chặn Đứng Lệch Chữ Ký (0x0007 != 0x0001)",
+          "explanation": "Phép so sánh phát hiện elem.type_id (0x0007) không khớp với kỳ vọng 0x0001 của lệnh gọi. Mã máy lập tức rẽ sang nhánh lỗi trap indirect call type mismatch trước khi động tới thanh ghi rdi hay lệnh call.",
+          "active": "step3_cfi_fail",
+          "status": "ERR",
+          "statusLabel": "BƯỚC 3/4 CFI: MISMATCH (0x0007 != 0x0001)",
+          "rdiHex": "0x0000_7f90_0002_0000",
+          "raxHex": "0x0000_5555_5600_3910",
+          "targetSlot": 2,
+          "expectedType": "0x0001",
+          "actualType": "0x0007",
+          "table": [
+            [
+              "Kỳ vọng ($sig)",
+              "caller type_id",
+              "0x0001 ((i32, i32) -> i32)"
+            ],
+            [
+              "Thực tế (khe [2])",
+              "elem.type_id",
+              "0x0007 ((i64) -> f64)"
+            ],
+            [
+              "Kết quả CFI",
+              "cmp eax, 1 + jne trap",
+              "Rẽ ngay vào nhánh Trap!"
+            ],
+            [
+              "Lỗi JOP bị chặn",
+              "Gọi nhầm hàm khác ABI",
+              "Không thể làm lệch thanh ghi/stack"
+            ]
+          ]
+        },
+        "call_ref_wasm3": {
+          "title": "call_ref: Bỏ Qua Nhánh So Sánh type_id Tại Runtime",
+          "explanation": "Vì trình xác thực Wasm 3.0 đảm bảo giá trị trên ngăn xếp chỉ có thể sinh ra từ hàm đúng chữ ký $sig, không cần câu lệnh cmp type_id lúc chạy. Tính chất CFI vẫn đạt 100% nhờ hệ thống kiểu tĩnh.",
+          "active": "callref_skip",
+          "status": "OK",
+          "statusLabel": "CFI ĐẢM BẢO TĨNH · 0 LỆNH CMP",
+          "rdiHex": "0x0000_7f90_0002_0000",
+          "raxHex": "0x0000_5555_5600_2480",
+          "targetSlot": 1,
+          "expectedType": "0x0001 (static)",
+          "actualType": "0x0001 (static)",
+          "table": [
+            [
+              "Kiểm tra type_id",
+              "Đã chứng minh tĩnh",
+              "0 lệnh cmp lúc chạy"
+            ],
+            [
+              "Khả năng giả mạo",
+              "Ref không thể ép từ i32/memory",
+              "An toàn tuyệt đối khỏi tràn buffer"
+            ],
+            [
+              "Khác biệt call_indirect",
+              "Đọc bảng 24B + 2 lần kiểm tra",
+              "call_ref chỉ 1 lần nạp con trỏ"
+            ],
+            [
+              "Ngữ cảnh đích",
+              "Cần đổi sang Instance B",
+              "0x0000_7f90_0003_4000"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Bước 4 CFI: Nạp elem.vmctx vào Thanh Ghi Ngữ Cảnh",
+      "explanation": "Trước khi nhảy vào mã máy hàm đích, runtime lưu vmctx cũ trên stack rồi nạp elem.vmctx mới vào thanh ghi VMContext. Nhờ đó một bản mã máy dùng chung có thể phục vụ hàng nghìn instance tách biệt.",
+      "byMode": {
+        "valid_cross": {
+          "title": "Bước 4/4 CFI: Đổi rdi = 0x0000_7f90_0003_4000 (Instance B)",
+          "explanation": "Runtime cất vmctx của Instance A lên Native Call Stack và ghi elem.vmctx (0x0000_7f90_0003_4000) vào thanh ghi rdi. Khi hàm của Instance B chạy, mọi truy cập bộ nhớ hay global đều đi vào vùng cách ly riêng của B.",
+          "active": "step4_vmctx_swap",
+          "status": "OK",
+          "statusLabel": "BƯỚC 4/4: HOÁN ĐỔI RDI → INSTANCE B",
+          "rdiHex": "0x0000_7f90_0003_4000",
+          "raxHex": "0x0000_5555_5600_2480",
+          "targetSlot": 1,
+          "expectedType": "0x0001",
+          "actualType": "0x0001",
+          "table": [
+            [
+              "rdi cũ (đã lưu)",
+              "VMContext Instance A",
+              "0x0000_7f90_0002_0000"
+            ],
+            [
+              "rdi mới (đã nạp)",
+              "VMContext Instance B",
+              "0x0000_7f90_0003_4000"
+            ],
+            [
+              "memory0_base của B",
+              "Cô lập hoàn toàn khỏi A",
+              "0x0000_7f82_0000_0000"
+            ],
+            [
+              "fuel_remaining của B",
+              "[rdi + 0x28]",
+              "Kiểm soát hạn mức riêng của B"
+            ]
+          ]
+        },
+        "cfi_mismatch": {
+          "title": "Hủy Bước 4: Giữ Nguyên Context & Dừng Trước Lệnh Call",
+          "explanation": "Vì bước 3 đã thất bại, thanh ghi rdi vẫn giữ nguyên VMContext của Instance A và lệnh call không bao giờ được phát ra. Nhánh trap báo lỗi trực tiếp về Host.",
+          "active": "step4_trap",
+          "status": "ERR",
+          "statusLabel": "TRAP: INDIRECT CALL TYPE MISMATCH",
+          "rdiHex": "0x0000_7f90_0002_0000",
+          "raxHex": "TRAP",
+          "targetSlot": 2,
+          "expectedType": "0x0001",
+          "actualType": "0x0007",
+          "table": [
+            [
+              "Hoán đổi vmctx",
+              "Đã hủy bỏ",
+              "rdi giữ nguyên Instance A"
+            ],
+            [
+              "Lệnh call",
+              "Không thực thi",
+              "Tránh nhảy vào địa chỉ 0x5555_5600_3910"
+            ],
+            [
+              "Thông điệp Trap",
+              "wasm trap: indirect call type mismatch",
+              "Thu hồi instance an toàn"
+            ],
+            [
+              "Tính chất bảo mật",
+              "Fine-grained CFI",
+              "Chỉ gọi đúng hàm khớp kiểu chính xác"
+            ]
+          ]
+        },
+        "call_ref_wasm3": {
+          "title": "Hoán Đổi rdi Sang VMContext của Hàm Đích",
+          "explanation": "Giống bước 4 của call_indirect, runtime vẫn phải nạp vmctx từ funcref vào rdi để hàm đích thuộc Instance B dùng đúng Linear Memory và globals của nó. Phần tiết kiệm được nằm trọn ở khâu loại bỏ tra bảng.",
+          "active": "step4_vmctx_swap",
+          "status": "OK",
+          "statusLabel": "NẠP RDI → INSTANCE B (KHÔNG QUA TABLE)",
+          "rdiHex": "0x0000_7f90_0003_4000",
+          "raxHex": "0x0000_5555_5600_2480",
+          "targetSlot": 1,
+          "expectedType": "0x0001 (static)",
+          "actualType": "0x0001 (static)",
+          "table": [
+            [
+              "rdi mới",
+              "VMContext Instance B",
+              "0x0000_7f90_0003_4000"
+            ],
+            [
+              "Lệnh phát sinh",
+              "mov rdi, [ref+8]; call [ref]",
+              "Gọn nhẹ như C++ devirtualized"
+            ],
+            [
+              "Cách ly sandbox",
+              "Giữ nguyên 100%",
+              "Vẫn tách rạch ròi A và B"
+            ],
+            [
+              "Tail Call 3.0",
+              "return_call_ref",
+              "Còn tái dùng được cả Stack Frame"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Thực thi Hàm Đích & Bảo Toàn Native Call Stack",
+      "explanation": "CPU nhảy tới elem.func_ptr trong vùng mã chỉ đọc R-X, giữ nguyên return address trên Native Call Stack bất khả xâm phạm. Khi kết thúc, caller khôi phục VMContext gốc.",
+      "byMode": {
+        "valid_cross": {
+          "title": "Hoàn tất: call 0x5555_5600_2480 Trong Sandbox Đích",
+          "explanation": "CPU thực thi hàm của Instance B với rdi = 0x7f90_0003_4000 và trả kết quả i32 về Instance A. Địa chỉ trả về nằm trên Native Call Stack nên mọi lỗi ghi tràn bên trong Linear Memory đều không thể chạm tới nó.",
+          "active": "step5_done",
+          "status": "OK",
+          "statusLabel": "THỰC THI AN TOÀN · CFI HOÀN TẤT",
+          "rdiHex": "0x0000_7f90_0003_4000",
+          "raxHex": "0x0000_5555_5600_2480",
+          "targetSlot": 1,
+          "expectedType": "0x0001",
+          "actualType": "0x0001",
+          "table": [
+            [
+              "Lệnh gọi máy",
+              "call r10 (0x5555_5600_2480)",
+              "Vùng mã R-X chia sẻ giữa instances"
+            ],
+            [
+              "Native Call Stack",
+              "Chứa return address & rdi cũ",
+              "Wasm không có lệnh lấy địa chỉ tới đây"
+            ],
+            [
+              "Khôi phục sau return",
+              "pop rdi -> Instance A",
+              "0x0000_7f90_0002_0000"
+            ],
+            [
+              "So sánh với C/C++",
+              "vtable nằm chung heap",
+              "Wasm tách Table & VMContext khỏi Guest"
+            ]
+          ]
+        },
+        "cfi_mismatch": {
+          "title": "Tổng kết: Ngăn Chặn ROP/JOP Qua Hàng Rào CFI",
+          "explanation": "Dù kẻ tấn công kiểm soát hoàn toàn chỉ số $fn_idx trên Linear Memory, nó chỉ chọn được các khe đã nạp sẵn trong Table và phải khớp đúng canonical_type_id. Các khe trống (slot 3: func_ptr=0) cũng bị chặn ngay ở bước 3.",
+          "active": "step4_trap",
+          "status": "ERR",
+          "statusLabel": "SANDBOX ĐƯỢC BẢO VỆ · 0 RÒ RỈ",
+          "rdiHex": "0x0000_7f90_0002_0000",
+          "raxHex": "TRAP",
+          "targetSlot": 2,
+          "expectedType": "0x0001",
+          "actualType": "0x0007",
+          "table": [
+            [
+              "Khe 0 & 1",
+              "type_id = 0x0001",
+              "Hợp lệ cho chữ ký (i32, i32) -> i32"
+            ],
+            [
+              "Khe 2",
+              "type_id = 0x0007",
+              "Chặn: Trap type mismatch"
+            ],
+            [
+              "Khe 3",
+              "func_ptr = 0x0",
+              "Chặn: Trap uninitialized element"
+            ],
+            [
+              "Khe >= 4",
+              "Ngoài table0_len",
+              "Chặn tại Bước 1: undefined element"
+            ]
+          ]
+        },
+        "call_ref_wasm3": {
+          "title": "Tổng kết: call_ref Giảm Overhead Gọi Gián Tiếp",
+          "explanation": "Kết hợp call_ref với đuôi gọi return_call_ref trong Wasm 3.0 cho phép nhảy gián tiếp theo ngữ nghĩa OOP/Closure ở tốc độ tiệm cận gọi trực tiếp. Mọi rào cản tách biệt Instance A và B vẫn giữ nguyên vẹn.",
+          "active": "step5_done",
+          "status": "OK",
+          "statusLabel": "CALL_REF HOÀN TẤT · ZERO RUNTIME OVERHEAD",
+          "rdiHex": "0x0000_7f90_0003_4000",
+          "raxHex": "0x0000_5555_5600_2480",
+          "targetSlot": 1,
+          "expectedType": "0x0001 (static)",
+          "actualType": "0x0001 (static)",
+          "table": [
+            [
+              "Chi phí call_indirect",
+              "4 bước (bounds + load + cmp + swap)",
+              "Tốn nhánh rẽ & tra TableElem"
+            ],
+            [
+              "Chi phí call_ref",
+              "Nạp (func_ptr, vmctx) + call",
+              "Loại bỏ hoàn toàn nhánh kiểm tra"
+            ],
+            [
+              "Native Call Stack",
+              "Bất khả xâm phạm",
+              "Chống tràn bộ đệm ghi đè return addr"
+            ],
+            [
+              "Ứng dụng 2026",
+              "Closure, VTable WasmGC, WASI",
+              "Tối ưu mạnh cho Kotlin/Rust/OCaml"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function statusColors(status) {
+  if (status === "ERR") {
+    return { fg: "var(--err-fg)", bg: "var(--err-bg)" };
+  }
+  if (status === "WARN") {
+    return { fg: "var(--warn-fg)", bg: "var(--warn-bg)" };
+  }
+  return { fg: "var(--ok-fg)", bg: "var(--ok-bg)" };
+}
+
+function clipText(str, maxLen) {
+  const s = String(str ?? "");
+  return s.length > maxLen ? s.slice(0, maxLen - 1) + "…" : s;
+}
+
+function wrapTwoLines(str, maxLen) {
+  const s = String(str ?? "").trim();
+  if (s.length <= maxLen) return [s, ""];
+  let cut = s.lastIndexOf(" ", maxLen);
+  if (cut < Math.floor(maxLen * 0.45)) cut = maxLen;
+  return [s.slice(0, cut).trim(), clipText(s.slice(cut).trim(), maxLen)];
+}
+
+function renderSvg(svg, mode, step, st) {
+  const sc = statusColors(st.status);
+  const isCallRef = mode.id === "call_ref_wasm3";
+  const act = st.active || "step1_bounds";
+  const tSlot = Number.isInteger(st.targetSlot) ? st.targetSlot : 1;
+  const swappedToB = (st.rdiHex || "").includes("3_4000");
+
+  const boxFill = "var(--surface)";
+  const hiFill = "var(--accent-soft)";
+  const strokeMain = "var(--border)";
+  const strokeAcc = "var(--accent)";
+  const txt = "var(--text)";
+  const muted = "var(--muted)";
+
+  const slots = [
+    { idx: 0, off: "+0x00", fn: "0x5555_5600_1200", tid: "0x0001", inst: "Inst A" },
+    { idx: 1, off: "+0x18", fn: "0x5555_5600_2480", tid: "0x0001", inst: "Inst B" },
+    { idx: 2, off: "+0x30", fn: "0x5555_5600_3910", tid: "0x0007", inst: "Inst A" },
+    { idx: 3, off: "+0x48", fn: "0x0000_0000_0000", tid: "0x0000", inst: "NULL" }
+  ];
+
+  const slotCards = slots.map((s, i) => {
+    const y = 66 + i * 39;
+    const isTarget = i === tSlot;
+    let fill = boxFill;
+    let stroke = strokeMain;
+    let sw = "1.1";
+    if (isTarget && !isCallRef) {
+      if (st.status === "ERR") { fill = "var(--err-bg)"; stroke = "var(--err-fg)"; sw = "1.8"; }
+      else if (st.status === "WARN") { fill = "var(--warn-bg)"; stroke = "var(--warn-fg)"; sw = "1.8"; }
+      else { fill = hiFill; stroke = strokeAcc; sw = "1.8"; }
+    }
+    return `
+      <rect x="234" y="${y}" width="212" height="35" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" opacity="${isCallRef ? "0.45" : "1"}"/>
+      <text x="241" y="${y + 14}" font-size="9.2" font-weight="700" fill="${txt}">[${s.idx}] ${s.off} | type=${s.tid} | ${s.inst}</text>
+      <text x="241" y="${y + 28}" font-size="8.6" fill="${muted}">func_ptr: ${s.fn}</text>
+    `;
+  }).join("");
+
+  const vmRows = swappedToB
+    ? [
+        ["+0x00 mem0_base", "0x7f82_0000_0000", false],
+        ["+0x08 mem0_len",  "0x0004_0000", false],
+        ["+0x10 tbl0_base", "0x7f90_0010_0000", false],
+        ["+0x18 tbl0_len",  "4 (Inst B)", false],
+        ["+0x20 epoch_dl",  "0x7f90_0000_8000", false],
+        ["+0x28 fuel_rem",  "10000", false]
+      ]
+    : [
+        ["+0x00 mem0_base", "0x7f80_0000_0000", false],
+        ["+0x08 mem0_len",  "0x0004_0000", false],
+        ["+0x10 tbl0_base", "0x7f90_0010_0000", act === "step2_load"],
+        ["+0x18 tbl0_len",  "4", act === "step1_bounds"],
+        ["+0x20 epoch_dl",  "0x7f90_0000_8000", false],
+        ["+0x28 fuel_rem",  "10000", false]
+      ];
+
+  const vmMarkup = vmRows.map((r, i) => {
+    const y = 69 + i * 24;
+    return `
+      <rect x="18" y="${y}" width="192" height="21" rx="4" fill="${r[2] ? hiFill : "var(--card)"}" stroke="${r[2] ? strokeAcc : strokeMain}" stroke-width="${r[2] ? "1.3" : "0.8"}"/>
+      <text x="24" y="${y + 14}" font-size="8.5" font-weight="700" fill="${txt}">${esc(r[0])}</text>
+      <text x="204" y="${y + 14}" font-size="8.4" text-anchor="end" fill="${r[2] ? strokeAcc : muted}">${esc(r[1])}</text>
+    `;
+  }).join("");
+
+  const cfiGateActive = act === "step3_cfi" || act === "step3_cfi_fail" || act === "step4_trap" || act === "callref_skip";
+  const swapActive = act === "step4_vmctx_swap" || act === "step5_done";
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+    </defs>
+
+    <rect x="12" y="8" width="436" height="28" rx="6" fill="${sc.bg}" stroke="${sc.fg}" stroke-width="1"/>
+    <text x="20" y="26" font-size="9.8" font-weight="700" fill="${sc.fg}">${esc(clipText(st.statusLabel, 44))}</text>
+    <text x="440" y="26" font-size="9" font-weight="700" text-anchor="end" fill="${txt}">${swappedToB ? "Inst B" : "Inst A"}</text>
+
+    <!-- Left: VMContext Struct -->
+    <rect x="12" y="44" width="204" height="176" rx="7" fill="${swapActive ? "var(--ok-bg)" : boxFill}" stroke="${swapActive ? "var(--ok-fg)" : strokeMain}" stroke-width="1.5"/>
+    <text x="20" y="61" font-size="9.8" font-weight="700" fill="${txt}">VMContext (${swappedToB ? "Instance B" : "Instance A"})</text>
+    ${vmMarkup}
+
+    <!-- Right: Table0 Funcref Slots -->
+    <rect x="228" y="44" width="224" height="176" rx="7" fill="${boxFill}" stroke="${strokeMain}" stroke-width="1.5"/>
+    <text x="236" y="60" font-size="9.6" font-weight="700" fill="${txt}">${isCallRef ? "Table0 (Bỏ qua bởi call_ref)" : "table0 (24B / TableElem)"}</text>
+    ${slotCards}
+
+    <!-- Middle-bottom Left: CFI Check Gate -->
+    <rect x="12" y="228" width="204" height="44" rx="7" fill="${cfiGateActive ? sc.bg : boxFill}" stroke="${cfiGateActive ? sc.fg : strokeMain}" stroke-width="1.5"/>
+    <text x="20" y="245" font-size="9.5" font-weight="700" fill="${txt}">CFI Gate: ${isCallRef ? "Static (Compile-time)" : "type_id == $sig"}</text>
+    <text x="20" y="262" font-size="8.8" font-weight="700" fill="${sc.fg}">Kỳ vọng: ${esc(clipText(st.expectedType, 12))} | Thực tế: ${esc(clipText(st.actualType, 12))}</text>
+
+    <!-- Middle-bottom Right: Call Target & Stack -->
+    <rect x="228" y="228" width="224" height="44" rx="7" fill="${swapActive ? "var(--ok-bg)" : boxFill}" stroke="${swapActive ? "var(--ok-fg)" : strokeMain}" stroke-width="1.5"/>
+    <text x="236" y="245" font-size="9.5" font-weight="700" fill="${txt}">Đích: ${esc(clipText(st.raxHex, 24))}</text>
+    <text x="236" y="262" font-size="8.6" fill="${muted}">Native Call Stack: Cô lập hoàn toàn</text>
+
+    ${(act === "step1_bounds" || act === "step2_load") && !isCallRef ? `<path d="M 216 128 L 231 ${83 + tSlot * 39}" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-acc)"/>` : ""}
+
+    <!-- Bottom rdi / ABI bar -->
+    <rect x="12" y="280" width="436" height="40" rx="6" fill="var(--code-bg)" stroke="${strokeMain}" stroke-width="1"/>
+    <text x="22" y="297" font-size="9.6" font-weight="700" fill="var(--code-fg)">rdi (VMContext) = ${esc(st.rdiHex)}</text>
+    <text x="22" y="312" font-size="8.4" fill="#D5C8B8">TableElem = { +0x00 func_ptr, +0x08 type_id, +0x10 vmctx } (24 bytes)</text>
+  `;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

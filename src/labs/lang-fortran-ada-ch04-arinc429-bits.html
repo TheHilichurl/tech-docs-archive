@@ -1,0 +1,1981 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ada Representation Clause: Ánh xạ Bit ARINC 429 & Scalar_Storage_Order</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+  --info-fg: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.12);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 314" role="img" aria-label="Ada Representation Clause: Ánh xạ Bit ARINC 429 & Scalar_Storage_Order"></svg>
+      </div>
+      <p class="hint-note">Mẹo: Nhấn vào từng trường bit (Parity, SSM, Data, SDI, Label) để xem mặt nạ hex, dịch bit và thứ tự byte RAM.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Ada Representation Clause: Ánh xạ Bit ARINC 429 & Scalar_Storage_Order",
+  "subtitle": "Theo dõi mặt nạ bit 32-bit, dịch bit tự động và hoán đổi endianness trong RAM",
+  "modes": [
+    {
+      "id": "low-order-le",
+      "label": "Low_Order_First (Little-Endian x86)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Ánh xạ Bit_Order => Low_Order_First (32-bit)",
+          "explanation": "Ada dùng Representation Clause khai báo cố định Parity (bit 31), SSM (29..30), Data (10..28), SDI (8..9) và Label (0..7) trong 4 byte. Trình biên dịch tính sẵn toàn bộ mặt nạ bit tại thời điểm biên dịch nên lập trình viên không bao giờ phải dịch bit thủ công.",
+          "adaStmt": "ARINC_429_Word with Size => 32, Bit_Order => Low_Order_First;",
+          "regHex": "0x00000000",
+          "regBin": "00000000_00000000_00000000_00000000",
+          "asmOp": "mov dword ptr [rdi], 0  ; Khởi tạo thanh ghi 0x40001000",
+          "bitOrder": "Low_Order_First",
+          "storageOrder": "Low_Order_First (Little-Endian RAM)",
+          "bswapNeeded": false,
+          "fields": [
+            {
+              "name": "Parity",
+              "range": "31..31",
+              "bits": 1,
+              "mask": "0x80000000",
+              "shift": 31,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "0",
+              "set": false
+            },
+            {
+              "name": "SSM",
+              "range": "29..30",
+              "bits": 2,
+              "mask": "0x60000000",
+              "shift": 29,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "00",
+              "set": false
+            },
+            {
+              "name": "Data",
+              "range": "10..28",
+              "bits": 19,
+              "mask": "0x1FFFFC00",
+              "shift": 10,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "0000000000000000000",
+              "set": false
+            },
+            {
+              "name": "SDI",
+              "range": "8..9",
+              "bits": 2,
+              "mask": "0x00000300",
+              "shift": 8,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "00",
+              "set": false
+            },
+            {
+              "name": "Label",
+              "range": "0..7",
+              "bits": 8,
+              "mask": "0x000000FF",
+              "shift": 0,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "00000000",
+              "set": false
+            }
+          ],
+          "ramBytes": [
+            {
+              "offset": "+0x00",
+              "addr": "0x40001000",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00 (trống)"
+            },
+            {
+              "offset": "+0x01",
+              "addr": "0x40001001",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00 (trống)"
+            },
+            {
+              "offset": "+0x02",
+              "addr": "0x40001002",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00 (trống)"
+            },
+            {
+              "offset": "+0x03",
+              "addr": "0x40001003",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00 (trống)"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 2,
+          "title": "Gán Label = 16#CC# & SDI = 2 (Bit 0..9)",
+          "explanation": "Phép gán W.Label := 16#CC# và W.SDI := 2 được GNAT dịch thành thao tác xóa mặt nạ 0x000003FF rồi OR giá trị đã dịch trái 8 bit cho SDI. Kết quả thanh ghi đạt 0x000002CC với byte thấp +0x00 giữ đúng 0xCC.",
+          "adaStmt": "W.Label := 16#CC#; W.SDI := 2;  -- (2 << 8) | 0xCC = 0x2CC",
+          "regHex": "0x000002CC",
+          "regBin": "00000000000000000000001011001100",
+          "asmOp": "and eax, -0x400 ; or eax, 0x2CC",
+          "bitOrder": "Low_Order_First",
+          "storageOrder": "Low_Order_First (Little-Endian RAM)",
+          "bswapNeeded": false,
+          "fields": [
+            {
+              "name": "Parity",
+              "range": "31..31",
+              "bits": 1,
+              "mask": "0x80000000",
+              "shift": 31,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "0",
+              "set": false
+            },
+            {
+              "name": "SSM",
+              "range": "29..30",
+              "bits": 2,
+              "mask": "0x60000000",
+              "shift": 29,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "00",
+              "set": false
+            },
+            {
+              "name": "Data",
+              "range": "10..28",
+              "bits": 19,
+              "mask": "0x1FFFFC00",
+              "shift": 10,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "0000000000000000000",
+              "set": false
+            },
+            {
+              "name": "SDI",
+              "range": "8..9",
+              "bits": 2,
+              "mask": "0x00000300",
+              "shift": 8,
+              "val": 2,
+              "valHex": "0x2",
+              "bin": "10",
+              "set": true
+            },
+            {
+              "name": "Label",
+              "range": "0..7",
+              "bits": 8,
+              "mask": "0x000000FF",
+              "shift": 0,
+              "val": 204,
+              "valHex": "0xCC",
+              "bin": "11001100",
+              "set": true
+            }
+          ],
+          "ramBytes": [
+            {
+              "offset": "+0x00",
+              "addr": "0x40001000",
+              "hex": "0xCC",
+              "bin": "11001100",
+              "note": "Label (0xCC)"
+            },
+            {
+              "offset": "+0x01",
+              "addr": "0x40001001",
+              "hex": "0x02",
+              "bin": "00000010",
+              "note": "SDI=10 (0x02)"
+            },
+            {
+              "offset": "+0x02",
+              "addr": "0x40001002",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00"
+            },
+            {
+              "offset": "+0x03",
+              "addr": "0x40001003",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 3,
+          "title": "Chèn Data 19-bit = 12_501 (Dịch trái 10 bit)",
+          "explanation": "Kiểu Data_19 is mod 2**19 chặn mọi giá trị vượt 524_287 ngay từ lúc biên dịch/chứng minh SPARK. Giá trị 12_501 (0x30D5) được dịch trái 10 bit thành 0x00C35400 và gộp vào mặt nạ 0x1FFFFC00, nâng từ 32-bit lên 0x00C356CC.",
+          "adaStmt": "W.Data := 12_501;  -- (12501 << 10) & 0x1FFFFC00 = 0x00C35400",
+          "regHex": "0x00C356CC",
+          "regBin": "00000000110000110101011011001100",
+          "asmOp": "and eax, 0xE00003FF ; or eax, 0x00C35400",
+          "bitOrder": "Low_Order_First",
+          "storageOrder": "Low_Order_First (Little-Endian RAM)",
+          "bswapNeeded": false,
+          "fields": [
+            {
+              "name": "Parity",
+              "range": "31..31",
+              "bits": 1,
+              "mask": "0x80000000",
+              "shift": 31,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "0",
+              "set": false
+            },
+            {
+              "name": "SSM",
+              "range": "29..30",
+              "bits": 2,
+              "mask": "0x60000000",
+              "shift": 29,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "00",
+              "set": false
+            },
+            {
+              "name": "Data",
+              "range": "10..28",
+              "bits": 19,
+              "mask": "0x1FFFFC00",
+              "shift": 10,
+              "val": 12501,
+              "valHex": "0x30D5",
+              "bin": "0000011000011010101",
+              "set": true
+            },
+            {
+              "name": "SDI",
+              "range": "8..9",
+              "bits": 2,
+              "mask": "0x00000300",
+              "shift": 8,
+              "val": 2,
+              "valHex": "0x2",
+              "bin": "10",
+              "set": true
+            },
+            {
+              "name": "Label",
+              "range": "0..7",
+              "bits": 8,
+              "mask": "0x000000FF",
+              "shift": 0,
+              "val": 204,
+              "valHex": "0xCC",
+              "bin": "11001100",
+              "set": true
+            }
+          ],
+          "ramBytes": [
+            {
+              "offset": "+0x00",
+              "addr": "0x40001000",
+              "hex": "0xCC",
+              "bin": "11001100",
+              "note": "Label (0xCC)"
+            },
+            {
+              "offset": "+0x01",
+              "addr": "0x40001001",
+              "hex": "0x56",
+              "bin": "01010110",
+              "note": "SDI + Data[5:0]"
+            },
+            {
+              "offset": "+0x02",
+              "addr": "0x40001002",
+              "hex": "0xC3",
+              "bin": "11000011",
+              "note": "Data[13:6]"
+            },
+            {
+              "offset": "+0x03",
+              "addr": "0x40001003",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "Data[18:14]"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 4,
+          "title": "Đóng gói SSM = 3 & Parity lẻ = 1 (0xE0C356CC)",
+          "explanation": "Gán SSM = 3 (Normal Operation, bit 29..30) và Parity = 1 (bit 31, bảo đảm tổng 15 bit bằng 1 — lẻ) hoàn tất từ 0xE0C356CC. Trong RAM Little-Endian, byte thấp 0xCC nằm tại +0x00 và byte cao 0xE0 nằm tại +0x03.",
+          "adaStmt": "W.SSM := 3; W.Parity := 1;  -- Word = 0xE0C356CC (15 bits '1')",
+          "regHex": "0xE0C356CC",
+          "regBin": "11100000110000110101011011001100",
+          "asmOp": "or eax, 0xE0000000 ; mov [0x40001000], eax",
+          "bitOrder": "Low_Order_First",
+          "storageOrder": "Low_Order_First (Little-Endian RAM)",
+          "bswapNeeded": false,
+          "fields": [
+            {
+              "name": "Parity",
+              "range": "31..31",
+              "bits": 1,
+              "mask": "0x80000000",
+              "shift": 31,
+              "val": 1,
+              "valHex": "0x1",
+              "bin": "1",
+              "set": true
+            },
+            {
+              "name": "SSM",
+              "range": "29..30",
+              "bits": 2,
+              "mask": "0x60000000",
+              "shift": 29,
+              "val": 3,
+              "valHex": "0x3",
+              "bin": "11",
+              "set": true
+            },
+            {
+              "name": "Data",
+              "range": "10..28",
+              "bits": 19,
+              "mask": "0x1FFFFC00",
+              "shift": 10,
+              "val": 12501,
+              "valHex": "0x30D5",
+              "bin": "0000011000011010101",
+              "set": true
+            },
+            {
+              "name": "SDI",
+              "range": "8..9",
+              "bits": 2,
+              "mask": "0x00000300",
+              "shift": 8,
+              "val": 2,
+              "valHex": "0x2",
+              "bin": "10",
+              "set": true
+            },
+            {
+              "name": "Label",
+              "range": "0..7",
+              "bits": 8,
+              "mask": "0x000000FF",
+              "shift": 0,
+              "val": 204,
+              "valHex": "0xCC",
+              "bin": "11001100",
+              "set": true
+            }
+          ],
+          "ramBytes": [
+            {
+              "offset": "+0x00",
+              "addr": "0x40001000",
+              "hex": "0xCC",
+              "bin": "11001100",
+              "note": "LSB: Label (0xCC)"
+            },
+            {
+              "offset": "+0x01",
+              "addr": "0x40001001",
+              "hex": "0x56",
+              "bin": "01010110",
+              "note": "SDI + Data[5:0]"
+            },
+            {
+              "offset": "+0x02",
+              "addr": "0x40001002",
+              "hex": "0xC3",
+              "bin": "11000011",
+              "note": "Data[13:6]"
+            },
+            {
+              "offset": "+0x03",
+              "addr": "0x40001003",
+              "hex": "0xE0",
+              "bin": "11100000",
+              "note": "MSB: Par+SSM+Data"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 5,
+          "title": "Cảnh báo khi nối thẳng Bus Big-Endian không Swap",
+          "explanation": "Nếu thẻ nhớ hoặc DMA hàng không đọc 4 byte từ +0x00 theo chuẩn Big-Endian mà chưa bật Scalar_Storage_Order => High_Order_First, chuỗi [CC 56 C3 E0] bị hiểu nhầm thành 0xCC56C3E0. Lúc đó Label và Parity đảo lộn hoàn toàn hai đầu từ.",
+          "adaStmt": "-- Thiếu Scalar_Storage_Order => High_Order_First trên bus BE!",
+          "regHex": "0xE0C356CC",
+          "regBin": "11100000110000110101011011001100",
+          "asmOp": "DMA BE đọc [CC 56 C3 E0] -> hiểu sai thành 0xCC56C3E0!",
+          "bitOrder": "Low_Order_First",
+          "storageOrder": "XUNG ĐỘT: RAM LE đọc bởi Bus BE!",
+          "bswapNeeded": true,
+          "fields": [
+            {
+              "name": "Parity",
+              "range": "31..31",
+              "bits": 1,
+              "mask": "0x80000000",
+              "shift": 31,
+              "val": 1,
+              "valHex": "0x1",
+              "bin": "1",
+              "set": true
+            },
+            {
+              "name": "SSM",
+              "range": "29..30",
+              "bits": 2,
+              "mask": "0x60000000",
+              "shift": 29,
+              "val": 3,
+              "valHex": "0x3",
+              "bin": "11",
+              "set": true
+            },
+            {
+              "name": "Data",
+              "range": "10..28",
+              "bits": 19,
+              "mask": "0x1FFFFC00",
+              "shift": 10,
+              "val": 12501,
+              "valHex": "0x30D5",
+              "bin": "0000011000011010101",
+              "set": true
+            },
+            {
+              "name": "SDI",
+              "range": "8..9",
+              "bits": 2,
+              "mask": "0x00000300",
+              "shift": 8,
+              "val": 2,
+              "valHex": "0x2",
+              "bin": "10",
+              "set": true
+            },
+            {
+              "name": "Label",
+              "range": "0..7",
+              "bits": 8,
+              "mask": "0x000000FF",
+              "shift": 0,
+              "val": 204,
+              "valHex": "0xCC",
+              "bin": "11001100",
+              "set": true
+            }
+          ],
+          "ramBytes": [
+            {
+              "offset": "+0x00",
+              "addr": "0x40001000",
+              "hex": "0xCC",
+              "bin": "11001100",
+              "note": "LSB: Label (0xCC)"
+            },
+            {
+              "offset": "+0x01",
+              "addr": "0x40001001",
+              "hex": "0x56",
+              "bin": "01010110",
+              "note": "SDI + Data[5:0]"
+            },
+            {
+              "offset": "+0x02",
+              "addr": "0x40001002",
+              "hex": "0xC3",
+              "bin": "11000011",
+              "note": "Data[13:6]"
+            },
+            {
+              "offset": "+0x03",
+              "addr": "0x40001003",
+              "hex": "0xE0",
+              "bin": "11100000",
+              "note": "MSB: Par+SSM+Data"
+            }
+          ],
+          "alert": "BẪY ENDIANNESS: Bộ điều khiển DMA Big-Endian sẽ đọc +0x00 (0xCC) làm byte cao MSB thay vì byte Label LSB!"
+        }
+      ]
+    },
+    {
+      "id": "high-order-be",
+      "label": "High_Order_First (Bus Big-Endian + BSWAP)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Bật Bit_Order & Scalar_Storage_Order => High_Order_First",
+          "explanation": "Khi chuyển sang High_Order_First cho bus Big-Endian, Ada đánh số bit 0 từ đầu MSB (trái sang phải): Parity là range 0..0, còn Label nằm ở range 24..31. Trình biên dịch biết CPU x86 chạy Little-Endian nên tự động lên lịch lệnh BSWAP.",
+          "adaStmt": "Bit_Order => High_Order_First, Scalar_Storage_Order => High_Order_First",
+          "regHex": "0x00000000",
+          "regBin": "00000000_00000000_00000000_00000000",
+          "asmOp": "mov dword ptr [rdi], 0  ; Vùng đệm bus Big-Endian",
+          "bitOrder": "High_Order_First (bit 0 = MSB)",
+          "storageOrder": "High_Order_First (Big-Endian RAM + Auto-BSWAP)",
+          "bswapNeeded": true,
+          "fields": [
+            {
+              "name": "Parity",
+              "range": "0..0",
+              "bits": 1,
+              "mask": "0x80000000",
+              "shift": 31,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "0",
+              "set": false
+            },
+            {
+              "name": "SSM",
+              "range": "1..2",
+              "bits": 2,
+              "mask": "0x60000000",
+              "shift": 29,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "00",
+              "set": false
+            },
+            {
+              "name": "Data",
+              "range": "3..21",
+              "bits": 19,
+              "mask": "0x1FFFFC00",
+              "shift": 10,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "0000000000000000000",
+              "set": false
+            },
+            {
+              "name": "SDI",
+              "range": "22..23",
+              "bits": 2,
+              "mask": "0x00000300",
+              "shift": 8,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "00",
+              "set": false
+            },
+            {
+              "name": "Label",
+              "range": "24..31",
+              "bits": 8,
+              "mask": "0x000000FF",
+              "shift": 0,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "00000000",
+              "set": false
+            }
+          ],
+          "ramBytes": [
+            {
+              "offset": "+0x00",
+              "addr": "0x40001000",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00 (MSB)"
+            },
+            {
+              "offset": "+0x01",
+              "addr": "0x40001001",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00"
+            },
+            {
+              "offset": "+0x02",
+              "addr": "0x40001002",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00"
+            },
+            {
+              "offset": "+0x03",
+              "addr": "0x40001003",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00 (LSB)"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 2,
+          "title": "Gán Label = 16#CC# & SDI = 2 — Tự động BSWAP khi ghi RAM",
+          "explanation": "Trong thanh ghi CPU x86 (EAX), giá trị logic vẫn là 0x000002CC. Ngay khi ghi ra bộ nhớ Scalar_Storage_Order => High_Order_First, GNAT chèn bswap eax biến 0x000002CC thành 0xCC020000 trước lệnh mov để đẩy 0xCC xuống byte cuối +0x03.",
+          "adaStmt": "W.Label := 16#CC#; W.SDI := 2;  -- CPU: 0x000002CC -> BSWAP -> RAM BE",
+          "regHex": "0x000002CC",
+          "regBin": "00000000000000000000001011001100",
+          "asmOp": "or eax, 0x2CC ; bswap eax (0xCC020000) ; mov [rdi], eax",
+          "bitOrder": "High_Order_First (bit 0 = MSB)",
+          "storageOrder": "High_Order_First (Auto-BSWAP -> Big-Endian)",
+          "bswapNeeded": true,
+          "fields": [
+            {
+              "name": "Parity",
+              "range": "0..0",
+              "bits": 1,
+              "mask": "0x80000000",
+              "shift": 31,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "0",
+              "set": false
+            },
+            {
+              "name": "SSM",
+              "range": "1..2",
+              "bits": 2,
+              "mask": "0x60000000",
+              "shift": 29,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "00",
+              "set": false
+            },
+            {
+              "name": "Data",
+              "range": "3..21",
+              "bits": 19,
+              "mask": "0x1FFFFC00",
+              "shift": 10,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "0000000000000000000",
+              "set": false
+            },
+            {
+              "name": "SDI",
+              "range": "22..23",
+              "bits": 2,
+              "mask": "0x00000300",
+              "shift": 8,
+              "val": 2,
+              "valHex": "0x2",
+              "bin": "10",
+              "set": true
+            },
+            {
+              "name": "Label",
+              "range": "24..31",
+              "bits": 8,
+              "mask": "0x000000FF",
+              "shift": 0,
+              "val": 204,
+              "valHex": "0xCC",
+              "bin": "11001100",
+              "set": true
+            }
+          ],
+          "ramBytes": [
+            {
+              "offset": "+0x00",
+              "addr": "0x40001000",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00 (MSB)"
+            },
+            {
+              "offset": "+0x01",
+              "addr": "0x40001001",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "0x00"
+            },
+            {
+              "offset": "+0x02",
+              "addr": "0x40001002",
+              "hex": "0x02",
+              "bin": "00000010",
+              "note": "SDI=10 (0x02)"
+            },
+            {
+              "offset": "+0x03",
+              "addr": "0x40001003",
+              "hex": "0xCC",
+              "bin": "11001100",
+              "note": "Label (0xCC)"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 3,
+          "title": "Cập nhật Data = 12_501 an toàn qua ranh giới byte",
+          "explanation": "Vì Data_19 trải dài qua cả 3 byte giữa, viết dịch bit thủ công trong C rất dễ sai thứ tự byte. GNAT tự động bswap giá trị hiện tại từ RAM về thanh ghi (0x000002CC), chèn bit Data thành 0x00C356CC, rồi bswap lại ra [00 C3 56 CC].",
+          "adaStmt": "W.Data := 12_501;  -- Đọc BSWAP -> OR 0x00C35400 -> Ghi BSWAP",
+          "regHex": "0x00C356CC",
+          "regBin": "00000000110000110101011011001100",
+          "asmOp": "movbe eax, [rdi] ; or eax, 0x00C35400 ; movbe [rdi], eax",
+          "bitOrder": "High_Order_First (bit 0 = MSB)",
+          "storageOrder": "High_Order_First (Auto-BSWAP -> Big-Endian)",
+          "bswapNeeded": true,
+          "fields": [
+            {
+              "name": "Parity",
+              "range": "0..0",
+              "bits": 1,
+              "mask": "0x80000000",
+              "shift": 31,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "0",
+              "set": false
+            },
+            {
+              "name": "SSM",
+              "range": "1..2",
+              "bits": 2,
+              "mask": "0x60000000",
+              "shift": 29,
+              "val": 0,
+              "valHex": "0x0",
+              "bin": "00",
+              "set": false
+            },
+            {
+              "name": "Data",
+              "range": "3..21",
+              "bits": 19,
+              "mask": "0x1FFFFC00",
+              "shift": 10,
+              "val": 12501,
+              "valHex": "0x30D5",
+              "bin": "0000011000011010101",
+              "set": true
+            },
+            {
+              "name": "SDI",
+              "range": "22..23",
+              "bits": 2,
+              "mask": "0x00000300",
+              "shift": 8,
+              "val": 2,
+              "valHex": "0x2",
+              "bin": "10",
+              "set": true
+            },
+            {
+              "name": "Label",
+              "range": "24..31",
+              "bits": 8,
+              "mask": "0x000000FF",
+              "shift": 0,
+              "val": 204,
+              "valHex": "0xCC",
+              "bin": "11001100",
+              "set": true
+            }
+          ],
+          "ramBytes": [
+            {
+              "offset": "+0x00",
+              "addr": "0x40001000",
+              "hex": "0x00",
+              "bin": "00000000",
+              "note": "Data[18:14]"
+            },
+            {
+              "offset": "+0x01",
+              "addr": "0x40001001",
+              "hex": "0xC3",
+              "bin": "11000011",
+              "note": "Data[13:6]"
+            },
+            {
+              "offset": "+0x02",
+              "addr": "0x40001002",
+              "hex": "0x56",
+              "bin": "01010110",
+              "note": "SDI + Data[5:0]"
+            },
+            {
+              "offset": "+0x03",
+              "addr": "0x40001003",
+              "hex": "0xCC",
+              "bin": "11001100",
+              "note": "Label (0xCC)"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 4,
+          "title": "Hoàn tất từ 0xE0C356CC đúng chuẩn đường truyền Big-Endian",
+          "explanation": "Sau khi gán SSM = 3 và Parity = 1, thanh ghi CPU giữ 0xE0C356CC còn RAM tại 0x40001000..+0x03 chứa đúng chuỗi Big-Endian [E0 C3 56 CC]. Byte MSB 0xE0 nằm ngay +0x00 và byte Label 0xCC nằm tại +0x03.",
+          "adaStmt": "W.SSM := 3; W.Parity := 1;  -- RAM[0..3] = [0xE0, 0xC3, 0x56, 0xCC]",
+          "regHex": "0xE0C356CC",
+          "regBin": "11100000110000110101011011001100",
+          "asmOp": "or eax, 0xE0000000 ; bswap eax ; mov [0x40001000], eax",
+          "bitOrder": "High_Order_First (bit 0 = MSB)",
+          "storageOrder": "High_Order_First (Big-Endian Wire Ready)",
+          "bswapNeeded": true,
+          "fields": [
+            {
+              "name": "Parity",
+              "range": "0..0",
+              "bits": 1,
+              "mask": "0x80000000",
+              "shift": 31,
+              "val": 1,
+              "valHex": "0x1",
+              "bin": "1",
+              "set": true
+            },
+            {
+              "name": "SSM",
+              "range": "1..2",
+              "bits": 2,
+              "mask": "0x60000000",
+              "shift": 29,
+              "val": 3,
+              "valHex": "0x3",
+              "bin": "11",
+              "set": true
+            },
+            {
+              "name": "Data",
+              "range": "3..21",
+              "bits": 19,
+              "mask": "0x1FFFFC00",
+              "shift": 10,
+              "val": 12501,
+              "valHex": "0x30D5",
+              "bin": "0000011000011010101",
+              "set": true
+            },
+            {
+              "name": "SDI",
+              "range": "22..23",
+              "bits": 2,
+              "mask": "0x00000300",
+              "shift": 8,
+              "val": 2,
+              "valHex": "0x2",
+              "bin": "10",
+              "set": true
+            },
+            {
+              "name": "Label",
+              "range": "24..31",
+              "bits": 8,
+              "mask": "0x000000FF",
+              "shift": 0,
+              "val": 204,
+              "valHex": "0xCC",
+              "bin": "11001100",
+              "set": true
+            }
+          ],
+          "ramBytes": [
+            {
+              "offset": "+0x00",
+              "addr": "0x40001000",
+              "hex": "0xE0",
+              "bin": "11100000",
+              "note": "MSB: Par+SSM+Data"
+            },
+            {
+              "offset": "+0x01",
+              "addr": "0x40001001",
+              "hex": "0xC3",
+              "bin": "11000011",
+              "note": "Data[13:6]"
+            },
+            {
+              "offset": "+0x02",
+              "addr": "0x40001002",
+              "hex": "0x56",
+              "bin": "01010110",
+              "note": "SDI + Data[5:0]"
+            },
+            {
+              "offset": "+0x03",
+              "addr": "0x40001003",
+              "hex": "0xCC",
+              "bin": "11001100",
+              "note": "LSB: Label (0xCC)"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 5,
+          "title": "An toàn Kiểu & Chặn Unchecked_Conversion sai Endian",
+          "explanation": "Nhờ chỉ thị Scalar_Storage_Order, Ada vừa triệt tiêu 100% lỗi quên gọi htonl/bswap trên dây chuyền truyền tin ARINC 429, vừa cấm biên dịch mọi ép kiểu phi an toàn Unchecked_Conversion nếu không khớp thứ tự byte.",
+          "adaStmt": "-- An toàn kiểu + Auto MOVBE/BSWAP không tốn công viết tay!",
+          "regHex": "0xE0C356CC",
+          "regBin": "11100000110000110101011011001100",
+          "asmOp": "DMA BE đọc [E0 C3 56 CC] -> Khớp 100% 0xE0C356CC!",
+          "bitOrder": "High_Order_First (bit 0 = MSB)",
+          "storageOrder": "High_Order_First (Big-Endian Verified)",
+          "bswapNeeded": true,
+          "fields": [
+            {
+              "name": "Parity",
+              "range": "0..0",
+              "bits": 1,
+              "mask": "0x80000000",
+              "shift": 31,
+              "val": 1,
+              "valHex": "0x1",
+              "bin": "1",
+              "set": true
+            },
+            {
+              "name": "SSM",
+              "range": "1..2",
+              "bits": 2,
+              "mask": "0x60000000",
+              "shift": 29,
+              "val": 3,
+              "valHex": "0x3",
+              "bin": "11",
+              "set": true
+            },
+            {
+              "name": "Data",
+              "range": "3..21",
+              "bits": 19,
+              "mask": "0x1FFFFC00",
+              "shift": 10,
+              "val": 12501,
+              "valHex": "0x30D5",
+              "bin": "0000011000011010101",
+              "set": true
+            },
+            {
+              "name": "SDI",
+              "range": "22..23",
+              "bits": 2,
+              "mask": "0x00000300",
+              "shift": 8,
+              "val": 2,
+              "valHex": "0x2",
+              "bin": "10",
+              "set": true
+            },
+            {
+              "name": "Label",
+              "range": "24..31",
+              "bits": 8,
+              "mask": "0x000000FF",
+              "shift": 0,
+              "val": 204,
+              "valHex": "0xCC",
+              "bin": "11001100",
+              "set": true
+            }
+          ],
+          "ramBytes": [
+            {
+              "offset": "+0x00",
+              "addr": "0x40001000",
+              "hex": "0xE0",
+              "bin": "11100000",
+              "note": "MSB: Par+SSM+Data"
+            },
+            {
+              "offset": "+0x01",
+              "addr": "0x40001001",
+              "hex": "0xC3",
+              "bin": "11000011",
+              "note": "Data[13:6]"
+            },
+            {
+              "offset": "+0x02",
+              "addr": "0x40001002",
+              "hex": "0x56",
+              "bin": "01010110",
+              "note": "SDI + Data[5:0]"
+            },
+            {
+              "offset": "+0x03",
+              "addr": "0x40001003",
+              "hex": "0xCC",
+              "bin": "11001100",
+              "note": "LSB: Label (0xCC)"
+            }
+          ],
+          "alert": null
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Ánh xạ Bit_Order => Low_Order_First (32-bit)",
+      "explanation": "Ada dùng Representation Clause khai báo cố định Parity (bit 31), SSM (29..30), Data (10..28), SDI (8..9) và Label (0..7) trong 4 byte. Trình biên dịch tính sẵn toàn bộ mặt nạ bit tại thời điểm biên dịch nên lập trình viên không bao giờ phải dịch bit thủ công.",
+      "adaStmt": "ARINC_429_Word with Size => 32, Bit_Order => Low_Order_First;",
+      "regHex": "0x00000000",
+      "regBin": "00000000_00000000_00000000_00000000",
+      "asmOp": "mov dword ptr [rdi], 0  ; Khởi tạo thanh ghi 0x40001000",
+      "bitOrder": "Low_Order_First",
+      "storageOrder": "Low_Order_First (Little-Endian RAM)",
+      "bswapNeeded": false,
+      "fields": [
+        {
+          "name": "Parity",
+          "range": "31..31",
+          "bits": 1,
+          "mask": "0x80000000",
+          "shift": 31,
+          "val": 0,
+          "valHex": "0x0",
+          "bin": "0",
+          "set": false
+        },
+        {
+          "name": "SSM",
+          "range": "29..30",
+          "bits": 2,
+          "mask": "0x60000000",
+          "shift": 29,
+          "val": 0,
+          "valHex": "0x0",
+          "bin": "00",
+          "set": false
+        },
+        {
+          "name": "Data",
+          "range": "10..28",
+          "bits": 19,
+          "mask": "0x1FFFFC00",
+          "shift": 10,
+          "val": 0,
+          "valHex": "0x0",
+          "bin": "0000000000000000000",
+          "set": false
+        },
+        {
+          "name": "SDI",
+          "range": "8..9",
+          "bits": 2,
+          "mask": "0x00000300",
+          "shift": 8,
+          "val": 0,
+          "valHex": "0x0",
+          "bin": "00",
+          "set": false
+        },
+        {
+          "name": "Label",
+          "range": "0..7",
+          "bits": 8,
+          "mask": "0x000000FF",
+          "shift": 0,
+          "val": 0,
+          "valHex": "0x0",
+          "bin": "00000000",
+          "set": false
+        }
+      ],
+      "ramBytes": [
+        {
+          "offset": "+0x00",
+          "addr": "0x40001000",
+          "hex": "0x00",
+          "bin": "00000000",
+          "note": "0x00 (trống)"
+        },
+        {
+          "offset": "+0x01",
+          "addr": "0x40001001",
+          "hex": "0x00",
+          "bin": "00000000",
+          "note": "0x00 (trống)"
+        },
+        {
+          "offset": "+0x02",
+          "addr": "0x40001002",
+          "hex": "0x00",
+          "bin": "00000000",
+          "note": "0x00 (trống)"
+        },
+        {
+          "offset": "+0x03",
+          "addr": "0x40001003",
+          "hex": "0x00",
+          "bin": "00000000",
+          "note": "0x00 (trống)"
+        }
+      ],
+      "alert": null
+    },
+    {
+      "step": 2,
+      "title": "Gán Label = 16#CC# & SDI = 2 (Bit 0..9)",
+      "explanation": "Phép gán W.Label := 16#CC# và W.SDI := 2 được GNAT dịch thành thao tác xóa mặt nạ 0x000003FF rồi OR giá trị đã dịch trái 8 bit cho SDI. Kết quả thanh ghi đạt 0x000002CC với byte thấp +0x00 giữ đúng 0xCC.",
+      "adaStmt": "W.Label := 16#CC#; W.SDI := 2;  -- (2 << 8) | 0xCC = 0x2CC",
+      "regHex": "0x000002CC",
+      "regBin": "00000000000000000000001011001100",
+      "asmOp": "and eax, -0x400 ; or eax, 0x2CC",
+      "bitOrder": "Low_Order_First",
+      "storageOrder": "Low_Order_First (Little-Endian RAM)",
+      "bswapNeeded": false,
+      "fields": [
+        {
+          "name": "Parity",
+          "range": "31..31",
+          "bits": 1,
+          "mask": "0x80000000",
+          "shift": 31,
+          "val": 0,
+          "valHex": "0x0",
+          "bin": "0",
+          "set": false
+        },
+        {
+          "name": "SSM",
+          "range": "29..30",
+          "bits": 2,
+          "mask": "0x60000000",
+          "shift": 29,
+          "val": 0,
+          "valHex": "0x0",
+          "bin": "00",
+          "set": false
+        },
+        {
+          "name": "Data",
+          "range": "10..28",
+          "bits": 19,
+          "mask": "0x1FFFFC00",
+          "shift": 10,
+          "val": 0,
+          "valHex": "0x0",
+          "bin": "0000000000000000000",
+          "set": false
+        },
+        {
+          "name": "SDI",
+          "range": "8..9",
+          "bits": 2,
+          "mask": "0x00000300",
+          "shift": 8,
+          "val": 2,
+          "valHex": "0x2",
+          "bin": "10",
+          "set": true
+        },
+        {
+          "name": "Label",
+          "range": "0..7",
+          "bits": 8,
+          "mask": "0x000000FF",
+          "shift": 0,
+          "val": 204,
+          "valHex": "0xCC",
+          "bin": "11001100",
+          "set": true
+        }
+      ],
+      "ramBytes": [
+        {
+          "offset": "+0x00",
+          "addr": "0x40001000",
+          "hex": "0xCC",
+          "bin": "11001100",
+          "note": "Label (0xCC)"
+        },
+        {
+          "offset": "+0x01",
+          "addr": "0x40001001",
+          "hex": "0x02",
+          "bin": "00000010",
+          "note": "SDI=10 (0x02)"
+        },
+        {
+          "offset": "+0x02",
+          "addr": "0x40001002",
+          "hex": "0x00",
+          "bin": "00000000",
+          "note": "0x00"
+        },
+        {
+          "offset": "+0x03",
+          "addr": "0x40001003",
+          "hex": "0x00",
+          "bin": "00000000",
+          "note": "0x00"
+        }
+      ],
+      "alert": null
+    },
+    {
+      "step": 3,
+      "title": "Chèn Data 19-bit = 12_501 (Dịch trái 10 bit)",
+      "explanation": "Kiểu Data_19 is mod 2**19 chặn mọi giá trị vượt 524_287 ngay từ lúc biên dịch/chứng minh SPARK. Giá trị 12_501 (0x30D5) được dịch trái 10 bit thành 0x00C35400 và gộp vào mặt nạ 0x1FFFFC00, nâng từ 32-bit lên 0x00C356CC.",
+      "adaStmt": "W.Data := 12_501;  -- (12501 << 10) & 0x1FFFFC00 = 0x00C35400",
+      "regHex": "0x00C356CC",
+      "regBin": "00000000110000110101011011001100",
+      "asmOp": "and eax, 0xE00003FF ; or eax, 0x00C35400",
+      "bitOrder": "Low_Order_First",
+      "storageOrder": "Low_Order_First (Little-Endian RAM)",
+      "bswapNeeded": false,
+      "fields": [
+        {
+          "name": "Parity",
+          "range": "31..31",
+          "bits": 1,
+          "mask": "0x80000000",
+          "shift": 31,
+          "val": 0,
+          "valHex": "0x0",
+          "bin": "0",
+          "set": false
+        },
+        {
+          "name": "SSM",
+          "range": "29..30",
+          "bits": 2,
+          "mask": "0x60000000",
+          "shift": 29,
+          "val": 0,
+          "valHex": "0x0",
+          "bin": "00",
+          "set": false
+        },
+        {
+          "name": "Data",
+          "range": "10..28",
+          "bits": 19,
+          "mask": "0x1FFFFC00",
+          "shift": 10,
+          "val": 12501,
+          "valHex": "0x30D5",
+          "bin": "0000011000011010101",
+          "set": true
+        },
+        {
+          "name": "SDI",
+          "range": "8..9",
+          "bits": 2,
+          "mask": "0x00000300",
+          "shift": 8,
+          "val": 2,
+          "valHex": "0x2",
+          "bin": "10",
+          "set": true
+        },
+        {
+          "name": "Label",
+          "range": "0..7",
+          "bits": 8,
+          "mask": "0x000000FF",
+          "shift": 0,
+          "val": 204,
+          "valHex": "0xCC",
+          "bin": "11001100",
+          "set": true
+        }
+      ],
+      "ramBytes": [
+        {
+          "offset": "+0x00",
+          "addr": "0x40001000",
+          "hex": "0xCC",
+          "bin": "11001100",
+          "note": "Label (0xCC)"
+        },
+        {
+          "offset": "+0x01",
+          "addr": "0x40001001",
+          "hex": "0x56",
+          "bin": "01010110",
+          "note": "SDI + Data[5:0]"
+        },
+        {
+          "offset": "+0x02",
+          "addr": "0x40001002",
+          "hex": "0xC3",
+          "bin": "11000011",
+          "note": "Data[13:6]"
+        },
+        {
+          "offset": "+0x03",
+          "addr": "0x40001003",
+          "hex": "0x00",
+          "bin": "00000000",
+          "note": "Data[18:14]"
+        }
+      ],
+      "alert": null
+    },
+    {
+      "step": 4,
+      "title": "Đóng gói SSM = 3 & Parity lẻ = 1 (0xE0C356CC)",
+      "explanation": "Gán SSM = 3 (Normal Operation, bit 29..30) và Parity = 1 (bit 31, bảo đảm tổng 15 bit bằng 1 — lẻ) hoàn tất từ 0xE0C356CC. Trong RAM Little-Endian, byte thấp 0xCC nằm tại +0x00 và byte cao 0xE0 nằm tại +0x03.",
+      "adaStmt": "W.SSM := 3; W.Parity := 1;  -- Word = 0xE0C356CC (15 bits '1')",
+      "regHex": "0xE0C356CC",
+      "regBin": "11100000110000110101011011001100",
+      "asmOp": "or eax, 0xE0000000 ; mov [0x40001000], eax",
+      "bitOrder": "Low_Order_First",
+      "storageOrder": "Low_Order_First (Little-Endian RAM)",
+      "bswapNeeded": false,
+      "fields": [
+        {
+          "name": "Parity",
+          "range": "31..31",
+          "bits": 1,
+          "mask": "0x80000000",
+          "shift": 31,
+          "val": 1,
+          "valHex": "0x1",
+          "bin": "1",
+          "set": true
+        },
+        {
+          "name": "SSM",
+          "range": "29..30",
+          "bits": 2,
+          "mask": "0x60000000",
+          "shift": 29,
+          "val": 3,
+          "valHex": "0x3",
+          "bin": "11",
+          "set": true
+        },
+        {
+          "name": "Data",
+          "range": "10..28",
+          "bits": 19,
+          "mask": "0x1FFFFC00",
+          "shift": 10,
+          "val": 12501,
+          "valHex": "0x30D5",
+          "bin": "0000011000011010101",
+          "set": true
+        },
+        {
+          "name": "SDI",
+          "range": "8..9",
+          "bits": 2,
+          "mask": "0x00000300",
+          "shift": 8,
+          "val": 2,
+          "valHex": "0x2",
+          "bin": "10",
+          "set": true
+        },
+        {
+          "name": "Label",
+          "range": "0..7",
+          "bits": 8,
+          "mask": "0x000000FF",
+          "shift": 0,
+          "val": 204,
+          "valHex": "0xCC",
+          "bin": "11001100",
+          "set": true
+        }
+      ],
+      "ramBytes": [
+        {
+          "offset": "+0x00",
+          "addr": "0x40001000",
+          "hex": "0xCC",
+          "bin": "11001100",
+          "note": "LSB: Label (0xCC)"
+        },
+        {
+          "offset": "+0x01",
+          "addr": "0x40001001",
+          "hex": "0x56",
+          "bin": "01010110",
+          "note": "SDI + Data[5:0]"
+        },
+        {
+          "offset": "+0x02",
+          "addr": "0x40001002",
+          "hex": "0xC3",
+          "bin": "11000011",
+          "note": "Data[13:6]"
+        },
+        {
+          "offset": "+0x03",
+          "addr": "0x40001003",
+          "hex": "0xE0",
+          "bin": "11100000",
+          "note": "MSB: Par+SSM+Data"
+        }
+      ],
+      "alert": null
+    },
+    {
+      "step": 5,
+      "title": "Cảnh báo khi nối thẳng Bus Big-Endian không Swap",
+      "explanation": "Nếu thẻ nhớ hoặc DMA hàng không đọc 4 byte từ +0x00 theo chuẩn Big-Endian mà chưa bật Scalar_Storage_Order => High_Order_First, chuỗi [CC 56 C3 E0] bị hiểu nhầm thành 0xCC56C3E0. Lúc đó Label và Parity đảo lộn hoàn toàn hai đầu từ.",
+      "adaStmt": "-- Thiếu Scalar_Storage_Order => High_Order_First trên bus BE!",
+      "regHex": "0xE0C356CC",
+      "regBin": "11100000110000110101011011001100",
+      "asmOp": "DMA BE đọc [CC 56 C3 E0] -> hiểu sai thành 0xCC56C3E0!",
+      "bitOrder": "Low_Order_First",
+      "storageOrder": "XUNG ĐỘT: RAM LE đọc bởi Bus BE!",
+      "bswapNeeded": true,
+      "fields": [
+        {
+          "name": "Parity",
+          "range": "31..31",
+          "bits": 1,
+          "mask": "0x80000000",
+          "shift": 31,
+          "val": 1,
+          "valHex": "0x1",
+          "bin": "1",
+          "set": true
+        },
+        {
+          "name": "SSM",
+          "range": "29..30",
+          "bits": 2,
+          "mask": "0x60000000",
+          "shift": 29,
+          "val": 3,
+          "valHex": "0x3",
+          "bin": "11",
+          "set": true
+        },
+        {
+          "name": "Data",
+          "range": "10..28",
+          "bits": 19,
+          "mask": "0x1FFFFC00",
+          "shift": 10,
+          "val": 12501,
+          "valHex": "0x30D5",
+          "bin": "0000011000011010101",
+          "set": true
+        },
+        {
+          "name": "SDI",
+          "range": "8..9",
+          "bits": 2,
+          "mask": "0x00000300",
+          "shift": 8,
+          "val": 2,
+          "valHex": "0x2",
+          "bin": "10",
+          "set": true
+        },
+        {
+          "name": "Label",
+          "range": "0..7",
+          "bits": 8,
+          "mask": "0x000000FF",
+          "shift": 0,
+          "val": 204,
+          "valHex": "0xCC",
+          "bin": "11001100",
+          "set": true
+        }
+      ],
+      "ramBytes": [
+        {
+          "offset": "+0x00",
+          "addr": "0x40001000",
+          "hex": "0xCC",
+          "bin": "11001100",
+          "note": "LSB: Label (0xCC)"
+        },
+        {
+          "offset": "+0x01",
+          "addr": "0x40001001",
+          "hex": "0x56",
+          "bin": "01010110",
+          "note": "SDI + Data[5:0]"
+        },
+        {
+          "offset": "+0x02",
+          "addr": "0x40001002",
+          "hex": "0xC3",
+          "bin": "11000011",
+          "note": "Data[13:6]"
+        },
+        {
+          "offset": "+0x03",
+          "addr": "0x40001003",
+          "hex": "0xE0",
+          "bin": "11100000",
+          "note": "MSB: Par+SSM+Data"
+        }
+      ],
+      "alert": "BẪY ENDIANNESS: Bộ điều khiển DMA Big-Endian sẽ đọc +0x00 (0xCC) làm byte cao MSB thay vì byte Label LSB!"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+  selectedIdx: 0,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-mode-idx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      state.selectedIdx = 0;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    state.selectedIdx = 0;
+    renderAll();
+  });
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+  renderStep(st);
+}
+
+function renderStep(st) {
+  const fields = st.fields || [];
+  if (state.selectedIdx < 0 || state.selectedIdx >= fields.length) {
+    state.selectedIdx = 2; // Data field default
+  }
+  const activeField = fields[state.selectedIdx] || fields[0];
+
+  const svgParts = [];
+  svgParts.push(`<defs>
+    <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--accent)"/>
+    </marker>
+  </defs>`);
+
+  // Top Ada statement
+  svgParts.push(`<rect x="10" y="8" width="400" height="28" rx="6" fill="var(--code-bg)"/>`);
+  svgParts.push(`<text x="210" y="26" text-anchor="middle" fill="var(--code-text)" font-family="ui-monospace,monospace" font-size="8.8" font-weight="600">${esc(st.adaStmt)}</text>`);
+
+  // Register 32-bit Field Layout Card
+  svgParts.push(`<rect x="10" y="44" width="400" height="108" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="18" y="60" fill="var(--muted)" font-size="9.5" font-weight="700">BIT LAYOUT: ${esc(st.bitOrder)}</text>`);
+  svgParts.push(`<text x="402" y="60" text-anchor="end" fill="var(--accent)" font-family="ui-monospace,monospace" font-size="11" font-weight="700">EAX = ${esc(st.regHex)}</text>`);
+
+  const widths = [44, 54, 148, 54, 68]; // sum = 368; 4 gaps * 4 = 16 => 384 inside 400
+  let curX = 18;
+  const fy = 70;
+  for (let i = 0; i < fields.length; i++) {
+    const f = fields[i];
+    const fw = widths[i] || 60;
+    const isSel = i === state.selectedIdx;
+    const bg = isSel ? "var(--accent-soft)" : (f.set ? "var(--ok-bg)" : "var(--surface)");
+    const bd = isSel ? "var(--accent)" : (f.set ? "var(--ok-fg)" : "var(--border)");
+
+    svgParts.push(`<g class="bfield" data-fidx="${i}" style="cursor:pointer">`);
+    svgParts.push(`<rect x="${curX}" y="${fy}" width="${fw}" height="52" rx="5" fill="${bg}" stroke="${bd}" stroke-width="${isSel ? 1.8 : 1}"/>`);
+    svgParts.push(`<text x="${curX + fw / 2}" y="${fy + 13}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8">${esc(f.range)}</text>`);
+    svgParts.push(`<text x="${curX + fw / 2}" y="${fy + 29}" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="700">${esc(f.name)}</text>`);
+    svgParts.push(`<text x="${curX + fw / 2}" y="${fy + 44}" text-anchor="middle" fill="${f.set ? "var(--accent)" : "var(--muted)"}" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">${esc(f.valHex)}</text>`);
+    svgParts.push(`</g>`);
+    curX += fw + 4;
+  }
+  svgParts.push(`<text x="210" y="140" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="9">Bit 31 (MSB) ◄──────────────────────────► Bit 0 (LSB)</text>`);
+
+  // Middle Field Inspector + Assembly op
+  svgParts.push(`<rect x="10" y="160" width="400" height="42" rx="7" fill="var(--surface)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="20" y="177" fill="var(--accent)" font-family="ui-monospace,monospace" font-size="10" font-weight="700">${esc(activeField.name)} (${activeField.bits}b, range ${esc(activeField.range)}): mask=${esc(activeField.mask)}, shift=&lt;&lt;${activeField.shift}</text>`);
+  svgParts.push(`<text x="20" y="193" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5">ASM: ${esc(st.asmOp)}</text>`);
+
+  // Physical RAM 4 bytes card
+  const isConflict = st.storageOrder.includes("XUNG ĐỘT");
+  svgParts.push(`<rect x="10" y="210" width="400" height="96" rx="8" fill="var(--card)" stroke="${isConflict ? "var(--warn-fg)" : "var(--border)"}"/>`);
+  svgParts.push(`<text x="18" y="226" fill="${isConflict ? "var(--warn-fg)" : "var(--muted)"}" font-size="8.8" font-weight="700">RAM 0x40001000..+0x03 — ${esc(st.storageOrder)}</text>`);
+
+  const ramBytes = st.ramBytes || [];
+  const bw = 90, bgap = 8, bx0 = 18, by0 = 234;
+  for (let i = 0; i < ramBytes.length; i++) {
+    const rb = ramBytes[i];
+    const bx = bx0 + i * (bw + bgap);
+    const cellBg = isConflict ? "var(--warn-bg)" : (st.bswapNeeded ? "var(--info-bg)" : "var(--surface)");
+    const cellBd = isConflict ? "var(--warn-fg)" : (st.bswapNeeded ? "var(--info-fg)" : "var(--border)");
+    svgParts.push(`<rect x="${bx}" y="${by0}" width="${bw}" height="62" rx="6" fill="${cellBg}" stroke="${cellBd}"/>`);
+    svgParts.push(`<text x="${bx + bw / 2}" y="${by0 + 13}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8.5">${esc(rb.offset)}</text>`);
+    svgParts.push(`<text x="${bx + bw / 2}" y="${by0 + 31}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="13" font-weight="700">${esc(rb.hex)}</text>`);
+    svgParts.push(`<text x="${bx + bw / 2}" y="${by0 + 44}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8">${esc(rb.bin)}</text>`);
+    svgParts.push(`<text x="${bx + bw / 2}" y="${by0 + 56}" text-anchor="middle" fill="var(--accent)" font-size="7.8" font-weight="600">${esc(rb.note)}</text>`);
+  }
+
+  const svgEl = document.getElementById("lab-svg");
+  svgEl.setAttribute("viewBox", "0 0 420 314");
+  svgEl.innerHTML = svgParts.join("");
+
+  svgEl.querySelectorAll(".bfield").forEach((g) => {
+    g.addEventListener("click", () => {
+      state.selectedIdx = Number(g.dataset.fidx);
+      renderAll();
+    });
+  });
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+  const errEl = document.getElementById("alert-banner");
+  if (st.alert) {
+    errEl.hidden = false;
+    errEl.textContent = st.alert;
+  } else {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
+
+  const byteSeq = ramBytes.map((b) => b.hex).join(" ");
+  const rows = [
+    ["Trường đang chọn", `${activeField.name}: val=${activeField.val} (${activeField.valHex}), bin=${activeField.bin}`],
+    ["Mặt nạ & Dịch bit", `Mask=${activeField.mask}, Shift=<<${activeField.shift}, Range=${activeField.range}`],
+    ["Thanh ghi 32-bit", `${st.regHex} (${st.regBin})`],
+    ["RAM (+0x00..+0x03)", `[${byteSeq}] | ${st.storageOrder}`],
+    ["Mã máy GNAT", st.asmOp],
+  ];
+  document.getElementById("state-tbody").innerHTML = rows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

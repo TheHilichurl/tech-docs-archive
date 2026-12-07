@@ -1,0 +1,2509 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hiệu ứng Zíc-zắc Gradient Descent, Số Điều kiện κ & Động lượng</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.inspect-note {
+  margin: 8px 0 0 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.svg-click { cursor: pointer; }
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 318" role="img" aria-label="Hiệu ứng Zíc-zắc Gradient Descent, Số Điều kiện κ & Động lượng"></svg>
+      </div>
+      <p class="inspect-note" id="inspect-note">Mẹo: Nhấn vào các điểm x₀..xₖ trên quỹ đạo để xem tọa độ, vector gradient và giá trị mất mát tại bước đó.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Hiệu ứng Zíc-zắc Gradient Descent, Số Điều kiện κ & Động lượng",
+  "subtitle": "Theo dõi quỹ đạo trên thung lũng H = diag(1, 16), ngưỡng 2/λ_max và tiền điều kiện hóa",
+  "modes": [
+    {
+      "id": "gd-stable",
+      "label": "GD Thường (γ=0.115)",
+      "steps": [
+        {
+          "step": 1,
+          "iter": 0,
+          "title": "Bước k=0: Khởi tạo x₀ = (4.0, 1.0) trên thung lũng κ = 16",
+          "explanation": "Hàm toàn phương có λ₁ = 1 (phẳng) và λ₂ = 16 (dốc gấp 16 lần), tạo thung lũng elip hẹp với ngưỡng ổn định γ < 2/λ₂ = 0.125. Tại x₀ = (4.0, 1.0), gradient ∇f = [4.0, 16.0]ᵀ hướng gần vuông góc với trục thung lũng thay vì trỏ thẳng về (0, 0).",
+          "kind": "gd-stable",
+          "gamma": 0.115,
+          "alpha": 0.0,
+          "kappa": 16.0,
+          "c1": 0.885,
+          "c2": -0.84,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            }
+          ],
+          "current": {
+            "k": 0,
+            "x1": 4.0,
+            "x2": 1.0,
+            "g1": 4.0,
+            "g2": 16.0,
+            "dx1": 0.0,
+            "dx2": 0.0,
+            "loss": 16.0
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+4.0000, +1.0000)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+4.0000, +16.0000]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(+0.0000, +0.0000)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "16.0000  (tỷ lệ f_k/f₀ = 1.000)"
+            ]
+          ]
+        },
+        {
+          "step": 2,
+          "iter": 1,
+          "title": "Bước k=1: GD Zíc-zắc (-0.840) & Bò chậm trên x₁",
+          "explanation": "Hệ số co theo trục dốc là 1 - γλ₂ = -0.840 (đổi dấu liên tục) đẩy x₂ nhảy sang -0.8400, trong khi 1 - γλ₁ = +0.885 chỉ kéo x₁ về +3.5400. Biên độ dao động |x₂| giảm dần nhưng tổn thất f(x_1) mới hạ về 11.9106 do bước học bị kẹt dưới trần 0.125.",
+          "kind": "gd-stable",
+          "gamma": 0.115,
+          "alpha": 0.0,
+          "kappa": 16.0,
+          "c1": 0.885,
+          "c2": -0.84,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.54,
+              "x2": -0.84,
+              "g1": 3.54,
+              "g2": -13.44,
+              "dx1": -0.46,
+              "dx2": -1.84,
+              "loss": 11.9106
+            }
+          ],
+          "current": {
+            "k": 1,
+            "x1": 3.54,
+            "x2": -0.84,
+            "g1": 3.54,
+            "g2": -13.44,
+            "dx1": -0.46,
+            "dx2": -1.84,
+            "loss": 11.9106
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+3.5400, -0.8400)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+3.5400, -13.4400]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.4600, -1.8400)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "11.9106  (tỷ lệ f_k/f₀ = 0.744)"
+            ]
+          ]
+        },
+        {
+          "step": 3,
+          "iter": 2,
+          "title": "Bước k=2: GD Zíc-zắc (+0.706) & Bò chậm trên x₁",
+          "explanation": "Hệ số co theo trục dốc là 1 - γλ₂ = -0.840 (đổi dấu liên tục) đẩy x₂ nhảy sang +0.7056, trong khi 1 - γλ₁ = +0.885 chỉ kéo x₁ về +3.1329. Biên độ dao động |x₂| giảm dần nhưng tổn thất f(x_2) mới hạ về 8.8905 do bước học bị kẹt dưới trần 0.125.",
+          "kind": "gd-stable",
+          "gamma": 0.115,
+          "alpha": 0.0,
+          "kappa": 16.0,
+          "c1": 0.885,
+          "c2": -0.84,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.54,
+              "x2": -0.84,
+              "g1": 3.54,
+              "g2": -13.44,
+              "dx1": -0.46,
+              "dx2": -1.84,
+              "loss": 11.9106
+            },
+            {
+              "k": 2,
+              "x1": 3.1329,
+              "x2": 0.7056,
+              "g1": 3.1329,
+              "g2": 11.2896,
+              "dx1": -0.4071,
+              "dx2": 1.5456,
+              "loss": 8.8905
+            }
+          ],
+          "current": {
+            "k": 2,
+            "x1": 3.1329,
+            "x2": 0.7056,
+            "g1": 3.1329,
+            "g2": 11.2896,
+            "dx1": -0.4071,
+            "dx2": 1.5456,
+            "loss": 8.8905
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+3.1329, +0.7056)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+3.1329, +11.2896]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.4071, +1.5456)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "8.8905  (tỷ lệ f_k/f₀ = 0.556)"
+            ]
+          ]
+        },
+        {
+          "step": 4,
+          "iter": 3,
+          "title": "Bước k=3: GD Zíc-zắc (-0.593) & Bò chậm trên x₁",
+          "explanation": "Hệ số co theo trục dốc là 1 - γλ₂ = -0.840 (đổi dấu liên tục) đẩy x₂ nhảy sang -0.5927, trong khi 1 - γλ₁ = +0.885 chỉ kéo x₁ về +2.7726. Biên độ dao động |x₂| giảm dần nhưng tổn thất f(x_3) mới hạ về 6.6541 do bước học bị kẹt dưới trần 0.125.",
+          "kind": "gd-stable",
+          "gamma": 0.115,
+          "alpha": 0.0,
+          "kappa": 16.0,
+          "c1": 0.885,
+          "c2": -0.84,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.54,
+              "x2": -0.84,
+              "g1": 3.54,
+              "g2": -13.44,
+              "dx1": -0.46,
+              "dx2": -1.84,
+              "loss": 11.9106
+            },
+            {
+              "k": 2,
+              "x1": 3.1329,
+              "x2": 0.7056,
+              "g1": 3.1329,
+              "g2": 11.2896,
+              "dx1": -0.4071,
+              "dx2": 1.5456,
+              "loss": 8.8905
+            },
+            {
+              "k": 3,
+              "x1": 2.7726,
+              "x2": -0.5927,
+              "g1": 2.7726,
+              "g2": -9.4833,
+              "dx1": -0.3603,
+              "dx2": -1.2983,
+              "loss": 6.6541
+            }
+          ],
+          "current": {
+            "k": 3,
+            "x1": 2.7726,
+            "x2": -0.5927,
+            "g1": 2.7726,
+            "g2": -9.4833,
+            "dx1": -0.3603,
+            "dx2": -1.2983,
+            "loss": 6.6541
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+2.7726, -0.5927)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+2.7726, -9.4833]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.3603, -1.2983)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "6.6541  (tỷ lệ f_k/f₀ = 0.416)"
+            ]
+          ]
+        },
+        {
+          "step": 5,
+          "iter": 4,
+          "title": "Bước k=4: GD Zíc-zắc (+0.498) & Bò chậm trên x₁",
+          "explanation": "Hệ số co theo trục dốc là 1 - γλ₂ = -0.840 (đổi dấu liên tục) đẩy x₂ nhảy sang +0.4979, trong khi 1 - γλ₁ = +0.885 chỉ kéo x₁ về +2.4538. Biên độ dao động |x₂| giảm dần nhưng tổn thất f(x_4) mới hạ về 4.9935 do bước học bị kẹt dưới trần 0.125.",
+          "kind": "gd-stable",
+          "gamma": 0.115,
+          "alpha": 0.0,
+          "kappa": 16.0,
+          "c1": 0.885,
+          "c2": -0.84,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.54,
+              "x2": -0.84,
+              "g1": 3.54,
+              "g2": -13.44,
+              "dx1": -0.46,
+              "dx2": -1.84,
+              "loss": 11.9106
+            },
+            {
+              "k": 2,
+              "x1": 3.1329,
+              "x2": 0.7056,
+              "g1": 3.1329,
+              "g2": 11.2896,
+              "dx1": -0.4071,
+              "dx2": 1.5456,
+              "loss": 8.8905
+            },
+            {
+              "k": 3,
+              "x1": 2.7726,
+              "x2": -0.5927,
+              "g1": 2.7726,
+              "g2": -9.4833,
+              "dx1": -0.3603,
+              "dx2": -1.2983,
+              "loss": 6.6541
+            },
+            {
+              "k": 4,
+              "x1": 2.4538,
+              "x2": 0.4979,
+              "g1": 2.4538,
+              "g2": 7.9659,
+              "dx1": -0.3189,
+              "dx2": 1.0906,
+              "loss": 4.9935
+            }
+          ],
+          "current": {
+            "k": 4,
+            "x1": 2.4538,
+            "x2": 0.4979,
+            "g1": 2.4538,
+            "g2": 7.9659,
+            "dx1": -0.3189,
+            "dx2": 1.0906,
+            "loss": 4.9935
+          },
+          "alertBanner": "ZÍC-ZẮC: x₂ đổi dấu 4 lần liên tiếp (+1.00 → -0.84 → +0.71 → -0.59 → +0.50), f(x₄) = 4.99.",
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+2.4538, +0.4979)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+2.4538, +7.9659]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.3189, +1.0906)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "4.9935  (tỷ lệ f_k/f₀ = 0.312)"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gd-explode",
+      "label": "GD Bùng nổ (γ=0.140)",
+      "steps": [
+        {
+          "step": 1,
+          "iter": 0,
+          "title": "Bước k=0: Khởi tạo x₀ = (4.0, 1.0) trên thung lũng κ = 16",
+          "explanation": "Hàm toàn phương có λ₁ = 1 (phẳng) và λ₂ = 16 (dốc gấp 16 lần), tạo thung lũng elip hẹp với ngưỡng ổn định γ < 2/λ₂ = 0.125. Tại x₀ = (4.0, 1.0), gradient ∇f = [4.0, 16.0]ᵀ hướng gần vuông góc với trục thung lũng thay vì trỏ thẳng về (0, 0).",
+          "kind": "gd-explode",
+          "gamma": 0.14,
+          "alpha": 0.0,
+          "kappa": 16.0,
+          "c1": 0.86,
+          "c2": -1.24,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            }
+          ],
+          "current": {
+            "k": 0,
+            "x1": 4.0,
+            "x2": 1.0,
+            "g1": 4.0,
+            "g2": 16.0,
+            "dx1": 0.0,
+            "dx2": 0.0,
+            "loss": 16.0
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+4.0000, +1.0000)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+4.0000, +16.0000]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(+0.0000, +0.0000)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.860 | 1-γλ₂ = -1.240"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "16.0000  (tỷ lệ f_k/f₀ = 1.000)"
+            ]
+          ]
+        },
+        {
+          "step": 2,
+          "iter": 1,
+          "title": "Bước k=1: Bùng nổ trên trục dốc (|1 - γλ₂| = 1.24 > 1)",
+          "explanation": "Với γ = 0.140 > 0.125, trục phẳng vẫn co lại (1 - γλ₁ = +0.860 → x₁ = 3.440) gây ảo giác an toàn, nhưng trục dốc có hệ số co -1.24. Nghiệm x₂ vọt biên độ sang -1.2400 và đẩy hàm mất mát f(x_1) phình lên 18.22 (lớn hơn f(x₀) = 16.0).",
+          "kind": "gd-explode",
+          "gamma": 0.14,
+          "alpha": 0.0,
+          "kappa": 16.0,
+          "c1": 0.86,
+          "c2": -1.24,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.44,
+              "x2": -1.24,
+              "g1": 3.44,
+              "g2": -19.84,
+              "dx1": -0.56,
+              "dx2": -2.24,
+              "loss": 18.2176
+            }
+          ],
+          "current": {
+            "k": 1,
+            "x1": 3.44,
+            "x2": -1.24,
+            "g1": 3.44,
+            "g2": -19.84,
+            "dx1": -0.56,
+            "dx2": -2.24,
+            "loss": 18.2176
+          },
+          "alertBanner": "PHÂN KỲ: γ = 0.140 > 2/λ₂ = 0.125 → |1 - γλ₂| = 1.24 > 1, f(x) = 18.22!",
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+3.4400, -1.2400)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+3.4400, -19.8400]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.5600, -2.2400)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.860 | 1-γλ₂ = -1.240"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "18.2176  (tỷ lệ f_k/f₀ = 1.139)"
+            ]
+          ]
+        },
+        {
+          "step": 3,
+          "iter": 2,
+          "title": "Bước k=2: Bùng nổ trên trục dốc (|1 - γλ₂| = 1.24 > 1)",
+          "explanation": "Với γ = 0.140 > 0.125, trục phẳng vẫn co lại (1 - γλ₁ = +0.860 → x₁ = 2.958) gây ảo giác an toàn, nhưng trục dốc có hệ số co -1.24. Nghiệm x₂ vọt biên độ sang +1.5376 và đẩy hàm mất mát f(x_2) phình lên 23.29 (lớn hơn f(x₀) = 16.0).",
+          "kind": "gd-explode",
+          "gamma": 0.14,
+          "alpha": 0.0,
+          "kappa": 16.0,
+          "c1": 0.86,
+          "c2": -1.24,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.44,
+              "x2": -1.24,
+              "g1": 3.44,
+              "g2": -19.84,
+              "dx1": -0.56,
+              "dx2": -2.24,
+              "loss": 18.2176
+            },
+            {
+              "k": 2,
+              "x1": 2.9584,
+              "x2": 1.5376,
+              "g1": 2.9584,
+              "g2": 24.6016,
+              "dx1": -0.4816,
+              "dx2": 2.7776,
+              "loss": 23.2898
+            }
+          ],
+          "current": {
+            "k": 2,
+            "x1": 2.9584,
+            "x2": 1.5376,
+            "g1": 2.9584,
+            "g2": 24.6016,
+            "dx1": -0.4816,
+            "dx2": 2.7776,
+            "loss": 23.2898
+          },
+          "alertBanner": "PHÂN KỲ: γ = 0.140 > 2/λ₂ = 0.125 → |1 - γλ₂| = 1.24 > 1, f(x) = 23.29!",
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+2.9584, +1.5376)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+2.9584, +24.6016]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.4816, +2.7776)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.860 | 1-γλ₂ = -1.240"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "23.2898  (tỷ lệ f_k/f₀ = 1.456)"
+            ]
+          ]
+        },
+        {
+          "step": 4,
+          "iter": 3,
+          "title": "Bước k=3: Bùng nổ trên trục dốc (|1 - γλ₂| = 1.24 > 1)",
+          "explanation": "Với γ = 0.140 > 0.125, trục phẳng vẫn co lại (1 - γλ₁ = +0.860 → x₁ = 2.544) gây ảo giác an toàn, nhưng trục dốc có hệ số co -1.24. Nghiệm x₂ vọt biên độ sang -1.9066 và đẩy hàm mất mát f(x_3) phình lên 32.32 (lớn hơn f(x₀) = 16.0).",
+          "kind": "gd-explode",
+          "gamma": 0.14,
+          "alpha": 0.0,
+          "kappa": 16.0,
+          "c1": 0.86,
+          "c2": -1.24,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.44,
+              "x2": -1.24,
+              "g1": 3.44,
+              "g2": -19.84,
+              "dx1": -0.56,
+              "dx2": -2.24,
+              "loss": 18.2176
+            },
+            {
+              "k": 2,
+              "x1": 2.9584,
+              "x2": 1.5376,
+              "g1": 2.9584,
+              "g2": 24.6016,
+              "dx1": -0.4816,
+              "dx2": 2.7776,
+              "loss": 23.2898
+            },
+            {
+              "k": 3,
+              "x1": 2.5442,
+              "x2": -1.9066,
+              "g1": 2.5442,
+              "g2": -30.506,
+              "dx1": -0.4142,
+              "dx2": -3.4442,
+              "loss": 32.3183
+            }
+          ],
+          "current": {
+            "k": 3,
+            "x1": 2.5442,
+            "x2": -1.9066,
+            "g1": 2.5442,
+            "g2": -30.506,
+            "dx1": -0.4142,
+            "dx2": -3.4442,
+            "loss": 32.3183
+          },
+          "alertBanner": "PHÂN KỲ: γ = 0.140 > 2/λ₂ = 0.125 → |1 - γλ₂| = 1.24 > 1, f(x) = 32.32!",
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+2.5442, -1.9066)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+2.5442, -30.5060]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.4142, -3.4442)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.860 | 1-γλ₂ = -1.240"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "32.3183  (tỷ lệ f_k/f₀ = 2.020)"
+            ]
+          ]
+        },
+        {
+          "step": 5,
+          "iter": 4,
+          "title": "Bước k=4: Bùng nổ trên trục dốc (|1 - γλ₂| = 1.24 > 1)",
+          "explanation": "Với γ = 0.140 > 0.125, trục phẳng vẫn co lại (1 - γλ₁ = +0.860 → x₁ = 2.188) gây ảo giác an toàn, nhưng trục dốc có hệ số co -1.24. Nghiệm x₂ vọt biên độ sang +2.3642 và đẩy hàm mất mát f(x_4) phình lên 47.11 (lớn hơn f(x₀) = 16.0).",
+          "kind": "gd-explode",
+          "gamma": 0.14,
+          "alpha": 0.0,
+          "kappa": 16.0,
+          "c1": 0.86,
+          "c2": -1.24,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.44,
+              "x2": -1.24,
+              "g1": 3.44,
+              "g2": -19.84,
+              "dx1": -0.56,
+              "dx2": -2.24,
+              "loss": 18.2176
+            },
+            {
+              "k": 2,
+              "x1": 2.9584,
+              "x2": 1.5376,
+              "g1": 2.9584,
+              "g2": 24.6016,
+              "dx1": -0.4816,
+              "dx2": 2.7776,
+              "loss": 23.2898
+            },
+            {
+              "k": 3,
+              "x1": 2.5442,
+              "x2": -1.9066,
+              "g1": 2.5442,
+              "g2": -30.506,
+              "dx1": -0.4142,
+              "dx2": -3.4442,
+              "loss": 32.3183
+            },
+            {
+              "k": 4,
+              "x1": 2.188,
+              "x2": 2.3642,
+              "g1": 2.188,
+              "g2": 37.8274,
+              "dx1": -0.3562,
+              "dx2": 4.2708,
+              "loss": 47.1098
+            }
+          ],
+          "current": {
+            "k": 4,
+            "x1": 2.188,
+            "x2": 2.3642,
+            "g1": 2.188,
+            "g2": 37.8274,
+            "dx1": -0.3562,
+            "dx2": 4.2708,
+            "loss": 47.1098
+          },
+          "alertBanner": "PHÂN KỲ: γ = 0.140 > 2/λ₂ = 0.125 → |1 - γλ₂| = 1.24 > 1, f(x) = 47.11!",
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+2.1880, +2.3642)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+2.1880, +37.8274]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.3562, +4.2708)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.860 | 1-γλ₂ = -1.240"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "47.1098  (tỷ lệ f_k/f₀ = 2.944)"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "momentum",
+      "label": "Momentum (α=0.55)",
+      "steps": [
+        {
+          "step": 1,
+          "iter": 0,
+          "title": "Bước k=0: Khởi tạo x₀ = (4.0, 1.0) trên thung lũng κ = 16",
+          "explanation": "Hàm toàn phương có λ₁ = 1 (phẳng) và λ₂ = 16 (dốc gấp 16 lần), tạo thung lũng elip hẹp với ngưỡng ổn định γ < 2/λ₂ = 0.125. Tại x₀ = (4.0, 1.0), gradient ∇f = [4.0, 16.0]ᵀ hướng gần vuông góc với trục thung lũng thay vì trỏ thẳng về (0, 0).",
+          "kind": "momentum",
+          "gamma": 0.115,
+          "alpha": 0.55,
+          "kappa": 16.0,
+          "c1": 0.885,
+          "c2": -0.84,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            }
+          ],
+          "current": {
+            "k": 0,
+            "x1": 4.0,
+            "x2": 1.0,
+            "g1": 4.0,
+            "g2": 16.0,
+            "dx1": 0.0,
+            "dx2": 0.0,
+            "loss": 16.0
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+4.0000, +1.0000)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+4.0000, +16.0000]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(+0.0000, +0.0000)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "16.0000  (tỷ lệ f_k/f₀ = 1.000)"
+            ]
+          ]
+        },
+        {
+          "step": 2,
+          "iter": 1,
+          "title": "Bước k=1: Heavy-Ball triệt tiêu Zíc-zắc & tăng tốc x₁",
+          "explanation": "Độ dời Δx = αΔx_cũ - γ∇f giúp các gradient trái dấu (+, -, +) trên x₂ tự triệt tiêu về -0.8400, đồng thời cộng dồn dọc x₁ đưa x₁ xuống 3.5400. Sau 1 bước, hàm mất mát giảm xuống f(x_1) = 11.9106, vượt xa tốc độ hội tụ của GD thường.",
+          "kind": "momentum",
+          "gamma": 0.115,
+          "alpha": 0.55,
+          "kappa": 16.0,
+          "c1": 0.885,
+          "c2": -0.84,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.54,
+              "x2": -0.84,
+              "g1": 3.54,
+              "g2": -13.44,
+              "dx1": -0.46,
+              "dx2": -1.84,
+              "loss": 11.9106
+            }
+          ],
+          "current": {
+            "k": 1,
+            "x1": 3.54,
+            "x2": -0.84,
+            "g1": 3.54,
+            "g2": -13.44,
+            "dx1": -0.46,
+            "dx2": -1.84,
+            "loss": 11.9106
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+3.5400, -0.8400)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+3.5400, -13.4400]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.4600, -1.8400)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "11.9106  (tỷ lệ f_k/f₀ = 0.744)"
+            ]
+          ]
+        },
+        {
+          "step": 3,
+          "iter": 2,
+          "title": "Bước k=2: Heavy-Ball triệt tiêu Zíc-zắc & tăng tốc x₁",
+          "explanation": "Độ dời Δx = αΔx_cũ - γ∇f giúp các gradient trái dấu (+, -, +) trên x₂ tự triệt tiêu về -0.3064, đồng thời cộng dồn dọc x₁ đưa x₁ xuống 2.8799. Sau 2 bước, hàm mất mát giảm xuống f(x_2) = 4.8980, vượt xa tốc độ hội tụ của GD thường.",
+          "kind": "momentum",
+          "gamma": 0.115,
+          "alpha": 0.55,
+          "kappa": 16.0,
+          "c1": 0.885,
+          "c2": -0.84,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.54,
+              "x2": -0.84,
+              "g1": 3.54,
+              "g2": -13.44,
+              "dx1": -0.46,
+              "dx2": -1.84,
+              "loss": 11.9106
+            },
+            {
+              "k": 2,
+              "x1": 2.8799,
+              "x2": -0.3064,
+              "g1": 2.8799,
+              "g2": -4.9024,
+              "dx1": -0.6601,
+              "dx2": 0.5336,
+              "loss": 4.898
+            }
+          ],
+          "current": {
+            "k": 2,
+            "x1": 2.8799,
+            "x2": -0.3064,
+            "g1": 2.8799,
+            "g2": -4.9024,
+            "dx1": -0.6601,
+            "dx2": 0.5336,
+            "loss": 4.898
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+2.8799, -0.3064)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+2.8799, -4.9024]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.6601, +0.5336)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "4.8980  (tỷ lệ f_k/f₀ = 0.306)"
+            ]
+          ]
+        },
+        {
+          "step": 4,
+          "iter": 3,
+          "title": "Bước k=3: Heavy-Ball triệt tiêu Zíc-zắc & tăng tốc x₁",
+          "explanation": "Độ dời Δx = αΔx_cũ - γ∇f giúp các gradient trái dấu (+, -, +) trên x₂ tự triệt tiêu về +0.5509, đồng thời cộng dồn dọc x₁ đưa x₁ xuống 2.1857. Sau 3 bước, hàm mất mát giảm xuống f(x_3) = 4.8161, vượt xa tốc độ hội tụ của GD thường.",
+          "kind": "momentum",
+          "gamma": 0.115,
+          "alpha": 0.55,
+          "kappa": 16.0,
+          "c1": 0.885,
+          "c2": -0.84,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.54,
+              "x2": -0.84,
+              "g1": 3.54,
+              "g2": -13.44,
+              "dx1": -0.46,
+              "dx2": -1.84,
+              "loss": 11.9106
+            },
+            {
+              "k": 2,
+              "x1": 2.8799,
+              "x2": -0.3064,
+              "g1": 2.8799,
+              "g2": -4.9024,
+              "dx1": -0.6601,
+              "dx2": 0.5336,
+              "loss": 4.898
+            },
+            {
+              "k": 3,
+              "x1": 2.1857,
+              "x2": 0.5509,
+              "g1": 2.1857,
+              "g2": 8.8137,
+              "dx1": -0.6942,
+              "dx2": 0.8573,
+              "loss": 4.8161
+            }
+          ],
+          "current": {
+            "k": 3,
+            "x1": 2.1857,
+            "x2": 0.5509,
+            "g1": 2.1857,
+            "g2": 8.8137,
+            "dx1": -0.6942,
+            "dx2": 0.8573,
+            "loss": 4.8161
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+2.1857, +0.5509)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+2.1857, +8.8137]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.6942, +0.8573)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "4.8161  (tỷ lệ f_k/f₀ = 0.301)"
+            ]
+          ]
+        },
+        {
+          "step": 5,
+          "iter": 4,
+          "title": "Bước k=4: Heavy-Ball triệt tiêu Zíc-zắc & tăng tốc x₁",
+          "explanation": "Độ dời Δx = αΔx_cũ - γ∇f giúp các gradient trái dấu (+, -, +) trên x₂ tự triệt tiêu về +0.0088, đồng thời cộng dồn dọc x₁ đưa x₁ xuống 1.5525. Sau 4 bước, hàm mất mát giảm xuống f(x_4) = 1.2057, vượt xa tốc độ hội tụ của GD thường.",
+          "kind": "momentum",
+          "gamma": 0.115,
+          "alpha": 0.55,
+          "kappa": 16.0,
+          "c1": 0.885,
+          "c2": -0.84,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 3.54,
+              "x2": -0.84,
+              "g1": 3.54,
+              "g2": -13.44,
+              "dx1": -0.46,
+              "dx2": -1.84,
+              "loss": 11.9106
+            },
+            {
+              "k": 2,
+              "x1": 2.8799,
+              "x2": -0.3064,
+              "g1": 2.8799,
+              "g2": -4.9024,
+              "dx1": -0.6601,
+              "dx2": 0.5336,
+              "loss": 4.898
+            },
+            {
+              "k": 3,
+              "x1": 2.1857,
+              "x2": 0.5509,
+              "g1": 2.1857,
+              "g2": 8.8137,
+              "dx1": -0.6942,
+              "dx2": 0.8573,
+              "loss": 4.8161
+            },
+            {
+              "k": 4,
+              "x1": 1.5525,
+              "x2": 0.0088,
+              "g1": 1.5525,
+              "g2": 0.1403,
+              "dx1": -0.6332,
+              "dx2": -0.5421,
+              "loss": 1.2057
+            }
+          ],
+          "current": {
+            "k": 4,
+            "x1": 1.5525,
+            "x2": 0.0088,
+            "g1": 1.5525,
+            "g2": 0.1403,
+            "dx1": -0.6332,
+            "dx2": -0.5421,
+            "loss": 1.2057
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+1.5525, +0.0088)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+1.5525, +0.1403]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.6332, -0.5421)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "1.2057  (tỷ lệ f_k/f₀ = 0.075)"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "newton",
+      "label": "Newton P=H (1 bước)",
+      "steps": [
+        {
+          "step": 1,
+          "iter": 0,
+          "title": "Bước k=0: Khởi tạo x₀ = (4.0, 1.0) trên thung lũng κ = 16",
+          "explanation": "Hàm toàn phương có λ₁ = 1 (phẳng) và λ₂ = 16 (dốc gấp 16 lần), tạo thung lũng elip hẹp với ngưỡng ổn định γ < 2/λ₂ = 0.125. Tại x₀ = (4.0, 1.0), gradient ∇f = [4.0, 16.0]ᵀ hướng gần vuông góc với trục thung lũng thay vì trỏ thẳng về (0, 0).",
+          "kind": "newton",
+          "gamma": 1.0,
+          "alpha": 0.0,
+          "kappa": 1.0,
+          "c1": 0.0,
+          "c2": 0.0,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            }
+          ],
+          "current": {
+            "k": 0,
+            "x1": 4.0,
+            "x2": 1.0,
+            "g1": 4.0,
+            "g2": 16.0,
+            "dx1": 0.0,
+            "dx2": 0.0,
+            "loss": 16.0
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+4.0000, +1.0000)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+4.0000, +16.0000]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(+0.0000, +0.0000)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.000 | 1-γλ₂ = +0.000"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "16.0000  (tỷ lệ f_k/f₀ = 1.000)"
+            ]
+          ]
+        },
+        {
+          "step": 2,
+          "iter": 1,
+          "title": "Bước k=1: Tiền điều kiện Newton P⁻¹ = H⁻¹ (κ_eff = 1)",
+          "explanation": "Nhân nghịch đảo Hessian H⁻¹ = diag(1, 1/16) biến các đường đồng mức elip thành hình tròn hoàn hảo với κ(H⁻¹H) = 1. Thuật toán nhảy thẳng một bước từ (4, 1) về đúng đáy x* = (0.0, 0.0) với f = 0.0000.",
+          "kind": "newton",
+          "gamma": 1.0,
+          "alpha": 0.0,
+          "kappa": 1.0,
+          "c1": 0.0,
+          "c2": 0.0,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 0.0,
+              "x2": 0.0,
+              "g1": 0.0,
+              "g2": 0.0,
+              "dx1": -4.0,
+              "dx2": -1.0,
+              "loss": 0.0
+            }
+          ],
+          "current": {
+            "k": 1,
+            "x1": 0.0,
+            "x2": 0.0,
+            "g1": 0.0,
+            "g2": 0.0,
+            "dx1": -4.0,
+            "dx2": -1.0,
+            "loss": 0.0
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+0.0000, +0.0000)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+0.0000, +0.0000]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-4.0000, -1.0000)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.000 | 1-γλ₂ = +0.000"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "0.0000  (tỷ lệ f_k/f₀ = 0.000)"
+            ]
+          ]
+        },
+        {
+          "step": 3,
+          "iter": 2,
+          "title": "Bước k=2: Tiền điều kiện Newton P⁻¹ = H⁻¹ (κ_eff = 1)",
+          "explanation": "Nhân nghịch đảo Hessian H⁻¹ = diag(1, 1/16) biến các đường đồng mức elip thành hình tròn hoàn hảo với κ(H⁻¹H) = 1. Thuật toán nhảy thẳng một bước từ (4, 1) về đúng đáy x* = (0.0, 0.0) với f = 0.0000.",
+          "kind": "newton",
+          "gamma": 1.0,
+          "alpha": 0.0,
+          "kappa": 1.0,
+          "c1": 0.0,
+          "c2": 0.0,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 0.0,
+              "x2": 0.0,
+              "g1": 0.0,
+              "g2": 0.0,
+              "dx1": -4.0,
+              "dx2": -1.0,
+              "loss": 0.0
+            },
+            {
+              "k": 2,
+              "x1": 0.0,
+              "x2": 0.0,
+              "g1": 0.0,
+              "g2": 0.0,
+              "dx1": -0.0,
+              "dx2": -0.0,
+              "loss": 0.0
+            }
+          ],
+          "current": {
+            "k": 2,
+            "x1": 0.0,
+            "x2": 0.0,
+            "g1": 0.0,
+            "g2": 0.0,
+            "dx1": -0.0,
+            "dx2": -0.0,
+            "loss": 0.0
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+0.0000, +0.0000)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+0.0000, +0.0000]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.0000, -0.0000)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.000 | 1-γλ₂ = +0.000"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "0.0000  (tỷ lệ f_k/f₀ = 0.000)"
+            ]
+          ]
+        },
+        {
+          "step": 4,
+          "iter": 3,
+          "title": "Bước k=3: Tiền điều kiện Newton P⁻¹ = H⁻¹ (κ_eff = 1)",
+          "explanation": "Nhân nghịch đảo Hessian H⁻¹ = diag(1, 1/16) biến các đường đồng mức elip thành hình tròn hoàn hảo với κ(H⁻¹H) = 1. Thuật toán nhảy thẳng một bước từ (4, 1) về đúng đáy x* = (0.0, 0.0) với f = 0.0000.",
+          "kind": "newton",
+          "gamma": 1.0,
+          "alpha": 0.0,
+          "kappa": 1.0,
+          "c1": 0.0,
+          "c2": 0.0,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 0.0,
+              "x2": 0.0,
+              "g1": 0.0,
+              "g2": 0.0,
+              "dx1": -4.0,
+              "dx2": -1.0,
+              "loss": 0.0
+            },
+            {
+              "k": 2,
+              "x1": 0.0,
+              "x2": 0.0,
+              "g1": 0.0,
+              "g2": 0.0,
+              "dx1": -0.0,
+              "dx2": -0.0,
+              "loss": 0.0
+            },
+            {
+              "k": 3,
+              "x1": 0.0,
+              "x2": 0.0,
+              "g1": 0.0,
+              "g2": 0.0,
+              "dx1": -0.0,
+              "dx2": -0.0,
+              "loss": 0.0
+            }
+          ],
+          "current": {
+            "k": 3,
+            "x1": 0.0,
+            "x2": 0.0,
+            "g1": 0.0,
+            "g2": 0.0,
+            "dx1": -0.0,
+            "dx2": -0.0,
+            "loss": 0.0
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+0.0000, +0.0000)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+0.0000, +0.0000]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.0000, -0.0000)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.000 | 1-γλ₂ = +0.000"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "0.0000  (tỷ lệ f_k/f₀ = 0.000)"
+            ]
+          ]
+        },
+        {
+          "step": 5,
+          "iter": 4,
+          "title": "Bước k=4: Tiền điều kiện Newton P⁻¹ = H⁻¹ (κ_eff = 1)",
+          "explanation": "Nhân nghịch đảo Hessian H⁻¹ = diag(1, 1/16) biến các đường đồng mức elip thành hình tròn hoàn hảo với κ(H⁻¹H) = 1. Thuật toán nhảy thẳng một bước từ (4, 1) về đúng đáy x* = (0.0, 0.0) với f = 0.0000.",
+          "kind": "newton",
+          "gamma": 1.0,
+          "alpha": 0.0,
+          "kappa": 1.0,
+          "c1": 0.0,
+          "c2": 0.0,
+          "limitGamma": 0.125,
+          "traj": [
+            {
+              "k": 0,
+              "x1": 4.0,
+              "x2": 1.0,
+              "g1": 4.0,
+              "g2": 16.0,
+              "dx1": 0.0,
+              "dx2": 0.0,
+              "loss": 16.0
+            },
+            {
+              "k": 1,
+              "x1": 0.0,
+              "x2": 0.0,
+              "g1": 0.0,
+              "g2": 0.0,
+              "dx1": -4.0,
+              "dx2": -1.0,
+              "loss": 0.0
+            },
+            {
+              "k": 2,
+              "x1": 0.0,
+              "x2": 0.0,
+              "g1": 0.0,
+              "g2": 0.0,
+              "dx1": -0.0,
+              "dx2": -0.0,
+              "loss": 0.0
+            },
+            {
+              "k": 3,
+              "x1": 0.0,
+              "x2": 0.0,
+              "g1": 0.0,
+              "g2": 0.0,
+              "dx1": -0.0,
+              "dx2": -0.0,
+              "loss": 0.0
+            },
+            {
+              "k": 4,
+              "x1": 0.0,
+              "x2": 0.0,
+              "g1": 0.0,
+              "g2": 0.0,
+              "dx1": -0.0,
+              "dx2": -0.0,
+              "loss": 0.0
+            }
+          ],
+          "current": {
+            "k": 4,
+            "x1": 0.0,
+            "x2": 0.0,
+            "g1": 0.0,
+            "g2": 0.0,
+            "dx1": -0.0,
+            "dx2": -0.0,
+            "loss": 0.0
+          },
+          "alertBanner": null,
+          "tableRows": [
+            [
+              "Tọa độ x_k",
+              "(+0.0000, +0.0000)"
+            ],
+            [
+              "Gradient ∇f(x_k)",
+              "[+0.0000, +0.0000]ᵀ"
+            ],
+            [
+              "Độ dời Δx_k",
+              "(-0.0000, -0.0000)"
+            ],
+            [
+              "Hệ số co (λ₁, λ₂)",
+              "1-γλ₁ = +0.000 | 1-γλ₂ = +0.000"
+            ],
+            [
+              "Mất mát f(x_k)",
+              "0.0000  (tỷ lệ f_k/f₀ = 0.000)"
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "iter": 0,
+      "title": "Bước k=0: Khởi tạo x₀ = (4.0, 1.0) trên thung lũng κ = 16",
+      "explanation": "Hàm toàn phương có λ₁ = 1 (phẳng) và λ₂ = 16 (dốc gấp 16 lần), tạo thung lũng elip hẹp với ngưỡng ổn định γ < 2/λ₂ = 0.125. Tại x₀ = (4.0, 1.0), gradient ∇f = [4.0, 16.0]ᵀ hướng gần vuông góc với trục thung lũng thay vì trỏ thẳng về (0, 0).",
+      "kind": "gd-stable",
+      "gamma": 0.115,
+      "alpha": 0.0,
+      "kappa": 16.0,
+      "c1": 0.885,
+      "c2": -0.84,
+      "limitGamma": 0.125,
+      "traj": [
+        {
+          "k": 0,
+          "x1": 4.0,
+          "x2": 1.0,
+          "g1": 4.0,
+          "g2": 16.0,
+          "dx1": 0.0,
+          "dx2": 0.0,
+          "loss": 16.0
+        }
+      ],
+      "current": {
+        "k": 0,
+        "x1": 4.0,
+        "x2": 1.0,
+        "g1": 4.0,
+        "g2": 16.0,
+        "dx1": 0.0,
+        "dx2": 0.0,
+        "loss": 16.0
+      },
+      "alertBanner": null,
+      "tableRows": [
+        [
+          "Tọa độ x_k",
+          "(+4.0000, +1.0000)"
+        ],
+        [
+          "Gradient ∇f(x_k)",
+          "[+4.0000, +16.0000]ᵀ"
+        ],
+        [
+          "Độ dời Δx_k",
+          "(+0.0000, +0.0000)"
+        ],
+        [
+          "Hệ số co (λ₁, λ₂)",
+          "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+        ],
+        [
+          "Mất mát f(x_k)",
+          "16.0000  (tỷ lệ f_k/f₀ = 1.000)"
+        ]
+      ]
+    },
+    {
+      "step": 2,
+      "iter": 1,
+      "title": "Bước k=1: GD Zíc-zắc (-0.840) & Bò chậm trên x₁",
+      "explanation": "Hệ số co theo trục dốc là 1 - γλ₂ = -0.840 (đổi dấu liên tục) đẩy x₂ nhảy sang -0.8400, trong khi 1 - γλ₁ = +0.885 chỉ kéo x₁ về +3.5400. Biên độ dao động |x₂| giảm dần nhưng tổn thất f(x_1) mới hạ về 11.9106 do bước học bị kẹt dưới trần 0.125.",
+      "kind": "gd-stable",
+      "gamma": 0.115,
+      "alpha": 0.0,
+      "kappa": 16.0,
+      "c1": 0.885,
+      "c2": -0.84,
+      "limitGamma": 0.125,
+      "traj": [
+        {
+          "k": 0,
+          "x1": 4.0,
+          "x2": 1.0,
+          "g1": 4.0,
+          "g2": 16.0,
+          "dx1": 0.0,
+          "dx2": 0.0,
+          "loss": 16.0
+        },
+        {
+          "k": 1,
+          "x1": 3.54,
+          "x2": -0.84,
+          "g1": 3.54,
+          "g2": -13.44,
+          "dx1": -0.46,
+          "dx2": -1.84,
+          "loss": 11.9106
+        }
+      ],
+      "current": {
+        "k": 1,
+        "x1": 3.54,
+        "x2": -0.84,
+        "g1": 3.54,
+        "g2": -13.44,
+        "dx1": -0.46,
+        "dx2": -1.84,
+        "loss": 11.9106
+      },
+      "alertBanner": null,
+      "tableRows": [
+        [
+          "Tọa độ x_k",
+          "(+3.5400, -0.8400)"
+        ],
+        [
+          "Gradient ∇f(x_k)",
+          "[+3.5400, -13.4400]ᵀ"
+        ],
+        [
+          "Độ dời Δx_k",
+          "(-0.4600, -1.8400)"
+        ],
+        [
+          "Hệ số co (λ₁, λ₂)",
+          "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+        ],
+        [
+          "Mất mát f(x_k)",
+          "11.9106  (tỷ lệ f_k/f₀ = 0.744)"
+        ]
+      ]
+    },
+    {
+      "step": 3,
+      "iter": 2,
+      "title": "Bước k=2: GD Zíc-zắc (+0.706) & Bò chậm trên x₁",
+      "explanation": "Hệ số co theo trục dốc là 1 - γλ₂ = -0.840 (đổi dấu liên tục) đẩy x₂ nhảy sang +0.7056, trong khi 1 - γλ₁ = +0.885 chỉ kéo x₁ về +3.1329. Biên độ dao động |x₂| giảm dần nhưng tổn thất f(x_2) mới hạ về 8.8905 do bước học bị kẹt dưới trần 0.125.",
+      "kind": "gd-stable",
+      "gamma": 0.115,
+      "alpha": 0.0,
+      "kappa": 16.0,
+      "c1": 0.885,
+      "c2": -0.84,
+      "limitGamma": 0.125,
+      "traj": [
+        {
+          "k": 0,
+          "x1": 4.0,
+          "x2": 1.0,
+          "g1": 4.0,
+          "g2": 16.0,
+          "dx1": 0.0,
+          "dx2": 0.0,
+          "loss": 16.0
+        },
+        {
+          "k": 1,
+          "x1": 3.54,
+          "x2": -0.84,
+          "g1": 3.54,
+          "g2": -13.44,
+          "dx1": -0.46,
+          "dx2": -1.84,
+          "loss": 11.9106
+        },
+        {
+          "k": 2,
+          "x1": 3.1329,
+          "x2": 0.7056,
+          "g1": 3.1329,
+          "g2": 11.2896,
+          "dx1": -0.4071,
+          "dx2": 1.5456,
+          "loss": 8.8905
+        }
+      ],
+      "current": {
+        "k": 2,
+        "x1": 3.1329,
+        "x2": 0.7056,
+        "g1": 3.1329,
+        "g2": 11.2896,
+        "dx1": -0.4071,
+        "dx2": 1.5456,
+        "loss": 8.8905
+      },
+      "alertBanner": null,
+      "tableRows": [
+        [
+          "Tọa độ x_k",
+          "(+3.1329, +0.7056)"
+        ],
+        [
+          "Gradient ∇f(x_k)",
+          "[+3.1329, +11.2896]ᵀ"
+        ],
+        [
+          "Độ dời Δx_k",
+          "(-0.4071, +1.5456)"
+        ],
+        [
+          "Hệ số co (λ₁, λ₂)",
+          "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+        ],
+        [
+          "Mất mát f(x_k)",
+          "8.8905  (tỷ lệ f_k/f₀ = 0.556)"
+        ]
+      ]
+    },
+    {
+      "step": 4,
+      "iter": 3,
+      "title": "Bước k=3: GD Zíc-zắc (-0.593) & Bò chậm trên x₁",
+      "explanation": "Hệ số co theo trục dốc là 1 - γλ₂ = -0.840 (đổi dấu liên tục) đẩy x₂ nhảy sang -0.5927, trong khi 1 - γλ₁ = +0.885 chỉ kéo x₁ về +2.7726. Biên độ dao động |x₂| giảm dần nhưng tổn thất f(x_3) mới hạ về 6.6541 do bước học bị kẹt dưới trần 0.125.",
+      "kind": "gd-stable",
+      "gamma": 0.115,
+      "alpha": 0.0,
+      "kappa": 16.0,
+      "c1": 0.885,
+      "c2": -0.84,
+      "limitGamma": 0.125,
+      "traj": [
+        {
+          "k": 0,
+          "x1": 4.0,
+          "x2": 1.0,
+          "g1": 4.0,
+          "g2": 16.0,
+          "dx1": 0.0,
+          "dx2": 0.0,
+          "loss": 16.0
+        },
+        {
+          "k": 1,
+          "x1": 3.54,
+          "x2": -0.84,
+          "g1": 3.54,
+          "g2": -13.44,
+          "dx1": -0.46,
+          "dx2": -1.84,
+          "loss": 11.9106
+        },
+        {
+          "k": 2,
+          "x1": 3.1329,
+          "x2": 0.7056,
+          "g1": 3.1329,
+          "g2": 11.2896,
+          "dx1": -0.4071,
+          "dx2": 1.5456,
+          "loss": 8.8905
+        },
+        {
+          "k": 3,
+          "x1": 2.7726,
+          "x2": -0.5927,
+          "g1": 2.7726,
+          "g2": -9.4833,
+          "dx1": -0.3603,
+          "dx2": -1.2983,
+          "loss": 6.6541
+        }
+      ],
+      "current": {
+        "k": 3,
+        "x1": 2.7726,
+        "x2": -0.5927,
+        "g1": 2.7726,
+        "g2": -9.4833,
+        "dx1": -0.3603,
+        "dx2": -1.2983,
+        "loss": 6.6541
+      },
+      "alertBanner": null,
+      "tableRows": [
+        [
+          "Tọa độ x_k",
+          "(+2.7726, -0.5927)"
+        ],
+        [
+          "Gradient ∇f(x_k)",
+          "[+2.7726, -9.4833]ᵀ"
+        ],
+        [
+          "Độ dời Δx_k",
+          "(-0.3603, -1.2983)"
+        ],
+        [
+          "Hệ số co (λ₁, λ₂)",
+          "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+        ],
+        [
+          "Mất mát f(x_k)",
+          "6.6541  (tỷ lệ f_k/f₀ = 0.416)"
+        ]
+      ]
+    },
+    {
+      "step": 5,
+      "iter": 4,
+      "title": "Bước k=4: GD Zíc-zắc (+0.498) & Bò chậm trên x₁",
+      "explanation": "Hệ số co theo trục dốc là 1 - γλ₂ = -0.840 (đổi dấu liên tục) đẩy x₂ nhảy sang +0.4979, trong khi 1 - γλ₁ = +0.885 chỉ kéo x₁ về +2.4538. Biên độ dao động |x₂| giảm dần nhưng tổn thất f(x_4) mới hạ về 4.9935 do bước học bị kẹt dưới trần 0.125.",
+      "kind": "gd-stable",
+      "gamma": 0.115,
+      "alpha": 0.0,
+      "kappa": 16.0,
+      "c1": 0.885,
+      "c2": -0.84,
+      "limitGamma": 0.125,
+      "traj": [
+        {
+          "k": 0,
+          "x1": 4.0,
+          "x2": 1.0,
+          "g1": 4.0,
+          "g2": 16.0,
+          "dx1": 0.0,
+          "dx2": 0.0,
+          "loss": 16.0
+        },
+        {
+          "k": 1,
+          "x1": 3.54,
+          "x2": -0.84,
+          "g1": 3.54,
+          "g2": -13.44,
+          "dx1": -0.46,
+          "dx2": -1.84,
+          "loss": 11.9106
+        },
+        {
+          "k": 2,
+          "x1": 3.1329,
+          "x2": 0.7056,
+          "g1": 3.1329,
+          "g2": 11.2896,
+          "dx1": -0.4071,
+          "dx2": 1.5456,
+          "loss": 8.8905
+        },
+        {
+          "k": 3,
+          "x1": 2.7726,
+          "x2": -0.5927,
+          "g1": 2.7726,
+          "g2": -9.4833,
+          "dx1": -0.3603,
+          "dx2": -1.2983,
+          "loss": 6.6541
+        },
+        {
+          "k": 4,
+          "x1": 2.4538,
+          "x2": 0.4979,
+          "g1": 2.4538,
+          "g2": 7.9659,
+          "dx1": -0.3189,
+          "dx2": 1.0906,
+          "loss": 4.9935
+        }
+      ],
+      "current": {
+        "k": 4,
+        "x1": 2.4538,
+        "x2": 0.4979,
+        "g1": 2.4538,
+        "g2": 7.9659,
+        "dx1": -0.3189,
+        "dx2": 1.0906,
+        "loss": 4.9935
+      },
+      "alertBanner": "ZÍC-ZẮC: x₂ đổi dấu 4 lần liên tiếp (+1.00 → -0.84 → +0.71 → -0.59 → +0.50), f(x₄) = 4.99.",
+      "tableRows": [
+        [
+          "Tọa độ x_k",
+          "(+2.4538, +0.4979)"
+        ],
+        [
+          "Gradient ∇f(x_k)",
+          "[+2.4538, +7.9659]ᵀ"
+        ],
+        [
+          "Độ dời Δx_k",
+          "(-0.3189, +1.0906)"
+        ],
+        [
+          "Hệ số co (λ₁, λ₂)",
+          "1-γλ₁ = +0.885 | 1-γλ₂ = -0.840"
+        ],
+        [
+          "Mất mát f(x_k)",
+          "4.9935  (tỷ lệ f_k/f₀ = 0.312)"
+        ]
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+  selectedItem: null,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function currentStep() {
+  const steps = currentSteps();
+  return steps[state.stepIdx] || steps[0];
+}
+
+function mapX(x1) {
+  return 24 + ((x1 - (-0.8)) / 5.5) * 226;
+}
+function mapY(x2) {
+  return 230 - ((x2 - (-2.6)) / 5.2) * 212;
+}
+
+function renderDiagram() {
+  const st = currentStep();
+  const svg = document.getElementById("lab-svg");
+  const cur = st.current;
+  const traj = st.traj || [cur];
+  const parts = [];
+
+  // Clip path for contour area
+  parts.push(`<defs><clipPath id="plot-clip"><rect x="10" y="10" width="252" height="228" rx="8"/></clipPath></defs>`);
+  parts.push(`<rect x="8" y="8" width="256" height="232" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.2"/>`);
+
+  // Contours inside clip
+  const ox = mapX(0), oy = mapY(0);
+  const pxPerU1 = 226 / 5.5;
+  const pxPerU2 = 212 / 5.2;
+
+  let contourGroup = `<g clip-path="url(#plot-clip)">`;
+  // Axes
+  contourGroup += `<line x1="12" y1="${oy.toFixed(1)}" x2="260" y2="${oy.toFixed(1)}" stroke="var(--border)" stroke-width="1"/>`;
+  contourGroup += `<line x1="${ox.toFixed(1)}" y1="12" x2="${ox.toFixed(1)}" y2="236" stroke="var(--border)" stroke-width="1"/>`;
+
+  // Level ellipses for f(x) = 1/2 (x1^2 + 16 x2^2) = c => rx = sqrt(2c), ry = sqrt(2c/16)
+  for (const lv of [1, 4, 9, 16, 25]) {
+    const rx = Math.sqrt(2 * lv) * pxPerU1;
+    const ry = Math.sqrt((2 * lv) / 16) * pxPerU2;
+    contourGroup += `<ellipse cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="none" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 3"/>`;
+  }
+
+  // Optimal point x*(0,0)
+  contourGroup += `<circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="4" fill="var(--ok-fg)"/>`;
+  contourGroup += `<text x="${(ox + 6).toFixed(1)}" y="${(oy - 6).toFixed(1)}" font-size="9.5" font-weight="700" fill="var(--ok-fg)">x*(0,0)</text>`;
+
+  // Trajectory polyline
+  if (traj.length > 1) {
+    const pts = traj.map((p) => `${mapX(p.x1).toFixed(1)},${mapY(p.x2).toFixed(1)}`).join(" ");
+    const lineCol = st.kind === "gd-explode" ? "var(--warn-fg)" : (st.kind === "newton" || st.kind === "momentum" ? "var(--ok-fg)" : "var(--accent)");
+    contourGroup += `<polyline points="${pts}" fill="none" stroke="${lineCol}" stroke-width="2.2"/>`;
+  }
+
+  // Trajectory points
+  traj.forEach((p, idx) => {
+    const px = mapX(p.x1);
+    const py = mapY(p.x2);
+    const isLast = idx === traj.length - 1;
+    const isSel = state.selectedItem === idx;
+    const pCol = st.kind === "gd-explode" && idx > 0 ? "var(--warn-fg)" : (isLast ? "var(--accent)" : "var(--text)");
+    contourGroup += `<g class="svg-click" data-pt="${idx}">`;
+    contourGroup += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${isLast || isSel ? 5.5 : 3.8}" fill="${pCol}" stroke="var(--card)" stroke-width="1.3"/>`;
+    if (isLast || idx === 0) {
+      const ly = py < 36 ? py + 14 : py - 8;
+      const lx = Math.min(234, Math.max(22, px + (idx === 0 ? -6 : 6)));
+      contourGroup += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${pCol}">x${p.k}</text>`;
+    }
+    contourGroup += `</g>`;
+  });
+  contourGroup += `</g>`;
+  parts.push(contourGroup);
+
+  parts.push(`<text x="256" y="232" text-anchor="end" font-size="9" fill="var(--muted)">x₁ (λ₁=1)</text>`);
+  parts.push(`<text x="16" y="22" font-size="9" fill="var(--muted)">x₂ (λ₂=16)</text>`);
+
+  // Right Metrics Panel
+  parts.push(`<rect x="272" y="8" width="140" height="232" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.2"/>`);
+  parts.push(`<text x="282" y="26" font-size="10" font-weight="700" fill="var(--muted)">PHÂN TÍCH TRỊ RIÊNG</text>`);
+  parts.push(`<text x="282" y="44" font-size="10.5" font-weight="700" font-family="monospace" fill="var(--text)">κ_eff = ${st.kappa}</text>`);
+  parts.push(`<text x="282" y="59" font-size="9.5" font-family="monospace" fill="var(--muted)">2/λ_max = ${st.limitGamma.toFixed(3)}</text>`);
+  parts.push(`<text x="282" y="74" font-size="9.5" font-family="monospace" fill="var(--muted)">γ=${st.gamma.toFixed(3)} · α=${st.alpha.toFixed(2)}</text>`);
+
+  // Contraction bars
+  const c1Abs = Math.abs(st.c1);
+  const c2Abs = Math.abs(st.c2);
+  const maxBar = 104;
+  const w1 = Math.min(maxBar, (c1Abs / 1.35) * maxBar);
+  const w2 = Math.min(maxBar, (c2Abs / 1.35) * maxBar);
+  const xThr = 282 + (1.0 / 1.35) * maxBar;
+
+  parts.push(`<text x="282" y="98" font-size="9.5" font-weight="600" fill="var(--text)">|1 - γλ₁| = ${c1Abs.toFixed(3)}</text>`);
+  parts.push(`<rect x="282" y="104" width="${maxBar}" height="12" rx="3" fill="var(--surface)" stroke="var(--border)"/>`);
+  parts.push(`<rect x="282" y="104" width="${w1.toFixed(1)}" height="12" rx="3" fill="var(--accent)"/>`);
+
+  const c2Bad = c2Abs >= 1.0;
+  parts.push(`<text x="282" y="134" font-size="9.5" font-weight="700" fill="${c2Bad ? "var(--warn-fg)" : "var(--text)"}">|1 - γλ₂| = ${c2Abs.toFixed(3)} ${c2Bad ? "(>1!)" : ""}</text>`);
+  parts.push(`<rect x="282" y="140" width="${maxBar}" height="12" rx="3" fill="var(--surface)" stroke="var(--border)"/>`);
+  parts.push(`<rect x="282" y="140" width="${w2.toFixed(1)}" height="12" rx="3" fill="${c2Bad ? "var(--warn-fg)" : "var(--ok-fg)"}"/>`);
+  parts.push(`<line x1="${xThr.toFixed(1)}" y1="101" x2="${xThr.toFixed(1)}" y2="156" stroke="var(--warn-fg)" stroke-width="1.2" stroke-dasharray="2 2"/>`);
+  parts.push(`<text x="${xThr.toFixed(1)}" y="166" text-anchor="middle" font-size="8.5" fill="var(--warn-fg)">ngưỡng 1.0</text>`);
+
+  // Loss readout card
+  const lossBad = cur.loss > 16.0;
+  parts.push(`<rect x="282" y="180" width="120" height="48" rx="8" fill="${lossBad ? "var(--warn-bg)" : "var(--ok-bg)"}" stroke="${lossBad ? "var(--warn-fg)" : "var(--ok-fg)"}"/>`);
+  parts.push(`<text x="342" y="198" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)">MẤT MÁT f(x${cur.k})</text>`);
+  parts.push(`<text x="342" y="217" text-anchor="middle" font-size="13" font-weight="700" font-family="monospace" fill="${lossBad ? "var(--warn-fg)" : "var(--ok-fg)"}">${cur.loss.toFixed(3)}</text>`);
+
+  // Bottom strip: x2 sign oscillation bars across k=0..4
+  parts.push(`<rect x="8" y="248" width="404" height="62" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.2"/>`);
+  parts.push(`<text x="18" y="264" font-size="9.5" font-weight="700" fill="var(--muted)">DAO ĐỘNG TRỤC DỐC x₂ QUA TỪNG BƯỚC (k = 0..4)</text>`);
+  const allSteps = currentSteps();
+  const baseLine = 289;
+  parts.push(`<line x1="18" y1="${baseLine}" x2="402" y2="${baseLine}" stroke="var(--border)" stroke-width="1"/>`);
+
+  for (let i = 0; i < 5; i++) {
+    const pt = (allSteps[i] && allSteps[i].current) || null;
+    if (!pt) continue;
+    const bx = 26 + i * 76;
+    const active = i <= st.iter;
+    const val = pt.x2;
+    const barH = Math.min(18, (Math.abs(val) / 2.4) * 18);
+    const barY = val >= 0 ? baseLine - barH : baseLine;
+    const col = !active ? "var(--border)" : (Math.abs(val) > 1.05 ? "var(--warn-fg)" : (val >= 0 ? "var(--accent)" : "var(--ok-fg)"));
+    parts.push(`<rect x="${bx}" y="${barY.toFixed(1)}" width="16" height="${Math.max(2, barH).toFixed(1)}" rx="2" fill="${col}"/>`);
+    parts.push(`<text x="${bx + 22}" y="286" font-size="9" font-weight="700" fill="${active ? "var(--text)" : "var(--muted)"}">k=${i}</text>`);
+    parts.push(`<text x="${bx + 22}" y="298" font-size="9" font-family="monospace" fill="${active ? col : "var(--muted)"}">${val >= 0 ? "+" : ""}${val.toFixed(2)}</text>`);
+  }
+
+  svg.innerHTML = parts.join("");
+
+  svg.querySelectorAll("[data-pt]").forEach((el) => {
+    el.addEventListener("click", () => {
+      state.selectedItem = Number(el.dataset.pt);
+      renderDiagram();
+    });
+  });
+
+  const note = document.getElementById("inspect-note");
+  if (state.selectedItem !== null && traj[state.selectedItem]) {
+    const p = traj[state.selectedItem];
+    note.textContent = `Điểm x${p.k}: (${p.x1.toFixed(4)}, ${p.x2.toFixed(4)}) | ∇f = [${p.g1.toFixed(3)}, ${p.g2.toFixed(3)}]ᵀ | f = ${p.loss.toFixed(4)}`;
+  } else {
+    note.textContent = "Mẹo: Nhấn vào các điểm x₀..xₖ trên quỹ đạo để xem tọa độ, vector gradient và giá trị mất mát tại bước đó.";
+  }
+}
+
+function renderCommon() {
+  const modes = LAB_DATA.modes || [];
+  const steps = currentSteps();
+  const st = currentStep();
+
+  document.getElementById("lab-title").textContent = LAB_DATA.title || "";
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle || "";
+
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes.map((m, i) =>
+    `<button type="button" class="mode-btn${i === state.modeIdx ? " active" : ""}" data-mode="${i}">${esc(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.mode);
+      state.stepIdx = 0;
+      state.selectedItem = null;
+      renderAll();
+    });
+  });
+
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+
+  document.getElementById("step-heading").textContent = st.title || "";
+  document.getElementById("step-exp").textContent = st.explanation || "";
+
+  const banner = document.getElementById("alert-banner");
+  if (st.alertBanner) {
+    banner.hidden = false;
+    banner.textContent = st.alertBanner;
+  } else {
+    banner.hidden = true;
+    banner.textContent = "";
+  }
+
+  const tbody = document.getElementById("state-tbody");
+  const rows = Array.isArray(st.tableRows) ? st.tableRows : [];
+  tbody.innerHTML = rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
+}
+
+function renderAll() {
+  renderCommon();
+  renderDiagram();
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      state.selectedItem = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      state.selectedItem = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    state.selectedItem = null;
+    renderAll();
+  });
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

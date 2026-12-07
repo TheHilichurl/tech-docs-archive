@@ -113,9 +113,42 @@ function getLabsForChapter(manifest, bookId, chId) {
     manifest[bookId]?.[chId] ??
     null;
 
-  if (!raw) return [];
-  const list = Array.isArray(raw) ? raw : [raw];
-  return list.filter((item) => item && (item.id || item.file || item.src || item.title));
+  const collected = [];
+  if (raw) {
+    const arr = Array.isArray(raw) ? raw : [raw];
+    collected.push(...arr);
+  }
+
+  const blockPrefix = `${compositeKey}/`;
+  const collectFlatEntries = (obj) => {
+    if (!obj || typeof obj !== "object") return;
+    for (const [k, v] of Object.entries(obj)) {
+      if (k.startsWith(blockPrefix) && v && typeof v === "object") {
+        const blockId = k.slice(blockPrefix.length);
+        collected.push({ id: k, blockId, ...v });
+      }
+    }
+  };
+  collectFlatEntries(manifest);
+  collectFlatEntries(manifest.labs);
+
+  const valid = collected.filter((item) => item && (item.id || item.file || item.src || item.title));
+  valid.sort((a, b) => {
+    const na = Number(a.blockId);
+    const nb = Number(b.blockId);
+    if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+    return String(a.blockId ?? a.id ?? "").localeCompare(String(b.blockId ?? b.id ?? ""), undefined, { numeric: true });
+  });
+
+  const seen = new Set();
+  const deduped = [];
+  for (const item of valid) {
+    const uniq = `${item.id || ""}::${item.src || item.file || ""}`;
+    if (seen.has(uniq)) continue;
+    seen.add(uniq);
+    deduped.push(item);
+  }
+  return deduped;
 }
 
 function resolveLabAnchor(bodyEl, lab) {
@@ -140,7 +173,7 @@ function resolveLabAnchor(bodyEl, lab) {
 }
 
 function buildLabTriggerCard(lab) {
-  const labId = String(lab.id || lab.file || "lab");
+  const labId = String(lab.id || lab.src || lab.file || "lab");
   const title = lab.title || "Phòng thí nghiệm Tương tác";
   const kicker = lab.kicker || "INTERACTIVE LAB";
   const desc = lab.description || lab.subtitle || "";
@@ -245,9 +278,12 @@ export function openLabViewer(lab) {
   if (kicker) kicker.textContent = lab.kicker || "INTERACTIVE LAB";
   if (title) title.textContent = lab.title || "Phòng thí nghiệm Tương tác";
 
-  const src =
+  let src =
     lab.src ||
     (lab.file ? `./labs/${String(lab.file).replace(/^\.?\//, "")}` : `./labs/${encodeURIComponent(String(lab.id || "lab"))}.html`);
+  if (typeof src === "string" && src.startsWith("labs/")) {
+    src = `./${src}`;
+  }
 
   const iframe = document.createElement("iframe");
   iframe.className = "lab-viewer-iframe";

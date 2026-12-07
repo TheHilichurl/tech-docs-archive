@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Con trỏ Gắn thẻ 64-bit VALUE &amp; Ô nhớ RValue 40-Byte</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 10px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">CRUBY INTERNALS · VALUE & RVALUE LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 330" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Cấu trúc / Địa chỉ</th><th>Phép tính / Điều kiện</th><th>Giá trị / Kết quả</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Con trỏ Gắn thẻ 64-bit VALUE & Ô nhớ RValue 40-Byte",
+  "subtitle": "Giải mã các bit thấp của VALUE (Fixnum, Flonum, Symbol, nil/true/false) và ranh giới Payload 24 byte trên CRuby 3.3/3.4.",
+  "modes": [
+    {
+      "id": "immediate",
+      "label": "Giá trị Trực tiếp (0 byte Heap)",
+      "note": "Fixnum, Flonum trong dải mũ, Static Symbol và false/nil/true nằm gọn trong thanh ghi 64-bit nhờ các bit thẻ thấp khác 000."
+    },
+    {
+      "id": "rvalue_heap",
+      "label": "Con trỏ Heap & RValue 40-Byte (Embed vs Overflow)",
+      "note": "VALUE có 3 bit thấp 000 trỏ tới ô RValue 40 byte ([0..15] RBasic + [16..39] payload 24B); chuỗi > 23B phải tách ra ngoài."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "byMode": {
+        "immediate": {
+          "title": "Bước 1: Fixnum 42 — Dịch trái 1 bit và bật bit 0 = 1",
+          "explanation": "CRuby mã hóa số nguyên 63-bit có dấu bằng công thức (n << 1) | 1 nên số 42 trở thành 0x55 trong thanh ghi 64-bit. Nhờ bit thấp nhất bằng 1, VM nhận diện ngay Fixnum trong một lệnh CPU AND mà không cần cấp phát RValue.",
+          "kind": "Fixnum (42)",
+          "valueHex": "0x0000000000000055",
+          "lowBitsLabel": "bit[0] = 1",
+          "lowByteBin": "01010101",
+          "tagBits": "1",
+          "heapAlloc": "0 byte (Immediate)",
+          "payloadMode": "immediate",
+          "rstringLen": 0,
+          "table": [
+            [
+              "Công thức Fixnum",
+              "(42 << 1) | 1",
+              "0x0000000000000055"
+            ],
+            [
+              "8 bit thấp (LSB)",
+              "bit 0 == 1 (RUBY_FIXNUM_FLAG)",
+              "01010101 (0x55)"
+            ],
+            [
+              "Bộ nhớ Heap & GC",
+              "không trỏ ô RValue nào",
+              "0 byte Heap, 0 áp lực GC"
+            ]
+          ]
+        },
+        "rvalue_heap": {
+          "title": "Bước 1: Con trỏ Heap 8-byte aligned (3 bit thấp = 000)",
+          "explanation": "Mọi ô nhớ trên CRuby GC Heap đều căn lề tối thiểu 8 byte nên 3 bit thấp của địa chỉ thực luôn bằng 000. Khi kiểm tra (VALUE & 0x07) == 0 và khác 0x00/0x08, runtime chắc chắn đây là con trỏ trỏ tới một struct RValue.",
+          "kind": "Heap Pointer (RString)",
+          "valueHex": "0x0000558000003000",
+          "lowBitsLabel": "bits[2..0] = 000",
+          "lowByteBin": "00000000",
+          "tagBits": "000",
+          "heapAlloc": "40 byte (RValue Base Slot)",
+          "payloadMode": "header",
+          "rstringLen": 8,
+          "table": [
+            [
+              "VALUE con trỏ",
+              "căn lề 8 byte (0x3000 % 8 == 0)",
+              "0x0000558000003000"
+            ],
+            [
+              "Mặt nạ kiểm tra",
+              "VALUE & 0x07 == 0 && VALUE != 0",
+              "Con trỏ Heap hợp lệ"
+            ],
+            [
+              "Đích trỏ tới",
+              "RValue Slot (40 byte cố định)",
+              "[0..15] Header + [16..39] Payload"
+            ]
+          ]
+        }
+      },
+      "title": "Bước 1: Fixnum 42 — Dịch trái 1 bit và bật bit 0 = 1",
+      "explanation": "CRuby mã hóa số nguyên 63-bit có dấu bằng công thức (n << 1) | 1 nên số 42 trở thành 0x55 trong thanh ghi 64-bit. Nhờ bit thấp nhất bằng 1, VM nhận diện ngay Fixnum trong một lệnh CPU AND mà không cần cấp phát RValue."
+    },
+    {
+      "step": 2,
+      "byMode": {
+        "immediate": {
+          "title": "Bước 2: Flonum 1.5 vs Float tràn dải (1e100)",
+          "explanation": "Số 1.5 có phần mũ IEEE-754 (0x3ff) nằm trong dải nén nên CRuby xoay trái 3 bit và gắn thẻ 2 bit thấp 10 tạo thành 0xffc0000000000002. Ngược lại, số 1e100 vượt dải mũ nên rơi về cấp phát RFloat 40 byte trên Heap.",
+          "kind": "Flonum (1.5)",
+          "valueHex": "0xffc0000000000002",
+          "lowBitsLabel": "bits[1..0] = 10",
+          "lowByteBin": "00000010",
+          "tagBits": "10",
+          "heapAlloc": "0 byte (1.5) | 40B (1e100)",
+          "payloadMode": "immediate",
+          "rstringLen": 0,
+          "table": [
+            [
+              "IEEE-754 double 1.5",
+              "(v >> 60) & 7 == 3 (hợp lệ Flonum)",
+              "0x3ff8000000000000"
+            ],
+            [
+              "Flonum VALUE 64-bit",
+              "(ROTL64(v, 3) & ~1) | 0x02",
+              "0xffc0000000000002"
+            ],
+            [
+              "So sánh 1e100",
+              "(v>>60)&7 == 5 -> rơi về Heap",
+              "0x00005580000040c8 (40B RFloat)"
+            ]
+          ]
+        },
+        "rvalue_heap": {
+          "title": "Bước 2: Giải phẫu 16 byte Header (struct RBasic)",
+          "explanation": "16 byte đầu của mọi RValue là struct RBasic gồm 8 byte flags (offset 0..7) và 8 byte klass (offset 8..15). Trường flags gộp thẻ kiểu như T_STRING, cờ FL_FREEZE, cờ EMBED và shape_id 32-bit của Ruby 3.2+.",
+          "kind": "RBasic Header (16B)",
+          "valueHex": "0x0000558000003000",
+          "lowBitsLabel": "offset +0x00 .. +0x0F",
+          "lowByteBin": "00000000",
+          "tagBits": "000",
+          "heapAlloc": "16B Header + 24B Payload trống",
+          "payloadMode": "header",
+          "rstringLen": 8,
+          "table": [
+            [
+              "[0..7] VALUE flags",
+              "T_STRING (0x05) | EMBED | shape_id",
+              "0x0000000100002005"
+            ],
+            [
+              "[8..15] VALUE klass",
+              "con trỏ tới RClass String",
+              "0x0000558000002080"
+            ],
+            [
+              "[16..39] Phần dư",
+              "24 byte payload liền kề",
+              "Chưa chạm malloc() phụ"
+            ]
+          ]
+        }
+      },
+      "title": "Bước 2: Flonum 1.5 vs Float tràn dải (1e100)",
+      "explanation": "Số 1.5 có phần mũ IEEE-754 (0x3ff) nằm trong dải nén nên CRuby xoay trái 3 bit và gắn thẻ 2 bit thấp 10 tạo thành 0xffc0000000000002. Ngược lại, số 1e100 vượt dải mũ nên rơi về cấp phát RFloat 40 byte trên Heap."
+    },
+    {
+      "step": 3,
+      "byMode": {
+        "immediate": {
+          "title": "Bước 3: Static Symbol (:ok) — Thẻ 8 bit 0x0c",
+          "explanation": "Static Symbol như :ok được intern hóa với ID 32-bit (ví dụ 0x14b) rồi dịch trái 8 bit ghép với hậu tố RUBY_SYMBOL_FLAG = 0x0c. Toàn bộ 8 bit thấp mang mẫu 00001100 nên phép so sánh == chỉ là so sánh 64-bit O(1).",
+          "kind": "Static Symbol (:ok)",
+          "valueHex": "0x0000000000014b0c",
+          "lowBitsLabel": "bits[7..0] = 0x0c",
+          "lowByteBin": "00001100",
+          "tagBits": "0x0c",
+          "heapAlloc": "0 byte (Interned ID)",
+          "payloadMode": "immediate",
+          "rstringLen": 0,
+          "table": [
+            [
+              "Công thức Static Symbol",
+              "(0x14b << 8) | 0x0c",
+              "0x0000000000014b0c"
+            ],
+            [
+              "8 bit thấp (LSB)",
+              "RUBY_SYMBOL_FLAG == 0x0c",
+              "00001100 (00001100)"
+            ],
+            [
+              "So sánh :ok == :ok",
+              "so sánh trực tiếp thanh ghi 64-bit",
+              "O(1), 0 byte Heap"
+            ]
+          ]
+        },
+        "rvalue_heap": {
+          "title": "Bước 3: RString nhúng (\"ruby-3.4\", 8 byte <= 23 byte)",
+          "explanation": "Với chuỗi ngắn <= 23 byte, CRuby bật cờ EMBED và chép thẳng 8 byte dữ liệu kèm ký tự kết thúc '\\0' vào vùng [16..39] của RValue. Tổng bộ nhớ cấp phát chỉ là đúng 40 byte trong một ô duy nhất mà không gọi malloc().",
+          "kind": "RString (EMBED)",
+          "valueHex": "0x0000558000003000",
+          "lowBitsLabel": "payload[0..8] + NUL",
+          "lowByteBin": "00000000",
+          "tagBits": "000",
+          "heapAlloc": "40 byte (0 malloc phụ)",
+          "payloadMode": "rstring_embed",
+          "rstringLen": 8,
+          "table": [
+            [
+              "Giới hạn RString nhúng",
+              "24 byte - 1 byte '\\0' = 23 byte",
+              "8 byte <= 23 byte (Đạt)"
+            ],
+            [
+              "[16] len & [17..25]",
+              "len=8 | \"ruby-3.4\\0\"",
+              "Nằm gọn trong [16..39]"
+            ],
+            [
+              "Tổng Heap Footprint",
+              "40B RValue + 0B external buffer",
+              "40 byte (1 cache line)"
+            ]
+          ]
+        }
+      },
+      "title": "Bước 3: Static Symbol (:ok) — Thẻ 8 bit 0x0c",
+      "explanation": "Static Symbol như :ok được intern hóa với ID 32-bit (ví dụ 0x14b) rồi dịch trái 8 bit ghép với hậu tố RUBY_SYMBOL_FLAG = 0x0c. Toàn bộ 8 bit thấp mang mẫu 00001100 nên phép so sánh == chỉ là so sánh 64-bit O(1)."
+    },
+    {
+      "step": 4,
+      "byMode": {
+        "immediate": {
+          "title": "Bước 4: Hằng số đơn trị false (0x00), nil (0x08), true (0x14)",
+          "explanation": "CRuby dành riêng các giá trị hằng cố định dưới ngưỡng 0x40 cho false (0x00), nil (0x08), true (0x14) và Qundef (0x34). Dù có 3 bit thấp là 000 đối với false/nil, runtime kiểm tra hàm RTEST(v) qua (v & ~0x08) != 0 chỉ với hai lệnh máy.",
+          "kind": "Singletons (nil / true / false)",
+          "valueHex": "0x0000000000000008",
+          "lowBitsLabel": "0x00 / 0x08 / 0x14 / 0x34",
+          "lowByteBin": "00001000",
+          "tagBits": "0x08",
+          "heapAlloc": "0 byte (Hằng bất biến)",
+          "payloadMode": "immediate",
+          "rstringLen": 0,
+          "table": [
+            [
+              "Qfalse / Qnil",
+              "0x00 (00000000) / 0x08 (00001000)",
+              "Duy nhất falsy trong Ruby"
+            ],
+            [
+              "Qtrue / Qundef",
+              "0x14 (00010100) / 0x34 (00110100)",
+              "Truthy / Sentinel nội bộ"
+            ],
+            [
+              "Kiểm tra RTEST(v)",
+              "(v & ~Qnil) != 0 (v & ~0x08)",
+              "True nếu khác false & nil"
+            ]
+          ]
+        },
+        "rvalue_heap": {
+          "title": "Bước 4: RArray & RObject nhúng tối đa 3 phần tử VALUE",
+          "explanation": "Vùng payload 24 byte ([16..39]) vừa đủ chứa đúng 3 phần tử VALUE 8 byte liên tiếp cho cả RArray ngắn lẫn RObject có <= 3 biến thực thể @ivars. Chỉ từ phần tử thứ 4 trở đi mới vượt giới hạn 24 byte của ô 40 byte cơ sở.",
+          "kind": "RArray / RObject (<= 3 slots)",
+          "valueHex": "0x0000558000003028",
+          "lowBitsLabel": "3 x 8B = 24B inline",
+          "lowByteBin": "00101000",
+          "tagBits": "000",
+          "heapAlloc": "40 byte (3 slot nhúng)",
+          "payloadMode": "rarray_embed",
+          "rstringLen": 0,
+          "table": [
+            [
+              "RArray embed (<=3 phần tử)",
+              "[16..23] elem[0] | [24..31] elem[1]",
+              "[32..39] elem[2] (3 x 8B = 24B)"
+            ],
+            [
+              "RObject embed (<=3 @ivars)",
+              "[16..23] @a | [24..31] @b",
+              "[32..39] @c (0 ivptr chasing)"
+            ],
+            [
+              "Ngưỡng tràn 24B",
+              "4 phần tử = 32B > 24B payload",
+              "Cần VWA 80B hoặc buffer ngoài"
+            ]
+          ]
+        }
+      },
+      "title": "Bước 4: Hằng số đơn trị false (0x00), nil (0x08), true (0x14)",
+      "explanation": "CRuby dành riêng các giá trị hằng cố định dưới ngưỡng 0x40 cho false (0x00), nil (0x08), true (0x14) và Qundef (0x34). Dù có 3 bit thấp là 000 đối với false/nil, runtime kiểm tra hàm RTEST(v) qua (v & ~0x08) != 0 chỉ với hai lệnh máy."
+    },
+    {
+      "step": 5,
+      "byMode": {
+        "immediate": {
+          "title": "Bước 5: Tổng hợp giải mã bit thấp & Bẫy tràn Fixnum",
+          "explanation": "Khi số nguyên vượt ngưỡng 63-bit (ví dụ 2**62 = 4611686018427387904), nó không thể dịch trái 1 bit có dấu nên CRuby tự nâng cấp thành T_BIGNUM trên Heap. Mọi bộ giải mã VALUE luôn xét tuần tự bit 0 (Fixnum), 2 bit 10 (Flonum), 0x0c (Symbol), hằng <= 0x34 rồi mới giải tham chiếu con trỏ.",
+          "kind": "Fixnum Overflow -> Bignum",
+          "valueHex": "0xffffffffffffffff",
+          "lowBitsLabel": "(-1) => ...1 | 2^62 => ...000",
+          "lowByteBin": "11111111",
+          "tagBits": "1 vs 000",
+          "heapAlloc": "0B (-1) vs 40B+ (2**62)",
+          "payloadMode": "immediate",
+          "rstringLen": 0,
+          "table": [
+            [
+              "Fixnum âm (-1)",
+              "((-1 << 1) | 1) & 2^64-1",
+              "0xffffffffffffffff"
+            ],
+            [
+              "Ngưỡng Fixnum 63-bit",
+              "[-2^62, 2^62 - 1]",
+              "4611686018427387903 là max"
+            ],
+            [
+              "Tràn 2**62",
+              "không khớp (n<<1)|1 -> T_BIGNUM",
+              "Cấp phát RValue Heap (...000)"
+            ]
+          ]
+        },
+        "rvalue_heap": {
+          "title": "Bước 5: Tràn 24 byte payload (Chuỗi 32B → Heap / VWA 80B)",
+          "explanation": "Nếu chuỗi tăng lên 32 byte (> 23 byte + '\\0'), 24 byte inline không thể chứa nổi nên ô 40 byte phải đổi payload thành (len, heap_ptr, capa) trỏ ra malloc hoặc nâng lên VWA Size Pool 80 byte. Việc hiểu ranh giới 23 byte và 3 phần tử giúp tránh cấp phát Heap thừa trong đường nóng.",
+          "kind": "RString Overflow (32B)",
+          "valueHex": "0x0000558000003050",
+          "lowBitsLabel": "32B + NUL > 24B inline",
+          "lowByteBin": "01010000",
+          "tagBits": "000",
+          "heapAlloc": "80B VWA (hoặc 40B + malloc 40B)",
+          "payloadMode": "rstring_overflow",
+          "rstringLen": 32,
+          "table": [
+            [
+              "Chuỗi 32 byte",
+              "32 + 1 ('\\0') = 33 byte > 24B",
+              "Vượt sức chứa ô 40B"
+            ],
+            [
+              "Payload RValue 40B (cũ)",
+              "[16..23] len=32 | [24..31] ptr",
+              "[32..39] capa=32 + malloc(33B)"
+            ],
+            [
+              "VWA Ruby 3.2+ (80B Pool)",
+              "16B RBasic + 64B payload liền kề",
+              "Nhúng trọn 32B không pointer chasing"
+            ]
+          ]
+        }
+      },
+      "title": "Bước 5: Tổng hợp giải mã bit thấp & Bẫy tràn Fixnum",
+      "explanation": "Khi số nguyên vượt ngưỡng 63-bit (ví dụ 2**62 = 4611686018427387904), nó không thể dịch trái 1 bit có dấu nên CRuby tự nâng cấp thành T_BIGNUM trên Heap. Mọi bộ giải mã VALUE luôn xét tuần tự bit 0 (Fixnum), 2 bit 10 (Flonum), 0x0c (Symbol), hằng <= 0x34 rồi mới giải tham chiếu con trỏ."
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderSvg(svg, mode, step, st) {
+  const isImmediate = mode.id === "immediate";
+  const bits = String(st.lowByteBin || "00000000").padStart(8, "0").slice(-8);
+
+  const bitCells = bits.split("").map((b, idx) => {
+    const x = 260 + idx * 22;
+    const bitNum = 7 - idx;
+    const isTagBit = (st.tagBits === "1" && bitNum === 0)
+      || (st.tagBits === "10" && bitNum <= 1)
+      || (st.tagBits === "000" && bitNum <= 2)
+      || (st.tagBits === "0x0c" || st.tagBits === "0x08" || st.tagBits === "1 vs 000");
+    const fill = isTagBit ? "var(--warn-bg)" : "var(--card)";
+    const stroke = isTagBit ? "var(--accent)" : "var(--border)";
+    const clr = isTagBit ? "var(--accent)" : "var(--text)";
+    return `
+      <rect x="${x}" y="72" width="20" height="28" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${isTagBit ? "1.6" : "1"}"/>
+      <text x="${x + 10}" y="90" font-size="10.2" font-weight="700" text-anchor="middle" fill="${clr}">${esc(b)}</text>
+    `;
+  }).join("");
+
+  let lowerPanel = "";
+  if (isImmediate) {
+    const rules = [
+      { match: step.step === 1 || step.step === 5, label: "bit[0] == 1", desc: "Fixnum 63-bit: (n << 1) | 1", heap: "0B Heap" },
+      { match: step.step === 2, label: "bits[1..0] == 10", desc: "Flonum (xoay bit IEEE-754)", heap: "0B / RFloat" },
+      { match: step.step === 3, label: "bits[7..0] == 0x0c", desc: "Static Symbol: (ID << 8) | 0x0c", heap: "0B Heap" },
+      { match: step.step === 4, label: "VALUE <= 0x34", desc: "false(0x00) nil(0x08) true(0x14)", heap: "0B Heap" },
+      { match: step.step === 5, label: "bits[2..0] == 000", desc: "Heap RValue / Bignum (2**62)", heap: "40B+ Heap" }
+    ];
+    const rowsSvg = rules.map((r, idx) => {
+      const y = 166 + idx * 29;
+      const isErr = step.step === 5 && idx === 4;
+      const fill = r.match ? (isErr ? "var(--err-bg)" : "var(--ok-bg)") : "var(--surface)";
+      const stroke = r.match ? (isErr ? "var(--err-fg)" : "var(--ok-fg)") : "var(--border)";
+      const clr = r.match ? (isErr ? "var(--err-fg)" : "var(--ok-fg)") : "var(--text)";
+      return `
+        <rect x="18" y="${y}" width="424" height="24" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${r.match ? "1.5" : "1"}"/>
+        <text x="26" y="${y + 15.5}" font-size="9.4" font-weight="700" fill="${clr}">${esc(r.label)}</text>
+        <text x="150" y="${y + 15.5}" font-size="9.2" fill="var(--text)">${esc(r.desc)}</text>
+        <text x="434" y="${y + 15.5}" font-size="9.2" font-weight="700" text-anchor="end" fill="${clr}">${esc(r.heap)}</text>
+      `;
+    }).join("");
+
+    lowerPanel = `
+      <rect x="10" y="142" width="440" height="176" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.3"/>
+      <text x="20" y="159" font-size="10.2" font-weight="700" fill="var(--text)">Bộ giải mã Tag 64-bit (Immediate vs Heap)</text>
+      ${rowsSvg}
+    `;
+  } else {
+    const pm = st.payloadMode || "header";
+    let payloadSvg = "";
+    if (pm === "header") {
+      payloadSvg = `
+        <rect x="224" y="176" width="216" height="70" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-dasharray="4 3" stroke-width="1.3"/>
+        <text x="332" y="206" font-size="10" font-weight="700" text-anchor="middle" fill="var(--muted)">[16..39] Inline Payload (24 Byte)</text>
+        <text x="332" y="224" font-size="9" text-anchor="middle" fill="var(--muted)">Sẵn sàng nhúng dữ liệu ngắn</text>
+      `;
+    } else if (pm === "rstring_embed") {
+      payloadSvg = `
+        <rect x="224" y="176" width="216" height="70" rx="6" fill="var(--ok-bg)" stroke="var(--ok-fg)" stroke-width="1.6"/>
+        <text x="234" y="196" font-size="9.8" font-weight="700" fill="var(--ok-fg)">RString EMBED (8B + '\\0' &lt;= 23B)</text>
+        <rect x="234" y="206" width="128" height="28" rx="4" fill="var(--card)" stroke="var(--ok-fg)" stroke-width="1.2"/>
+        <text x="298" y="224" font-size="9.4" font-weight="700" text-anchor="middle" fill="var(--text)">"ruby-3.4\\0" (9B)</text>
+        <rect x="366" y="206" width="64" height="28" rx="4" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+        <text x="398" y="224" font-size="8.8" text-anchor="middle" fill="var(--muted)">dư 15B</text>
+      `;
+    } else if (pm === "rarray_embed") {
+      payloadSvg = `
+        <rect x="224" y="176" width="70" height="70" rx="6" fill="var(--ok-bg)" stroke="var(--ok-fg)" stroke-width="1.5"/>
+        <text x="259" y="206" font-size="9.2" font-weight="700" text-anchor="middle" fill="var(--ok-fg)">[16..23]</text>
+        <text x="259" y="222" font-size="8.8" text-anchor="middle" fill="var(--text)">slot[0] 8B</text>
+        <rect x="297" y="176" width="70" height="70" rx="6" fill="var(--ok-bg)" stroke="var(--ok-fg)" stroke-width="1.5"/>
+        <text x="332" y="206" font-size="9.2" font-weight="700" text-anchor="middle" fill="var(--ok-fg)">[24..31]</text>
+        <text x="332" y="222" font-size="8.8" text-anchor="middle" fill="var(--text)">slot[1] 8B</text>
+        <rect x="370" y="176" width="70" height="70" rx="6" fill="var(--ok-bg)" stroke="var(--ok-fg)" stroke-width="1.5"/>
+        <text x="405" y="206" font-size="9.2" font-weight="700" text-anchor="middle" fill="var(--ok-fg)">[32..39]</text>
+        <text x="405" y="222" font-size="8.8" text-anchor="middle" fill="var(--text)">slot[2] 8B</text>
+      `;
+    } else {
+      payloadSvg = `
+        <rect x="224" y="176" width="70" height="70" rx="6" fill="var(--err-bg)" stroke="var(--err-fg)" stroke-width="1.5"/>
+        <text x="259" y="206" font-size="9.2" font-weight="700" text-anchor="middle" fill="var(--err-fg)">[16..23]</text>
+        <text x="259" y="222" font-size="8.8" text-anchor="middle" fill="var(--text)">len = 32</text>
+        <rect x="297" y="176" width="70" height="70" rx="6" fill="var(--err-bg)" stroke="var(--err-fg)" stroke-width="1.5"/>
+        <text x="332" y="206" font-size="9.2" font-weight="700" text-anchor="middle" fill="var(--err-fg)">[24..31]</text>
+        <text x="332" y="222" font-size="8.8" text-anchor="middle" fill="var(--text)">heap ptr</text>
+        <rect x="370" y="176" width="70" height="70" rx="6" fill="var(--err-bg)" stroke="var(--err-fg)" stroke-width="1.5"/>
+        <text x="405" y="206" font-size="9.2" font-weight="700" text-anchor="middle" fill="var(--err-fg)">[32..39]</text>
+        <text x="405" y="222" font-size="8.8" text-anchor="middle" fill="var(--text)">capa = 32</text>
+      `;
+    }
+
+    const overflowBox = pm === "rstring_overflow"
+      ? `<rect x="20" y="262" width="420" height="44" rx="6" fill="var(--code-bg)" stroke="var(--err-fg)" stroke-width="1.4"/>
+         <text x="30" y="281" font-size="9.6" font-weight="700" fill="#F28B82">Tràn 24B (32B + '\\0' = 33B): Tách buffer malloc(33B) hoặc VWA Pool 80B!</text>
+         <text x="30" y="297" font-size="8.8" fill="#C6B9A1">Ruby 3.2+ VWA nhúng gọn 32B trong ô 80B (16B header + 64B payload liền kề)</text>`
+      : `<rect x="20" y="262" width="420" height="44" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-width="1.1"/>
+         <text x="30" y="281" font-size="9.5" font-weight="700" fill="var(--text)">Tổng kích thước ô RValue: 16B Header + 24B Payload = 40 Byte</text>
+         <text x="30" y="297" font-size="8.8" fill="var(--muted)">RString &lt;= 23B+'\\0' | RArray &lt;= 3 VALUE | RObject &lt;= 3 @ivars (0 malloc phụ)</text>`;
+
+    lowerPanel = `
+      <rect x="10" y="142" width="440" height="176" rx="8" fill="var(--card)" stroke="var(--border)" stroke-width="1.3"/>
+      <text x="20" y="162" font-size="10.2" font-weight="700" fill="var(--text)">Cấu trúc RValue Base Slot (40 Byte cố định)</text>
+
+      <rect x="20" y="176" width="98" height="70" rx="6" fill="var(--warn-bg)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="69" y="196" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--accent)">[0..7] flags</text>
+      <text x="69" y="212" font-size="8.6" text-anchor="middle" fill="var(--text)">type | FREEZE</text>
+      <text x="69" y="226" font-size="8.6" text-anchor="middle" fill="var(--muted)">EMBED | shape</text>
+
+      <rect x="122" y="176" width="98" height="70" rx="6" fill="var(--warn-bg)" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="171" y="196" font-size="9.5" font-weight="700" text-anchor="middle" fill="var(--accent)">[8..15] klass</text>
+      <text x="171" y="212" font-size="8.6" text-anchor="middle" fill="var(--text)">ptr -> Class</text>
+      <text x="171" y="226" font-size="8.6" text-anchor="middle" fill="var(--muted)">(RBasic = 16B)</text>
+
+      ${payloadSvg}
+      ${overflowBox}
+    `;
+  }
+
+  svg.innerHTML = `
+    <rect x="10" y="8" width="440" height="28" rx="7" fill="${st.payloadMode === "rstring_overflow" ? "var(--err-bg)" : "var(--ok-bg)"}" stroke="var(--border)" stroke-width="1"/>
+    <text x="20" y="26" font-size="10.2" font-weight="700" fill="${st.payloadMode === "rstring_overflow" ? "var(--err-fg)" : "var(--ok-fg)"}">${esc(st.kind)} — ${esc(st.heapAlloc)}</text>
+
+    <rect x="10" y="46" width="440" height="86" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+    <text x="20" y="63" font-size="10.2" font-weight="700" fill="var(--text)">64-bit VALUE = ${esc(st.valueHex)}</text>
+    <text x="436" y="63" font-size="9" font-weight="700" text-anchor="end" fill="var(--accent)">${esc(st.lowBitsLabel)}</text>
+
+    <rect x="20" y="72" width="232" height="28" rx="5" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1.1"/>
+    <text x="136" y="90" font-size="9.6" font-weight="700" text-anchor="middle" fill="var(--code-fg)">bits [63..8] (56 bit cao / payload / addr)</text>
+
+    ${bitCells}
+
+    <text x="20" y="118" font-size="8.8" fill="var(--muted)">MSB (bit 63)</text>
+    <text x="248" y="118" font-size="8.8" text-anchor="end" fill="var(--muted)">bit 8</text>
+    <text x="260" y="118" font-size="8.8" fill="var(--accent)">bit 7</text>
+    <text x="434" y="118" font-size="8.8" font-weight="700" text-anchor="end" fill="var(--accent)">LSB bit 0</text>
+
+    ${lowerPanel}
+  `;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

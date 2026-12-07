@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Liên kết Động ELF64: PLT, GOT &amp; _dl_runtime_resolve</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 10px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">CTF WIKI · INTERACTIVE ANATOMY LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 310" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Địa chỉ</th><th>Ký hiệu / Vai trò</th><th>Giá trị / Trạng thái</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Liên kết Động ELF64: PLT, GOT & _dl_runtime_resolve",
+  "subtitle": "Theo dõi chu trình hai nhịp của Lazy Binding qua .plt, .got.plt, _dl_fixup() và đối chiếu với Full RELRO.",
+  "modes": [
+    {
+      "id": "partial",
+      "label": "Partial RELRO (Lazy Binding)",
+      "gotPerm": "RW- (Khả ghi)",
+      "note": "Liên kết lười mặc định: write@got.plt khởi đầu trỏ về 0x401056 và được vá ở lần gọi đầu tiên."
+    },
+    {
+      "id": "full",
+      "label": "Full RELRO (-z now)",
+      "gotPerm": "R-- (Chỉ đọc)",
+      "note": "Phân giải háo hức khi nạp tiến trình: ld-linux điền sẵn 0x7ffff7d14a20 rồi khóa trang GOT sang R--."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Gọi write@plt từ main()",
+      "explanation": "Hàm main() nạp đối số vào RDI, RSI, RDX rồi gọi stub write@plt tại 0x401050 trong vùng mã chỉ đọc R-X. Giá trị ô write@got.plt (0x404028) quyết định CPU phải tự phân giải địa chỉ hay nhảy thẳng tới libc.",
+      "byMode": {
+        "partial": {
+          "title": "Gọi write@plt từ main() (Chưa phân giải)",
+          "explanation": "Hàm main() nạp RDI=1, RSI=0x402008, RDX=13 rồi gọi stub write@plt tại 0x401050 trong phân đoạn R-X. Lúc này write@got.plt (0x404028) mang giá trị khởi tạo 0x401056 trỏ ngược vào chính stub PLT.",
+          "pc": "0x401050",
+          "active": "main_to_plt",
+          "gotWriteVal": "0x401056",
+          "gotPerm": "RW-",
+          "resolved": false,
+          "stack": [
+            "[RSP+0x00] ret -> main+0x2b"
+          ],
+          "regs": {
+            "RIP": "0x401050",
+            "RDI": "0x1",
+            "RSI": "0x402008",
+            "RDX": "0xd"
+          },
+          "table": [
+            [
+              "GOT[0] (0x404000)",
+              "_DYNAMIC",
+              "0x403e20"
+            ],
+            [
+              "GOT[1] (0x404008)",
+              "link_map*",
+              "0x7ffff7ffe2e0"
+            ],
+            [
+              "GOT[2] (0x404010)",
+              "_dl_runtime_resolve",
+              "0x7ffff7fd8c40"
+            ],
+            [
+              "GOT[5] (0x404028)",
+              "write@got.plt",
+              "0x401056 (PLT+6)"
+            ],
+            [
+              "Quyền trang GOT",
+              "PT_GNU_RELRO",
+              "RW- (chưa khóa .got.plt)"
+            ]
+          ]
+        },
+        "full": {
+          "title": "Gọi write@plt từ main() (Đã phân giải sẵn)",
+          "explanation": "Hàm main() nạp RDI=1, RSI=0x402008, RDX=13 rồi gọi stub write@plt tại 0x401050. Nhờ cờ -z now, ld-linux đã điền sẵn 0x7ffff7d14a20 vào GOT và khóa trang 0x404000 thành R-- trước khi main() chạy.",
+          "pc": "0x401050",
+          "active": "main_to_plt",
+          "gotWriteVal": "0x7ffff7d14a20",
+          "gotPerm": "R--",
+          "resolved": true,
+          "stack": [
+            "[RSP+0x00] ret -> main+0x2b"
+          ],
+          "regs": {
+            "RIP": "0x401050",
+            "RDI": "0x1",
+            "RSI": "0x402008",
+            "RDX": "0xd"
+          },
+          "table": [
+            [
+              "GOT[0] (0x404000)",
+              "_DYNAMIC",
+              "0x403e20"
+            ],
+            [
+              "GOT[1] (0x404008)",
+              "link_map*",
+              "0x0 (không dùng Lazy)"
+            ],
+            [
+              "GOT[2] (0x404010)",
+              "_dl_runtime_resolve",
+              "0x0 (không dùng Lazy)"
+            ],
+            [
+              "GOT[5] (0x404028)",
+              "write@got",
+              "0x7ffff7d14a20 (libc!write)"
+            ],
+            [
+              "Quyền trang GOT",
+              "Full RELRO",
+              "R-- (mprotect chỉ đọc)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Nhảy gián tiếp qua write@got.plt",
+      "explanation": "Lệnh jmp qword ptr [rip + write@got.plt] đọc con trỏ 8 byte tại 0x404028 để chuyển hướng luồng thực thi. Cơ chế này tách rời mã .text chỉ đọc khỏi bảng con trỏ dữ liệu.",
+      "byMode": {
+        "partial": {
+          "title": "Nhảy gián tiếp rơi về 0x401056 (write@plt+6)",
+          "explanation": "Lệnh jmp [0x404028] đọc con trỏ 0x401056 và nhảy ngay xuống lệnh kế tiếp bên dưới stub write@plt. CPU chuẩn bị đẩy chỉ số reloc_index để báo cho trình liên kết động biết cần tìm hàm nào.",
+          "pc": "0x401056",
+          "active": "plt_to_got_back",
+          "gotWriteVal": "0x401056",
+          "gotPerm": "RW-",
+          "resolved": false,
+          "stack": [
+            "[RSP+0x00] ret -> main+0x2b"
+          ],
+          "regs": {
+            "RIP": "0x401056",
+            "RDI": "0x1",
+            "RSI": "0x402008",
+            "RDX": "0xd"
+          },
+          "table": [
+            [
+              "Lệnh tại 0x401050",
+              "jmp [rip+disp32]",
+              "Đọc [0x404028] -> 0x401056"
+            ],
+            [
+              "GOT[5] (0x404028)",
+              "write@got.plt",
+              "0x401056 (chưa vá)"
+            ],
+            [
+              "Stub kế tiếp",
+              "0x401056",
+              "push 0x2 ; jmp 0x401020"
+            ],
+            [
+              "reloc_index",
+              "Chỉ số .rela.plt",
+              "2 (khác offset 0x30 ở x86-32)"
+            ],
+            [
+              "Quyền trang GOT",
+              "RW-",
+              "Khả ghi cho _dl_fixup"
+            ]
+          ]
+        },
+        "full": {
+          "title": "Nhảy gián tiếp thẳng vào libc!write",
+          "explanation": "Lệnh jmp [0x404028] đọc trực tiếp địa chỉ 0x7ffff7d14a20 đã được nạp sẵn từ trước. CPU nhảy thẳng vào libc!write ở ngay lần gọi đầu tiên mà không cần đi vòng qua PLT[0].",
+          "pc": "0x7ffff7d14a20",
+          "active": "got_to_libc",
+          "gotWriteVal": "0x7ffff7d14a20",
+          "gotPerm": "R--",
+          "resolved": true,
+          "stack": [
+            "[RSP+0x00] ret -> main+0x2b"
+          ],
+          "regs": {
+            "RIP": "0x7ffff7d14a20",
+            "RDI": "0x1",
+            "RSI": "0x402008",
+            "RDX": "0xd"
+          },
+          "table": [
+            [
+              "Lệnh tại 0x401050",
+              "jmp [rip+disp32]",
+              "Đọc [0x404028] -> 0x7ffff7d14a20"
+            ],
+            [
+              "GOT[5] (0x404028)",
+              "write@got",
+              "0x7ffff7d14a20 (libc!write)"
+            ],
+            [
+              "Đường PLT[0]",
+              "0x401020",
+              "Bỏ qua hoàn toàn"
+            ],
+            [
+              "Độ trễ gọi hàm",
+              "1 lần jmp gián tiếp",
+              "Không gọi _dl_runtime_resolve"
+            ],
+            [
+              "Quyền trang GOT",
+              "R--",
+              "Bảo vệ chống ghi đè GOT"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Đẩy reloc_index & chuyển tới PLT[0]",
+      "explanation": "Stub PLT riêng đẩy chỉ số reloc_index = 2 rồi nhảy tới PLT[0] dùng chung tại 0x401020. Tại PLT[0], CPU đẩy tiếp link_map* từ GOT[1] lên stack và nhảy vào _dl_runtime_resolve từ GOT[2].",
+      "byMode": {
+        "partial": {
+          "title": "PLT[0] đẩy link_map* và nhảy vào _dl_runtime_resolve",
+          "explanation": "Lệnh push 0x2 đẩy reloc_index = 2, sau đó PLT[0] (0x401020) đẩy GOT[1] (link_map* = 0x7ffff7ffe2e0) lên ngăn xếp. Hai tham số này tạo đúng cặp đối số cho hàm _dl_fixup(l, reloc_arg) khi nhảy qua GOT[2].",
+          "pc": "0x7ffff7fd8c40",
+          "active": "plt0_to_resolver",
+          "gotWriteVal": "0x401056",
+          "gotPerm": "RW-",
+          "resolved": false,
+          "stack": [
+            "[RSP+0x00] link_map* = 0x7ffff7ffe2e0",
+            "[RSP+0x08] reloc_index = 0x2",
+            "[RSP+0x10] ret -> main+0x2b"
+          ],
+          "regs": {
+            "RIP": "0x7ffff7fd8c40",
+            "RDI": "0x1",
+            "RSI": "0x402008",
+            "RDX": "0xd"
+          },
+          "table": [
+            [
+              "Tham số 1 (trên stack)",
+              "GOT[1] -> link_map*",
+              "0x7ffff7ffe2e0"
+            ],
+            [
+              "Tham số 2 (trên stack)",
+              "reloc_index",
+              "2 (0x2)"
+            ],
+            [
+              "Điểm nhảy GOT[2]",
+              "0x404010",
+              "0x7ffff7fd8c40 (_dl_runtime_resolve)"
+            ],
+            [
+              "Bảo toàn thanh ghi",
+              "xsavec / sub rsp",
+              "Lưu RDI..R9 & XMM trước _dl_fixup"
+            ],
+            [
+              "GOT[5] (0x404028)",
+              "write@got.plt",
+              "0x401056 (đang chờ vá)"
+            ]
+          ]
+        },
+        "full": {
+          "title": "Thực thi trực tiếp trong libc!write",
+          "explanation": "Vì toàn bộ ký hiệu đã được phân giải trước khi vào main(), PLT[0] và _dl_runtime_resolve không bao giờ được gọi tới. Ngăn xếp giữ nguyên trạng thái sạch sẽ mà không tốn khung xsavec của trình liên kết động.",
+          "pc": "0x7ffff7d14a20",
+          "active": "got_to_libc",
+          "gotWriteVal": "0x7ffff7d14a20",
+          "gotPerm": "R--",
+          "resolved": true,
+          "stack": [
+            "[RSP+0x00] ret -> main+0x2b"
+          ],
+          "regs": {
+            "RIP": "0x7ffff7d14a20",
+            "RDI": "0x1",
+            "RSI": "0x402008",
+            "RDX": "0xd"
+          },
+          "table": [
+            [
+              "Trạng thái PLT[0]",
+              "0x401020",
+              "Không kích hoạt ở runtime"
+            ],
+            [
+              "Khung xsavec",
+              "Không cấp phát",
+              "Tiết kiệm ~0x380..0x900 B stack"
+            ],
+            [
+              "GOT[5] (0x404028)",
+              "write@got",
+              "0x7ffff7d14a20"
+            ],
+            [
+              "Hàm đang chạy",
+              "libc!write",
+              "Thực thi syscall write(1, buf, 13)"
+            ],
+            [
+              "Quyền trang GOT",
+              "R--",
+              "Chỉ đọc tuyệt đối"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "_dl_fixup() tra bảng ELF & vá GOT",
+      "explanation": "_dl_fixup() dùng reloc_index = 2 để định vị bản ghi Elf64_Rela[2], suy ra mục Elf64_Sym[5] và chuỗi tên \"write\". Sau khi tìm ra địa chỉ thực trong libc.so.6, trình liên kết ghi đè vào write@got.plt (0x404028).",
+      "byMode": {
+        "partial": {
+          "title": "_dl_fixup() tra .rela.plt -> .dynsym -> .dynstr và vá 0x404028",
+          "explanation": "Hàm _dl_fixup() tính 0x4005c0 + 2*0x18 = 0x4005f0 (r_info = 0x500000007, JUMP_SLOT=7), đọc .dynsym[5] tại 0x400438 và chuỗi \"write\" tại 0x4004ca. Sau khi tìm thấy 0x7ffff7d14a20, nó ghi trực tiếp 0x404028 = 0x7ffff7d14a20 rồi khôi phục thanh ghi và nhảy vào write().",
+          "pc": "0x7ffff7d14a20",
+          "active": "fixup_patch",
+          "gotWriteVal": "0x7ffff7d14a20",
+          "gotPerm": "RW-",
+          "resolved": true,
+          "stack": [
+            "[RSP+0x00] ret -> main+0x2b (đã dọn 2 arg)"
+          ],
+          "regs": {
+            "RIP": "0x7ffff7d14a20",
+            "RDI": "0x1",
+            "RSI": "0x402008",
+            "RDX": "0xd"
+          },
+          "table": [
+            [
+              ".rela.plt[2]",
+              "0x4005c0 + 2*24 = 0x4005f0",
+              "r_offset=0x404028, r_info=0x500000007"
+            ],
+            [
+              "ELF64_R_SYM / TYPE",
+              "sym=5, type=7",
+              "Bắt buộc JUMP_SLOT (7)"
+            ],
+            [
+              ".dynsym[5]",
+              "0x4003c0 + 5*24 = 0x400438",
+              "st_name = 0x1a"
+            ],
+            [
+              ".dynstr + 0x1a",
+              "0x4004b0 + 0x1a = 0x4004ca",
+              "\"write\\0\""
+            ],
+            [
+              "Vá GOT[5] (0x404028)",
+              "0x401056 -> 0x7ffff7d14a20",
+              "Ghi thành công nhờ trang RW-"
+            ]
+          ]
+        },
+        "full": {
+          "title": "Khóa trang GOT R-- ngăn mọi thay đổi runtime",
+          "explanation": "Quá trình tra .rela.plt, .dynsym và .dynstr đã được ld-linux hoàn tất ở pha khởi động trước khi gọi mprotect(0x404000, PROT_READ). Nhờ chuyển sang R--, không một đoạn mã hay lỗi bộ nhớ nào có thể ghi đè 0x404028 trong lúc chạy.",
+          "pc": "0x7ffff7d14a20",
+          "active": "got_to_libc",
+          "gotWriteVal": "0x7ffff7d14a20",
+          "gotPerm": "R--",
+          "resolved": true,
+          "stack": [
+            "[RSP+0x00] ret -> main+0x2b"
+          ],
+          "regs": {
+            "RIP": "0x7ffff7d14a20",
+            "RDI": "0x1",
+            "RSI": "0x402008",
+            "RDX": "0xd"
+          },
+          "table": [
+            [
+              "Thời điểm _dl_fixup",
+              "Trước main() (DT_BIND_NOW)",
+              "Giải quyết toàn bộ JUMP_SLOT"
+            ],
+            [
+              ".rela.plt[2]",
+              "0x4005f0",
+              "Đã xử lý lúc nạp ảnh ELF"
+            ],
+            [
+              "GOT[5] (0x404028)",
+              "0x7ffff7d14a20",
+              "Khóa cứng trong phân đoạn PT_GNU_RELRO"
+            ],
+            [
+              "Quyền trang GOT",
+              "R-- (PROT_READ)",
+              "Ghi vào 0x404028 sẽ gây SIGSEGV"
+            ],
+            [
+              "Bề mặt sửa GOT",
+              "Đã đóng",
+              "Loại bỏ kỹ thuật GOT overwrite"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Lần gọi thứ 2+: Nhảy thẳng qua GOT",
+      "explanation": "Từ lần gọi write@plt thứ hai trở đi, ô 0x404028 đã chứa địa chỉ thực 0x7ffff7d14a20 của libc!write. CPU chỉ cần đúng một lệnh jmp gián tiếp để tới thẳng hàm đích.",
+      "byMode": {
+        "partial": {
+          "title": "Lần gọi #2: Nhảy thẳng tới 0x7ffff7d14a20, bỏ qua PLT[0]",
+          "explanation": "Khi main() gọi write@plt lần hai, lệnh jmp [0x404028] đọc ngay giá trị 0x7ffff7d14a20 đã được vá ở bước trước. Luồng thực thi đi thẳng vào libc!write mà không còn quay lại PLT[0] hay _dl_runtime_resolve.",
+          "pc": "0x7ffff7d14a20",
+          "active": "got_to_libc",
+          "gotWriteVal": "0x7ffff7d14a20",
+          "gotPerm": "RW-",
+          "resolved": true,
+          "stack": [
+            "[RSP+0x00] ret -> main+0x44"
+          ],
+          "regs": {
+            "RIP": "0x7ffff7d14a20",
+            "RDI": "0x1",
+            "RSI": "0x402020",
+            "RDX": "0x8"
+          },
+          "table": [
+            [
+              "Đường đi lần gọi #2",
+              "call 0x401050 -> jmp [0x404028]",
+              "Đi thẳng tới 0x7ffff7d14a20"
+            ],
+            [
+              "PLT[0] & _dl_fixup",
+              "Không chạy nữa",
+              "Chi phí phân giải chỉ trả 1 lần"
+            ],
+            [
+              "GOT[5] (0x404028)",
+              "0x7ffff7d14a20",
+              "Đã lưu cache địa chỉ libc!write"
+            ],
+            [
+              "Quyền trang GOT",
+              "RW-",
+              "Vẫn khả ghi (điểm yếu của Partial RELRO)"
+            ],
+            [
+              "So sánh 2026",
+              "Full RELRO mặc định",
+              "Các distro hiện đại ưu tiên -z now"
+            ]
+          ]
+        },
+        "full": {
+          "title": "Mọi lần gọi đồng nhất: Nhảy thẳng qua GOT chỉ đọc",
+          "explanation": "Cả lần gọi thứ nhất lẫn các lần gọi sau đều đi qua cùng một đường dẫn tối giản: write@plt -> jmp [0x404028] -> libc!write. Kết hợp Full RELRO với .plt.sec (CET IBT), bề mặt bảng liên kết động được bảo vệ toàn diện.",
+          "pc": "0x7ffff7d14a20",
+          "active": "got_to_libc",
+          "gotWriteVal": "0x7ffff7d14a20",
+          "gotPerm": "R--",
+          "resolved": true,
+          "stack": [
+            "[RSP+0x00] ret -> main+0x44"
+          ],
+          "regs": {
+            "RIP": "0x7ffff7d14a20",
+            "RDI": "0x1",
+            "RSI": "0x402020",
+            "RDX": "0x8"
+          },
+          "table": [
+            [
+              "Đường đi mọi lần gọi",
+              "call 0x401050 -> jmp [0x404028]",
+              "Luôn nhảy thẳng tới 0x7ffff7d14a20"
+            ],
+            [
+              "GOT[5] (0x404028)",
+              "0x7ffff7d14a20",
+              "Cố định suốt vòng đời tiến trình"
+            ],
+            [
+              "Quyền trang GOT",
+              "R-- (Chỉ đọc)",
+              "Không thể chỉnh sửa từ user space"
+            ],
+            [
+              "Chuẩn phòng thủ 2026",
+              "-Wl,-z,relro,-z,now",
+              "Mặc định trên hầu hết trình biên dịch"
+            ],
+            [
+              "Kết hợp phần cứng",
+              ".plt.sec + ENDBR64",
+              "Tương thích Intel CET IBT"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+function renderSvg(svg, mode, step, st) {
+  const act = st.active || "";
+  const isResolved = !!st.resolved;
+  const isFull = mode.id === "full";
+
+  const boxFill = "var(--surface)";
+  const hiFill = "var(--accent-soft)";
+  const okFill = "var(--ok-bg)";
+  const warnFill = "var(--warn-bg)";
+  const strokeMain = "var(--border)";
+  const strokeAcc = "var(--accent)";
+  const strokeOk = "var(--ok-fg)";
+  const txt = "var(--text)";
+  const muted = "var(--muted)";
+
+  const cMain = act === "main_to_plt" ? strokeAcc : strokeMain;
+  const cPltN = (act === "main_to_plt" || act === "plt_to_got_back" || act === "got_to_libc") ? strokeAcc : strokeMain;
+  const cPlt0 = act === "plt0_to_resolver" ? strokeAcc : strokeMain;
+  const cGot  = (act === "plt_to_got_back" || act === "fixup_patch" || act === "got_to_libc") ? (isResolved ? strokeOk : strokeAcc) : strokeMain;
+  const cFix  = (act === "plt0_to_resolver" || act === "fixup_patch") ? strokeAcc : strokeMain;
+  const cLibc = (act === "fixup_patch" || act === "got_to_libc") ? strokeOk : strokeMain;
+
+  const stackLines = (st.stack || []).slice(0, 3);
+  const statusClr = isResolved ? "var(--ok-fg)" : "var(--warn-fg)";
+  const statusBg = isResolved ? okFill : warnFill;
+  const statusTxt = isResolved ? "GOT[5]: ĐÃ PHÂN GIẢI" : "GOT[5]: CHƯA PHÂN GIẢI";
+
+  const arrows = [];
+  if (act === "main_to_plt") {
+    arrows.push('<path d="M 76 98 L 76 112" stroke="var(--accent)" stroke-width="2.2" marker-end="url(#arr-acc)"/>');
+  }
+  if (act === "plt_to_got_back") {
+    arrows.push('<path d="M 140 134 C 150 134, 150 168, 158 168" fill="none" stroke="var(--accent)" stroke-width="2.2" marker-end="url(#arr-acc)"/>');
+    arrows.push('<path d="M 160 182 C 150 182, 150 174, 142 174" fill="none" stroke="var(--warn-fg)" stroke-width="2" stroke-dasharray="4 2" marker-end="url(#arr-acc)"/>');
+  }
+  if (act === "plt0_to_resolver") {
+    arrows.push('<path d="M 76 200 L 76 212" stroke="var(--accent)" stroke-width="2.2" marker-end="url(#arr-acc)"/>');
+    arrows.push('<path d="M 140 242 C 236 242, 294 98, 326 96" fill="none" stroke="var(--accent)" stroke-width="2.2" marker-end="url(#arr-acc)"/>');
+  }
+  if (act === "fixup_patch") {
+    arrows.push('<path d="M 328 108 C 318 108, 318 172, 310 172" fill="none" stroke="var(--ok-fg)" stroke-width="2.4" marker-end="url(#arr-ok)"/>');
+    arrows.push('<path d="M 388 144 L 388 158" stroke="var(--ok-fg)" stroke-width="2.2" marker-end="url(#arr-ok)"/>');
+  }
+  if (act === "got_to_libc") {
+    arrows.push('<path d="M 140 138 L 158 168" fill="none" stroke="var(--ok-fg)" stroke-width="2.2" marker-end="url(#arr-ok)"/>');
+    arrows.push('<path d="M 308 174 C 318 174, 318 202, 326 202" fill="none" stroke="var(--ok-fg)" stroke-width="2.4" marker-end="url(#arr-ok)"/>');
+  }
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+      <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok-fg)"/>
+      </marker>
+    </defs>
+
+    <rect x="12" y="8" width="436" height="28" rx="6" fill="${statusBg}" stroke="${statusClr}" stroke-width="1"/>
+    <text x="20" y="26" font-size="11" font-weight="700" fill="${statusClr}">${esc(statusTxt)}</text>
+    <text x="440" y="26" font-size="10.5" font-weight="700" text-anchor="end" fill="${txt}">RIP: ${esc(st.pc)} | GOT: ${esc(st.gotPerm)}</text>
+
+    <!-- main() -->
+    <rect x="12" y="46" width="128" height="52" rx="7" fill="${act === "main_to_plt" ? hiFill : boxFill}" stroke="${cMain}" stroke-width="1.5"/>
+    <text x="20" y="64" font-size="11" font-weight="700" fill="${txt}">.text: main()</text>
+    <text x="20" y="80" font-size="10" fill="${muted}">call 0x401050</text>
+    <text x="20" y="92" font-size="9.5" fill="${muted}">&lt;write@plt&gt;</text>
+
+    <!-- PLT[n] -->
+    <rect x="12" y="114" width="128" height="86" rx="7" fill="${(act === "main_to_plt" || act === "plt_to_got_back") ? hiFill : boxFill}" stroke="${cPltN}" stroke-width="1.5"/>
+    <text x="20" y="132" font-size="10.8" font-weight="700" fill="${txt}">write@plt (R-X)</text>
+    <text x="20" y="148" font-size="9.5" fill="${muted}">401050: jmp [GOT+28]</text>
+    <line x1="18" y1="156" x2="134" y2="156" stroke="${strokeMain}" stroke-dasharray="3 2"/>
+    <text x="20" y="171" font-size="9.5" fill="${isFull ? muted : txt}">401056: push 0x2</text>
+    <text x="20" y="187" font-size="9.5" fill="${isFull ? muted : txt}">40105b: jmp 401020</text>
+
+    <!-- PLT[0] -->
+    <rect x="12" y="214" width="128" height="54" rx="7" fill="${act === "plt0_to_resolver" ? hiFill : boxFill}" stroke="${cPlt0}" stroke-width="1.5" opacity="${isFull ? "0.45" : "1"}"/>
+    <text x="20" y="232" font-size="10.8" font-weight="700" fill="${txt}">PLT[0] 0x401020</text>
+    <text x="20" y="247" font-size="9.6" fill="${muted}">push [GOT[1]]</text>
+    <text x="20" y="261" font-size="9.6" fill="${muted}">jmp  [GOT[2]]</text>
+
+    <!-- .got.plt -->
+    <rect x="160" y="46" width="148" height="154" rx="7" fill="${boxFill}" stroke="${cGot}" stroke-width="1.8"/>
+    <text x="168" y="64" font-size="10.8" font-weight="700" fill="${txt}">.got.plt (${esc(st.gotPerm)})</text>
+    <text x="168" y="81" font-size="9.5" fill="${muted}">GOT[0]: 0x403e20</text>
+    <text x="168" y="98" font-size="9.5" fill="${muted}">GOT[1]: ${isFull ? "0x0 (unused)" : "0x7ffff7ffe2e0"}</text>
+    <text x="168" y="115" font-size="9.5" fill="${muted}">GOT[2]: ${isFull ? "0x0 (unused)" : "0x7ffff7fd8c40"}</text>
+    <rect x="166" y="130" width="136" height="60" rx="5" fill="${isResolved ? okFill : warnFill}" stroke="${isResolved ? strokeOk : strokeAcc}" stroke-width="1.2"/>
+    <text x="173" y="147" font-size="10" font-weight="700" fill="${txt}">GOT[5] 0x404028</text>
+    <text x="173" y="164" font-size="10" font-weight="700" fill="${isResolved ? strokeOk : strokeAcc}">${esc(st.gotWriteVal)}</text>
+    <text x="173" y="180" font-size="9.2" fill="${muted}">${isResolved ? "-> libc!write" : "-> write@plt+6"}</text>
+
+    <!-- Stack -->
+    <rect x="160" y="210" width="148" height="58" rx="7" fill="var(--code-bg)" stroke="${strokeMain}" stroke-width="1.2"/>
+    <text x="168" y="226" font-size="10.2" font-weight="700" fill="var(--code-fg)">Stack (RSP)</text>
+    ${stackLines.map((ln, idx) =>
+      `<text x="168" y="${241 + idx * 12}" font-size="8.9" fill="var(--code-fg)">${esc(ln.slice(0, 24))}</text>`
+    ).join("")}
+
+    <!-- ld-linux _dl_fixup -->
+    <rect x="328" y="46" width="120" height="98" rx="7" fill="${act === "fixup_patch" || act === "plt0_to_resolver" ? hiFill : boxFill}" stroke="${cFix}" stroke-width="1.5" opacity="${isFull ? "0.45" : "1"}"/>
+    <text x="336" y="64" font-size="10.5" font-weight="700" fill="${txt}">ld-linux</text>
+    <text x="336" y="79" font-size="9.5" fill="${muted}">_dl_fixup(l, 2)</text>
+    <text x="336" y="96" font-size="9.3" fill="${txt}">.rela.plt[2]</text>
+    <text x="336" y="110" font-size="9.3" fill="${txt}">.dynsym[5]</text>
+    <text x="336" y="124" font-size="9.3" fill="${strokeAcc}">.dynstr:"write"</text>
+    <text x="336" y="137" font-size="9" fill="${muted}">${isFull ? "(lúc nạp ELF)" : "Vá GOT[5]"}</text>
+
+    <!-- libc.so.6 -->
+    <rect x="328" y="160" width="120" height="108" rx="7" fill="${(act === "got_to_libc" || act === "fixup_patch") ? okFill : boxFill}" stroke="${cLibc}" stroke-width="1.6"/>
+    <text x="336" y="180" font-size="10.8" font-weight="700" fill="${txt}">libc.so.6</text>
+    <text x="336" y="198" font-size="10.2" font-weight="700" fill="${strokeOk}">write()</text>
+    <text x="336" y="215" font-size="9.5" fill="${txt}">0x7ffff7d14a20</text>
+    <text x="336" y="233" font-size="9.2" fill="${muted}">syscall #1</text>
+    <text x="336" y="248" font-size="9.2" fill="${muted}">fd=1, len=13</text>
+
+    <!-- Bottom Regs -->
+    <rect x="12" y="276" width="436" height="26" rx="6" fill="var(--code-bg)" stroke="${strokeMain}" stroke-width="1"/>
+    <text x="22" y="293" font-size="10.5" fill="var(--code-fg)">RDI=${esc(st.regs.RDI)}   RSI=${esc(st.regs.RSI)}   RDX=${esc(st.regs.RDX)}   MODE=${isFull ? "Full RELRO" : "Lazy Binding"}</text>
+
+    ${arrows.join("")}
+  `;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

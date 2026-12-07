@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Padding Oracle AES-CBC vs. AEAD AES-GCM</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #1F6E4A;
+  --ok-soft: rgba(31, 110, 74, 0.13);
+  --warn: #9A5B13;
+  --warn-soft: rgba(154, 91, 19, 0.13);
+  --err: #B42318;
+  --err-soft: rgba(180, 35, 24, 0.13);
+  --chip-bg: rgba(38, 33, 27, 0.06);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-color-mode="dark"] {
+  --ok: #4ADE80;
+  --ok-soft: rgba(74, 222, 128, 0.15);
+  --warn: #FBBF24;
+  --warn-soft: rgba(251, 191, 36, 0.15);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.15);
+  --chip-bg: rgba(255, 255, 255, 0.08);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header, .card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.lab-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.mode-summary {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.step-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.step-nav-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-btn.primary:hover:not(:disabled) {
+  opacity: 0.92;
+  color: #FFFFFF;
+}
+.step-badge {
+  min-height: 42px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.step-dots {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.step-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.step-dot.active {
+  background: var(--accent);
+  transform: scale(1.2);
+}
+.step-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.step-heading {
+  margin: 0 0 5px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.svg-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+}
+.kpi-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.kpi-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.kpi-val {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-top: 2px;
+  color: var(--text);
+  word-break: break-word;
+}
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+table.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+table.state-table th,
+table.state-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+table.state-table th {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--chip-bg);
+}
+.row-active td {
+  background: var(--chip-bg);
+  font-weight: 700;
+}
+.pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+}
+.pill-ok { background: var(--ok-soft); color: var(--ok); }
+.pill-warn { background: var(--warn-soft); color: var(--warn); }
+.pill-err { background: var(--err-soft); color: var(--err); }
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; gap: 9px; }
+  .lab-title { font-size: 15.5px; }
+  .ctrl-btn { padding: 8px 9px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <div class="lab-kicker">OWASP WSTG · Ch.07 · WSTG-CRYP-02</div>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <section class="mode-bar" id="mode-bar" aria-label="Chọn kịch bản"></section>
+  <div class="mode-summary" id="mode-summary"></div>
+
+  <section class="card">
+    <div class="step-controls">
+      <div class="step-nav-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+        <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+      </div>
+      <div class="step-dots" id="step-dots" aria-hidden="true"></div>
+    </div>
+    <div class="step-box">
+      <h2 class="step-heading" id="step-title"></h2>
+      <p class="step-exp" id="step-exp"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="svg-wrap" id="svg-stage"></div>
+  </section>
+
+  <section class="kpi-grid" id="kpi-grid"></section>
+
+  <section class="card">
+    <div class="table-scroll" id="table-wrap"></div>
+  </section>
+</main>
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Padding Oracle trên AES-CBC vs. Bảo vệ Toàn vẹn AEAD (AES-GCM)",
+  "subtitle": "Ch.07 · Block 11 · Giải mã từng byte qua XOR dây chuyền CBC (PKCS#7) và cơ chế thẻ GHASH chặn oracle",
+  "cryptoMeta": {
+    "c1Hex": [
+      "53",
+      "04",
+      "4A",
+      "EA",
+      "6D",
+      "9E",
+      "17",
+      "29",
+      "D3",
+      "11",
+      "F5",
+      "F2",
+      "2B",
+      "51",
+      "8D",
+      "9B"
+    ],
+    "c2Hex": [
+      "F2",
+      "37",
+      "E1",
+      "FC",
+      "B2",
+      "C1",
+      "31",
+      "B5",
+      "BE",
+      "49",
+      "2C",
+      "94",
+      "81",
+      "35",
+      "52",
+      "92"
+    ],
+    "i2Hex": [
+      "71",
+      "74",
+      "23",
+      "84",
+      "4F",
+      "A4",
+      "35",
+      "1D",
+      "EB",
+      "23",
+      "CC",
+      "C3",
+      "09",
+      "52",
+      "8E",
+      "98"
+    ],
+    "p2Hex": [
+      "22",
+      "70",
+      "69",
+      "6E",
+      "22",
+      "3A",
+      "22",
+      "34",
+      "38",
+      "32",
+      "39",
+      "31",
+      "22",
+      "03",
+      "03",
+      "03"
+    ],
+    "p2Display": [
+      "\"",
+      "p",
+      "i",
+      "n",
+      "\"",
+      ":",
+      "\"",
+      "4",
+      "8",
+      "2",
+      "9",
+      "1",
+      "\"",
+      "0x03",
+      "0x03",
+      "0x03"
+    ],
+    "probes": {
+      "b15": {
+        "guessHex": "0x99",
+        "targetPad": "0x01",
+        "i2Hex": "0x98",
+        "c1Hex": "0x9B",
+        "p2Hex": "0x03",
+        "char": "PAD(0x03)",
+        "queries": 154
+      },
+      "b14": {
+        "guessHex": "0x8C",
+        "forced15Hex": "0x9A",
+        "targetPad": "0x02",
+        "i2Hex": "0x8E",
+        "c1Hex": "0x8D",
+        "p2Hex": "0x03",
+        "char": "PAD(0x03)",
+        "queries": 141
+      },
+      "b13": {
+        "guessHex": "0x51",
+        "forced15Hex": "0x9B",
+        "forced14Hex": "0x8D",
+        "targetPad": "0x03",
+        "i2Hex": "0x52",
+        "c1Hex": "0x51",
+        "p2Hex": "0x03",
+        "char": "PAD(0x03)",
+        "queries": 82
+      },
+      "b12": {
+        "guessHex": "0x0D",
+        "forced15Hex": "0x9C",
+        "forced14Hex": "0x8A",
+        "forced13Hex": "0x56",
+        "targetPad": "0x04",
+        "i2Hex": "0x09",
+        "c1Hex": "0x2B",
+        "p2Hex": "0x22",
+        "char": "'\"' (0x22)",
+        "queries": 14
+      }
+    },
+    "gcm": {
+      "nonceHex": [
+        "A1",
+        "B2",
+        "C3",
+        "D4",
+        "E5",
+        "F6",
+        "07",
+        "18",
+        "29",
+        "3A",
+        "4B",
+        "5C"
+      ],
+      "aadText": "v1:tenant_a:rec_42",
+      "ctHex": [
+        "51",
+        "B9",
+        "2D",
+        "CB",
+        "1E",
+        "D3",
+        "8E",
+        "4F",
+        "00",
+        "A8",
+        "43",
+        "16",
+        "91"
+      ],
+      "tagHex": [
+        "56",
+        "FC",
+        "BB",
+        "6A",
+        "A8",
+        "53",
+        "3D",
+        "0A",
+        "80",
+        "23",
+        "CC",
+        "EE",
+        "52",
+        "4F",
+        "83",
+        "A7"
+      ],
+      "tamperedLastByte": "0x90",
+      "errName": "InvalidTag"
+    }
+  },
+  "modes": [
+    {
+      "id": "cbc_oracle",
+      "label": "AES-128-CBC + PKCS#7 Oracle",
+      "summary": "Không có MAC xác thực trước: kẻ tấn công thay đổi từng byte của C'1 và dựa vào chênh lệch 500 (Invalid Padding) vs 400 (Valid Padding) để suy ra toàn bộ I2 và P2.",
+      "scheme": "AES-128-CBC (Không MAC)",
+      "oracleSignal": "500 Invalid Pad ≠ 400 Bad Data"
+    },
+    {
+      "id": "gcm_aead",
+      "label": "Phòng thủ: AES-256-GCM (AEAD)",
+      "summary": "Thẻ GHASH 128-bit được kiểm chứng theo thời gian hằng trên (AAD, Nonce, Ciphertext) trước khi giải mã: mọi bit sửa đổi đều bị chặn đồng nhất bằng 403.",
+      "scheme": "AES-256-GCM + AAD (Verify-First)",
+      "oracleSignal": "403 Forbidden (Đồng nhất mọi lỗi)"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bố cục Khối 16 Byte: C1, D_K(C2) = I2 và P2 = I2 ⊕ C1",
+      "explanation": "Trong giải mã AES-CBC, khối bản mã C2 đi qua hàm D_K tạo thành trạng thái trung gian I2 rồi XOR từng byte với khối trước C1 để ra bản rõ P2. Nhờ phép XOR tuyến tính này, sửa byte C'1[i] sẽ làm thay đổi trực tiếp đúng byte P'2[i].",
+      "phase": "layout",
+      "revealedFrom": 16,
+      "activeByte": 15,
+      "modes": {
+        "cbc_oracle": {
+          "probeByte": "Chưa sửa C1",
+          "serverResp": "200 OK (Gốc)",
+          "recovered": "0 / 16 byte",
+          "formula": "P2[i] = I2[i] ⊕ C1[i]",
+          "security": "Thiếu MAC bảo vệ toàn vẹn"
+        },
+        "gcm_aead": {
+          "probeByte": "Nonce 12B + AAD + Tag 16B",
+          "serverResp": "200 OK (Tag khớp)",
+          "recovered": "0 / 13 byte lộ",
+          "formula": "Tag = GHASH(AAD, C)",
+          "security": "Đã khóa toàn vẹn 128-bit"
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Quét C'1[15] (0x00..0xFF) Tìm Đệm Hợp lệ 0x01 tại 0x99",
+      "explanation": "Kẻ tấn công giữ C'1[0..14]=0x00 và thử lần lượt 256 giá trị C'1[15]: tại 0x00 máy chủ báo 500 (sai đệm), nhưng tới 0x99 thì trả 400 (đệm 0x01 hợp lệ). Trong AES-GCM, phép kiểm GHASH thất bại ngay nên mọi thử nghiệm đều nhận 403 đồng nhất.",
+      "phase": "probe_15",
+      "revealedFrom": 16,
+      "activeByte": 15,
+      "modes": {
+        "cbc_oracle": {
+          "probeByte": "C'1[15] = 0x99 (thử #154)",
+          "serverResp": "400 Bad Data (Đệm 0x01 ĐÚNG!)",
+          "recovered": "Phát hiện I2[15]⊕0x99=0x01",
+          "formula": "P'2[15] = I2[15] ⊕ 0x99 = 0x01",
+          "security": "Lộ Oracle 1-bit Padding"
+        },
+        "gcm_aead": {
+          "probeByte": "Sửa byte cuối → 0x90",
+          "serverResp": "403 Forbidden (InvalidTag)",
+          "recovered": "0 byte lộ (Tag lệch 128-bit)",
+          "formula": "GHASH(AAD, C') ≠ Tag",
+          "security": "Chặn trước bước giải mã!"
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Khôi phục I2[15]=0x98 & Byte Bản rõ P2[15]=0x03",
+      "explanation": "Từ đẳng thức I2[15] ⊕ 0x99 = 0x01, kẻ tấn công suy ngay ra I2[15] = 0x98 mà không cần biết khóa K. Lấy I2[15] XOR với C1[15] (0x9B) thu được đúng byte cuối P2[15] = 0x03 của chuỗi đệm PKCS#7.",
+      "phase": "recover_15",
+      "revealedFrom": 15,
+      "activeByte": 15,
+      "modes": {
+        "cbc_oracle": {
+          "probeByte": "I2[15] = 0x99 ⊕ 0x01 = 0x98",
+          "serverResp": "P2[15] = 0x98 ⊕ 0x9B = 0x03",
+          "recovered": "1 / 16 byte (0x03)",
+          "formula": "P2[15] = 0x03",
+          "security": "Giải mã thành công byte 15"
+        },
+        "gcm_aead": {
+          "probeByte": "Không tồn tại I2 rò rỉ",
+          "serverResp": "403 Forbidden (Constant-Time)",
+          "recovered": "0 / 13 byte",
+          "formula": "Verify-Then-Decrypt",
+          "security": "An toàn tuyệt đối trước Oracle"
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Ép Đuôi thành 0x02 0x02 để Bẻ Byte P2[14]=0x03",
+      "explanation": "Biết I2[15]=0x98, kẻ tấn công cố định C'1[15] = I2[15] ⊕ 0x02 = 0x9A để khóa byte cuối thành 0x02, rồi quét C'1[14]. Khi thử tới 0x8C, máy chủ nhận đúng đệm 0x02 0x02 và giải mã tiếp P2[14] = 0x03.",
+      "phase": "recover_14",
+      "revealedFrom": 14,
+      "activeByte": 14,
+      "modes": {
+        "cbc_oracle": {
+          "probeByte": "Khóa [15]=0x9A, quét [14]=0x8C",
+          "serverResp": "400 Bad Data (Đệm 0x02 0x02!)",
+          "recovered": "2 / 16 byte (0x03, 0x03)",
+          "formula": "I2[14]=0x8E → P2[14]=0x03",
+          "security": "Tiếp tục leo ngược về [0]"
+        },
+        "gcm_aead": {
+          "probeByte": "Quét mọi byte khác của C'",
+          "serverResp": "403 Forbidden (Đồng nhất)",
+          "recovered": "0 / 13 byte",
+          "formula": "Xác suất giả Tag = 2^-128",
+          "security": "Mọi phép thử vô hiệu"
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Mở rộng 0x04: Giải mã Dữ liệu Thật P2[12]='\"' (0x22)",
+      "explanation": "Lặp lại quy trình tới ngưỡng đệm 0x04 0x04 0x04 0x04 giúp giải mã ký tự dữ liệu thật P2[12] = 0x22 ('\"'), chứng minh toàn khối 16 byte bị đọc sạch trong tối đa 4.096 truy vấn. Chuyển sang AES-256-GCM kèm AAD triệt tiêu hoàn toàn lớp tấn công này.",
+      "phase": "recover_12",
+      "revealedFrom": 12,
+      "activeByte": 12,
+      "modes": {
+        "cbc_oracle": {
+          "probeByte": "Ép [13..15]→0x04, quét [12]=0x0D",
+          "serverResp": "Giải mã P2[12..15] = '\"'+0x03*3",
+          "recovered": "4 / 16 byte (lộ dữ liệu thật!)",
+          "formula": "P2[12] = 0x09 ⊕ 0x2B = '\"'",
+          "security": "Toàn khối lộ sau ≤4096 lần thử"
+        },
+        "gcm_aead": {
+          "probeByte": "Ràng buộc AAD='v1:tenant_a:rec_42'",
+          "serverResp": "403 Forbidden (Chống cả tráo AAD)",
+          "recovered": "0 byte lộ · Bảo mật Toàn vẹn",
+          "formula": "AEAD = Bí mật + Toàn vẹn",
+          "security": "Đạt chuẩn OWASP WSTG-CRYP-02"
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+let state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+
+function renderSvg(mode, step) {
+  const m = LAB_DATA.cryptoMeta;
+  const sm = step.modes[mode.id];
+  const isGcm = mode.id === "gcm_aead";
+  const phase = step.phase;
+
+  if (!isGcm) {
+    // AES-128-CBC 16-Byte Block Grid (indices 0..15)
+    const p = m.probes;
+    const rev = step.revealedFrom; // 16, 15, 14, 12
+    const act = step.activeByte;
+
+    // Build C'1 display bytes
+    const c1Show = [...m.c1Hex];
+    if (phase === "probe_15") {
+      for (let i = 0; i < 15; i++) c1Show[i] = "00";
+      c1Show[15] = p.b15.guessHex.slice(2);
+    } else if (phase === "recover_15") {
+      for (let i = 0; i < 15; i++) c1Show[i] = "00";
+      c1Show[15] = p.b15.guessHex.slice(2);
+    } else if (phase === "recover_14") {
+      for (let i = 0; i < 14; i++) c1Show[i] = "00";
+      c1Show[14] = p.b14.guessHex.slice(2);
+      c1Show[15] = p.b14.forced15Hex.slice(2);
+    } else if (phase === "recover_12") {
+      for (let i = 0; i < 12; i++) c1Show[i] = "00";
+      c1Show[12] = p.b12.guessHex.slice(2);
+      c1Show[13] = p.b12.forced13Hex.slice(2);
+      c1Show[14] = p.b12.forced14Hex.slice(2);
+      c1Show[15] = p.b12.forced15Hex.slice(2);
+    }
+
+    const startX = 52;
+    const cellW = 36;
+    let hdrCells = "", c1Cells = "", i2Cells = "", p2Cells = "";
+
+    for (let i = 0; i < 16; i++) {
+      const x = startX + i * cellW;
+      const isAct = i === act && phase !== "layout";
+      const isKnown = i >= rev;
+      const isTailLock = (phase === "recover_14" && i === 15) || (phase === "recover_12" && i >= 13);
+
+      hdrCells += `<text x="${x + 17}" y="35" text-anchor="middle" font-size="9" font-family="var(--font-mono)" fill="${isAct ? "var(--accent)" : "var(--muted)"}" font-weight="${isAct ? 700 : 500}">[${i}]</text>`;
+
+      const c1Fill = isAct ? "var(--err-soft)" : (isTailLock ? "var(--warn-soft)" : "var(--surface)");
+      const c1Stroke = isAct ? "var(--err)" : (isTailLock ? "var(--warn)" : "var(--border)");
+      c1Cells += `<rect x="${x}" y="42" width="34" height="26" rx="4" fill="${c1Fill}" stroke="${c1Stroke}" stroke-width="${isAct ? 2 : 1}"/>`;
+      c1Cells += `<text x="${x + 17}" y="59" text-anchor="middle" font-size="10" font-family="var(--font-mono)" font-weight="700" fill="var(--text)">${c1Show[i]}</text>`;
+
+      const i2Val = isKnown ? m.i2Hex[i] : "??";
+      const i2Fill = isKnown ? "var(--warn-soft)" : "var(--surface)";
+      const i2Stroke = isKnown ? "var(--warn)" : "var(--border)";
+      i2Cells += `<rect x="${x}" y="78" width="34" height="26" rx="4" fill="${i2Fill}" stroke="${i2Stroke}"/>`;
+      i2Cells += `<text x="${x + 17}" y="95" text-anchor="middle" font-size="10" font-family="var(--font-mono)" font-weight="700" fill="${isKnown ? "var(--warn)" : "var(--muted)"}">${i2Val}</text>`;
+
+      const p2Val = isKnown ? (i === 12 ? m.p2Display[i] : m.p2Hex[i]) : "??";
+      const p2Fill = isKnown ? "var(--ok-soft)" : "var(--surface)";
+      const p2Stroke = isKnown ? "var(--ok)" : "var(--border)";
+      p2Cells += `<rect x="${x}" y="114" width="34" height="26" rx="4" fill="${p2Fill}" stroke="${p2Stroke}"/>`;
+      p2Cells += `<text x="${x + 17}" y="131" text-anchor="middle" font-size="10" font-family="var(--font-mono)" font-weight="700" fill="${isKnown ? "var(--ok)" : "var(--muted)"}">${esc(p2Val)}</text>`;
+    }
+
+    const qCount = phase === "probe_15" ? p.b15.queries : (phase === "recover_15" ? p.b15.queries : (phase === "recover_14" ? p.b15.queries + p.b14.queries : (phase === "recover_12" ? p.b15.queries + p.b14.queries + p.b13.queries + p.b12.queries : 0)));
+    const qPct = Math.min(100, Math.round((qCount / 1024) * 100));
+
+    const svg = `
+    <svg viewBox="0 0 660 366">
+      <rect x="1" y="1" width="658" height="364" rx="10" fill="var(--bg)" stroke="var(--border)"/>
+
+      <text x="14" y="20" font-size="11.5" font-weight="700" fill="var(--text)">1. Ma trận 16 Byte Khối CBC (P2[i] = I2[i] ⊕ C1[i])</text>
+      ${hdrCells}
+      <text x="14" y="59" font-size="10.5" font-weight="700" fill="var(--text)">${phase === "layout" ? "C1" : "C'1"}:</text>
+      ${c1Cells}
+      <text x="14" y="95" font-size="10.5" font-weight="700" fill="var(--warn)">I2:</text>
+      ${i2Cells}
+      <text x="14" y="131" font-size="10.5" font-weight="700" fill="var(--ok)">P2:</text>
+      ${p2Cells}
+
+      <!-- Middle Row: Live XOR Calculation & Server Oracle -->
+      <rect x="14" y="156" width="310" height="102" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.4"/>
+      <text x="26" y="176" font-size="11" font-weight="700" fill="var(--accent)">2. Phép tính XOR Đang Thực thi</text>
+      <text x="26" y="198" font-size="10.5" font-family="var(--font-mono)" fill="var(--text)">Thử: ${esc(sm.probeByte)}</text>
+      <text x="26" y="219" font-size="10.5" font-family="var(--font-mono)" font-weight="700" fill="var(--warn)">${esc(sm.formula)}</text>
+      <text x="26" y="241" font-size="10" fill="var(--muted)">Khôi phục: ${esc(sm.recovered)}</text>
+
+      <rect x="336" y="156" width="310" height="102" rx="8" fill="${phase === "layout" ? "var(--surface)" : "var(--err-soft)"}" stroke="${phase === "layout" ? "var(--border)" : "var(--err)"}" stroke-width="1.5"/>
+      <text x="348" y="176" font-size="11" font-weight="700" fill="var(--err)">3. Phản hồi Oracle Máy chủ (Chưa MAC)</text>
+      <text x="348" y="198" font-size="10.5" font-family="var(--font-mono)" fill="var(--text)">1. AES_CBC_Dec → 2. Check PKCS#7</text>
+      <text x="348" y="219" font-size="10.5" font-weight="700" fill="var(--err)">${esc(sm.serverResp)}</text>
+      <text x="348" y="241" font-size="9.5" fill="var(--muted)">Sai đệm → HTTP 500 · Đúng đệm → HTTP 400!</text>
+
+      <!-- Bottom Row: Query Counter & Plaintext Recovery -->
+      <rect x="14" y="272" width="632" height="78" rx="9" fill="var(--surface)" stroke="var(--border)"/>
+      <text x="26" y="294" font-size="11" font-weight="700" fill="var(--text)">Tổng truy vấn Oracle đã gửi: ${qCount} lượt (Tối đa 256 lượt / byte)</text>
+      <rect x="26" y="304" width="608" height="14" rx="7" fill="var(--chip-bg)" stroke="var(--border)"/>
+      <rect x="26" y="304" width="${Math.max(4, Math.round(6.08 * qPct))}" height="14" rx="7" fill="var(--err)"/>
+      <text x="26" y="336" font-size="10" font-family="var(--font-mono)" fill="var(--muted)">Khối P2 gốc thật: &quot;pin&quot;:&quot;48291&quot; + 0x03 0x03 0x03 (đã lộ ${16 - rev} byte từ cuối)</text>
+    </svg>
+    `;
+    document.getElementById("svg-stage").innerHTML = svg;
+  } else {
+    // Mode 2: AES-256-GCM AEAD Verify-First Diagram
+    const g = m.gcm;
+    const isTampered = phase !== "layout";
+    const svg = `
+    <svg viewBox="0 0 660 366">
+      <rect x="1" y="1" width="658" height="364" rx="10" fill="var(--bg)" stroke="var(--border)"/>
+
+      <text x="14" y="22" font-size="11.5" font-weight="700" fill="var(--ok)">1. Phong bì Dữ liệu AEAD (AES-256-GCM + AAD Ràng buộc Ngữ cảnh)</text>
+
+      <rect x="14" y="34" width="146" height="86" rx="8" fill="var(--surface)" stroke="var(--accent)"/>
+      <text x="24" y="53" font-size="10.5" font-weight="700" fill="var(--accent)">Nonce (96-bit / 12B)</text>
+      <text x="24" y="73" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">${g.nonceHex.slice(0, 6).join(" ")}</text>
+      <text x="24" y="89" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">${g.nonceHex.slice(6, 12).join(" ")}</text>
+      <text x="24" y="108" font-size="9" fill="var(--muted)">Duy nhất mỗi phiên</text>
+
+      <rect x="170" y="34" width="152" height="86" rx="8" fill="var(--surface)" stroke="var(--ok)"/>
+      <text x="180" y="53" font-size="10.5" font-weight="700" fill="var(--ok)">AAD (Không mã hóa)</text>
+      <text x="180" y="76" font-size="10" font-family="var(--font-mono)" font-weight="700" fill="var(--text)">${esc(g.aadText)}</text>
+      <text x="180" y="108" font-size="9" fill="var(--muted)">Chống tráo bản ghi</text>
+
+      <rect x="332" y="34" width="160" height="86" rx="8" fill="${isTampered ? "var(--warn-soft)" : "var(--surface)"}" stroke="${isTampered ? "var(--warn)" : "var(--border)"}"/>
+      <text x="342" y="53" font-size="10.5" font-weight="700" fill="${isTampered ? "var(--warn)" : "var(--text)"}">Ciphertext (13 B)</text>
+      <text x="342" y="73" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">${g.ctHex.slice(0, 6).join(" ")}</text>
+      <text x="342" y="89" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">${g.ctHex.slice(6, 12).join(" ")} <tspan font-weight="700" fill="${isTampered ? "var(--err)" : "var(--text)"}">${isTampered ? g.tamperedLastByte.slice(2) : g.ctHex[12]}</tspan></text>
+      <text x="342" y="108" font-size="9" fill="${isTampered ? "var(--err)" : "var(--muted)"}">${isTampered ? "Đã sửa 1 bit ở byte cuối!" : "Khớp bản mã gốc"}</text>
+
+      <rect x="502" y="34" width="144" height="86" rx="8" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.6"/>
+      <text x="512" y="53" font-size="10.5" font-weight="700" fill="var(--ok)">GHASH Tag (16 B)</text>
+      <text x="512" y="73" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">${g.tagHex.slice(0, 5).join(" ")}</text>
+      <text x="512" y="89" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">${g.tagHex.slice(5, 10).join(" ")}...</text>
+      <text x="512" y="108" font-size="9" fill="var(--ok)">Xác suất giả = 2^-128</text>
+
+      <!-- Middle Row: Verify-Then-Decrypt Gate -->
+      <rect x="14" y="140" width="632" height="114" rx="9" fill="var(--surface)" stroke="var(--ok)" stroke-width="1.6"/>
+      <text x="26" y="162" font-size="11.5" font-weight="700" fill="var(--ok)">2. Cổng Kiểm định Verify-Then-Decrypt (Chạy TRƯỚC khi Giải mã)</text>
+      <text x="26" y="186" font-size="10.5" font-family="var(--font-mono)" fill="var(--text)">Bước A: Tính T_check = GHASH_K(AAD, Nonce, C') → So sánh Đẳng thời (Constant-Time)</text>
+      <text x="26" y="208" font-size="10.5" font-family="var(--font-mono)" font-weight="700" fill="${isTampered ? "var(--ok)" : "var(--text)"}">${isTampered ? `KẾT QUẢ: T_check ≠ Tag → Ném ${esc(g.errName)} → Trả 403 NGAY LẬP TỨC!` : "KẾT QUẢ: T_check == Tag → Hợp lệ, cho phép giải mã AES-CTR"}</text>
+      <text x="26" y="232" font-size="10" fill="var(--muted)">${isTampered ? "Hàm giải mã & bộ kiểm tra padding KHÔNG BAO GIỜ được gọi → 0 bit rò rỉ!" : "Bất kỳ thay đổi nào ở Nonce, AAD hay Ciphertext đều bị phát hiện tức thì."}</text>
+
+      <rect x="14" y="268" width="632" height="82" rx="9" fill="var(--ok-soft)" stroke="var(--ok)"/>
+      <text x="26" y="291" font-size="11" font-weight="700" fill="var(--ok)">3. Phản hồi Bảo mật Chuẩn OWASP WSTG-CRYP-02</text>
+      <text x="26" y="313" font-size="10.5" font-family="var(--font-mono)" fill="var(--text)">Trạng thái: ${esc(sm.serverResp)} · Đã lộ: ${esc(sm.recovered)}</text>
+      <text x="26" y="334" font-size="10" fill="var(--muted)">Không tồn tại phân biệt 500 vs 400 hay kênh kề thời gian — triệt tiêu hoàn toàn Padding Oracle.</text>
+    </svg>
+    `;
+    document.getElementById("svg-stage").innerHTML = svg;
+  }
+}
+
+function renderKpisAndTable(mode, step) {
+  const sm = step.modes[mode.id];
+  const kpis = [
+    { label: "Chế độ Mật mã", val: mode.scheme },
+    { label: "Thao tác / Tham số Thử", val: sm.probeByte },
+    { label: "Phản hồi Máy chủ", val: sm.serverResp },
+    { label: "Bản rõ Đã lộ", val: sm.recovered },
+    { label: "Công thức / Cơ chế", val: sm.formula },
+  ];
+  document.getElementById("kpi-grid").innerHTML = kpis
+    .map((k) => `<div class="kpi-card"><div class="kpi-label">${esc(k.label)}</div><div class="kpi-val">${esc(k.val)}</div></div>`)
+    .join("");
+
+  const p = LAB_DATA.cryptoMeta.probes;
+  const rows = [
+    { b: "[15] (Đệm 0x01)", probe: p.b15.guessHex, i2: p.b15.i2Hex, c1: p.b15.c1Hex, p2: p.b15.p2Hex, txt: p.b15.char, q: p.b15.queries, revAt: 15 },
+    { b: "[14] (Đệm 0x02)", probe: p.b14.guessHex, i2: p.b14.i2Hex, c1: p.b14.c1Hex, p2: p.b14.p2Hex, txt: p.b14.char, q: p.b14.queries, revAt: 14 },
+    { b: "[13] (Đệm 0x03)", probe: p.b13.guessHex, i2: p.b13.i2Hex, c1: p.b13.c1Hex, p2: p.b13.p2Hex, txt: p.b13.char, q: p.b13.queries, revAt: 12 },
+    { b: "[12] (Ký tự thật)", probe: p.b12.guessHex, i2: p.b12.i2Hex, c1: p.b12.c1Hex, p2: p.b12.p2Hex, txt: p.b12.char, q: p.b12.queries, revAt: 12 },
+  ].map((r) => {
+    const isGcm = mode.id === "gcm_aead";
+    const unlocked = !isGcm && step.revealedFrom <= r.revAt;
+    const pill = isGcm
+      ? `<span class="pill pill-ok">403 Blocked</span>`
+      : (unlocked ? `<span class="pill pill-err">Lộ: ${esc(r.txt)}</span>` : `<span class="pill pill-warn">Chờ quét</span>`);
+    return `<tr class="${unlocked && step.activeByte === r.revAt ? "row-active" : ""}">
+      <td>${esc(r.b)}</td>
+      <td>${isGcm ? "--" : esc(r.probe)}</td>
+      <td>${isGcm ? "Ẩn" : (unlocked ? esc(r.i2) : "??")}</td>
+      <td>${esc(r.c1)}</td>
+      <td>${isGcm ? "Ẩn" : (unlocked ? esc(r.p2) : "??")}</td>
+      <td>${isGcm ? "0 lộ" : r.q + " lần"}</td>
+      <td>${pill}</td>
+    </tr>`;
+  }).join("");
+
+  document.getElementById("table-wrap").innerHTML = `
+    <table class="state-table">
+      <thead>
+        <tr>
+          <th>Vị trí Byte P2</th>
+          <th>Byte C'1 Trúng</th>
+          <th>Trung gian I2</th>
+          <th>Gốc C1</th>
+          <th>Bản rõ P2</th>
+          <th>Số lượt thử</th>
+          <th>Trạng thái</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+
+function render() {
+  const mode = getMode();
+  const step = getStep();
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx === state.modeIdx);
+  });
+  document.getElementById("mode-summary").textContent = mode.summary;
+  document.getElementById("step-badge").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-title").textContent = step.title;
+  document.getElementById("step-exp").textContent = step.explanation;
+
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+  document.getElementById("step-dots").innerHTML = LAB_DATA.steps
+    .map((_, i) => `<span class="step-dot ${i === state.stepIdx ? "active" : ""}"></span>`)
+    .join("");
+
+  renderSvg(mode, step);
+  renderKpisAndTable(mode, step);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn ${i === 0 ? "active" : ""}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest(".mode-btn");
+    if (!b) return;
+    state.modeIdx = Number(b.dataset.idx);
+    render();
+  });
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    render();
+  });
+  render();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+
+</script>
+</body>
+</html>

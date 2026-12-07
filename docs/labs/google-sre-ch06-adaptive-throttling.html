@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lab: Client-Side Adaptive Throttling (Google SRE Ch.06)</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #1F6E4A;
+  --ok-soft: rgba(31, 110, 74, 0.12);
+  --warn: #9A5B13;
+  --warn-soft: rgba(154, 91, 19, 0.12);
+  --err: #B42318;
+  --err-soft: rgba(180, 35, 24, 0.12);
+  --chip-bg: rgba(38, 33, 27, 0.06);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-color-mode="dark"] {
+  --ok: #4ADE80;
+  --ok-soft: rgba(74, 222, 128, 0.14);
+  --warn: #FBBF24;
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.14);
+  --chip-bg: rgba(255, 255, 255, 0.08);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.lab-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.mode-summary {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.step-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.step-nav-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-btn.primary:hover:not(:disabled) {
+  opacity: 0.92;
+  color: #FFFFFF;
+}
+.step-badge {
+  min-height: 42px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.step-dots {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.step-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.step-dot.active {
+  background: var(--accent);
+  transform: scale(1.2);
+}
+.step-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.step-heading {
+  margin: 0 0 5px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.svg-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+table.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+table.state-table th,
+table.state-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+table.state-table th {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--chip-bg);
+}
+.pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+}
+.pill-ok { background: var(--ok-soft); color: var(--ok); }
+.pill-warn { background: var(--warn-soft); color: var(--warn); }
+.pill-err { background: var(--err-soft); color: var(--err); }
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+}
+.kpi-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.kpi-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.kpi-val {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 2px;
+  color: var(--text);
+}
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; gap: 9px; }
+  .lab-title { font-size: 15.5px; }
+  .ctrl-btn { padding: 8px 9px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <div class="lab-kicker">Google SRE · Ch.06 · Overload Protection</div>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <section class="mode-bar" id="mode-bar" aria-label="Chọn tham số K"></section>
+  <div class="mode-summary" id="mode-summary"></div>
+
+  <section class="card">
+    <div class="step-controls">
+      <div class="step-nav-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+        <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+      </div>
+      <div class="step-dots" id="step-dots" aria-hidden="true"></div>
+    </div>
+    <div class="step-box">
+      <h2 class="step-heading" id="step-title"></h2>
+      <p class="step-exp" id="step-exp"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="svg-wrap" id="svg-stage"></div>
+  </section>
+
+  <section class="kpi-grid" id="kpi-grid"></section>
+
+  <section class="card">
+    <div class="table-scroll" id="table-wrap"></div>
+  </section>
+</main>
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Client-Side Adaptive Throttling: Toán học Chống Quá tải",
+  "subtitle": "Ch.06 · Block 47 · Theo dõi requests, accepts, K·accepts và P_reject = max(0, (requests - K·accepts)/(requests + 1))",
+  "modes": [
+    {
+      "id": "k_default",
+      "label": "K = 2.0 (Chuẩn SRE)",
+      "k": 2.0,
+      "summary": "Cho phép ~1 lỗi 503 trên mỗi 1 yêu cầu thành công khi quá tải, đổi lại phát hiện hồi phục rất nhanh ngay khi backend khỏe lại."
+    },
+    {
+      "id": "k_strict",
+      "label": "K = 1.1 (Siết RAM Cache)",
+      "k": 1.1,
+      "summary": "Dành cho dịch vụ mà chi phí từ chối gần bằng xử lý thật: chỉ cho lọt ~10% lưu lượng thừa chạm tới backend (11 lỗi 503 ở bước 3)."
+    },
+    {
+      "id": "bug_no_drop_count",
+      "label": "Bug: Quên đếm Local Drop",
+      "k": 2.0,
+      "summary": "Không gọi requests++ cho các yêu cầu bị drop tại client: khiến bộ đếm tụt về K·accepts, P_reject sập về 0% và gây dao động bão 503."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Tải bình thường (requests ≤ K · accepts)",
+      "explanation": "Ứng dụng gửi 80 yêu cầu trong cửa sổ 2 phút và backend công suất 100 xử lý thành công toàn bộ 80 yêu cầu. Vì requests (80) nhỏ hơn ngưỡng K · accepts nên P_reject = 0.00% và mọi yêu cầu đều đi qua mạng.",
+      "demand": 80,
+      "backendCapacity": 100,
+      "modes": {
+        "k_default": {
+          "demand": 80,
+          "k": 2.0,
+          "requestsCounter": 80,
+          "acceptsCounter": 80,
+          "kAccepts": 160.0,
+          "pRejectPct": 0.0,
+          "localDropped": 0,
+          "sentToBackend": 80,
+          "backendAccepted": 80,
+          "backendRejected503": 0,
+          "probePct": 100.0,
+          "note": "80 ≤ 2.0×80 (160) -> Không tiết lưu"
+        },
+        "k_strict": {
+          "demand": 80,
+          "k": 1.1,
+          "requestsCounter": 80,
+          "acceptsCounter": 80,
+          "kAccepts": 88.0,
+          "pRejectPct": 0.0,
+          "localDropped": 0,
+          "sentToBackend": 80,
+          "backendAccepted": 80,
+          "backendRejected503": 0,
+          "probePct": 100.0,
+          "note": "80 ≤ 1.1×80 (88) -> Không tiết lưu"
+        },
+        "bug_no_drop_count": {
+          "demand": 80,
+          "k": 2.0,
+          "requestsCounter": 80,
+          "acceptsCounter": 80,
+          "kAccepts": 160.0,
+          "pRejectPct": 0.0,
+          "localDropped": 0,
+          "sentToBackend": 80,
+          "backendAccepted": 80,
+          "backendRejected503": 0,
+          "probePct": 100.0,
+          "note": "Bình thường: chưa có drop cục bộ"
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Đột biến Tải 5× — Bắt đầu Vượt ngưỡng K · accepts",
+      "explanation": "Lưu lượng vọt lên 400 yêu cầu khi backend chỉ gánh tối đa 100, khiến 300 yêu cầu đầu bị trả lỗi 503 khi chưa kịp siết van. Lúc này bộ đếm requests = 400 vượt xa K · accepts nên thuật toán kích hoạt xả tải cục bộ.",
+      "demand": 400,
+      "backendCapacity": 100,
+      "modes": {
+        "k_default": {
+          "demand": 400,
+          "k": 2.0,
+          "requestsCounter": 400,
+          "acceptsCounter": 100,
+          "kAccepts": 200.0,
+          "pRejectPct": 49.88,
+          "localDropped": 0,
+          "sentToBackend": 400,
+          "backendAccepted": 100,
+          "backendRejected503": 300,
+          "probePct": 50.12,
+          "note": "Tính P_reject = (400-200)/401 = 49.88%"
+        },
+        "k_strict": {
+          "demand": 400,
+          "k": 1.1,
+          "requestsCounter": 400,
+          "acceptsCounter": 100,
+          "kAccepts": 110.0,
+          "pRejectPct": 72.32,
+          "localDropped": 0,
+          "sentToBackend": 400,
+          "backendAccepted": 100,
+          "backendRejected503": 300,
+          "probePct": 27.68,
+          "note": "Tính P_reject = (400-110)/401 = 72.32%"
+        },
+        "bug_no_drop_count": {
+          "demand": 400,
+          "k": 2.0,
+          "requestsCounter": 400,
+          "acceptsCounter": 100,
+          "kAccepts": 200.0,
+          "pRejectPct": 49.88,
+          "localDropped": 0,
+          "sentToBackend": 400,
+          "backendAccepted": 100,
+          "backendRejected503": 300,
+          "probePct": 50.12,
+          "note": "Kích hoạt 49.88% ở nhịp đầu tiên"
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Cân bằng Tự tiết lưu (Client Drop Cục bộ)",
+      "explanation": "Trong cửa sổ kế tiếp vẫn với 400 yêu cầu, K = 2.0 tự cắt 200 yêu cầu ngay trên RAM client để bảo vệ backend còn nhận 200 RPC. Ngược lại, nếu quên tăng requests++ cho yêu cầu tự drop, bộ đếm tụt về 200 làm P_reject sập về 0% và tái phát bão 503.",
+      "demand": 400,
+      "backendCapacity": 100,
+      "modes": {
+        "k_default": {
+          "demand": 400,
+          "k": 2.0,
+          "requestsCounter": 400,
+          "acceptsCounter": 100,
+          "kAccepts": 200.0,
+          "pRejectPct": 49.88,
+          "localDropped": 200,
+          "sentToBackend": 200,
+          "backendAccepted": 100,
+          "backendRejected503": 100,
+          "probePct": 50.12,
+          "note": "Cắt 200 tại client; gửi 200 (100 OK, 100 lỗi 503)"
+        },
+        "k_strict": {
+          "demand": 400,
+          "k": 1.1,
+          "requestsCounter": 400,
+          "acceptsCounter": 100,
+          "kAccepts": 110.0,
+          "pRejectPct": 72.32,
+          "localDropped": 289,
+          "sentToBackend": 111,
+          "backendAccepted": 100,
+          "backendRejected503": 11,
+          "probePct": 27.68,
+          "note": "Cắt 289 tại client; gửi 111 (chỉ còn 11 lỗi 503!)"
+        },
+        "bug_no_drop_count": {
+          "demand": 400,
+          "k": 2.0,
+          "requestsCounter": 200,
+          "acceptsCounter": 100,
+          "kAccepts": 200.0,
+          "pRejectPct": 0.0,
+          "localDropped": 0,
+          "sentToBackend": 400,
+          "backendAccepted": 100,
+          "backendRejected503": 300,
+          "probePct": 100.0,
+          "note": "BUG: requests=200 <= 2×100 -> P_reject=0%! Bùng lại 300 lỗi 503"
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Backend Sập hoàn toàn (accepts = 0) & Mẫu số +1",
+      "explanation": "Khi backend ngừng nhận mọi yêu cầu (accepts = 0) với 200 yêu cầu đến, mẫu số requests + 1 = 201 giữ xác suất drop ở 99.50% thay vì 100%. Nhờ 0.50% dòng thăm dò (1 RPC) lọt qua, client tránh khóa chết vĩnh viễn.",
+      "demand": 200,
+      "backendCapacity": 0,
+      "modes": {
+        "k_default": {
+          "demand": 200,
+          "k": 2.0,
+          "requestsCounter": 200,
+          "acceptsCounter": 0,
+          "kAccepts": 0.0,
+          "pRejectPct": 99.5,
+          "localDropped": 199,
+          "sentToBackend": 1,
+          "backendAccepted": 0,
+          "backendRejected503": 1,
+          "probePct": 0.5,
+          "note": "P = 200/201 = 99.50% -> Giữ 1 RPC thăm dò"
+        },
+        "k_strict": {
+          "demand": 200,
+          "k": 1.1,
+          "requestsCounter": 200,
+          "acceptsCounter": 0,
+          "kAccepts": 0.0,
+          "pRejectPct": 99.5,
+          "localDropped": 199,
+          "sentToBackend": 1,
+          "backendAccepted": 0,
+          "backendRejected503": 1,
+          "probePct": 0.5,
+          "note": "P = 200/201 = 99.50% -> Giữ 1 RPC thăm dò"
+        },
+        "bug_no_drop_count": {
+          "demand": 200,
+          "k": 2.0,
+          "requestsCounter": 1,
+          "acceptsCounter": 0,
+          "kAccepts": 0.0,
+          "pRejectPct": 50.0,
+          "localDropped": 100,
+          "sentToBackend": 100,
+          "backendAccepted": 0,
+          "backendRejected503": 100,
+          "probePct": 50.0,
+          "note": "BUG: Chỉ đếm 1 RPC gửi đi -> P = 1/2 = 50% (lọt 100 RPC vào backend chết!)"
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Backend Hồi phục Công suất (accepts tăng lên 150)",
+      "explanation": "Backend hồi phục lên mức 150 yêu cầu thành công trên tổng 250 yêu cầu đến. Với K = 2.0, ngưỡng 2 × 150 = 300 đã vượt 250 nên P_reject mở khóa ngay về 0.00%, trong khi K = 1.1 vẫn giữ van tiết lưu 33.86% để bảo vệ từ từ.",
+      "demand": 250,
+      "backendCapacity": 150,
+      "modes": {
+        "k_default": {
+          "demand": 250,
+          "k": 2.0,
+          "requestsCounter": 250,
+          "acceptsCounter": 150,
+          "kAccepts": 300.0,
+          "pRejectPct": 0.0,
+          "localDropped": 0,
+          "sentToBackend": 250,
+          "backendAccepted": 150,
+          "backendRejected503": 100,
+          "probePct": 100.0,
+          "note": "250 ≤ 2.0×150 (300) -> Mở khóa ngay về 0.00%"
+        },
+        "k_strict": {
+          "demand": 250,
+          "k": 1.1,
+          "requestsCounter": 250,
+          "acceptsCounter": 150,
+          "kAccepts": 165.0,
+          "pRejectPct": 33.86,
+          "localDropped": 85,
+          "sentToBackend": 165,
+          "backendAccepted": 150,
+          "backendRejected503": 15,
+          "probePct": 66.14,
+          "note": "250 > 1.1×150 (165) -> Giữ P_reject = 33.86% bảo vệ"
+        },
+        "bug_no_drop_count": {
+          "demand": 250,
+          "k": 2.0,
+          "requestsCounter": 250,
+          "acceptsCounter": 150,
+          "kAccepts": 300.0,
+          "pRejectPct": 0.0,
+          "localDropped": 0,
+          "sentToBackend": 250,
+          "backendAccepted": 150,
+          "backendRejected503": 100,
+          "probePct": 100.0,
+          "note": "Dao động lặp đi lặp lại không hội tụ suốt sự cố"
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+function renderSvg(mode, step) {
+  const m = step.modes[mode.id];
+  const pCol = m.pRejectPct === 0 ? "var(--ok)" : (m.pRejectPct > 90 ? "var(--err)" : "var(--warn)");
+  const isBug = mode.id === "bug_no_drop_count" && (state.stepIdx === 2 || state.stepIdx === 3);
+
+  // Gauge scale for requests vs K*accepts (max 420)
+  const maxRef = 420;
+  const gx0 = 430, gw = 200;
+  const reqW = Math.min(gw, (m.requestsCounter / maxRef) * gw);
+  const kaW = Math.min(gw, (m.kAccepts / maxRef) * gw);
+
+  // 5-step P_reject & 503 chart at bottom (y: 248..326)
+  const cx0 = 60, cx1 = 626, cyTop = 248, cyBot = 326;
+  const sx = (i) => cx0 + (i / (LAB_DATA.steps.length - 1)) * (cx1 - cx0);
+  const syProb = (pct) => cyBot - (pct / 100) * (cyBot - cyTop);
+  const sy503 = (v) => cyBot - (Math.min(320, v) / 320) * (cyBot - cyTop);
+
+  let probPts = [];
+  let r503Pts = [];
+  let timelineMarks = "";
+  LAB_DATA.steps.forEach((st, idx) => {
+    const sm = st.modes[mode.id];
+    const x = sx(idx);
+    const yp = syProb(sm.pRejectPct);
+    const y5 = sy503(sm.backendRejected503);
+    probPts.push(`${x.toFixed(1)},${yp.toFixed(1)}`);
+    r503Pts.push(`${x.toFixed(1)},${y5.toFixed(1)}`);
+    const act = idx === state.stepIdx;
+    timelineMarks += `<line x1="${x.toFixed(1)}" y1="${cyTop}" x2="${x.toFixed(1)}" y2="${cyBot}" stroke="${act ? "var(--accent)" : "var(--border)"}" stroke-width="${act ? 2 : 1}" stroke-dasharray="${act ? "none" : "3 3"}"/>`;
+    timelineMarks += `<text x="${x.toFixed(1)}" y="342" text-anchor="middle" font-size="10.5" font-weight="${act ? 700 : 500}" fill="${act ? "var(--accent)" : "var(--muted)"}">Bước ${st.step}</text>`;
+    timelineMarks += `<circle cx="${x.toFixed(1)}" cy="${yp.toFixed(1)}" r="${act ? 5 : 3.2}" fill="var(--accent)"/>`;
+    timelineMarks += `<circle cx="${x.toFixed(1)}" cy="${y5.toFixed(1)}" r="${act ? 4.5 : 3}" fill="var(--err)"/>`;
+    if (act) {
+      timelineMarks += `<text x="${x.toFixed(1)}" y="${(yp - 9).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent)">P=${sm.pRejectPct.toFixed(1)}%</text>`;
+    }
+  });
+
+  const svg = `
+  <svg viewBox="0 0 660 356">
+    <rect x="1" y="1" width="658" height="354" rx="10" fill="var(--bg)" stroke="var(--border)"/>
+
+    <!-- Left Flow Pipeline -->
+    <text x="16" y="21" font-size="12" font-weight="700" fill="var(--text)">1. Luồng RPC qua Bộ tiết lưu Client (ShouldDrop → Backend)</text>
+
+    <!-- App Demand -->
+    <rect x="16" y="42" width="94" height="58" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="63" y="63" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--muted)">App Demand</text>
+    <text x="63" y="85" text-anchor="middle" font-size="14" font-weight="700" fill="var(--text)">${m.demand} RPC</text>
+
+    <line x1="110" y1="71" x2="136" y2="71" stroke="var(--text)" stroke-width="2"/>
+    <polygon points="136,66 144,71 136,76" fill="var(--text)"/>
+
+    <!-- Client Throttler -->
+    <rect x="145" y="34" width="124" height="74" rx="9" fill="var(--surface)" stroke="${isBug ? "var(--err)" : pCol}" stroke-width="2.2"/>
+    <text x="207" y="54" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">AdaptiveThrottler</text>
+    <text x="207" y="74" text-anchor="middle" font-size="13.5" font-weight="700" fill="${isBug ? "var(--err)" : pCol}">P = ${m.pRejectPct.toFixed(2)}%</text>
+    <text x="207" y="94" text-anchor="middle" font-size="10" fill="var(--muted)">Probe: ${m.probePct.toFixed(2)}%</text>
+
+    <!-- Local Drop Branch -->
+    <line x1="207" y1="108" x2="207" y2="134" stroke="var(--warn)" stroke-width="${m.localDropped > 0 ? 2.6 : 1.2}" stroke-dasharray="${m.localDropped > 0 ? "none" : "4 3"}"/>
+    <rect x="132" y="135" width="150" height="46" rx="8" fill="${m.localDropped > 0 ? "var(--warn-soft)" : "var(--surface)"}" stroke="${m.localDropped > 0 ? "var(--warn)" : "var(--border)"}"/>
+    <text x="207" y="155" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--warn)">Local Drop (RAM Client)</text>
+    <text x="207" y="172" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">${m.localDropped} RPC (0 CPU Backend)</text>
+
+    <!-- Sent to Backend Branch -->
+    <line x1="269" y1="71" x2="298" y2="71" stroke="var(--accent)" stroke-width="2.2"/>
+    <polygon points="298,66 306,71 298,76" fill="var(--accent)"/>
+    <text x="284" y="61" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent)">${m.sentToBackend}</text>
+
+    <!-- Backend Box -->
+    <rect x="307" y="34" width="98" height="147" rx="9" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="356" y="53" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">Backend</text>
+    <text x="356" y="68" text-anchor="middle" font-size="10" fill="var(--muted)">Cap = ${step.backendCapacity}</text>
+
+    <rect x="316" y="80" width="80" height="42" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/>
+    <text x="356" y="97" text-anchor="middle" font-size="10" font-weight="700" fill="var(--ok)">200 OK</text>
+    <text x="356" y="114" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--ok)">${m.backendAccepted}</text>
+
+    <rect x="316" y="129" width="80" height="42" rx="6" fill="${m.backendRejected503 > 0 ? "var(--err-soft)" : "var(--bg)"}" stroke="${m.backendRejected503 > 0 ? "var(--err)" : "var(--border)"}"/>
+    <text x="356" y="146" text-anchor="middle" font-size="10" font-weight="700" fill="${m.backendRejected503 > 0 ? "var(--err)" : "var(--muted)"}">503 Overload</text>
+    <text x="356" y="163" text-anchor="middle" font-size="12.5" font-weight="700" fill="${m.backendRejected503 > 0 ? "var(--err)" : "var(--muted)"}">${m.backendRejected503}</text>
+
+    <!-- Right Panel: Counter Comparison -->
+    <text x="418" y="21" font-size="12" font-weight="700" fill="var(--text)">2. So sánh requests vs. K·accepts</text>
+    <rect x="418" y="34" width="226" height="147" rx="9" fill="var(--surface)" stroke="var(--border)"/>
+
+    <text x="430" y="56" font-size="11" font-weight="700" fill="var(--text)">requests = ${m.requestsCounter}</text>
+    <rect x="430" y="62" width="200" height="16" rx="4" fill="var(--bg)"/>
+    <rect x="430" y="62" width="${reqW.toFixed(1)}" height="16" rx="4" fill="var(--accent)"/>
+
+    <text x="430" y="98" font-size="11" font-weight="700" fill="var(--ok)">K · accepts (${m.k} × ${m.acceptsCounter}) = ${m.kAccepts}</text>
+    <rect x="430" y="104" width="200" height="16" rx="4" fill="var(--bg)"/>
+    <rect x="430" y="104" width="${kaW.toFixed(1)}" height="16" rx="4" fill="var(--ok)"/>
+
+    <text x="430" y="142" font-size="10.5" fill="var(--muted)">Tử số (requests - K·accepts):</text>
+    <text x="430" y="160" font-size="12" font-weight="700" fill="${m.requestsCounter > m.kAccepts ? "var(--warn)" : "var(--ok)"}">max(0, ${(m.requestsCounter - m.kAccepts).toFixed(1)}) / ${m.requestsCounter + 1} = ${m.pRejectPct.toFixed(2)}%</text>
+
+    <!-- Bottom Timeline Chart -->
+    <text x="16" y="207" font-size="12" font-weight="700" fill="var(--text)">3. Diễn biến qua 5 Pha: Tỉ lệ tự drop P_reject (%) &amp; Bão 503 tới Backend</text>
+    <rect x="16" y="216" width="628" height="132" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="26" y="232" font-size="10" font-weight="700" fill="var(--accent)">● P_reject (%)</text>
+    <text x="115" y="232" font-size="10" font-weight="700" fill="var(--err)">● Lỗi 503 Backend</text>
+    ${timelineMarks}
+    <polyline points="${probPts.join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.4"/>
+    <polyline points="${r503Pts.join(" ")}" fill="none" stroke="var(--err)" stroke-width="2.2" stroke-dasharray="5 3"/>
+  </svg>
+  `;
+  document.getElementById("svg-stage").innerHTML = svg;
+}
+
+function renderKpisAndTable(mode, step) {
+  const m = step.modes[mode.id];
+  const kpis = [
+    { label: "Tham số K", val: `K = ${m.k}` },
+    { label: "P_reject cục bộ", val: `${m.pRejectPct.toFixed(2)}%` },
+    { label: "Drop tại RAM Client", val: `${m.localDropped} / ${m.demand}` },
+    { label: "Backend 503 Waste", val: `${m.backendRejected503} RPC` },
+  ];
+  document.getElementById("kpi-grid").innerHTML = kpis
+    .map((k) => `<div class="kpi-card"><div class="kpi-label">${esc(k.label)}</div><div class="kpi-val">${esc(k.val)}</div></div>`)
+    .join("");
+
+  const rows = LAB_DATA.modes.map((md) => {
+    const sm = step.modes[md.id];
+    const active = md.id === mode.id;
+    const isErr = md.id === "bug_no_drop_count" && sm.backendRejected503 >= 100 && state.stepIdx >= 2;
+    const statusCls = isErr ? "pill-err" : (sm.pRejectPct > 0 ? "pill-warn" : "pill-ok");
+    return `<tr style="${active ? "background:var(--chip-bg);" : ""}">
+      <td><strong>${esc(md.label)}</strong></td>
+      <td>${sm.requestsCounter}</td>
+      <td>${sm.acceptsCounter}</td>
+      <td>${sm.kAccepts}</td>
+      <td><strong>${sm.pRejectPct.toFixed(2)}%</strong></td>
+      <td>${sm.localDropped}</td>
+      <td>${sm.sentToBackend}</td>
+      <td>${sm.backendRejected503}</td>
+      <td><span class="pill ${statusCls}">${esc(sm.note)}</span></td>
+    </tr>`;
+  });
+
+  document.getElementById("table-wrap").innerHTML = `
+    <table class="state-table">
+      <thead>
+        <tr>
+          <th>Chế độ</th>
+          <th>requests</th>
+          <th>accepts</th>
+          <th>K·accepts</th>
+          <th>P_reject</th>
+          <th>Client Drop</th>
+          <th>Gửi Backend</th>
+          <th>Lỗi 503</th>
+          <th>Ghi chú trạng thái</th>
+        </tr>
+      </thead>
+      <tbody>${rows.join("")}</tbody>
+    </table>
+  `;
+}
+
+function render() {
+  const mode = getMode();
+  const step = getStep();
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx === state.modeIdx);
+  });
+  document.getElementById("mode-summary").textContent = mode.summary;
+  document.getElementById("step-badge").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-title").textContent = step.title;
+  document.getElementById("step-exp").textContent = step.explanation;
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+  document.getElementById("step-dots").innerHTML = LAB_DATA.steps
+    .map((_, i) => `<span class="step-dot ${i === state.stepIdx ? "active" : ""}"></span>`)
+    .join("");
+
+  renderSvg(mode, step);
+  renderKpisAndTable(mode, step);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn ${i === 0 ? "active" : ""}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest(".mode-btn");
+    if (!b) return;
+    state.modeIdx = Number(b.dataset.idx);
+    render();
+  });
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    render();
+  });
+  render();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,2419 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bố cục Bộ nhớ Tensor: Storage, Stride & Bẫy Stride=0</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 40%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 300" role="img" aria-label="Bố cục Bộ nhớ Tensor: Storage, Stride & Bẫy Stride=0"></svg>
+      </div>
+      <p class="hint-note">Mẹo: Nhấn vào bất kỳ ô nào trong View Logic để xem công thức stride và địa chỉ vật lý tương ứng.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/4</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Bố cục Bộ nhớ Tensor: Storage, Stride & Bẫy Stride=0",
+  "subtitle": "Theo dõi con trỏ UntypedStorage, công thức offset và xung đột ghi in-place",
+  "modes": [
+    {
+      "id": "transpose-contiguous",
+      "label": "View, Transpose & Slice",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Cấp phát Tensor x (2×3) liên tục",
+          "explanation": "PyTorch cấp phát mảng 1D UntypedStorage 24 byte (6 float32) tại 0x7F100000 với stride (3, 1). Chiều cuối có stride = 1 nên truy cập theo hàng hoàn toàn liên tục (coalesced) trên GPU.",
+          "activeOp": "x = arange(6, float32).reshape(2, 3)",
+          "tensorMeta": {
+            "name": "x",
+            "shape": "(2, 3)",
+            "stride": "(3, 1)",
+            "storageOffset": 0,
+            "dataPtr": "0x7F100000",
+            "allocDeltaBytes": 24,
+            "isContiguous": true,
+            "versionCounter": 0,
+            "gpuWarpTx": "1 giao dịch 24B (Coalesced)",
+            "highlightSample": {
+              "coord": "x[1, 2]",
+              "formula": "0 + 1*3 + 2*1 = 5",
+              "addr": "0x7F100014"
+            }
+          },
+          "storagePrimary": {
+            "label": "UntypedStorage A",
+            "baseAddr": "0x7F100000",
+            "totalBytes": 24,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F100000",
+                "value": 0.0,
+                "mutated": false
+              },
+              {
+                "index": 1,
+                "offsetBytes": 4,
+                "offsetHex": "+0x04",
+                "addr": "0x7F100004",
+                "value": 1.0,
+                "mutated": false
+              },
+              {
+                "index": 2,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F100008",
+                "value": 2.0,
+                "mutated": false
+              },
+              {
+                "index": 3,
+                "offsetBytes": 12,
+                "offsetHex": "+0x0C",
+                "addr": "0x7F10000C",
+                "value": 3.0,
+                "mutated": false
+              },
+              {
+                "index": 4,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F100010",
+                "value": 4.0,
+                "mutated": false
+              },
+              {
+                "index": 5,
+                "offsetBytes": 20,
+                "offsetHex": "+0x14",
+                "addr": "0x7F100014",
+                "value": 5.0,
+                "mutated": false
+              }
+            ]
+          },
+          "storageSecondary": null,
+          "logicalGrid": [
+            [
+              {
+                "r": 0,
+                "c": 0,
+                "storageIdx": 0,
+                "addr": "0x7F100000",
+                "value": 0.0,
+                "formula": "0 + 0*3 + 0*1 = 0"
+              },
+              {
+                "r": 0,
+                "c": 1,
+                "storageIdx": 1,
+                "addr": "0x7F100004",
+                "value": 1.0,
+                "formula": "0 + 0*3 + 1*1 = 1"
+              },
+              {
+                "r": 0,
+                "c": 2,
+                "storageIdx": 2,
+                "addr": "0x7F100008",
+                "value": 2.0,
+                "formula": "0 + 0*3 + 2*1 = 2"
+              }
+            ],
+            [
+              {
+                "r": 1,
+                "c": 0,
+                "storageIdx": 3,
+                "addr": "0x7F10000C",
+                "value": 3.0,
+                "formula": "0 + 1*3 + 0*1 = 3"
+              },
+              {
+                "r": 1,
+                "c": 1,
+                "storageIdx": 4,
+                "addr": "0x7F100010",
+                "value": 4.0,
+                "formula": "0 + 1*3 + 1*1 = 4"
+              },
+              {
+                "r": 1,
+                "c": 2,
+                "storageIdx": 5,
+                "addr": "0x7F100014",
+                "value": 5.0,
+                "formula": "0 + 1*3 + 2*1 = 5"
+              }
+            ]
+          ],
+          "errorBanner": null
+        },
+        {
+          "step": 2,
+          "title": "Zero-Copy View: x_t = x.t()",
+          "explanation": "Phép chuyển vị x.t() chỉ hoán đổi siêu dữ liệu shape (3, 2) và stride (1, 3) với 0 byte cấp phát thêm. Cả x và x_t dùng chung data_ptr 0x7F100000, nhưng stride cột bằng 3 khiến x_t mất tính contiguous.",
+          "activeOp": "x_t = x.t()  # zero-copy view",
+          "tensorMeta": {
+            "name": "x_t",
+            "shape": "(3, 2)",
+            "stride": "(1, 3)",
+            "storageOffset": 0,
+            "dataPtr": "0x7F100000",
+            "allocDeltaBytes": 0,
+            "isContiguous": false,
+            "versionCounter": 0,
+            "gpuWarpTx": "Đọc nhảy cóc stride=3 (Non-coalesced)",
+            "highlightSample": {
+              "coord": "x_t[0, 1]",
+              "formula": "0 + 0*1 + 1*3 = 3",
+              "addr": "0x7F10000C"
+            }
+          },
+          "storagePrimary": {
+            "label": "UntypedStorage A",
+            "baseAddr": "0x7F100000",
+            "totalBytes": 24,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F100000",
+                "value": 0.0,
+                "mutated": false
+              },
+              {
+                "index": 1,
+                "offsetBytes": 4,
+                "offsetHex": "+0x04",
+                "addr": "0x7F100004",
+                "value": 1.0,
+                "mutated": false
+              },
+              {
+                "index": 2,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F100008",
+                "value": 2.0,
+                "mutated": false
+              },
+              {
+                "index": 3,
+                "offsetBytes": 12,
+                "offsetHex": "+0x0C",
+                "addr": "0x7F10000C",
+                "value": 3.0,
+                "mutated": false
+              },
+              {
+                "index": 4,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F100010",
+                "value": 4.0,
+                "mutated": false
+              },
+              {
+                "index": 5,
+                "offsetBytes": 20,
+                "offsetHex": "+0x14",
+                "addr": "0x7F100014",
+                "value": 5.0,
+                "mutated": false
+              }
+            ]
+          },
+          "storageSecondary": null,
+          "logicalGrid": [
+            [
+              {
+                "r": 0,
+                "c": 0,
+                "storageIdx": 0,
+                "addr": "0x7F100000",
+                "value": 0.0,
+                "formula": "0 + 0*1 + 0*3 = 0"
+              },
+              {
+                "r": 0,
+                "c": 1,
+                "storageIdx": 3,
+                "addr": "0x7F10000C",
+                "value": 3.0,
+                "formula": "0 + 0*1 + 1*3 = 3"
+              }
+            ],
+            [
+              {
+                "r": 1,
+                "c": 0,
+                "storageIdx": 1,
+                "addr": "0x7F100004",
+                "value": 1.0,
+                "formula": "0 + 1*1 + 0*3 = 1"
+              },
+              {
+                "r": 1,
+                "c": 1,
+                "storageIdx": 4,
+                "addr": "0x7F100010",
+                "value": 4.0,
+                "formula": "0 + 1*1 + 1*3 = 4"
+              }
+            ],
+            [
+              {
+                "r": 2,
+                "c": 0,
+                "storageIdx": 2,
+                "addr": "0x7F100008",
+                "value": 2.0,
+                "formula": "0 + 2*1 + 0*3 = 2"
+              },
+              {
+                "r": 2,
+                "c": 1,
+                "storageIdx": 5,
+                "addr": "0x7F100014",
+                "value": 5.0,
+                "formula": "0 + 2*1 + 1*3 = 5"
+              }
+            ]
+          ],
+          "errorBanner": null
+        },
+        {
+          "step": 3,
+          "title": "Bẫy In-Place: y = x[:, ::2]; y.mul_(10)",
+          "explanation": "Lát cắt y dùng chung con trỏ 0x7F100000 với stride (3, 2) nên ghi in-place y.mul_(10) làm biến đổi trực tiếp phần tử 0, 2, 3, 5 của x và x_t. Đồng thời version_counter tăng từ 0 lên 1, khiến Autograd báo lỗi nếu x đã lưu cho pha backward.",
+          "activeOp": "y = x[:, ::2]; y.mul_(10)",
+          "tensorMeta": {
+            "name": "y (alias của x)",
+            "shape": "(2, 2)",
+            "stride": "(3, 2)",
+            "storageOffset": 0,
+            "dataPtr": "0x7F100000",
+            "allocDeltaBytes": 0,
+            "isContiguous": false,
+            "versionCounter": 1,
+            "gpuWarpTx": "version_counter=1 -> Nguy cơ hỏng Autograd",
+            "highlightSample": {
+              "coord": "y[1, 1]",
+              "formula": "0 + 1*3 + 1*2 = 5",
+              "addr": "0x7F100014"
+            }
+          },
+          "storagePrimary": {
+            "label": "UntypedStorage A",
+            "baseAddr": "0x7F100000",
+            "totalBytes": 24,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F100000",
+                "value": 0.0,
+                "mutated": true
+              },
+              {
+                "index": 1,
+                "offsetBytes": 4,
+                "offsetHex": "+0x04",
+                "addr": "0x7F100004",
+                "value": 1.0,
+                "mutated": false
+              },
+              {
+                "index": 2,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F100008",
+                "value": 20.0,
+                "mutated": true
+              },
+              {
+                "index": 3,
+                "offsetBytes": 12,
+                "offsetHex": "+0x0C",
+                "addr": "0x7F10000C",
+                "value": 30.0,
+                "mutated": true
+              },
+              {
+                "index": 4,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F100010",
+                "value": 4.0,
+                "mutated": false
+              },
+              {
+                "index": 5,
+                "offsetBytes": 20,
+                "offsetHex": "+0x14",
+                "addr": "0x7F100014",
+                "value": 50.0,
+                "mutated": true
+              }
+            ]
+          },
+          "storageSecondary": null,
+          "logicalGrid": [
+            [
+              {
+                "r": 0,
+                "c": 0,
+                "storageIdx": 0,
+                "addr": "0x7F100000",
+                "value": 0.0,
+                "formula": "0 + 0*3 + 0*2 = 0"
+              },
+              {
+                "r": 0,
+                "c": 1,
+                "storageIdx": 2,
+                "addr": "0x7F100008",
+                "value": 20.0,
+                "formula": "0 + 0*3 + 1*2 = 2"
+              }
+            ],
+            [
+              {
+                "r": 1,
+                "c": 0,
+                "storageIdx": 3,
+                "addr": "0x7F10000C",
+                "value": 30.0,
+                "formula": "0 + 1*3 + 0*2 = 3"
+              },
+              {
+                "r": 1,
+                "c": 1,
+                "storageIdx": 5,
+                "addr": "0x7F100014",
+                "value": 50.0,
+                "formula": "0 + 1*3 + 1*2 = 5"
+              }
+            ]
+          ],
+          "errorBanner": "Cảnh báo Autograd: version_counter tăng 0 -> 1 trên Storage 0x7F100000!"
+        },
+        {
+          "step": 4,
+          "title": "Sao chép Vật lý: z = x_t.contiguous()",
+          "explanation": "Gọi .contiguous() cấp phát một UntypedStorage mới tại 0x7F102000 (+24 byte) và chép lại các phần tử theo đúng thứ tự hàng mới. Tensor z có stride (2, 1), data_ptr tách biệt và sẵn sàng cho thao tác .view() hay warp coalescing.",
+          "activeOp": "z = x_t.contiguous()",
+          "tensorMeta": {
+            "name": "z",
+            "shape": "(3, 2)",
+            "stride": "(2, 1)",
+            "storageOffset": 0,
+            "dataPtr": "0x7F102000",
+            "allocDeltaBytes": 24,
+            "isContiguous": true,
+            "versionCounter": 0,
+            "gpuWarpTx": "1 giao dịch 24B (Coalesced, an toàn .view())",
+            "highlightSample": {
+              "coord": "z[1, 1]",
+              "formula": "0 + 1*2 + 1*1 = 3",
+              "addr": "0x7F10200C"
+            }
+          },
+          "storagePrimary": {
+            "label": "UntypedStorage A (gốc)",
+            "baseAddr": "0x7F100000",
+            "totalBytes": 24,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F100000",
+                "value": 0.0,
+                "mutated": true
+              },
+              {
+                "index": 1,
+                "offsetBytes": 4,
+                "offsetHex": "+0x04",
+                "addr": "0x7F100004",
+                "value": 1.0,
+                "mutated": false
+              },
+              {
+                "index": 2,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F100008",
+                "value": 20.0,
+                "mutated": true
+              },
+              {
+                "index": 3,
+                "offsetBytes": 12,
+                "offsetHex": "+0x0C",
+                "addr": "0x7F10000C",
+                "value": 30.0,
+                "mutated": true
+              },
+              {
+                "index": 4,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F100010",
+                "value": 4.0,
+                "mutated": false
+              },
+              {
+                "index": 5,
+                "offsetBytes": 20,
+                "offsetHex": "+0x14",
+                "addr": "0x7F100014",
+                "value": 50.0,
+                "mutated": true
+              }
+            ]
+          },
+          "storageSecondary": {
+            "label": "UntypedStorage B (mới)",
+            "baseAddr": "0x7F102000",
+            "totalBytes": 24,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F102000",
+                "value": 0.0,
+                "mutated": false
+              },
+              {
+                "index": 1,
+                "offsetBytes": 4,
+                "offsetHex": "+0x04",
+                "addr": "0x7F102004",
+                "value": 30.0,
+                "mutated": false
+              },
+              {
+                "index": 2,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F102008",
+                "value": 1.0,
+                "mutated": false
+              },
+              {
+                "index": 3,
+                "offsetBytes": 12,
+                "offsetHex": "+0x0C",
+                "addr": "0x7F10200C",
+                "value": 4.0,
+                "mutated": false
+              },
+              {
+                "index": 4,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F102010",
+                "value": 20.0,
+                "mutated": false
+              },
+              {
+                "index": 5,
+                "offsetBytes": 20,
+                "offsetHex": "+0x14",
+                "addr": "0x7F102014",
+                "value": 50.0,
+                "mutated": false
+              }
+            ]
+          },
+          "logicalGrid": [
+            [
+              {
+                "r": 0,
+                "c": 0,
+                "storageIdx": 0,
+                "addr": "0x7F102000",
+                "value": 0.0,
+                "formula": "0 + 0*2 + 0*1 = 0"
+              },
+              {
+                "r": 0,
+                "c": 1,
+                "storageIdx": 1,
+                "addr": "0x7F102004",
+                "value": 30.0,
+                "formula": "0 + 0*2 + 1*1 = 1"
+              }
+            ],
+            [
+              {
+                "r": 1,
+                "c": 0,
+                "storageIdx": 2,
+                "addr": "0x7F102008",
+                "value": 1.0,
+                "formula": "0 + 1*2 + 0*1 = 2"
+              },
+              {
+                "r": 1,
+                "c": 1,
+                "storageIdx": 3,
+                "addr": "0x7F10200C",
+                "value": 4.0,
+                "formula": "0 + 1*2 + 1*1 = 3"
+              }
+            ],
+            [
+              {
+                "r": 2,
+                "c": 0,
+                "storageIdx": 4,
+                "addr": "0x7F102010",
+                "value": 20.0,
+                "formula": "0 + 2*2 + 0*1 = 4"
+              },
+              {
+                "r": 2,
+                "c": 1,
+                "storageIdx": 5,
+                "addr": "0x7F102014",
+                "value": 50.0,
+                "formula": "0 + 2*2 + 1*1 = 5"
+              }
+            ]
+          ],
+          "errorBanner": null
+        }
+      ]
+    },
+    {
+      "id": "expand-vs-repeat",
+      "label": "Expand (stride=0) vs Repeat",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Cấp phát Tensor cột a (4×1)",
+          "explanation": "Khởi tạo a có shape (4, 1) với 4 phần tử float32 (16 byte) tại địa chỉ 0x7F100000 và stride (1, 1). Đây là dữ liệu vật lý duy nhất trước khi mở rộng chiều.",
+          "activeOp": "a = tensor([[10],[20],[30],[40]], float32)",
+          "tensorMeta": {
+            "name": "a",
+            "shape": "(4, 1)",
+            "stride": "(1, 1)",
+            "storageOffset": 0,
+            "dataPtr": "0x7F100000",
+            "allocDeltaBytes": 16,
+            "isContiguous": true,
+            "versionCounter": 0,
+            "gpuWarpTx": "16 B liên tục trên HBM",
+            "highlightSample": {
+              "coord": "a[2, 0]",
+              "formula": "0 + 2*1 + 0*1 = 2",
+              "addr": "0x7F100008"
+            }
+          },
+          "storagePrimary": {
+            "label": "UntypedStorage A",
+            "baseAddr": "0x7F100000",
+            "totalBytes": 16,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F100000",
+                "value": 10.0,
+                "mutated": false
+              },
+              {
+                "index": 1,
+                "offsetBytes": 4,
+                "offsetHex": "+0x04",
+                "addr": "0x7F100004",
+                "value": 20.0,
+                "mutated": false
+              },
+              {
+                "index": 2,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F100008",
+                "value": 30.0,
+                "mutated": false
+              },
+              {
+                "index": 3,
+                "offsetBytes": 12,
+                "offsetHex": "+0x0C",
+                "addr": "0x7F10000C",
+                "value": 40.0,
+                "mutated": false
+              }
+            ]
+          },
+          "storageSecondary": null,
+          "logicalGrid": [
+            [
+              {
+                "r": 0,
+                "c": 0,
+                "storageIdx": 0,
+                "addr": "0x7F100000",
+                "value": 10.0,
+                "formula": "0 + 0*1 + 0*1 = 0"
+              }
+            ],
+            [
+              {
+                "r": 1,
+                "c": 0,
+                "storageIdx": 1,
+                "addr": "0x7F100004",
+                "value": 20.0,
+                "formula": "0 + 1*1 + 0*1 = 1"
+              }
+            ],
+            [
+              {
+                "r": 2,
+                "c": 0,
+                "storageIdx": 2,
+                "addr": "0x7F100008",
+                "value": 30.0,
+                "formula": "0 + 2*1 + 0*1 = 2"
+              }
+            ],
+            [
+              {
+                "r": 3,
+                "c": 0,
+                "storageIdx": 3,
+                "addr": "0x7F10000C",
+                "value": 40.0,
+                "formula": "0 + 3*1 + 0*1 = 3"
+              }
+            ]
+          ],
+          "errorBanner": null
+        },
+        {
+          "step": 2,
+          "title": "Broadcasting 0 Byte: b = a.expand(4, 3)",
+          "explanation": "Hàm expand tạo view b có shape (4, 3) (minh họa cho expand(4, 1024)) bằng cách đặt stride cột bằng 0: stride = (1, 0). Cấp phát thêm đúng 0 byte vì mọi cột j=0,1,2 đều trỏ về cùng ô nhớ 0x7F100000 + 4i.",
+          "activeOp": "b = a.expand(4, 3)  # đại diện expand(4, 1024)",
+          "tensorMeta": {
+            "name": "b",
+            "shape": "(4, 3)",
+            "stride": "(1, 0)",
+            "storageOffset": 0,
+            "dataPtr": "0x7F100000",
+            "allocDeltaBytes": 0,
+            "isContiguous": false,
+            "versionCounter": 0,
+            "gpuWarpTx": "0 B cấp phát phụ; 12 tọa độ trỏ về 4 ô nhớ",
+            "highlightSample": {
+              "coord": "b[2, 2]",
+              "formula": "0 + 2*1 + 2*0 = 2",
+              "addr": "0x7F100008"
+            }
+          },
+          "storagePrimary": {
+            "label": "UntypedStorage A",
+            "baseAddr": "0x7F100000",
+            "totalBytes": 16,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F100000",
+                "value": 10.0,
+                "mutated": false
+              },
+              {
+                "index": 1,
+                "offsetBytes": 4,
+                "offsetHex": "+0x04",
+                "addr": "0x7F100004",
+                "value": 20.0,
+                "mutated": false
+              },
+              {
+                "index": 2,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F100008",
+                "value": 30.0,
+                "mutated": false
+              },
+              {
+                "index": 3,
+                "offsetBytes": 12,
+                "offsetHex": "+0x0C",
+                "addr": "0x7F10000C",
+                "value": 40.0,
+                "mutated": false
+              }
+            ]
+          },
+          "storageSecondary": null,
+          "logicalGrid": [
+            [
+              {
+                "r": 0,
+                "c": 0,
+                "storageIdx": 0,
+                "addr": "0x7F100000",
+                "value": 10.0,
+                "formula": "0 + 0*1 + 0*0 = 0"
+              },
+              {
+                "r": 0,
+                "c": 1,
+                "storageIdx": 0,
+                "addr": "0x7F100000",
+                "value": 10.0,
+                "formula": "0 + 0*1 + 1*0 = 0"
+              },
+              {
+                "r": 0,
+                "c": 2,
+                "storageIdx": 0,
+                "addr": "0x7F100000",
+                "value": 10.0,
+                "formula": "0 + 0*1 + 2*0 = 0"
+              }
+            ],
+            [
+              {
+                "r": 1,
+                "c": 0,
+                "storageIdx": 1,
+                "addr": "0x7F100004",
+                "value": 20.0,
+                "formula": "0 + 1*1 + 0*0 = 1"
+              },
+              {
+                "r": 1,
+                "c": 1,
+                "storageIdx": 1,
+                "addr": "0x7F100004",
+                "value": 20.0,
+                "formula": "0 + 1*1 + 1*0 = 1"
+              },
+              {
+                "r": 1,
+                "c": 2,
+                "storageIdx": 1,
+                "addr": "0x7F100004",
+                "value": 20.0,
+                "formula": "0 + 1*1 + 2*0 = 1"
+              }
+            ],
+            [
+              {
+                "r": 2,
+                "c": 0,
+                "storageIdx": 2,
+                "addr": "0x7F100008",
+                "value": 30.0,
+                "formula": "0 + 2*1 + 0*0 = 2"
+              },
+              {
+                "r": 2,
+                "c": 1,
+                "storageIdx": 2,
+                "addr": "0x7F100008",
+                "value": 30.0,
+                "formula": "0 + 2*1 + 1*0 = 2"
+              },
+              {
+                "r": 2,
+                "c": 2,
+                "storageIdx": 2,
+                "addr": "0x7F100008",
+                "value": 30.0,
+                "formula": "0 + 2*1 + 2*0 = 2"
+              }
+            ],
+            [
+              {
+                "r": 3,
+                "c": 0,
+                "storageIdx": 3,
+                "addr": "0x7F10000C",
+                "value": 40.0,
+                "formula": "0 + 3*1 + 0*0 = 3"
+              },
+              {
+                "r": 3,
+                "c": 1,
+                "storageIdx": 3,
+                "addr": "0x7F10000C",
+                "value": 40.0,
+                "formula": "0 + 3*1 + 1*0 = 3"
+              },
+              {
+                "r": 3,
+                "c": 2,
+                "storageIdx": 3,
+                "addr": "0x7F10000C",
+                "value": 40.0,
+                "formula": "0 + 3*1 + 2*0 = 3"
+              }
+            ]
+          ],
+          "errorBanner": null
+        },
+        {
+          "step": 3,
+          "title": "Chặn Ghi Tại Chỗ: b += 1.0 -> RuntimeError",
+          "explanation": "Khi gọi b += 1.0, các phần tử b[i, 0], b[i, 1], b[i, 2] cùng ánh xạ vào một địa chỉ vật lý duy nhất nên ghi song song sẽ gây race condition. PyTorch chặn đứng lệnh này bằng RuntimeError và giữ nguyên version_counter = 0.",
+          "activeOp": "b += 1.0  # RuntimeError: overlapping memory",
+          "tensorMeta": {
+            "name": "b (bị chặn ghi)",
+            "shape": "(4, 3)",
+            "stride": "(1, 0)",
+            "storageOffset": 0,
+            "dataPtr": "0x7F100000",
+            "allocDeltaBytes": 0,
+            "isContiguous": false,
+            "versionCounter": 0,
+            "gpuWarpTx": "Bị từ chối: stride=0 gây xung đột ghi đa luồng",
+            "highlightSample": {
+              "coord": "b[0,0..2]",
+              "formula": "Cùng trỏ offset 0",
+              "addr": "0x7F100000"
+            }
+          },
+          "storagePrimary": {
+            "label": "UntypedStorage A",
+            "baseAddr": "0x7F100000",
+            "totalBytes": 16,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F100000",
+                "value": 10.0,
+                "mutated": false
+              },
+              {
+                "index": 1,
+                "offsetBytes": 4,
+                "offsetHex": "+0x04",
+                "addr": "0x7F100004",
+                "value": 20.0,
+                "mutated": false
+              },
+              {
+                "index": 2,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F100008",
+                "value": 30.0,
+                "mutated": false
+              },
+              {
+                "index": 3,
+                "offsetBytes": 12,
+                "offsetHex": "+0x0C",
+                "addr": "0x7F10000C",
+                "value": 40.0,
+                "mutated": false
+              }
+            ]
+          },
+          "storageSecondary": null,
+          "logicalGrid": [
+            [
+              {
+                "r": 0,
+                "c": 0,
+                "storageIdx": 0,
+                "addr": "0x7F100000",
+                "value": 10.0,
+                "formula": "0 + 0*1 + 0*0 = 0"
+              },
+              {
+                "r": 0,
+                "c": 1,
+                "storageIdx": 0,
+                "addr": "0x7F100000",
+                "value": 10.0,
+                "formula": "0 + 0*1 + 1*0 = 0"
+              },
+              {
+                "r": 0,
+                "c": 2,
+                "storageIdx": 0,
+                "addr": "0x7F100000",
+                "value": 10.0,
+                "formula": "0 + 0*1 + 2*0 = 0"
+              }
+            ],
+            [
+              {
+                "r": 1,
+                "c": 0,
+                "storageIdx": 1,
+                "addr": "0x7F100004",
+                "value": 20.0,
+                "formula": "0 + 1*1 + 0*0 = 1"
+              },
+              {
+                "r": 1,
+                "c": 1,
+                "storageIdx": 1,
+                "addr": "0x7F100004",
+                "value": 20.0,
+                "formula": "0 + 1*1 + 1*0 = 1"
+              },
+              {
+                "r": 1,
+                "c": 2,
+                "storageIdx": 1,
+                "addr": "0x7F100004",
+                "value": 20.0,
+                "formula": "0 + 1*1 + 2*0 = 1"
+              }
+            ],
+            [
+              {
+                "r": 2,
+                "c": 0,
+                "storageIdx": 2,
+                "addr": "0x7F100008",
+                "value": 30.0,
+                "formula": "0 + 2*1 + 0*0 = 2"
+              },
+              {
+                "r": 2,
+                "c": 1,
+                "storageIdx": 2,
+                "addr": "0x7F100008",
+                "value": 30.0,
+                "formula": "0 + 2*1 + 1*0 = 2"
+              },
+              {
+                "r": 2,
+                "c": 2,
+                "storageIdx": 2,
+                "addr": "0x7F100008",
+                "value": 30.0,
+                "formula": "0 + 2*1 + 2*0 = 2"
+              }
+            ],
+            [
+              {
+                "r": 3,
+                "c": 0,
+                "storageIdx": 3,
+                "addr": "0x7F10000C",
+                "value": 40.0,
+                "formula": "0 + 3*1 + 0*0 = 3"
+              },
+              {
+                "r": 3,
+                "c": 1,
+                "storageIdx": 3,
+                "addr": "0x7F10000C",
+                "value": 40.0,
+                "formula": "0 + 3*1 + 1*0 = 3"
+              },
+              {
+                "r": 3,
+                "c": 2,
+                "storageIdx": 3,
+                "addr": "0x7F10000C",
+                "value": 40.0,
+                "formula": "0 + 3*1 + 2*0 = 3"
+              }
+            ]
+          ],
+          "errorBanner": "RuntimeError: unsupported operation: more than one element of the written-to tensor refers to a single memory location!"
+        },
+        {
+          "step": 4,
+          "title": "Cấp phát Độc lập: c = a.repeat(1, 3); c += 1.0",
+          "explanation": "Ngược với expand, repeat(1, 3) cấp phát hẳn UntypedStorage mới tại 0x7F101000 (+48 byte, tương đương 16 KB với 4×1024) và stride (3, 1). Nhờ mỗi tọa độ có một ô nhớ riêng, phép c += 1.0 chạy an toàn và giữ nguyên giá trị của a.",
+          "activeOp": "c = a.repeat(1, 3); c += 1.0",
+          "tensorMeta": {
+            "name": "c",
+            "shape": "(4, 3)",
+            "stride": "(3, 1)",
+            "storageOffset": 0,
+            "dataPtr": "0x7F101000",
+            "allocDeltaBytes": 48,
+            "isContiguous": true,
+            "versionCounter": 1,
+            "gpuWarpTx": "48 B riêng biệt (với 4×1024 tốn 16 KB)",
+            "highlightSample": {
+              "coord": "c[2, 2]",
+              "formula": "0 + 2*3 + 2*1 = 8",
+              "addr": "0x7F101020"
+            }
+          },
+          "storagePrimary": {
+            "label": "Storage A (a giữ nguyên)",
+            "baseAddr": "0x7F100000",
+            "totalBytes": 16,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F100000",
+                "value": 10.0,
+                "mutated": false
+              },
+              {
+                "index": 1,
+                "offsetBytes": 4,
+                "offsetHex": "+0x04",
+                "addr": "0x7F100004",
+                "value": 20.0,
+                "mutated": false
+              },
+              {
+                "index": 2,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F100008",
+                "value": 30.0,
+                "mutated": false
+              },
+              {
+                "index": 3,
+                "offsetBytes": 12,
+                "offsetHex": "+0x0C",
+                "addr": "0x7F10000C",
+                "value": 40.0,
+                "mutated": false
+              }
+            ]
+          },
+          "storageSecondary": {
+            "label": "Storage B (c mới +1.0)",
+            "baseAddr": "0x7F101000",
+            "totalBytes": 48,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F101000",
+                "value": 11.0,
+                "mutated": true
+              },
+              {
+                "index": 1,
+                "offsetBytes": 4,
+                "offsetHex": "+0x04",
+                "addr": "0x7F101004",
+                "value": 11.0,
+                "mutated": true
+              },
+              {
+                "index": 2,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F101008",
+                "value": 11.0,
+                "mutated": true
+              },
+              {
+                "index": 3,
+                "offsetBytes": 12,
+                "offsetHex": "+0x0C",
+                "addr": "0x7F10100C",
+                "value": 21.0,
+                "mutated": true
+              },
+              {
+                "index": 4,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F101010",
+                "value": 21.0,
+                "mutated": true
+              },
+              {
+                "index": 5,
+                "offsetBytes": 20,
+                "offsetHex": "+0x14",
+                "addr": "0x7F101014",
+                "value": 21.0,
+                "mutated": true
+              },
+              {
+                "index": 6,
+                "offsetBytes": 24,
+                "offsetHex": "+0x18",
+                "addr": "0x7F101018",
+                "value": 31.0,
+                "mutated": true
+              },
+              {
+                "index": 7,
+                "offsetBytes": 28,
+                "offsetHex": "+0x1C",
+                "addr": "0x7F10101C",
+                "value": 31.0,
+                "mutated": true
+              },
+              {
+                "index": 8,
+                "offsetBytes": 32,
+                "offsetHex": "+0x20",
+                "addr": "0x7F101020",
+                "value": 31.0,
+                "mutated": true
+              },
+              {
+                "index": 9,
+                "offsetBytes": 36,
+                "offsetHex": "+0x24",
+                "addr": "0x7F101024",
+                "value": 41.0,
+                "mutated": true
+              },
+              {
+                "index": 10,
+                "offsetBytes": 40,
+                "offsetHex": "+0x28",
+                "addr": "0x7F101028",
+                "value": 41.0,
+                "mutated": true
+              },
+              {
+                "index": 11,
+                "offsetBytes": 44,
+                "offsetHex": "+0x2C",
+                "addr": "0x7F10102C",
+                "value": 41.0,
+                "mutated": true
+              }
+            ]
+          },
+          "logicalGrid": [
+            [
+              {
+                "r": 0,
+                "c": 0,
+                "storageIdx": 0,
+                "addr": "0x7F101000",
+                "value": 11.0,
+                "formula": "0 + 0*3 + 0*1 = 0"
+              },
+              {
+                "r": 0,
+                "c": 1,
+                "storageIdx": 1,
+                "addr": "0x7F101004",
+                "value": 11.0,
+                "formula": "0 + 0*3 + 1*1 = 1"
+              },
+              {
+                "r": 0,
+                "c": 2,
+                "storageIdx": 2,
+                "addr": "0x7F101008",
+                "value": 11.0,
+                "formula": "0 + 0*3 + 2*1 = 2"
+              }
+            ],
+            [
+              {
+                "r": 1,
+                "c": 0,
+                "storageIdx": 3,
+                "addr": "0x7F10100C",
+                "value": 21.0,
+                "formula": "0 + 1*3 + 0*1 = 3"
+              },
+              {
+                "r": 1,
+                "c": 1,
+                "storageIdx": 4,
+                "addr": "0x7F101010",
+                "value": 21.0,
+                "formula": "0 + 1*3 + 1*1 = 4"
+              },
+              {
+                "r": 1,
+                "c": 2,
+                "storageIdx": 5,
+                "addr": "0x7F101014",
+                "value": 21.0,
+                "formula": "0 + 1*3 + 2*1 = 5"
+              }
+            ],
+            [
+              {
+                "r": 2,
+                "c": 0,
+                "storageIdx": 6,
+                "addr": "0x7F101018",
+                "value": 31.0,
+                "formula": "0 + 2*3 + 0*1 = 6"
+              },
+              {
+                "r": 2,
+                "c": 1,
+                "storageIdx": 7,
+                "addr": "0x7F10101C",
+                "value": 31.0,
+                "formula": "0 + 2*3 + 1*1 = 7"
+              },
+              {
+                "r": 2,
+                "c": 2,
+                "storageIdx": 8,
+                "addr": "0x7F101020",
+                "value": 31.0,
+                "formula": "0 + 2*3 + 2*1 = 8"
+              }
+            ],
+            [
+              {
+                "r": 3,
+                "c": 0,
+                "storageIdx": 9,
+                "addr": "0x7F101024",
+                "value": 41.0,
+                "formula": "0 + 3*3 + 0*1 = 9"
+              },
+              {
+                "r": 3,
+                "c": 1,
+                "storageIdx": 10,
+                "addr": "0x7F101028",
+                "value": 41.0,
+                "formula": "0 + 3*3 + 1*1 = 10"
+              },
+              {
+                "r": 3,
+                "c": 2,
+                "storageIdx": 11,
+                "addr": "0x7F10102C",
+                "value": 41.0,
+                "formula": "0 + 3*3 + 2*1 = 11"
+              }
+            ]
+          ],
+          "errorBanner": null
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấp phát Tensor x (2×3) liên tục",
+      "explanation": "PyTorch cấp phát mảng 1D UntypedStorage 24 byte (6 float32) tại 0x7F100000 với stride (3, 1). Chiều cuối có stride = 1 nên truy cập theo hàng hoàn toàn liên tục (coalesced) trên GPU.",
+      "activeOp": "x = arange(6, float32).reshape(2, 3)",
+      "tensorMeta": {
+        "name": "x",
+        "shape": "(2, 3)",
+        "stride": "(3, 1)",
+        "storageOffset": 0,
+        "dataPtr": "0x7F100000",
+        "allocDeltaBytes": 24,
+        "isContiguous": true,
+        "versionCounter": 0,
+        "gpuWarpTx": "1 giao dịch 24B (Coalesced)",
+        "highlightSample": {
+          "coord": "x[1, 2]",
+          "formula": "0 + 1*3 + 2*1 = 5",
+          "addr": "0x7F100014"
+        }
+      },
+      "storagePrimary": {
+        "label": "UntypedStorage A",
+        "baseAddr": "0x7F100000",
+        "totalBytes": 24,
+        "cells": [
+          {
+            "index": 0,
+            "offsetBytes": 0,
+            "offsetHex": "+0x00",
+            "addr": "0x7F100000",
+            "value": 0.0,
+            "mutated": false
+          },
+          {
+            "index": 1,
+            "offsetBytes": 4,
+            "offsetHex": "+0x04",
+            "addr": "0x7F100004",
+            "value": 1.0,
+            "mutated": false
+          },
+          {
+            "index": 2,
+            "offsetBytes": 8,
+            "offsetHex": "+0x08",
+            "addr": "0x7F100008",
+            "value": 2.0,
+            "mutated": false
+          },
+          {
+            "index": 3,
+            "offsetBytes": 12,
+            "offsetHex": "+0x0C",
+            "addr": "0x7F10000C",
+            "value": 3.0,
+            "mutated": false
+          },
+          {
+            "index": 4,
+            "offsetBytes": 16,
+            "offsetHex": "+0x10",
+            "addr": "0x7F100010",
+            "value": 4.0,
+            "mutated": false
+          },
+          {
+            "index": 5,
+            "offsetBytes": 20,
+            "offsetHex": "+0x14",
+            "addr": "0x7F100014",
+            "value": 5.0,
+            "mutated": false
+          }
+        ]
+      },
+      "storageSecondary": null,
+      "logicalGrid": [
+        [
+          {
+            "r": 0,
+            "c": 0,
+            "storageIdx": 0,
+            "addr": "0x7F100000",
+            "value": 0.0,
+            "formula": "0 + 0*3 + 0*1 = 0"
+          },
+          {
+            "r": 0,
+            "c": 1,
+            "storageIdx": 1,
+            "addr": "0x7F100004",
+            "value": 1.0,
+            "formula": "0 + 0*3 + 1*1 = 1"
+          },
+          {
+            "r": 0,
+            "c": 2,
+            "storageIdx": 2,
+            "addr": "0x7F100008",
+            "value": 2.0,
+            "formula": "0 + 0*3 + 2*1 = 2"
+          }
+        ],
+        [
+          {
+            "r": 1,
+            "c": 0,
+            "storageIdx": 3,
+            "addr": "0x7F10000C",
+            "value": 3.0,
+            "formula": "0 + 1*3 + 0*1 = 3"
+          },
+          {
+            "r": 1,
+            "c": 1,
+            "storageIdx": 4,
+            "addr": "0x7F100010",
+            "value": 4.0,
+            "formula": "0 + 1*3 + 1*1 = 4"
+          },
+          {
+            "r": 1,
+            "c": 2,
+            "storageIdx": 5,
+            "addr": "0x7F100014",
+            "value": 5.0,
+            "formula": "0 + 1*3 + 2*1 = 5"
+          }
+        ]
+      ],
+      "errorBanner": null
+    },
+    {
+      "step": 2,
+      "title": "Zero-Copy View: x_t = x.t()",
+      "explanation": "Phép chuyển vị x.t() chỉ hoán đổi siêu dữ liệu shape (3, 2) và stride (1, 3) với 0 byte cấp phát thêm. Cả x và x_t dùng chung data_ptr 0x7F100000, nhưng stride cột bằng 3 khiến x_t mất tính contiguous.",
+      "activeOp": "x_t = x.t()  # zero-copy view",
+      "tensorMeta": {
+        "name": "x_t",
+        "shape": "(3, 2)",
+        "stride": "(1, 3)",
+        "storageOffset": 0,
+        "dataPtr": "0x7F100000",
+        "allocDeltaBytes": 0,
+        "isContiguous": false,
+        "versionCounter": 0,
+        "gpuWarpTx": "Đọc nhảy cóc stride=3 (Non-coalesced)",
+        "highlightSample": {
+          "coord": "x_t[0, 1]",
+          "formula": "0 + 0*1 + 1*3 = 3",
+          "addr": "0x7F10000C"
+        }
+      },
+      "storagePrimary": {
+        "label": "UntypedStorage A",
+        "baseAddr": "0x7F100000",
+        "totalBytes": 24,
+        "cells": [
+          {
+            "index": 0,
+            "offsetBytes": 0,
+            "offsetHex": "+0x00",
+            "addr": "0x7F100000",
+            "value": 0.0,
+            "mutated": false
+          },
+          {
+            "index": 1,
+            "offsetBytes": 4,
+            "offsetHex": "+0x04",
+            "addr": "0x7F100004",
+            "value": 1.0,
+            "mutated": false
+          },
+          {
+            "index": 2,
+            "offsetBytes": 8,
+            "offsetHex": "+0x08",
+            "addr": "0x7F100008",
+            "value": 2.0,
+            "mutated": false
+          },
+          {
+            "index": 3,
+            "offsetBytes": 12,
+            "offsetHex": "+0x0C",
+            "addr": "0x7F10000C",
+            "value": 3.0,
+            "mutated": false
+          },
+          {
+            "index": 4,
+            "offsetBytes": 16,
+            "offsetHex": "+0x10",
+            "addr": "0x7F100010",
+            "value": 4.0,
+            "mutated": false
+          },
+          {
+            "index": 5,
+            "offsetBytes": 20,
+            "offsetHex": "+0x14",
+            "addr": "0x7F100014",
+            "value": 5.0,
+            "mutated": false
+          }
+        ]
+      },
+      "storageSecondary": null,
+      "logicalGrid": [
+        [
+          {
+            "r": 0,
+            "c": 0,
+            "storageIdx": 0,
+            "addr": "0x7F100000",
+            "value": 0.0,
+            "formula": "0 + 0*1 + 0*3 = 0"
+          },
+          {
+            "r": 0,
+            "c": 1,
+            "storageIdx": 3,
+            "addr": "0x7F10000C",
+            "value": 3.0,
+            "formula": "0 + 0*1 + 1*3 = 3"
+          }
+        ],
+        [
+          {
+            "r": 1,
+            "c": 0,
+            "storageIdx": 1,
+            "addr": "0x7F100004",
+            "value": 1.0,
+            "formula": "0 + 1*1 + 0*3 = 1"
+          },
+          {
+            "r": 1,
+            "c": 1,
+            "storageIdx": 4,
+            "addr": "0x7F100010",
+            "value": 4.0,
+            "formula": "0 + 1*1 + 1*3 = 4"
+          }
+        ],
+        [
+          {
+            "r": 2,
+            "c": 0,
+            "storageIdx": 2,
+            "addr": "0x7F100008",
+            "value": 2.0,
+            "formula": "0 + 2*1 + 0*3 = 2"
+          },
+          {
+            "r": 2,
+            "c": 1,
+            "storageIdx": 5,
+            "addr": "0x7F100014",
+            "value": 5.0,
+            "formula": "0 + 2*1 + 1*3 = 5"
+          }
+        ]
+      ],
+      "errorBanner": null
+    },
+    {
+      "step": 3,
+      "title": "Bẫy In-Place: y = x[:, ::2]; y.mul_(10)",
+      "explanation": "Lát cắt y dùng chung con trỏ 0x7F100000 với stride (3, 2) nên ghi in-place y.mul_(10) làm biến đổi trực tiếp phần tử 0, 2, 3, 5 của x và x_t. Đồng thời version_counter tăng từ 0 lên 1, khiến Autograd báo lỗi nếu x đã lưu cho pha backward.",
+      "activeOp": "y = x[:, ::2]; y.mul_(10)",
+      "tensorMeta": {
+        "name": "y (alias của x)",
+        "shape": "(2, 2)",
+        "stride": "(3, 2)",
+        "storageOffset": 0,
+        "dataPtr": "0x7F100000",
+        "allocDeltaBytes": 0,
+        "isContiguous": false,
+        "versionCounter": 1,
+        "gpuWarpTx": "version_counter=1 -> Nguy cơ hỏng Autograd",
+        "highlightSample": {
+          "coord": "y[1, 1]",
+          "formula": "0 + 1*3 + 1*2 = 5",
+          "addr": "0x7F100014"
+        }
+      },
+      "storagePrimary": {
+        "label": "UntypedStorage A",
+        "baseAddr": "0x7F100000",
+        "totalBytes": 24,
+        "cells": [
+          {
+            "index": 0,
+            "offsetBytes": 0,
+            "offsetHex": "+0x00",
+            "addr": "0x7F100000",
+            "value": 0.0,
+            "mutated": true
+          },
+          {
+            "index": 1,
+            "offsetBytes": 4,
+            "offsetHex": "+0x04",
+            "addr": "0x7F100004",
+            "value": 1.0,
+            "mutated": false
+          },
+          {
+            "index": 2,
+            "offsetBytes": 8,
+            "offsetHex": "+0x08",
+            "addr": "0x7F100008",
+            "value": 20.0,
+            "mutated": true
+          },
+          {
+            "index": 3,
+            "offsetBytes": 12,
+            "offsetHex": "+0x0C",
+            "addr": "0x7F10000C",
+            "value": 30.0,
+            "mutated": true
+          },
+          {
+            "index": 4,
+            "offsetBytes": 16,
+            "offsetHex": "+0x10",
+            "addr": "0x7F100010",
+            "value": 4.0,
+            "mutated": false
+          },
+          {
+            "index": 5,
+            "offsetBytes": 20,
+            "offsetHex": "+0x14",
+            "addr": "0x7F100014",
+            "value": 50.0,
+            "mutated": true
+          }
+        ]
+      },
+      "storageSecondary": null,
+      "logicalGrid": [
+        [
+          {
+            "r": 0,
+            "c": 0,
+            "storageIdx": 0,
+            "addr": "0x7F100000",
+            "value": 0.0,
+            "formula": "0 + 0*3 + 0*2 = 0"
+          },
+          {
+            "r": 0,
+            "c": 1,
+            "storageIdx": 2,
+            "addr": "0x7F100008",
+            "value": 20.0,
+            "formula": "0 + 0*3 + 1*2 = 2"
+          }
+        ],
+        [
+          {
+            "r": 1,
+            "c": 0,
+            "storageIdx": 3,
+            "addr": "0x7F10000C",
+            "value": 30.0,
+            "formula": "0 + 1*3 + 0*2 = 3"
+          },
+          {
+            "r": 1,
+            "c": 1,
+            "storageIdx": 5,
+            "addr": "0x7F100014",
+            "value": 50.0,
+            "formula": "0 + 1*3 + 1*2 = 5"
+          }
+        ]
+      ],
+      "errorBanner": "Cảnh báo Autograd: version_counter tăng 0 -> 1 trên Storage 0x7F100000!"
+    },
+    {
+      "step": 4,
+      "title": "Sao chép Vật lý: z = x_t.contiguous()",
+      "explanation": "Gọi .contiguous() cấp phát một UntypedStorage mới tại 0x7F102000 (+24 byte) và chép lại các phần tử theo đúng thứ tự hàng mới. Tensor z có stride (2, 1), data_ptr tách biệt và sẵn sàng cho thao tác .view() hay warp coalescing.",
+      "activeOp": "z = x_t.contiguous()",
+      "tensorMeta": {
+        "name": "z",
+        "shape": "(3, 2)",
+        "stride": "(2, 1)",
+        "storageOffset": 0,
+        "dataPtr": "0x7F102000",
+        "allocDeltaBytes": 24,
+        "isContiguous": true,
+        "versionCounter": 0,
+        "gpuWarpTx": "1 giao dịch 24B (Coalesced, an toàn .view())",
+        "highlightSample": {
+          "coord": "z[1, 1]",
+          "formula": "0 + 1*2 + 1*1 = 3",
+          "addr": "0x7F10200C"
+        }
+      },
+      "storagePrimary": {
+        "label": "UntypedStorage A (gốc)",
+        "baseAddr": "0x7F100000",
+        "totalBytes": 24,
+        "cells": [
+          {
+            "index": 0,
+            "offsetBytes": 0,
+            "offsetHex": "+0x00",
+            "addr": "0x7F100000",
+            "value": 0.0,
+            "mutated": true
+          },
+          {
+            "index": 1,
+            "offsetBytes": 4,
+            "offsetHex": "+0x04",
+            "addr": "0x7F100004",
+            "value": 1.0,
+            "mutated": false
+          },
+          {
+            "index": 2,
+            "offsetBytes": 8,
+            "offsetHex": "+0x08",
+            "addr": "0x7F100008",
+            "value": 20.0,
+            "mutated": true
+          },
+          {
+            "index": 3,
+            "offsetBytes": 12,
+            "offsetHex": "+0x0C",
+            "addr": "0x7F10000C",
+            "value": 30.0,
+            "mutated": true
+          },
+          {
+            "index": 4,
+            "offsetBytes": 16,
+            "offsetHex": "+0x10",
+            "addr": "0x7F100010",
+            "value": 4.0,
+            "mutated": false
+          },
+          {
+            "index": 5,
+            "offsetBytes": 20,
+            "offsetHex": "+0x14",
+            "addr": "0x7F100014",
+            "value": 50.0,
+            "mutated": true
+          }
+        ]
+      },
+      "storageSecondary": {
+        "label": "UntypedStorage B (mới)",
+        "baseAddr": "0x7F102000",
+        "totalBytes": 24,
+        "cells": [
+          {
+            "index": 0,
+            "offsetBytes": 0,
+            "offsetHex": "+0x00",
+            "addr": "0x7F102000",
+            "value": 0.0,
+            "mutated": false
+          },
+          {
+            "index": 1,
+            "offsetBytes": 4,
+            "offsetHex": "+0x04",
+            "addr": "0x7F102004",
+            "value": 30.0,
+            "mutated": false
+          },
+          {
+            "index": 2,
+            "offsetBytes": 8,
+            "offsetHex": "+0x08",
+            "addr": "0x7F102008",
+            "value": 1.0,
+            "mutated": false
+          },
+          {
+            "index": 3,
+            "offsetBytes": 12,
+            "offsetHex": "+0x0C",
+            "addr": "0x7F10200C",
+            "value": 4.0,
+            "mutated": false
+          },
+          {
+            "index": 4,
+            "offsetBytes": 16,
+            "offsetHex": "+0x10",
+            "addr": "0x7F102010",
+            "value": 20.0,
+            "mutated": false
+          },
+          {
+            "index": 5,
+            "offsetBytes": 20,
+            "offsetHex": "+0x14",
+            "addr": "0x7F102014",
+            "value": 50.0,
+            "mutated": false
+          }
+        ]
+      },
+      "logicalGrid": [
+        [
+          {
+            "r": 0,
+            "c": 0,
+            "storageIdx": 0,
+            "addr": "0x7F102000",
+            "value": 0.0,
+            "formula": "0 + 0*2 + 0*1 = 0"
+          },
+          {
+            "r": 0,
+            "c": 1,
+            "storageIdx": 1,
+            "addr": "0x7F102004",
+            "value": 30.0,
+            "formula": "0 + 0*2 + 1*1 = 1"
+          }
+        ],
+        [
+          {
+            "r": 1,
+            "c": 0,
+            "storageIdx": 2,
+            "addr": "0x7F102008",
+            "value": 1.0,
+            "formula": "0 + 1*2 + 0*1 = 2"
+          },
+          {
+            "r": 1,
+            "c": 1,
+            "storageIdx": 3,
+            "addr": "0x7F10200C",
+            "value": 4.0,
+            "formula": "0 + 1*2 + 1*1 = 3"
+          }
+        ],
+        [
+          {
+            "r": 2,
+            "c": 0,
+            "storageIdx": 4,
+            "addr": "0x7F102010",
+            "value": 20.0,
+            "formula": "0 + 2*2 + 0*1 = 4"
+          },
+          {
+            "r": 2,
+            "c": 1,
+            "storageIdx": 5,
+            "addr": "0x7F102014",
+            "value": 50.0,
+            "formula": "0 + 2*2 + 1*1 = 5"
+          }
+        ]
+      ],
+      "errorBanner": null
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+  selectedCell: null,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-mode-idx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      state.selectedCell = null;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      state.selectedCell = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      state.selectedCell = null;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    state.selectedCell = null;
+    renderAll();
+  });
+}
+
+
+function renderStep(st) {
+  const meta = st.tensorMeta;
+  const grid = st.logicalGrid;
+  const rows = grid.length;
+  const cols = grid[0].length;
+
+  let activeR = 0;
+  let activeC = 0;
+  if (state.selectedCell && state.selectedCell.r < rows && state.selectedCell.c < cols) {
+    activeR = state.selectedCell.r;
+    activeC = state.selectedCell.c;
+  } else {
+    activeR = Math.min(rows - 1, rows > 1 ? 1 : 0);
+    activeC = Math.min(cols - 1, cols > 1 ? 1 : 0);
+  }
+  const activeLogical = grid[activeR][activeC];
+
+  const svgParts = [];
+  svgParts.push(`<defs>
+    <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--accent)"/>
+    </marker>
+    <marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--muted)"/>
+    </marker>
+  </defs>`);
+
+  // Top code pill
+  svgParts.push(`<rect x="10" y="8" width="400" height="28" rx="6" fill="var(--code-bg)"/>`);
+  svgParts.push(`<text x="210" y="26" text-anchor="middle" fill="var(--code-text)" font-family="ui-monospace,monospace" font-size="11.5" font-weight="600">${esc(st.activeOp)}</text>`);
+
+  // Logical grid box
+  svgParts.push(`<rect x="10" y="44" width="188" height="114" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="20" y="60" fill="var(--muted)" font-size="10.5" font-weight="700">VIEW: ${esc(meta.name)} ${esc(meta.shape)}</text>`);
+
+  const cellW = cols <= 3 ? 48 : 38;
+  const cellH = rows <= 3 ? 25 : 21;
+  const gap = 4;
+  const gridW = cols * cellW + (cols - 1) * gap;
+  const startX = 10 + Math.round((188 - gridW) / 2);
+  const startY = 67;
+
+  const logicalCenters = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cell = grid[r][c];
+      const cx = startX + c * (cellW + gap);
+      const cy = startY + r * (cellH + gap);
+      const isSel = r === activeR && c === activeC;
+      const isAliasRow = meta.stride === "(1, 0)" && r === activeR;
+      const fill = isSel ? "var(--accent-soft)" : (isAliasRow ? "var(--warn-bg)" : "var(--surface)");
+      const stroke = isSel ? "var(--accent)" : (isAliasRow ? "var(--warn-fg)" : "var(--border)");
+      svgParts.push(`<g class="lcell" data-r="${r}" data-c="${c}" style="cursor:pointer">`);
+      svgParts.push(`<rect x="${cx}" y="${cy}" width="${cellW}" height="${cellH}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 1.8 : 1}"/>`);
+      svgParts.push(`<text x="${cx + cellW / 2}" y="${cy + cellH / 2 + 4}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="11" font-weight="${isSel ? 700 : 500}">${esc(cell.value)}</text>`);
+      svgParts.push(`</g>`);
+      logicalCenters.push({ r, c, storageIdx: cell.storageIdx, x: cx + cellW / 2, y: cy + cellH });
+    }
+  }
+
+  // Right card: Stride Offset Formula & Status
+  svgParts.push(`<rect x="206" y="44" width="204" height="114" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="216" y="60" fill="var(--muted)" font-size="10.5" font-weight="700">ÁNH XẠ STRIDE ${esc(meta.stride)}</text>`);
+  svgParts.push(`<text x="216" y="78" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10.5">${esc(meta.name)}[${activeR}, ${activeC}] -> idx ${activeLogical.storageIdx}</text>`);
+  svgParts.push(`<text x="216" y="95" fill="var(--accent)" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700">${esc(activeLogical.formula)}</text>`);
+  svgParts.push(`<text x="216" y="112" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10.5">ptr: ${esc(activeLogical.addr)}</text>`);
+
+  const badgeFill = meta.isContiguous ? "var(--ok-bg)" : "var(--warn-bg)";
+  const badgeStroke = meta.isContiguous ? "var(--ok-fg)" : "var(--warn-fg)";
+  const badgeText = meta.isContiguous ? "CONTIGUOUS (stride[-1]=1)" : (meta.stride === "(1, 0)" ? "ALIASING (stride=0)" : "NON-CONTIGUOUS");
+  svgParts.push(`<rect x="216" y="124" width="184" height="22" rx="5" fill="${badgeFill}" stroke="${badgeStroke}"/>`);
+  svgParts.push(`<text x="308" y="139" text-anchor="middle" fill="${badgeStroke}" font-size="10" font-weight="700">${badgeText}</text>`);
+
+  // Physical Storage rendering
+  const pStore = st.storagePrimary;
+  const sStore = st.storageSecondary;
+  const targetStore = sStore || pStore;
+  const pTopY = sStore ? 190 : 204;
+
+  function drawStorage(store, yTop, activeTargetIdx, isPrimaryTarget) {
+    const n = store.cells.length;
+    const boxW = 400;
+    const pad = 6;
+    const gapS = n > 8 ? 2 : 4;
+    const slotW = Math.floor((boxW - pad * 2 - gapS * (n - 1)) / n);
+    const totalSlotsW = n * slotW + (n - 1) * gapS;
+    const sx0 = 10 + Math.round((boxW - totalSlotsW) / 2);
+
+    svgParts.push(`<rect x="10" y="${yTop}" width="${boxW}" height="52" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+    svgParts.push(`<text x="18" y="${yTop + 14}" fill="var(--muted)" font-size="10" font-weight="700">${esc(store.label)} (${esc(store.baseAddr)}, ${store.totalBytes} B)</text>`);
+
+    const slotCenters = [];
+    for (let i = 0; i < n; i++) {
+      const cell = store.cells[i];
+      const sx = sx0 + i * (slotW + gapS);
+      const sy = yTop + 19;
+      const isHit = isPrimaryTarget && i === activeTargetIdx;
+      const bg = isHit ? "var(--accent-soft)" : (cell.mutated ? "var(--warn-bg)" : "var(--surface)");
+      const bd = isHit ? "var(--accent)" : (cell.mutated ? "var(--warn-fg)" : "var(--border)");
+      svgParts.push(`<rect x="${sx}" y="${sy}" width="${slotW}" height="28" rx="4" fill="${bg}" stroke="${bd}" stroke-width="${isHit ? 1.8 : 1}"/>`);
+      if (n <= 8) {
+        svgParts.push(`<text x="${sx + slotW / 2}" y="${sy + 11}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8.5">${esc(cell.offsetHex)}</text>`);
+        svgParts.push(`<text x="${sx + slotW / 2}" y="${sy + 23}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700">${esc(cell.value)}</text>`);
+      } else {
+        svgParts.push(`<text x="${sx + slotW / 2}" y="${sy + 11}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="7.5">${i}</text>`);
+        svgParts.push(`<text x="${sx + slotW / 2}" y="${sy + 23}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">${esc(cell.value)}</text>`);
+      }
+      slotCenters.push({ x: sx + slotW / 2, y: sy });
+    }
+    return slotCenters;
+  }
+
+  let primaryCenters = [];
+  let secondaryCenters = [];
+  if (sStore) {
+    primaryCenters = drawStorage(pStore, 186, -1, false);
+    secondaryCenters = drawStorage(sStore, 244, activeLogical.storageIdx, true);
+  } else {
+    primaryCenters = drawStorage(pStore, 204, activeLogical.storageIdx, true);
+  }
+  const activeTargets = sStore ? secondaryCenters : primaryCenters;
+
+  // Draw pointer lines from logical cells to target storage
+  if (meta.stride === "(1, 0)") {
+    // Show all columns of activeRow converging on the same physical cell!
+    const tgt = activeTargets[activeLogical.storageIdx];
+    logicalCenters
+      .filter((lc) => lc.r === activeR)
+      .forEach((lc) => {
+        const ctrlY = (lc.y + tgt.y) / 2;
+        svgParts.push(`<path d="M ${lc.x} ${lc.y} C ${lc.x} ${ctrlY}, ${tgt.x} ${ctrlY}, ${tgt.x} ${tgt.y - 2}" fill="none" stroke="var(--warn-fg)" stroke-width="1.6" stroke-dasharray="3 2" marker-end="url(#arr-acc)"/>`);
+      });
+  } else {
+    // Faint lines for row 0 or selected cell
+    const src = logicalCenters.find((lc) => lc.r === activeR && lc.c === activeC);
+    const tgt = activeTargets[activeLogical.storageIdx];
+    if (src && tgt) {
+      const ctrlY = (src.y + tgt.y) / 2;
+      svgParts.push(`<path d="M ${src.x} ${src.y} C ${src.x} ${ctrlY}, ${tgt.x} ${ctrlY}, ${tgt.x} ${tgt.y - 2}" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-acc)"/>`);
+    }
+  }
+
+  const svgEl = document.getElementById("lab-svg");
+  svgEl.setAttribute("viewBox", "0 0 420 302");
+  svgEl.innerHTML = svgParts.join("");
+
+  svgEl.querySelectorAll(".lcell").forEach((g) => {
+    g.addEventListener("click", () => {
+      state.selectedCell = { r: Number(g.dataset.r), c: Number(g.dataset.c) };
+      renderAll();
+    });
+  });
+
+  // Update explanation & state table
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+  const errEl = document.getElementById("alert-banner");
+  if (st.errorBanner) {
+    errEl.hidden = false;
+    errEl.textContent = st.errorBanner;
+  } else {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
+
+  const rowsHtml = [
+    ["Tensor & Shape", `${meta.name} — ${meta.shape}`],
+    ["Stride & Offset", `stride=${meta.stride}, storage_offset=${meta.storageOffset}`],
+    ["Con trỏ data_ptr()", `${meta.dataPtr} (Cấp phát mới: +${meta.allocDeltaBytes} B)`],
+    ["Trạng thái Bộ nhớ", `${meta.isContiguous ? "Contiguous (True)" : "Non-Contiguous (False)"} | version=${meta.versionCounter}`],
+    ["Giao dịch Phần cứng", meta.gpuWarpTx],
+  ]
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+  document.getElementById("state-tbody").innerHTML = rowsHtml;
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+  renderStep(st);
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

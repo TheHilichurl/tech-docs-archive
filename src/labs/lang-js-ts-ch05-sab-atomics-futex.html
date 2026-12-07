@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: SharedArrayBuffer & Atomics Futex</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+
+.mode-summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 440 340" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thành phần</th><th>Giá trị</th><th>Ngữ nghĩa đồng bộ</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "SharedArrayBuffer & Atomics: Đồng bộ Main ↔ Worker qua OS Futex",
+  "subtitle": "Theo dõi 16 byte bộ nhớ chia sẻ ngoài Heap Cage và giao thức wait / waitAsync / notify tránh treo Event Loop",
+  "sabAddr": "0x00007F2010004000",
+  "modes": [
+    {
+      "id": "waitasync-safe",
+      "label": "Main dùng waitAsync (Chuẩn an toàn)",
+      "badge": "NON-BLOCKING MAIN • FUTEX WAKE",
+      "summary": "Worker ngủ bằng Atomics.wait (futex OS); Main dùng Atomics.waitAsync nhận Promise để Event Loop không bao giờ bị chặn",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Cấp phát SAB 16B & Worker ngủ trên Atomics.wait",
+          "explanation": "Main tạo SharedArrayBuffer 16 byte (4 × Int32) trong vùng nhớ native chung ngoài 4GB Cage của cả hai Isolate. Worker thấy ctrl[0] == 0 nên gọi Atomics.wait(ctrl, 0, 0) để ngủ chặn trong hàng đợi OS Futex.",
+          "code": "Worker: Atomics.wait(ctrl, 0, 0); // ctrl[0]===0 -> ngủ trên OS futex(+0x00)",
+          "status": "OK_WAIT",
+          "statusLabel": "Worker ngủ Futex • Main rảnh",
+          "mainState": "Chạy sync chuẩn bị dữ liệu",
+          "workerState": "SLEEPING (OS Futex @ +0x00)",
+          "futexWaiters": [
+            "Worker (đợi ctrl[0] != 0)"
+          ],
+          "sab": [
+            {
+              "idx": "ctrl[0]",
+              "off": "+0x00",
+              "role": "state",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": "wait"
+            },
+            {
+              "idx": "ctrl[1]",
+              "off": "+0x04",
+              "role": "input",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[2]",
+              "off": "+0x08",
+              "role": "output",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[3]",
+              "off": "+0x0C",
+              "role": "pad",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            }
+          ],
+          "rows": [
+            {
+              "comp": "Vùng nhớ SAB (16B)",
+              "val": "0x00007F2010004000",
+              "note": "Ngoài 4GB Cage của cả 2 Isolate"
+            },
+            {
+              "comp": "ctrl[0] (+0x00 state)",
+              "val": "0 (IDLE)",
+              "note": "Khớp expected=0 -> Worker đi ngủ"
+            },
+            {
+              "comp": "Luồng Main Thread",
+              "val": "RUNNING",
+              "note": "Event Loop hoạt động bình thường"
+            },
+            {
+              "comp": "Luồng Worker Thread",
+              "val": "BLOCKED (Futex)",
+              "note": "0% CPU khi chờ tín hiệu"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Main ghi input=21, state=1 & gọi Atomics.notify",
+          "explanation": "Main ghi 21 (0x15) vào ctrl[1] rồi dùng Atomics.store(ctrl, 0, 1) đóng vai trò rào cản bộ nhớ (release barrier) trước khi gọi notify. Nhân hệ điều hành đánh thức đúng 1 Worker đang chờ trên địa chỉ +0x00.",
+          "code": "Main: Atomics.store(ctrl,1,21); Atomics.store(ctrl,0,1); Atomics.notify(ctrl,0,1);",
+          "status": "OK_NOTIFY",
+          "statusLabel": "Ghi 21 • notify(1) đánh thức Worker",
+          "mainState": "store(21), store(1), notify(1)",
+          "workerState": "WAKING UP (từ Futex)",
+          "futexWaiters": [
+            "(Đang đánh thức Worker)"
+          ],
+          "sab": [
+            {
+              "idx": "ctrl[0]",
+              "off": "+0x00",
+              "role": "state",
+              "val": 1,
+              "hex": "0x00000001",
+              "bytes": "01 00 00 00",
+              "hl": "write"
+            },
+            {
+              "idx": "ctrl[1]",
+              "off": "+0x04",
+              "role": "input",
+              "val": 21,
+              "hex": "0x00000015",
+              "bytes": "15 00 00 00",
+              "hl": "write"
+            },
+            {
+              "idx": "ctrl[2]",
+              "off": "+0x08",
+              "role": "output",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[3]",
+              "off": "+0x0C",
+              "role": "pad",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            }
+          ],
+          "rows": [
+            {
+              "comp": "ctrl[1] (+0x04 input)",
+              "val": "21 (0x00000015)",
+              "note": "Little-endian bytes: 15 00 00 00"
+            },
+            {
+              "comp": "ctrl[0] (+0x00 state)",
+              "val": "1 (WORK_READY)",
+              "note": "Sequentially consistent store"
+            },
+            {
+              "comp": "Atomics.notify(ctrl,0,1)",
+              "val": "Trả về 1",
+              "note": "Đánh thức 1 thread khỏi Futex"
+            },
+            {
+              "comp": "Thứ tự ghi quan trọng",
+              "val": "input trước, state sau",
+              "note": "Tránh Worker đọc rác trước khi ghi"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Main gọi Atomics.waitAsync → Nhận Promise chờ",
+          "explanation": "Main tuyệt đối không dùng Atomics.wait (sẽ đóng băng Event Loop) mà gọi Atomics.waitAsync(ctrl, 0, 1). Vì ctrl[0] vẫn là 1, hàm trả về ngay { async: true, value: Promise<pending> } và đăng ký Main vào danh sách chờ bất đồng bộ.",
+          "code": "Main: const r = Atomics.waitAsync(ctrl, 0, 1); // { async: true, value: Promise }",
+          "status": "OK_WAIT",
+          "statusLabel": "waitAsync: Promise<pending>",
+          "mainState": "AWAIT Microtask (Loop tự do)",
+          "workerState": "RUNNING (đọc ctrl[1]=21)",
+          "futexWaiters": [
+            "Main waitAsync Promise (ctrl[0] == 1)"
+          ],
+          "sab": [
+            {
+              "idx": "ctrl[0]",
+              "off": "+0x00",
+              "role": "state",
+              "val": 1,
+              "hex": "0x00000001",
+              "bytes": "01 00 00 00",
+              "hl": "wait"
+            },
+            {
+              "idx": "ctrl[1]",
+              "off": "+0x04",
+              "role": "input",
+              "val": 21,
+              "hex": "0x00000015",
+              "bytes": "15 00 00 00",
+              "hl": "read"
+            },
+            {
+              "idx": "ctrl[2]",
+              "off": "+0x08",
+              "role": "output",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[3]",
+              "off": "+0x0C",
+              "role": "pad",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            }
+          ],
+          "rows": [
+            {
+              "comp": "Kết quả waitAsync()",
+              "val": "{ async: true, value: Promise }",
+              "note": "Không khóa luồng UI / I/O"
+            },
+            {
+              "comp": "ctrl[0] (+0x00 state)",
+              "val": "1 (WORK_READY)",
+              "note": "Khớp expected=1 nên tạo async waiter"
+            },
+            {
+              "comp": "Main Event Loop",
+              "val": "FREE (I/O & Timer chạy)",
+              "note": "Khác hẳn Atomics.wait() chặn cứng"
+            },
+            {
+              "comp": "Worker Thread",
+              "val": "RUNNING",
+              "note": "Bắt đầu tính input * 2"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Worker ghi output=42, state=2 & gọi notify",
+          "explanation": "Worker nạp nguyên tử ctrl[1] = 21, nhân đôi thành 42 (0x2A) ghi vào ctrl[2] tại +0x08 rồi đổi ctrl[0] = 2. Cuộc gọi Atomics.notify(ctrl, 0, 1) giải quyết Promise đang chờ của Main thành \"ok\".",
+          "code": "Worker: store(ctrl,2,42); store(ctrl,0,2); Atomics.notify(ctrl,0,1);",
+          "status": "OK_NOTIFY",
+          "statusLabel": "Worker xong • output = 42",
+          "mainState": "Promise chuyển Fulfilled(\"ok\")",
+          "workerState": "DONE (nhắn notify cho Main)",
+          "futexWaiters": [
+            "(Đã wake Main waiter -> \"ok\")"
+          ],
+          "sab": [
+            {
+              "idx": "ctrl[0]",
+              "off": "+0x00",
+              "role": "state",
+              "val": 2,
+              "hex": "0x00000002",
+              "bytes": "02 00 00 00",
+              "hl": "write"
+            },
+            {
+              "idx": "ctrl[1]",
+              "off": "+0x04",
+              "role": "input",
+              "val": 21,
+              "hex": "0x00000015",
+              "bytes": "15 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[2]",
+              "off": "+0x08",
+              "role": "output",
+              "val": 42,
+              "hex": "0x0000002A",
+              "bytes": "2A 00 00 00",
+              "hl": "write"
+            },
+            {
+              "idx": "ctrl[3]",
+              "off": "+0x0C",
+              "role": "pad",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            }
+          ],
+          "rows": [
+            {
+              "comp": "ctrl[2] (+0x08 output)",
+              "val": "42 (0x0000002A)",
+              "note": "Little-endian bytes: 2A 00 00 00"
+            },
+            {
+              "comp": "ctrl[0] (+0x00 state)",
+              "val": "2 (DONE)",
+              "note": "Báo hiệu kết quả đã sẵn sàng"
+            },
+            {
+              "comp": "Atomics.notify(ctrl,0,1)",
+              "val": "Đánh thức waitAsync",
+              "note": "Đẩy Microtask giải quyết Promise"
+            },
+            {
+              "comp": "Giá trị Promise",
+              "val": "\"ok\"",
+              "note": "Lên lịch chạy phần sau await"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Main tiếp tục sau await & Đọc Atomics.load = 42",
+          "explanation": "Microtask sau await chạy khi Event Loop rút cạn hàng đợi, nhận status === \"ok\". Main gọi Atomics.load(ctrl, 2) đảm bảo đọc đúng giá trị 42 mới nhất qua rào cản bộ nhớ.",
+          "code": "Main: const out = Atomics.load(ctrl, 2); // status === \"ok\" -> out = 42",
+          "status": "OK_DONE",
+          "statusLabel": "Hoàn tất • Zero-copy = 42",
+          "mainState": "RESUMED (đọc output = 42)",
+          "workerState": "IDLE / terminate()",
+          "futexWaiters": [
+            "(Rỗng)"
+          ],
+          "sab": [
+            {
+              "idx": "ctrl[0]",
+              "off": "+0x00",
+              "role": "state",
+              "val": 2,
+              "hex": "0x00000002",
+              "bytes": "02 00 00 00",
+              "hl": "read"
+            },
+            {
+              "idx": "ctrl[1]",
+              "off": "+0x04",
+              "role": "input",
+              "val": 21,
+              "hex": "0x00000015",
+              "bytes": "15 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[2]",
+              "off": "+0x08",
+              "role": "output",
+              "val": 42,
+              "hex": "0x0000002A",
+              "bytes": "2A 00 00 00",
+              "hl": "read"
+            },
+            {
+              "idx": "ctrl[3]",
+              "off": "+0x0C",
+              "role": "pad",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            }
+          ],
+          "rows": [
+            {
+              "comp": "status nhận được",
+              "val": "\"ok\"",
+              "note": "Được đánh thức bởi Worker notify"
+            },
+            {
+              "comp": "Atomics.load(ctrl, 2)",
+              "val": "42 (0x0000002A)",
+              "note": "Đọc trực tiếp RAM chia sẻ, 0 clone"
+            },
+            {
+              "comp": "Chi phí sao chép",
+              "val": "0 byte copy",
+              "note": "Không qua Structured Clone"
+            },
+            {
+              "comp": "Khả năng đáp ứng UI/I/O",
+              "val": "100% không bị chặn",
+              "note": "Nhờ dùng waitAsync trên Main"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "race-not-equal",
+      "label": "Fast-path \"not-equal\" & Bẫy Atomics.wait trên Main",
+      "badge": "RACE CONDITION & BẪY DEADLOCK",
+      "summary": "Khi Worker hoàn thành trước lúc Main gọi waitAsync, ctrl[0] đã đổi sang 2 nên waitAsync trả đồng bộ \"not-equal\"",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Main gửi việc & Bận chạy tác vụ đồng bộ 2ms",
+          "explanation": "Main ghi input = 21, đặt ctrl[0] = 1 và đánh thức Worker thành công. Ngay sau đó Main thực thi một hàm đồng bộ nặng trên Call Stack trước khi kịp xuống dòng Atomics.waitAsync.",
+          "code": "Main: store(ctrl,1,21); store(ctrl,0,1); notify(); heavySyncWork();",
+          "status": "WARN_RACE",
+          "statusLabel": "Main bận trước khi chờ",
+          "mainState": "BUSY (trên Call Stack)",
+          "workerState": "RUNNING (bắt đầu tính)",
+          "futexWaiters": [
+            "(Chưa có waiter nào)"
+          ],
+          "sab": [
+            {
+              "idx": "ctrl[0]",
+              "off": "+0x00",
+              "role": "state",
+              "val": 1,
+              "hex": "0x00000001",
+              "bytes": "01 00 00 00",
+              "hl": "write"
+            },
+            {
+              "idx": "ctrl[1]",
+              "off": "+0x04",
+              "role": "input",
+              "val": 21,
+              "hex": "0x00000015",
+              "bytes": "15 00 00 00",
+              "hl": "write"
+            },
+            {
+              "idx": "ctrl[2]",
+              "off": "+0x08",
+              "role": "output",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[3]",
+              "off": "+0x0C",
+              "role": "pad",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            }
+          ],
+          "rows": [
+            {
+              "comp": "ctrl[0] (+0x00 state)",
+              "val": "1 (WORK_READY)",
+              "note": "Worker đã nhận lệnh"
+            },
+            {
+              "comp": "ctrl[1] (+0x04 input)",
+              "val": "21 (0x00000015)",
+              "note": "Input hợp lệ"
+            },
+            {
+              "comp": "Luồng Main",
+              "val": "Chưa tới waitAsync",
+              "note": "Khoảng hở thời gian race xảy ra"
+            },
+            {
+              "comp": "Luồng Worker",
+              "val": "Đang chạy song song",
+              "note": "Trên lõi CPU khác"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Worker hoàn thành SỚM trước khi Main gọi chờ",
+          "explanation": "Trên lõi CPU khác, Worker tính xong 42, ghi ctrl[2] = 42, đổi ctrl[0] = 2 và gọi notify(ctrl, 0, 1). Vì lúc này chưa có ai chờ trên +0x00 nên tín hiệu notify biến mất vào khoảng không (missed wakeup nếu không kiểm tra!).",
+          "code": "Worker: store(ctrl,2,42); store(ctrl,0,2); Atomics.notify(ctrl,0,1); // trả về 0!",
+          "status": "WARN_RACE",
+          "statusLabel": "Worker xong trước • notify=0",
+          "mainState": "BUSY (sắp gọi waitAsync)",
+          "workerState": "DONE (notify trả 0 waiter)",
+          "futexWaiters": [
+            "(Rỗng -> notify bị trôi)"
+          ],
+          "sab": [
+            {
+              "idx": "ctrl[0]",
+              "off": "+0x00",
+              "role": "state",
+              "val": 2,
+              "hex": "0x00000002",
+              "bytes": "02 00 00 00",
+              "hl": "write"
+            },
+            {
+              "idx": "ctrl[1]",
+              "off": "+0x04",
+              "role": "input",
+              "val": 21,
+              "hex": "0x00000015",
+              "bytes": "15 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[2]",
+              "off": "+0x08",
+              "role": "output",
+              "val": 42,
+              "hex": "0x0000002A",
+              "bytes": "2A 00 00 00",
+              "hl": "write"
+            },
+            {
+              "idx": "ctrl[3]",
+              "off": "+0x0C",
+              "role": "pad",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            }
+          ],
+          "rows": [
+            {
+              "comp": "ctrl[0] (+0x00 state)",
+              "val": "2 (DONE)",
+              "note": "Đã đổi từ 1 -> 2 trước Main"
+            },
+            {
+              "comp": "ctrl[2] (+0x08 output)",
+              "val": "42 (0x0000002A)",
+              "note": "Kết quả đã nằm sẵn trong RAM"
+            },
+            {
+              "comp": "Atomics.notify trả về",
+              "val": "0 waiter",
+              "note": "Chưa có ai ngủ lúc notify bắn ra"
+            },
+            {
+              "comp": "Nguy cơ nếu dùng Event",
+              "val": "Mất tín hiệu (Lost wakeup)",
+              "note": "Futex khắc phục bằng expected check"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Bẫy sai: Dùng Atomics.wait() trên Main Thread",
+          "explanation": "Nếu lập trình viên gọi Atomics.wait() trên Main (lỗi thiết kế phổ biến), trình duyệt ném TypeError ngay lập tức vì [[CanBlock]] = false. Trên Node.js, lệnh này chặn cứng cả tiến trình nếu giá trị vô tình khớp expected.",
+          "code": "// NGUY HIỂM trên Main:\nAtomics.wait(ctrl, 0, 1); // Browser: TypeError | Node: Block Event Loop!",
+          "status": "ERR_TRAP",
+          "statusLabel": "CẤM: Atomics.wait trên Main",
+          "mainState": "ERROR / EVENT LOOP FROZEN",
+          "workerState": "DONE (ctrl[0] = 2)",
+          "futexWaiters": [
+            "(Cấm Main ngủ trên OS Futex!)"
+          ],
+          "sab": [
+            {
+              "idx": "ctrl[0]",
+              "off": "+0x00",
+              "role": "state",
+              "val": 2,
+              "hex": "0x00000002",
+              "bytes": "02 00 00 00",
+              "hl": "err"
+            },
+            {
+              "idx": "ctrl[1]",
+              "off": "+0x04",
+              "role": "input",
+              "val": 21,
+              "hex": "0x00000015",
+              "bytes": "15 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[2]",
+              "off": "+0x08",
+              "role": "output",
+              "val": 42,
+              "hex": "0x0000002A",
+              "bytes": "2A 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[3]",
+              "off": "+0x0C",
+              "role": "pad",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            }
+          ],
+          "rows": [
+            {
+              "comp": "Trên Trình duyệt",
+              "val": "TypeError ngay lập tức",
+              "note": "Main Agent có [[CanBlock]] = false"
+            },
+            {
+              "comp": "Trên Node.js",
+              "val": "Đóng băng Event Loop",
+              "note": "Không chạy timer hay HTTP request nào"
+            },
+            {
+              "comp": "Cách tránh tuyệt đối",
+              "val": "Luôn dùng waitAsync()",
+              "note": "Trên bất kỳ luồng nào có Event Loop"
+            },
+            {
+              "comp": "Khi nào dùng wait()",
+              "val": "Chỉ trong Worker thread",
+              "note": "Nơi được phép chặn OS thread"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Giải pháp đúng: waitAsync() kiểm tra nguyên tử & trả \"not-equal\"",
+          "explanation": "Khi Main gọi Atomics.waitAsync(ctrl, 0, 1), CPU so sánh nguyên tử thấy ctrl[0] hiện là 2 khác expected=1. Hàm không hề tạo Promise mà trả về ĐỒNG BỘ { async: false, value: \"not-equal\" }!",
+          "code": "Main: const r = Atomics.waitAsync(ctrl, 0, 1); // { async: false, value: \"not-equal\" }",
+          "status": "OK_FASTPATH",
+          "statusLabel": "Fast-path • \"not-equal\"",
+          "mainState": "NHẬN ĐỒNG BỘ \"not-equal\"",
+          "workerState": "DONE (ctrl[0] = 2)",
+          "futexWaiters": [
+            "(Không cần ngủ -> thoát ngay!)"
+          ],
+          "sab": [
+            {
+              "idx": "ctrl[0]",
+              "off": "+0x00",
+              "role": "state",
+              "val": 2,
+              "hex": "0x00000002",
+              "bytes": "02 00 00 00",
+              "hl": "read"
+            },
+            {
+              "idx": "ctrl[1]",
+              "off": "+0x04",
+              "role": "input",
+              "val": 21,
+              "hex": "0x00000015",
+              "bytes": "15 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[2]",
+              "off": "+0x08",
+              "role": "output",
+              "val": 42,
+              "hex": "0x0000002A",
+              "bytes": "2A 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[3]",
+              "off": "+0x0C",
+              "role": "pad",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            }
+          ],
+          "rows": [
+            {
+              "comp": "r.async",
+              "val": "false (Boolean)",
+              "note": "Không tạo Promise chờ bất đồng bộ"
+            },
+            {
+              "comp": "r.value",
+              "val": "\"not-equal\"",
+              "note": "Vì ctrl[0]=2 != expected=1"
+            },
+            {
+              "comp": "Cơ chế chống lost-wakeup",
+              "val": "So sánh + sleep nguyên tử",
+              "note": "Không thể ngủ nhầm sau khi xong"
+            },
+            {
+              "comp": "Hiệu năng",
+              "val": "0 context switch",
+              "note": "Không phải chờ vòng lặp sự kiện"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Xử lý cả \"ok\" và \"not-equal\" → Đọc chuẩn 42",
+          "explanation": "Code đúng chuẩn kiểm tra const status = r.async ? await r.value : r.value và chấp nhận cả \"ok\" lẫn \"not-equal\". Main gọi Atomics.load(ctrl, 2) lấy ngay giá trị 42 mà không bao giờ bị treo hay mất gói.",
+          "code": "if (status === \"ok\" || status === \"not-equal\") out = Atomics.load(ctrl, 2); // 42",
+          "status": "OK_DONE",
+          "statusLabel": "An toàn 100% • output = 42",
+          "mainState": "ĐỌC NGAY output = 42",
+          "workerState": "IDLE / terminate()",
+          "futexWaiters": [
+            "(Rỗng)"
+          ],
+          "sab": [
+            {
+              "idx": "ctrl[0]",
+              "off": "+0x00",
+              "role": "state",
+              "val": 2,
+              "hex": "0x00000002",
+              "bytes": "02 00 00 00",
+              "hl": "read"
+            },
+            {
+              "idx": "ctrl[1]",
+              "off": "+0x04",
+              "role": "input",
+              "val": 21,
+              "hex": "0x00000015",
+              "bytes": "15 00 00 00",
+              "hl": ""
+            },
+            {
+              "idx": "ctrl[2]",
+              "off": "+0x08",
+              "role": "output",
+              "val": 42,
+              "hex": "0x0000002A",
+              "bytes": "2A 00 00 00",
+              "hl": "read"
+            },
+            {
+              "idx": "ctrl[3]",
+              "off": "+0x0C",
+              "role": "pad",
+              "val": 0,
+              "hex": "0x00000000",
+              "bytes": "00 00 00 00",
+              "hl": ""
+            }
+          ],
+          "rows": [
+            {
+              "comp": "Nhánh kiểm tra chuẩn",
+              "val": "ok || not-equal",
+              "note": "Bắt buộc hỗ trợ cả 2 trường hợp"
+            },
+            {
+              "comp": "Atomics.load(ctrl, 2)",
+              "val": "42 (0x0000002A)",
+              "note": "Đảm bảo thấy ghi từ Worker"
+            },
+            {
+              "comp": "Sai lầm hay gặp",
+              "val": "Chỉ await khi status==='ok'",
+              "note": "Sẽ bỏ lỡ dữ liệu khi Worker nhanh hơn"
+            },
+            {
+              "comp": "Trạng thái hệ thống",
+              "val": "Không deadlock, không freeze",
+              "note": "Chuẩn sản xuất Node/Deno/Bun/Web"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Cấp phát SAB 16B & Worker ngủ trên Atomics.wait",
+      "explanation": "Main tạo SharedArrayBuffer 16 byte (4 × Int32) trong vùng nhớ native chung ngoài 4GB Cage của cả hai Isolate. Worker thấy ctrl[0] == 0 nên gọi Atomics.wait(ctrl, 0, 0) để ngủ chặn trong hàng đợi OS Futex.",
+      "code": "Worker: Atomics.wait(ctrl, 0, 0); // ctrl[0]===0 -> ngủ trên OS futex(+0x00)",
+      "status": "OK_WAIT",
+      "statusLabel": "Worker ngủ Futex • Main rảnh",
+      "mainState": "Chạy sync chuẩn bị dữ liệu",
+      "workerState": "SLEEPING (OS Futex @ +0x00)",
+      "futexWaiters": [
+        "Worker (đợi ctrl[0] != 0)"
+      ],
+      "sab": [
+        {
+          "idx": "ctrl[0]",
+          "off": "+0x00",
+          "role": "state",
+          "val": 0,
+          "hex": "0x00000000",
+          "bytes": "00 00 00 00",
+          "hl": "wait"
+        },
+        {
+          "idx": "ctrl[1]",
+          "off": "+0x04",
+          "role": "input",
+          "val": 0,
+          "hex": "0x00000000",
+          "bytes": "00 00 00 00",
+          "hl": ""
+        },
+        {
+          "idx": "ctrl[2]",
+          "off": "+0x08",
+          "role": "output",
+          "val": 0,
+          "hex": "0x00000000",
+          "bytes": "00 00 00 00",
+          "hl": ""
+        },
+        {
+          "idx": "ctrl[3]",
+          "off": "+0x0C",
+          "role": "pad",
+          "val": 0,
+          "hex": "0x00000000",
+          "bytes": "00 00 00 00",
+          "hl": ""
+        }
+      ],
+      "rows": [
+        {
+          "comp": "Vùng nhớ SAB (16B)",
+          "val": "0x00007F2010004000",
+          "note": "Ngoài 4GB Cage của cả 2 Isolate"
+        },
+        {
+          "comp": "ctrl[0] (+0x00 state)",
+          "val": "0 (IDLE)",
+          "note": "Khớp expected=0 -> Worker đi ngủ"
+        },
+        {
+          "comp": "Luồng Main Thread",
+          "val": "RUNNING",
+          "note": "Event Loop hoạt động bình thường"
+        },
+        {
+          "comp": "Luồng Worker Thread",
+          "val": "BLOCKED (Futex)",
+          "note": "0% CPU khi chờ tín hiệu"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "2. Main ghi input=21, state=1 & gọi Atomics.notify",
+      "explanation": "Main ghi 21 (0x15) vào ctrl[1] rồi dùng Atomics.store(ctrl, 0, 1) đóng vai trò rào cản bộ nhớ (release barrier) trước khi gọi notify. Nhân hệ điều hành đánh thức đúng 1 Worker đang chờ trên địa chỉ +0x00.",
+      "code": "Main: Atomics.store(ctrl,1,21); Atomics.store(ctrl,0,1); Atomics.notify(ctrl,0,1);",
+      "status": "OK_NOTIFY",
+      "statusLabel": "Ghi 21 • notify(1) đánh thức Worker",
+      "mainState": "store(21), store(1), notify(1)",
+      "workerState": "WAKING UP (từ Futex)",
+      "futexWaiters": [
+        "(Đang đánh thức Worker)"
+      ],
+      "sab": [
+        {
+          "idx": "ctrl[0]",
+          "off": "+0x00",
+          "role": "state",
+          "val": 1,
+          "hex": "0x00000001",
+          "bytes": "01 00 00 00",
+          "hl": "write"
+        },
+        {
+          "idx": "ctrl[1]",
+          "off": "+0x04",
+          "role": "input",
+          "val": 21,
+          "hex": "0x00000015",
+          "bytes": "15 00 00 00",
+          "hl": "write"
+        },
+        {
+          "idx": "ctrl[2]",
+          "off": "+0x08",
+          "role": "output",
+          "val": 0,
+          "hex": "0x00000000",
+          "bytes": "00 00 00 00",
+          "hl": ""
+        },
+        {
+          "idx": "ctrl[3]",
+          "off": "+0x0C",
+          "role": "pad",
+          "val": 0,
+          "hex": "0x00000000",
+          "bytes": "00 00 00 00",
+          "hl": ""
+        }
+      ],
+      "rows": [
+        {
+          "comp": "ctrl[1] (+0x04 input)",
+          "val": "21 (0x00000015)",
+          "note": "Little-endian bytes: 15 00 00 00"
+        },
+        {
+          "comp": "ctrl[0] (+0x00 state)",
+          "val": "1 (WORK_READY)",
+          "note": "Sequentially consistent store"
+        },
+        {
+          "comp": "Atomics.notify(ctrl,0,1)",
+          "val": "Trả về 1",
+          "note": "Đánh thức 1 thread khỏi Futex"
+        },
+        {
+          "comp": "Thứ tự ghi quan trọng",
+          "val": "input trước, state sau",
+          "note": "Tránh Worker đọc rác trước khi ghi"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "3. Main gọi Atomics.waitAsync → Nhận Promise chờ",
+      "explanation": "Main tuyệt đối không dùng Atomics.wait (sẽ đóng băng Event Loop) mà gọi Atomics.waitAsync(ctrl, 0, 1). Vì ctrl[0] vẫn là 1, hàm trả về ngay { async: true, value: Promise<pending> } và đăng ký Main vào danh sách chờ bất đồng bộ.",
+      "code": "Main: const r = Atomics.waitAsync(ctrl, 0, 1); // { async: true, value: Promise }",
+      "status": "OK_WAIT",
+      "statusLabel": "waitAsync: Promise<pending>",
+      "mainState": "AWAIT Microtask (Loop tự do)",
+      "workerState": "RUNNING (đọc ctrl[1]=21)",
+      "futexWaiters": [
+        "Main waitAsync Promise (ctrl[0] == 1)"
+      ],
+      "sab": [
+        {
+          "idx": "ctrl[0]",
+          "off": "+0x00",
+          "role": "state",
+          "val": 1,
+          "hex": "0x00000001",
+          "bytes": "01 00 00 00",
+          "hl": "wait"
+        },
+        {
+          "idx": "ctrl[1]",
+          "off": "+0x04",
+          "role": "input",
+          "val": 21,
+          "hex": "0x00000015",
+          "bytes": "15 00 00 00",
+          "hl": "read"
+        },
+        {
+          "idx": "ctrl[2]",
+          "off": "+0x08",
+          "role": "output",
+          "val": 0,
+          "hex": "0x00000000",
+          "bytes": "00 00 00 00",
+          "hl": ""
+        },
+        {
+          "idx": "ctrl[3]",
+          "off": "+0x0C",
+          "role": "pad",
+          "val": 0,
+          "hex": "0x00000000",
+          "bytes": "00 00 00 00",
+          "hl": ""
+        }
+      ],
+      "rows": [
+        {
+          "comp": "Kết quả waitAsync()",
+          "val": "{ async: true, value: Promise }",
+          "note": "Không khóa luồng UI / I/O"
+        },
+        {
+          "comp": "ctrl[0] (+0x00 state)",
+          "val": "1 (WORK_READY)",
+          "note": "Khớp expected=1 nên tạo async waiter"
+        },
+        {
+          "comp": "Main Event Loop",
+          "val": "FREE (I/O & Timer chạy)",
+          "note": "Khác hẳn Atomics.wait() chặn cứng"
+        },
+        {
+          "comp": "Worker Thread",
+          "val": "RUNNING",
+          "note": "Bắt đầu tính input * 2"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "4. Worker ghi output=42, state=2 & gọi notify",
+      "explanation": "Worker nạp nguyên tử ctrl[1] = 21, nhân đôi thành 42 (0x2A) ghi vào ctrl[2] tại +0x08 rồi đổi ctrl[0] = 2. Cuộc gọi Atomics.notify(ctrl, 0, 1) giải quyết Promise đang chờ của Main thành \"ok\".",
+      "code": "Worker: store(ctrl,2,42); store(ctrl,0,2); Atomics.notify(ctrl,0,1);",
+      "status": "OK_NOTIFY",
+      "statusLabel": "Worker xong • output = 42",
+      "mainState": "Promise chuyển Fulfilled(\"ok\")",
+      "workerState": "DONE (nhắn notify cho Main)",
+      "futexWaiters": [
+        "(Đã wake Main waiter -> \"ok\")"
+      ],
+      "sab": [
+        {
+          "idx": "ctrl[0]",
+          "off": "+0x00",
+          "role": "state",
+          "val": 2,
+          "hex": "0x00000002",
+          "bytes": "02 00 00 00",
+          "hl": "write"
+        },
+        {
+          "idx": "ctrl[1]",
+          "off": "+0x04",
+          "role": "input",
+          "val": 21,
+          "hex": "0x00000015",
+          "bytes": "15 00 00 00",
+          "hl": ""
+        },
+        {
+          "idx": "ctrl[2]",
+          "off": "+0x08",
+          "role": "output",
+          "val": 42,
+          "hex": "0x0000002A",
+          "bytes": "2A 00 00 00",
+          "hl": "write"
+        },
+        {
+          "idx": "ctrl[3]",
+          "off": "+0x0C",
+          "role": "pad",
+          "val": 0,
+          "hex": "0x00000000",
+          "bytes": "00 00 00 00",
+          "hl": ""
+        }
+      ],
+      "rows": [
+        {
+          "comp": "ctrl[2] (+0x08 output)",
+          "val": "42 (0x0000002A)",
+          "note": "Little-endian bytes: 2A 00 00 00"
+        },
+        {
+          "comp": "ctrl[0] (+0x00 state)",
+          "val": "2 (DONE)",
+          "note": "Báo hiệu kết quả đã sẵn sàng"
+        },
+        {
+          "comp": "Atomics.notify(ctrl,0,1)",
+          "val": "Đánh thức waitAsync",
+          "note": "Đẩy Microtask giải quyết Promise"
+        },
+        {
+          "comp": "Giá trị Promise",
+          "val": "\"ok\"",
+          "note": "Lên lịch chạy phần sau await"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "5. Main tiếp tục sau await & Đọc Atomics.load = 42",
+      "explanation": "Microtask sau await chạy khi Event Loop rút cạn hàng đợi, nhận status === \"ok\". Main gọi Atomics.load(ctrl, 2) đảm bảo đọc đúng giá trị 42 mới nhất qua rào cản bộ nhớ.",
+      "code": "Main: const out = Atomics.load(ctrl, 2); // status === \"ok\" -> out = 42",
+      "status": "OK_DONE",
+      "statusLabel": "Hoàn tất • Zero-copy = 42",
+      "mainState": "RESUMED (đọc output = 42)",
+      "workerState": "IDLE / terminate()",
+      "futexWaiters": [
+        "(Rỗng)"
+      ],
+      "sab": [
+        {
+          "idx": "ctrl[0]",
+          "off": "+0x00",
+          "role": "state",
+          "val": 2,
+          "hex": "0x00000002",
+          "bytes": "02 00 00 00",
+          "hl": "read"
+        },
+        {
+          "idx": "ctrl[1]",
+          "off": "+0x04",
+          "role": "input",
+          "val": 21,
+          "hex": "0x00000015",
+          "bytes": "15 00 00 00",
+          "hl": ""
+        },
+        {
+          "idx": "ctrl[2]",
+          "off": "+0x08",
+          "role": "output",
+          "val": 42,
+          "hex": "0x0000002A",
+          "bytes": "2A 00 00 00",
+          "hl": "read"
+        },
+        {
+          "idx": "ctrl[3]",
+          "off": "+0x0C",
+          "role": "pad",
+          "val": 0,
+          "hex": "0x00000000",
+          "bytes": "00 00 00 00",
+          "hl": ""
+        }
+      ],
+      "rows": [
+        {
+          "comp": "status nhận được",
+          "val": "\"ok\"",
+          "note": "Được đánh thức bởi Worker notify"
+        },
+        {
+          "comp": "Atomics.load(ctrl, 2)",
+          "val": "42 (0x0000002A)",
+          "note": "Đọc trực tiếp RAM chia sẻ, 0 clone"
+        },
+        {
+          "comp": "Chi phí sao chép",
+          "val": "0 byte copy",
+          "note": "Không qua Structured Clone"
+        },
+        {
+          "comp": "Khả năng đáp ứng UI/I/O",
+          "val": "100% không bị chặn",
+          "note": "Nhờ dùng waitAsync trên Main"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function renderLabSpecific(mode, st) {
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.id === "waitasync-safe" ? "ok" : "warn");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = st.statusLabel;
+  const stCls = st.status === "ERR_TRAP" ? "err" : (st.status === "WARN_RACE" ? "warn" : "ok");
+  stBadge.className = "badge " + stCls;
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  const isErr = st.status === "ERR_TRAP";
+  const isRace = st.status === "WARN_RACE";
+  const mainCol = isErr ? "var(--err)" : (isRace ? "var(--warn)" : "var(--ok)");
+  const mainBg  = isErr ? "var(--err-bg)" : (isRace ? "var(--warn-bg)" : "var(--ok-bg)");
+
+  const workerSleeping = st.workerState.includes("SLEEPING");
+  const workerCol = workerSleeping ? "var(--info)" : "var(--ok)";
+  const workerBg  = workerSleeping ? "var(--info-bg)" : "var(--ok-bg)";
+
+  let out = "";
+  // Top row: Main Isolate + Worker Isolate
+  out += `<rect x="10" y="10" width="204" height="92" rx="9" fill="var(--surface)" stroke="${mainCol}" stroke-width="1.5"/>`;
+  out += `<text x="20" y="30" font-size="10.5" font-weight="700" fill="var(--text)">MAIN THREAD ISOLATE</text>`;
+  out += `<text x="20" y="46" font-size="9.5" fill="var(--muted)">V8 Heap Cage 4GB + Event Loop</text>`;
+  out += `<rect x="18" y="58" width="188" height="34" rx="6" fill="${mainBg}" stroke="${mainCol}"/>`;
+  out += `<text x="112" y="79" font-size="9" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${mainCol}">${escHtml(st.mainState)}</text>`;
+
+  out += `<rect x="226" y="10" width="204" height="92" rx="9" fill="var(--surface)" stroke="${workerCol}" stroke-width="1.5"/>`;
+  out += `<text x="236" y="30" font-size="10.5" font-weight="700" fill="var(--text)">WORKER THREAD ISOLATE</text>`;
+  out += `<text x="236" y="46" font-size="9.5" fill="var(--muted)">V8 Heap Cage riêng (worker_threads)</text>`;
+  out += `<rect x="234" y="58" width="188" height="34" rx="6" fill="${workerBg}" stroke="${workerCol}"/>`;
+  out += `<text x="328" y="79" font-size="9" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${workerCol}">${escHtml(st.workerState)}</text>`;
+
+  // Arrows linking both Isolates to SharedArrayBuffer
+  out += `<line x1="112" y1="102" x2="112" y2="128" stroke="${mainCol}" stroke-width="2"/>`;
+  out += `<polygon points="107,124 112,132 117,124" fill="${mainCol}"/>`;
+  out += `<line x1="328" y1="102" x2="328" y2="128" stroke="${workerCol}" stroke-width="2"/>`;
+  out += `<polygon points="323,124 328,132 333,124" fill="${workerCol}"/>`;
+
+  // Middle tier: SharedArrayBuffer (16 bytes)
+  out += `<rect x="10" y="132" width="420" height="114" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="20" y="152" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--accent)">SharedArrayBuffer(16B ngoài Cage) @ ${escHtml(LAB_DATA.sabAddr)}</text>`;
+
+  const hlMap = {
+    write: { fill: "var(--accent-soft)", stroke: "var(--accent)", txt: "var(--accent)" },
+    read:  { fill: "var(--ok-bg)",       stroke: "var(--ok)",     txt: "var(--ok)" },
+    wait:  { fill: "var(--info-bg)",     stroke: "var(--info)",   txt: "var(--info)" },
+    err:   { fill: "var(--err-bg)",      stroke: "var(--err)",    txt: "var(--err)" },
+    "":    { fill: "var(--surface-alt)", stroke: "var(--border)", txt: "var(--text)" }
+  };
+
+  st.sab.forEach((w, idx) => {
+    const x = 18 + idx * 102;
+    const s = hlMap[w.hl] || hlMap[""];
+    out += `<rect x="${x}" y="162" width="96" height="74" rx="7" fill="${s.fill}" stroke="${s.stroke}" stroke-width="${w.hl ? 1.8 : 1.1}"/>`;
+    out += `<text x="${x + 48}" y="177" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">${escHtml(w.idx)} ${escHtml(w.off)}</text>`;
+    out += `<text x="${x + 48}" y="191" font-size="9" text-anchor="middle" fill="var(--muted)">${escHtml(w.role)}</text>`;
+    out += `<text x="${x + 48}" y="213" font-size="16" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="${s.txt}">${escHtml(String(w.val))}</text>`;
+    out += `<text x="${x + 48}" y="229" font-size="8.5" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">${escHtml(w.bytes)}</text>`;
+  });
+
+  // Bottom tier: OS Futex Queue
+  const futexBorder = isErr ? "var(--err)" : "var(--info)";
+  const futexBg = isErr ? "var(--err-bg)" : "var(--info-bg)";
+  out += `<rect x="10" y="256" width="420" height="74" rx="9" fill="var(--surface)" stroke="${futexBorder}" stroke-width="1.3"/>`;
+  out += `<text x="20" y="276" font-size="10.5" font-weight="700" fill="${futexBorder}">HÀNG ĐỢI OS FUTEX &amp; TÍN HIỆU ATOMICS (+0x00)</text>`;
+  out += `<rect x="20" y="286" width="400" height="34" rx="6" fill="${futexBg}" stroke="${futexBorder}"/>`;
+  out += `<text x="220" y="307" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${futexBorder}">${escHtml(st.futexWaiters[0] || "(Rỗng)")}</text>`;
+
+  document.getElementById("diagram").innerHTML = out;
+  document.getElementById("stateRows").innerHTML = st.rows.map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.comp)}</strong></td><td class="mono">${escHtml(r.val)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || !payload.tokens) return;
+  const tokens = payload.tokens;
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderShell() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const st = steps[state.stepIdx];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepExplain").textContent = st.explanation;
+  document.getElementById("stepCode").textContent = st.code || "";
+
+  renderLabSpecific(mode, st, steps);
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  const steps = currentSteps();
+  if (state.stepIdx < steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < currentSteps().length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

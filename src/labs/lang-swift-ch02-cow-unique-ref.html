@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Copy-on-Write (CoW) &amp; Bẫy isKnownUniquelyReferenced</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--bg); color: var(--text);
+  font-family: var(--font-sans); line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%; max-width: 780px;
+  margin: 0 auto; padding: 12px;
+}
+.lab-header {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+}
+.lab-title {
+  margin: 0 0 4px 0; font-size: 16px; font-weight: 700;
+  color: var(--text); line-height: 1.3;
+}
+.lab-subtitle { margin: 0; font-size: 13px; color: var(--muted); }
+.mode-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.mode-btn {
+  flex: 1 1 150px; min-height: 42px; padding: 8px 10px;
+  border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text);
+  font-family: var(--font-sans); font-size: 12.5px; font-weight: 600;
+  cursor: pointer; text-align: center;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent); border-color: var(--accent); color: #FAF6EF;
+}
+.stage-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 10px; margin-bottom: 10px;
+}
+.stage-meta {
+  display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 6px; margin-bottom: 8px;
+}
+.badge {
+  display: inline-block; padding: 3px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border);
+}
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.mode-summary { font-size: 12.5px; color: var(--muted); margin: 0 0 8px 0; }
+.svg-frame {
+  width: 100%; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 9px;
+  padding: 4px; overflow: hidden;
+}
+.svg-frame svg {
+  display: block; width: 100%; max-width: 100%; height: auto;
+  font-family: var(--font-sans);
+}
+.controls {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 8px; margin-bottom: 10px;
+}
+.ctrl-btn {
+  min-height: 42px; padding: 8px 12px;
+  border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text);
+  font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent); border-color: var(--accent); color: #FAF6EF;
+}
+.ctrl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.step-counter {
+  flex: 1 1 80px; text-align: center;
+  font-size: 13px; font-weight: 700; color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.explain-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-left: 4px solid var(--accent); border-radius: 10px;
+  padding: 10px 12px; margin-bottom: 10px;
+}
+.explain-title { margin: 0 0 4px 0; font-size: 14px; font-weight: 700; color: var(--text); }
+.explain-text { margin: 0 0 8px 0; font-size: 13px; color: var(--text); }
+.code-pill {
+  display: block; width: 100%; background: var(--code-bg); color: var(--code-text);
+  font-family: var(--font-mono); font-size: 11.5px;
+  padding: 7px 10px; border-radius: 7px; overflow-x: auto; white-space: nowrap;
+}
+.table-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden;
+}
+.table-wrap { width: 100%; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td {
+  padding: 8px 10px; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: top;
+}
+th {
+  background: var(--surface-alt); color: var(--muted);
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+}
+tr:last-child td { border-bottom: none; }
+.mono {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; word-break: break-word;
+}
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 500 370" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thành phần</th><th>Giá trị</th><th>Ý nghĩa CoW & ARC</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Copy-on-Write (CoW) & Bẫy isKnownUniquelyReferenced",
+  "subtitle": "Theo dõi con trỏ Stack 8B, bộ đếm strongRC trên Heap Storage và lỗi biến tạm khiến struct clone O(N) mỗi lần ghi",
+  "modes": [
+    {
+      "id": "cow-proper",
+      "label": "CoW Chuẩn (&storage)",
+      "badge": "1 LẦN CLONE • IN-PLACE SAU ĐÓ",
+      "tone": "ok",
+      "summary": "Truyền thẳng &storage vào isKnownUniquelyReferenced: gán var b = a không copy mảng; ghi lần 1 tách bản sao, ghi lần 2 sửa tại chỗ."
+    },
+    {
+      "id": "cow-temp-bug",
+      "label": "Bẫy Biến Tạm (let tmp = storage)",
+      "badge": "CLONE MỌI LẦN GHI • O(N²)",
+      "tone": "err",
+      "summary": "Gán var tmp = storage trước khi kiểm tra làm strongRC nhảy 1->2, khiến isKnownUniquelyReferenced(&tmp) luôn false (giống NSObject)!"
+    },
+    {
+      "id": "fast-path-eq",
+      "label": "Fast-Path === (10KB Buffer)",
+      "badge": "SO SÁNH CON TRỎ O(1) • 1 CMP",
+      "tone": "info",
+      "summary": "So sánh a == c trên buffer 10,000B: kiểm tra lhs.storage === rhs.storage trả true chỉ bằng 1 lệnh CMP (0 lần duyệt byte)."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Khởi tạo struct ByteBuffer trên Stack & Storage trên Heap",
+      "explanation": "ByteBuffer là một struct chỉ nặng đúng 8 byte trên Stack (chứa duy nhất con trỏ storage). Toàn bộ mảng byte thực tế nằm bên trong lớp nội bộ private final class Storage trên Heap với strongRC = 1.",
+      "byMode": {
+        "cow-proper": {
+          "explanation": "var a = ByteBuffer([0x41, 0x42]) đặt con trỏ 8B (0x60000110) lên Stack và cấp phát Storage#1 (48B) trên Heap với strongRC = 1. Do dùng pure Swift final class, bit0=1 sẵn sàng cho isKnownUniquelyReferenced.",
+          "isUniqueBadge": "isUnique: true (RC=1)",
+          "statusBadge": "Heap: 1 Storage (48B)",
+          "statusTone": "ok",
+          "codeLine": "var a = ByteBuffer([0x41, 0x42]) // Stack 8B -> Storage#1 (RC=1)",
+          "clones": 0,
+          "heapBytes": 48,
+          "checkResult": "Unique (RC == 1)",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "8B ptr -> Storage#1",
+              "target": "s1",
+              "tone": "ok"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (Pure Swift)",
+              "addr": "0x60000110",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41, 0x42]",
+              "size": "48 B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "Kích thước a (Stack)",
+              "v": "8 B (chỉ 1 con trỏ)",
+              "note": "Không chép cả mảng lên Stack"
+            },
+            {
+              "k": "Storage#1 @ 0x60000110",
+              "v": "strongRC = 1 (48 B)",
+              "note": "Pure Swift final class"
+            },
+            {
+              "k": "Dữ liệu trong Storage#1",
+              "v": "[0x41, 0x42] (2B)",
+              "note": "Chỉ có duy nhất a đang sở hữu"
+            },
+            {
+              "k": "Số lần clone dữ liệu",
+              "v": "0 lần",
+              "note": "Khởi tạo ban đầu"
+            }
+          ]
+        },
+        "cow-temp-bug": {
+          "explanation": "var a = ByteBuffer([0x41, 0x42]) khởi tạo giống hệt: Stack a giữ con trỏ 0x60000110 trỏ tới Storage#1 trên Heap với strongRC = 1. Ở thời điểm này a là chủ sở hữu duy nhất, đáng lẽ không bao giờ cần clone khi ghi.",
+          "isUniqueBadge": "RC thực = 1",
+          "statusBadge": "Heap: 1 Storage (48B)",
+          "statusTone": "ok",
+          "codeLine": "var a = ByteBuffer([0x41, 0x42]) // Chỉ có 1 chủ sở hữu duy nhất!",
+          "clones": 0,
+          "heapBytes": 48,
+          "checkResult": "Chưa gọi ghi",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "8B ptr -> Storage#1",
+              "target": "s1",
+              "tone": "ok"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (Pure Swift)",
+              "addr": "0x60000110",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41, 0x42]",
+              "size": "48 B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "Biến đang tồn tại",
+              "v": "Chỉ duy nhất a",
+              "note": "Không hề gán sang biến thứ hai nào"
+            },
+            {
+              "k": "Storage#1 @ 0x60000110",
+              "v": "strongRC = 1 (48 B)",
+              "note": "Sở hữu độc quyền hoàn toàn"
+            },
+            {
+              "k": "Dữ liệu",
+              "v": "[0x41, 0x42]",
+              "note": "Kỳ vọng: append sẽ sửa tại chỗ"
+            },
+            {
+              "k": "Số lần clone",
+              "v": "0 lần",
+              "note": "Sẵn sàng cho phép ghi"
+            }
+          ]
+        },
+        "fast-path-eq": {
+          "explanation": "var a = ByteBuffer(10_000 bytes) cấp phát Storage#1 tại 0x60000110 chứa 10,000 byte (tổng 10,032B trên Heap) với strongRC = 1. Trên Stack, biến a vẫn chỉ tốn đúng 8 byte cho con trỏ storage.",
+          "isUniqueBadge": "O(1) Share Ready",
+          "statusBadge": "Heap: 10,032 B (10KB)",
+          "statusTone": "ok",
+          "codeLine": "var a = ByteBuffer(repeating: 0x41, count: 10_000) // 10,032B @ 0x60000110",
+          "clones": 0,
+          "heapBytes": 10032,
+          "checkResult": "10,000 B trên Heap",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "8B ptr -> 10,000B buf",
+              "target": "s1",
+              "tone": "ok"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (10,000 B)",
+              "addr": "0x60000110",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41 x 10,000]",
+              "size": "10,032 B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "Kích thước a (Stack)",
+              "v": "8 B",
+              "note": "Bất chấp mảng chứa 10,000 byte"
+            },
+            {
+              "k": "Storage#1 @ 0x60000110",
+              "v": "10,032 B (strongRC=1)",
+              "note": "32B metadata/array + 10,000B payload"
+            },
+            {
+              "k": "Chi phí truyền vào hàm",
+              "v": "1 swift_retain (8B)",
+              "note": "Không copy 10,000 byte"
+            },
+            {
+              "k": "Số lần clone",
+              "v": "0 lần",
+              "note": "Khởi tạo"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "2. Gán giá trị / Tạo bản sao tham chiếu (O(1) Share vs Bẫy Tmp)",
+      "explanation": "Gán struct trong Swift không hề sao chép vùng đệm Heap mà chỉ chép con trỏ 8B và tăng strongRC. Tuy nhiên, nếu tạo thêm một biến cục bộ trung gian trước khi gọi isKnownUniquelyReferenced, chính biến tạm đó sẽ đẩy strongRC lên 2!",
+      "byMode": {
+        "cow-proper": {
+          "explanation": "Lệnh var b = a chỉ sao chép 8B con trỏ 0x60000110 sang biến b trên Stack và tăng nguyên tử strongRC: 1 → 2. Cả a và b cùng dùng chung Storage#1 mà không tốn 1 byte sao chép dữ liệu nào.",
+          "isUniqueBadge": "isUnique: false (RC=2)",
+          "statusBadge": "Chia sẻ 0B copy • RC=2",
+          "statusTone": "info",
+          "codeLine": "var b = a // Chỉ chép 8B con trỏ + swift_retain => strongRC: 1 -> 2",
+          "clones": 0,
+          "heapBytes": 48,
+          "checkResult": "Chia sẻ chung (RC=2)",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "8B ptr -> Storage#1",
+              "target": "s1",
+              "tone": "ok"
+            },
+            {
+              "name": "b.storage",
+              "addr": "0x7FFE0108",
+              "val": "0x60000110",
+              "sub": "8B ptr -> Storage#1",
+              "target": "s1",
+              "tone": "info"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (Shared!)",
+              "addr": "0x60000110",
+              "rc": 2,
+              "rcHex": "0x0000000200000003",
+              "bytes": "[0x41, 0x42]",
+              "size": "48 B",
+              "tone": "info"
+            }
+          ],
+          "table": [
+            {
+              "k": "b.storage (Stack)",
+              "v": "0x60000110",
+              "note": "Trùng khít địa chỉ với a.storage"
+            },
+            {
+              "k": "Storage#1 strongRC",
+              "v": "1 -> 2 (nguyên tử)",
+              "note": "Tăng RC bằng swift_retain, 0B sao chép"
+            },
+            {
+              "k": "Bộ nhớ Heap mới",
+              "v": "0 B",
+              "note": "Tiết kiệm tối đa khi chỉ đọc"
+            },
+            {
+              "k": "Ngữ nghĩa giá trị",
+              "v": "An toàn (trì hoãn copy)",
+              "note": "Chỉ tách nếu có lệnh ghi làm thay đổi"
+            }
+          ]
+        },
+        "cow-temp-bug": {
+          "explanation": "Lập trình viên gọi a.append(0x43) nhưng bên trong hàm lại viết var tmp = storage trước khi kiểm tra. Biến tmp trên Stack lập tức giữ thêm một tham chiếu mạnh tới 0x60000110, đẩy strongRC từ 1 lên 2 ngay trước khi gọi hàm kiểm tra!",
+          "isUniqueBadge": "BẪY: tmp bump RC->2!",
+          "statusBadge": "Lỗi: RC nhảy 1 -> 2!",
+          "statusTone": "err",
+          "codeLine": "var tmp = storage // BUG! tmp giữ thêm ref => strongRC: 1 -> 2!",
+          "clones": 0,
+          "heapBytes": 48,
+          "checkResult": "RC bị đẩy lên 2!",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "Chủ sở hữu gốc",
+              "target": "s1",
+              "tone": "ok"
+            },
+            {
+              "name": "tmp (local!)",
+              "addr": "0x7FFE00E8",
+              "val": "0x60000110",
+              "sub": "Biến tạm giữ thêm RC!",
+              "target": "s1",
+              "tone": "err"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (2 refs!)",
+              "addr": "0x60000110",
+              "rc": 2,
+              "rcHex": "0x0000000200000003",
+              "bytes": "[0x41, 0x42]",
+              "size": "48 B",
+              "tone": "err"
+            }
+          ],
+          "table": [
+            {
+              "k": "a.storage",
+              "v": "0x60000110",
+              "note": "Đáng lẽ là tham chiếu duy nhất"
+            },
+            {
+              "k": "Biến tạm tmp",
+              "v": "0x60000110",
+              "note": "Tạo thêm 1 strong ref trên Stack frame"
+            },
+            {
+              "k": "Storage#1 strongRC",
+              "v": "1 -> 2 (SAI LẦM!)",
+              "note": "Hàm retain ngay khi gán let/var tmp = storage"
+            },
+            {
+              "k": "Hệ quả sắp xảy ra",
+              "v": "isUnique trả FALSE",
+              "note": "Dù không hề có biến ByteBuffer thứ hai!"
+            }
+          ]
+        },
+        "fast-path-eq": {
+          "explanation": "var c = a chỉ chép 8B con trỏ 0x60000110 sang c trên Stack và tăng strongRC lên 2. Toàn bộ 10,000 byte trên Heap không bị đụng tới (tiết kiệm 10,000 byte copy).",
+          "isUniqueBadge": "Shared 10KB (RC=2)",
+          "statusBadge": "0B Copy • strongRC=2",
+          "statusTone": "info",
+          "codeLine": "var c = a // Chép 8B ptr => 0B copy, strongRC: 1 -> 2",
+          "clones": 0,
+          "heapBytes": 10032,
+          "checkResult": "a.storage === c.storage",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "8B ptr -> 10KB buf",
+              "target": "s1",
+              "tone": "ok"
+            },
+            {
+              "name": "c.storage",
+              "addr": "0x7FFE0108",
+              "val": "0x60000110",
+              "sub": "8B ptr -> 10KB buf",
+              "target": "s1",
+              "tone": "info"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (10,000 B)",
+              "addr": "0x60000110",
+              "rc": 2,
+              "rcHex": "0x0000000200000003",
+              "bytes": "[0x41 x 10,000]",
+              "size": "10,032 B",
+              "tone": "info"
+            }
+          ],
+          "table": [
+            {
+              "k": "a.storage & c.storage",
+              "v": "0x60000110 (Trùng nhau)",
+              "note": "Cùng trỏ vào 1 Storage bất biến"
+            },
+            {
+              "k": "Storage#1 strongRC",
+              "v": "1 -> 2",
+              "note": "1 lệnh swift_retain duy nhất"
+            },
+            {
+              "k": "Bytes đã sao chép",
+              "v": "0 B",
+              "note": "So với C++ std::vector eager copy tốn 10,000B"
+            },
+            {
+              "k": "Tổng Heap",
+              "v": "10,032 B",
+              "note": "Không phình bộ nhớ"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "3. Kiểm tra isKnownUniquelyReferenced & Phân nhánh",
+      "explanation": "Lệnh ghi đầu tiên chạm tới isKnownUniquelyReferenced(&ref): nếu strongRC == 1 mới được sửa tại chỗ, còn nếu strongRC > 1 (hoặc là lớp kế thừa NSObject) bắt buộc phải clone sang khối nhớ mới.",
+      "byMode": {
+        "cow-proper": {
+          "explanation": "b.append(0x43) gọi isKnownUniquelyReferenced(&storage): đọc Storage#1 thấy strongRC == 2 (false) nên gọi storage.clone() cấp phát Storage#2 tại 0x60000220 (strongRC=1) và chép [0x41, 0x42, 0x43]. Đồng thời b trỏ sang 0x60000220 và hạ Storage#1.strongRC xuống 1, giữ nguyên dữ liệu của a.",
+          "isUniqueBadge": "false -> CLONE #2",
+          "statusBadge": "Tách CoW -> Storage#2",
+          "statusTone": "warn",
+          "codeLine": "b.append(0x43) // RC=2 -> false -> clone() @ 0x60000220, #1 RC: 2->1",
+          "clones": 1,
+          "heapBytes": 96,
+          "checkResult": "false (RC=2) -> Cloned",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "Giữ nguyên [0x41, 0x42]",
+              "target": "s1",
+              "tone": "ok"
+            },
+            {
+              "name": "b.storage",
+              "addr": "0x7FFE0108",
+              "val": "0x60000220",
+              "sub": "Trỏ sang Storage#2 mới",
+              "target": "s2",
+              "tone": "warn"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (Chỉ còn a)",
+              "addr": "0x60000110",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41, 0x42]",
+              "size": "48 B",
+              "tone": "ok"
+            },
+            {
+              "id": "s2",
+              "label": "Storage#2 (Bản tách b)",
+              "addr": "0x60000220",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41,0x42,0x43]",
+              "size": "48 B",
+              "tone": "warn"
+            }
+          ],
+          "table": [
+            {
+              "k": "isKnownUniquelyReferenced",
+              "v": "false (strongRC == 2)",
+              "note": "Ngăn ghi đè làm hỏng dữ liệu của a"
+            },
+            {
+              "k": "Storage#1 @ 0x60000110",
+              "v": "strongRC: 2 -> 1",
+              "note": "a vẫn giữ [0x41, 0x42] an toàn"
+            },
+            {
+              "k": "Storage#2 @ 0x60000220",
+              "v": "strongRC = 1 (+48B)",
+              "note": "Chứa [0x41, 0x42, 0x43] riêng của b"
+            },
+            {
+              "k": "Số lần clone",
+              "v": "1 lần (Đúng chuẩn)",
+              "note": "Đảm bảo 100% value semantics"
+            }
+          ]
+        },
+        "cow-temp-bug": {
+          "explanation": "isKnownUniquelyReferenced(&tmp) kiểm tra thấy strongRC == 2 → trả về FALSE dù chẳng có biến ByteBuffer nào khác! Hàm buộc phải gọi clone() lãng phí ra Storage#2 (0x60000220) tốn 48B mới, rồi ngay sau đó hủy tmp và hủy luôn Storage#1.",
+          "isUniqueBadge": "FALSE -> CLONE VÔ ÍCH!",
+          "statusBadge": "Clone thừa #1 -> 0x60000220",
+          "statusTone": "err",
+          "codeLine": "if !isKnownUniquelyReferenced(&tmp) // FALSE (RC=2)! Clone vô ích sang #2!",
+          "clones": 1,
+          "heapBytes": 48,
+          "checkResult": "FALSE (Bẫy tmp!)",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000220",
+              "sub": "Chuyển sang Storage#2",
+              "target": "s2",
+              "tone": "err"
+            },
+            {
+              "name": "tmp (hủy)",
+              "addr": "0x7FFE00E8",
+              "val": "out of scope",
+              "sub": "Thả Storage#1 -> Freed!",
+              "target": "none",
+              "tone": "meta"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (Hủy vô ích)",
+              "addr": "0x60000110",
+              "rc": 0,
+              "rcHex": "FREED (Lãng phí)",
+              "bytes": "Đã free sau khi copy",
+              "size": "0 B",
+              "tone": "meta"
+            },
+            {
+              "id": "s2",
+              "label": "Storage#2 (Clone thừa!)",
+              "addr": "0x60000220",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41,0x42,0x43]",
+              "size": "48 B",
+              "tone": "err"
+            }
+          ],
+          "table": [
+            {
+              "k": "isKnownUniquelyReferenced(&tmp)",
+              "v": "FALSE (vì strongRC=2)",
+              "note": "Chính biến tmp đã làm hỏng phép kiểm tra"
+            },
+            {
+              "k": "Storage#1 @ 0x60000110",
+              "v": "Copy xong rồi bị free!",
+              "note": "Phân bổ + hủy vô nghĩa"
+            },
+            {
+              "k": "Storage#2 @ 0x60000220",
+              "v": "strongRC = 1 (+48B)",
+              "note": "Đáng lẽ phải sửa tại chỗ ở 0x60000110"
+            },
+            {
+              "k": "Số lần clone thừa",
+              "v": "1 lần (lẽ ra là 0)",
+              "note": "Bắt đầu suy giảm về O(N²)"
+            }
+          ]
+        },
+        "fast-path-eq": {
+          "explanation": "Gọi a == c để kiểm tra bằng nhau: dòng đầu tiên if lhs.storage === rhs.storage so sánh 2 con trỏ 0x60000110 == 0x60000110 bằng 1 lệnh CPU CMP duy nhất! Trả về true ngay lập tức trong O(1) mà không đọc 1 byte nào trong 10,000B.",
+          "isUniqueBadge": "=== TRUE (Fast-Path)",
+          "statusBadge": "1 lệnh CMP • 0B đọc!",
+          "statusTone": "ok",
+          "codeLine": "if lhs.storage === rhs.storage { return true } // 1 CMP => O(1)!",
+          "clones": 0,
+          "heapBytes": 10032,
+          "checkResult": "=== TRUE (O(1))",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "So sánh === 0x60000110",
+              "target": "s1",
+              "tone": "ok"
+            },
+            {
+              "name": "c.storage",
+              "addr": "0x7FFE0108",
+              "val": "0x60000110",
+              "sub": "Khớp địa chỉ -> true!",
+              "target": "s1",
+              "tone": "ok"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (10,000 B)",
+              "addr": "0x60000110",
+              "rc": 2,
+              "rcHex": "0x0000000200000003",
+              "bytes": "[0x41 x 10k] (0 đọc)",
+              "size": "10,032 B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "Phép toán === (Identity)",
+              "v": "0x60000110 == 0x60000110",
+              "note": "Chỉ tốn 1 chỉ thị CMP trên thanh ghi 64-bit"
+            },
+            {
+              "k": "Số byte mảng phải đọc",
+              "v": "0 / 10,000 B",
+              "note": "Bỏ qua hoàn toàn vòng lặp so sánh byte"
+            },
+            {
+              "k": "Độ phức tạp",
+              "v": "O(1) (~0.3 ns)",
+              "note": "Nhanh hơn O(N) hàng nghìn lần trên buffer lớn"
+            },
+            {
+              "k": "Tính đúng đắn",
+              "v": "Đảm bảo 100%",
+              "note": "Cùng Storage bất biến => chắc chắn bằng nhau"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "4. Lần ghi thứ hai: Sửa tại chỗ O(1) vs Clone tiếp O(N)",
+      "explanation": "Lần gọi append thứ hai phơi bày sự chênh lệch hiệu năng giữa cài đặt đúng và cài đặt dính bẫy biến tạm (hoặc NSObject). Một bên sửa trực tiếp tại chỗ với 0B cấp phát, bên kia tiếp tục nhân bản toàn bộ mảng.",
+      "byMode": {
+        "cow-proper": {
+          "explanation": "b.append(0x44) truyền thẳng &storage (không qua biến tạm) nên isKnownUniquelyReferenced(&storage) đọc Storage#2 thấy strongRC == 1 → trả TRUE! 0x44 được ghi thẳng tại chỗ vào 0x60000220 ([0x41..0x44]) với 0 byte cấp phát mới.",
+          "isUniqueBadge": "TRUE -> SỬA TẠI CHỖ!",
+          "statusBadge": "In-Place @ 0x60000220 (0B mới)",
+          "statusTone": "ok",
+          "codeLine": "b.append(0x44) // &storage => RC==1 => TRUE! Ghi tại chỗ (0 clone mới)",
+          "clones": 1,
+          "heapBytes": 96,
+          "checkResult": "TRUE -> In-Place O(1)",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "Vẫn [0x41, 0x42]",
+              "target": "s1",
+              "tone": "ok"
+            },
+            {
+              "name": "b.storage",
+              "addr": "0x7FFE0108",
+              "val": "0x60000220",
+              "sub": "Sửa tại chỗ -> 0B mới",
+              "target": "s2",
+              "tone": "ok"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (Của a)",
+              "addr": "0x60000110",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41, 0x42]",
+              "size": "48 B",
+              "tone": "ok"
+            },
+            {
+              "id": "s2",
+              "label": "Storage#2 (Sửa In-Place)",
+              "addr": "0x60000220",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41,0x42,0x43,0x44]",
+              "size": "48 B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "isKnownUniquelyReferenced(&storage)",
+              "v": "TRUE (strongRC == 1)",
+              "note": "Truyền inout &storage trực tiếp không tăng RC"
+            },
+            {
+              "k": "Địa chỉ Storage#2",
+              "v": "0x60000220 (Giữ nguyên)",
+              "note": "Không gọi clone(), sửa ngay trong buffer cũ"
+            },
+            {
+              "k": "Tổng số lần clone",
+              "v": "Vẫn là 1 lần",
+              "note": "10,000 lần append sau đều tốn O(1) khấu hao"
+            },
+            {
+              "k": "Dữ liệu a vs b",
+              "v": "a=[0x41,0x42], b=[..0x44]",
+              "note": "Value semantics hoàn hảo"
+            }
+          ]
+        },
+        "cow-temp-bug": {
+          "explanation": "Gọi a.append(0x44) lần 2 lại vấp var tmp = storage → strongRC của Storage#2 nhảy 1 → 2 → isKnownUniquelyReferenced(&tmp) lại trả FALSE! Runtime tiếp tục clone sang Storage#3 (0x60000330); 1,000 lần append biến thành 1,000 lần malloc + copy (độ phức tạp O(N²)).",
+          "isUniqueBadge": "LẠI FALSE -> CLONE #3!",
+          "statusBadge": "Clone lặp lại! O(N²)!",
+          "statusTone": "err",
+          "codeLine": "a.append(0x44) // var tmp=storage => RC:1->2 => FALSE => Clone sang #3!",
+          "clones": 2,
+          "heapBytes": 48,
+          "checkResult": "FALSE lặp lại -> O(N²)",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000330",
+              "sub": "Mất 0x60000220, trỏ #3!",
+              "target": "s2",
+              "tone": "err"
+            },
+            {
+              "name": "tmp (lại bump)",
+              "addr": "0x7FFE00E8",
+              "val": "RC: 1 -> 2",
+              "sub": "Phá hỏng unique check!",
+              "target": "none",
+              "tone": "err"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#2 (Lại bị hủy!)",
+              "addr": "0x60000220",
+              "rc": 0,
+              "rcHex": "FREED (Clone vô ích)",
+              "bytes": "Đã copy rồi free",
+              "size": "0 B",
+              "tone": "meta"
+            },
+            {
+              "id": "s2",
+              "label": "Storage#3 (Clone thừa!)",
+              "addr": "0x60000330",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41,0x42,0x43,0x44]",
+              "size": "48 B",
+              "tone": "err"
+            }
+          ],
+          "table": [
+            {
+              "k": "Số lần clone tích lũy",
+              "v": "2 lần / 2 phép ghi!",
+              "note": "Mỗi lần ghi 1 byte phải sao chép toàn bộ mảng"
+            },
+            {
+              "k": "Độ phức tạp N lần append",
+              "v": "O(N²) thời gian + malloc",
+              "note": "10k lần append => chép ~50 triệu byte vô ích"
+            },
+            {
+              "k": "Nguyên nhân 1",
+              "v": "var tmp = storage",
+              "note": "Không bao giờ gán biến tạm trước check unique"
+            },
+            {
+              "k": "Nguyên nhân 2 (Khối 10)",
+              "v": "Storage : NSObject",
+              "note": "Lớp Obj-C cũng luôn trả FALSE ở mọi phép ghi!"
+            }
+          ]
+        },
+        "fast-path-eq": {
+          "explanation": "Lệnh c.append(0x43) kiểm tra &storage thấy strongRC == 2 (false) nên thực hiện tách CoW 10,000B sang Storage#2 tại 0x60000220 (tổng 10,033B) và giảm Storage#1.strongRC xuống 1. Đây mới là thời điểm duy nhất 10KB được sao chép.",
+          "isUniqueBadge": "Tách CoW 10KB (RC: 2->1)",
+          "statusBadge": "Tách sang 0x60000220",
+          "statusTone": "warn",
+          "codeLine": "c.append(0x43) // RC=2 => tách 10,000B sang Storage#2 @ 0x60000220",
+          "clones": 1,
+          "heapBytes": 20065,
+          "checkResult": "Đã tách thành 2 địa chỉ",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "10,000 B (nguyên bản)",
+              "target": "s1",
+              "tone": "ok"
+            },
+            {
+              "name": "c.storage",
+              "addr": "0x7FFE0108",
+              "val": "0x60000220",
+              "sub": "10,001 B (đã tách)",
+              "target": "s2",
+              "tone": "warn"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (10,000 B)",
+              "addr": "0x60000110",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41 x 10,000]",
+              "size": "10,032 B",
+              "tone": "ok"
+            },
+            {
+              "id": "s2",
+              "label": "Storage#2 (10,001 B)",
+              "addr": "0x60000220",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41..0x41, 0x43]",
+              "size": "10,033 B",
+              "tone": "warn"
+            }
+          ],
+          "table": [
+            {
+              "k": "Tách CoW xảy ra lúc nào",
+              "v": "Đúng lúc c.append(0x43)",
+              "note": "Không tách sớm khi chỉ đọc"
+            },
+            {
+              "k": "Storage#1 vs Storage#2",
+              "v": "0x60000110 != 0x60000220",
+              "note": "Hai con trỏ giờ đã khác nhau"
+            },
+            {
+              "k": "strongRC từng khối",
+              "v": "#1: 1 | #2: 1",
+              "note": "Cả a và c đều có thể ghi O(1) từ bước này"
+            },
+            {
+              "k": "Tổng Heap hiện tại",
+              "v": "20,065 B",
+              "note": "10,032 B + 10,033 B"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "5. Tổng kết Quy tắc Vàng & Bẫy NSObject",
+      "explanation": "Để CoW tự xây dựng đạt hiệu năng chuẩn Array/Dictionary của Swift stdlib, phải truyền trực tiếp &storage (không qua biến tạm hay getter trả về) và bắt buộc dùng pure Swift class thay vì kế thừa NSObject.",
+      "byMode": {
+        "cow-proper": {
+          "explanation": "Tổng kết CoW chuẩn: a và b tách biệt hoàn toàn với chỉ 1 lần clone duy nhất; phép so sánh a == b kiểm tra nhanh === (khác địa chỉ) rồi mới so nội dung (false). Mọi lần sửa tiếp theo trên b hoặc a đều chạy tại chỗ trong O(1).",
+          "isUniqueBadge": "Hoàn tất CoW Chuẩn",
+          "statusBadge": "1 Clone • Value Semantics OK",
+          "statusTone": "ok",
+          "codeLine": "// Chuẩn Swift: final class Storage + isKnownUniquelyReferenced(&storage)",
+          "clones": 1,
+          "heapBytes": 96,
+          "checkResult": "a != b (1 clone tổng)",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "Độc quyền #1 (RC=1)",
+              "target": "s1",
+              "tone": "ok"
+            },
+            {
+              "name": "b.storage",
+              "addr": "0x7FFE0108",
+              "val": "0x60000220",
+              "sub": "Độc quyền #2 (RC=1)",
+              "target": "s2",
+              "tone": "ok"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (a)",
+              "addr": "0x60000110",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41, 0x42]",
+              "size": "48 B",
+              "tone": "ok"
+            },
+            {
+              "id": "s2",
+              "label": "Storage#2 (b)",
+              "addr": "0x60000220",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "[0x41,0x42,0x43,0x44]",
+              "size": "48 B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "Quy tắc 1 (Truyền &)",
+              "v": "&storage trực tiếp",
+              "note": "Không gán biến tạm hoặc đọc qua computed property"
+            },
+            {
+              "k": "Quy tắc 2 (Pure Swift)",
+              "v": "private final class Storage",
+              "note": "Không kế thừa NSObject (NSObject luôn trả false!)"
+            },
+            {
+              "k": "Quy tắc 3 (Fast-path)",
+              "v": "lhs.storage === rhs.storage",
+              "note": "So sánh == đạt O(1) khi hai bản sao chưa tách"
+            },
+            {
+              "k": "Chi phí Heap tổng",
+              "v": "96 B (chỉ 1 lần clone)",
+              "note": "Chuẩn mực giống Array / Data / Dictionary"
+            }
+          ]
+        },
+        "cow-temp-bug": {
+          "explanation": "Hai bẫy phổ biến nhất làm CoW âm thầm gãy thành O(N²): (1) gán biến tạm trước khi gọi isKnownUniquelyReferenced, và (2) cho lớp Storage kế thừa NSObject (Obj-C runtime giữ autorelease/weak ngoài tầm Swift khiến hàm luôn trả false). Chương trình vẫn đúng nhưng chậm đi hàng nghìn lần.",
+          "isUniqueBadge": "Bẫy: Tmp / NSObject!",
+          "statusBadge": "Cần sửa: Bỏ tmp & NSObject",
+          "statusTone": "err",
+          "codeLine": "// CẤM: let s = storage; isKnownUniquelyReferenced(&s) HOẶC class S: NSObject",
+          "clones": 2,
+          "heapBytes": 48,
+          "checkResult": "Luôn FALSE -> Phải sửa!",
+          "stackVars": [
+            {
+              "name": "Lỗi #1: Tmp",
+              "addr": "Stack local",
+              "val": "RC += 1",
+              "sub": "Làm strongRC >= 2",
+              "target": "none",
+              "tone": "err"
+            },
+            {
+              "name": "Lỗi #2: Obj-C",
+              "addr": "NSObject isa",
+              "val": "Always FALSE",
+              "sub": "Autorelease/weak Obj-C",
+              "target": "s2",
+              "tone": "err"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s2",
+              "label": "Storage#3 (Clone lặp)",
+              "addr": "0x60000330",
+              "rc": 1,
+              "rcHex": "Pure Swift hay NSObj?",
+              "bytes": "[0x41,0x42,0x43,0x44]",
+              "size": "48 B",
+              "tone": "err"
+            }
+          ],
+          "table": [
+            {
+              "k": "Dấu hiệu nhận biết",
+              "v": "Không crash, nhưng CPU 100%",
+              "note": "CoW vẫn giữ đúng giá trị nhưng mất tốc độ"
+            },
+            {
+              "k": "Bẫy 1: var tmp = storage",
+              "v": "RC luôn >= 2 khi kiểm tra",
+              "note": "Phải viết thẳng isKnownUniquelyReferenced(&storage)"
+            },
+            {
+              "k": "Bẫy 2: Storage : NSObject",
+              "v": "Hàm luôn trả về FALSE",
+              "note": "Do Objective-C autorelease pool / weak bên ngoài"
+            },
+            {
+              "k": "Cách kiểm chứng bằng test",
+              "v": "Đếm số lần gọi clone()",
+              "note": "Tạo biến duy nhất, append 2 lần => cloneCount phải == 0"
+            }
+          ]
+        },
+        "fast-path-eq": {
+          "explanation": "Sau khi c đã tách sang Storage#2, gọi lại a == c sẽ thấy lhs.storage === rhs.storage là false (0x60000110 != 0x60000220). Khi đó hàm mới chuyển sang nhánh chậm so sánh từng phần tử (kiểm tra count 10,000 != 10,001 → trả false nhanh trước khi duyệt mảng).",
+          "isUniqueBadge": "=== FALSE -> Nhánh chậm",
+          "statusBadge": "Fallback: So count -> memcmp",
+          "statusTone": "info",
+          "codeLine": "a == c // 0x60000110 !== 0x60000220 => kiểm tra bytes (10000 != 10001 -> false)",
+          "clones": 1,
+          "heapBytes": 20065,
+          "checkResult": "=== false -> O(N) check",
+          "stackVars": [
+            {
+              "name": "a.storage",
+              "addr": "0x7FFE0100",
+              "val": "0x60000110",
+              "sub": "10,000 bytes",
+              "target": "s1",
+              "tone": "ok"
+            },
+            {
+              "name": "c.storage",
+              "addr": "0x7FFE0108",
+              "val": "0x60000220",
+              "sub": "10,001 bytes",
+              "target": "s2",
+              "tone": "warn"
+            }
+          ],
+          "heaps": [
+            {
+              "id": "s1",
+              "label": "Storage#1 (10,000 B)",
+              "addr": "0x60000110",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "count = 10,000",
+              "size": "10,032 B",
+              "tone": "ok"
+            },
+            {
+              "id": "s2",
+              "label": "Storage#2 (10,001 B)",
+              "addr": "0x60000220",
+              "rc": 1,
+              "rcHex": "0x0000000000000003",
+              "bytes": "count = 10,001",
+              "size": "10,033 B",
+              "tone": "warn"
+            }
+          ],
+          "table": [
+            {
+              "k": "Nhánh 1: lhs === rhs",
+              "v": "false (khác địa chỉ)",
+              "note": "0x60000110 != 0x60000220"
+            },
+            {
+              "k": "Nhánh 2: lhs.bytes == rhs.bytes",
+              "v": "count 10000 != 10001 => false",
+              "note": "Nếu cùng độ dài mới chạy memcmp O(N)"
+            },
+            {
+              "k": "Lợi ích trong UI / Cache",
+              "v": "Diffing cấu trúc lớn O(1)",
+              "note": "SwiftUI / state store chỉ cần 1 CMP nếu không đổi"
+            },
+            {
+              "k": "Tổng kết CoW",
+              "v": "Đọc nhanh O(1), Ghi tách lười",
+              "note": "Nền tảng hiệu năng của Swift Value Types"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function renderDiagram(mode, stepObj, m) {
+  const svg = document.getElementById("diagram");
+  const out = [];
+
+  out.push(`<rect x="8" y="8" width="484" height="34" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="29" font-size="11" font-weight="700" fill="var(--text)">STACK (ByteBuffer 8B)</text>`);
+  out.push(`<text x="214" y="29" font-size="11" font-weight="700" fill="var(--text)">HEAP (Storage + Byte Buffer)</text>`);
+  out.push(`<text x="484" y="29" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--accent)">${escHtml(clipText(m.isUniqueBadge, 24))}</text>`);
+
+  out.push(`<rect x="8" y="50" width="184" height="312" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  const stackSources = [];
+  let sy = 58;
+  (m.stackVars || []).forEach((sv) => {
+    const tc = toneColors(sv.tone);
+    const sh = 64;
+    stackSources.push({ target: sv.target, x: 185, y: sy + sh / 2, color: tc.stroke });
+    out.push(`<rect x="14" y="${sy}" width="172" height="${sh}" rx="7" fill="${tc.fill}" stroke="${tc.stroke}" stroke-width="1.3"/>`);
+    out.push(`<text x="20" y="${sy + 16}" font-size="10" font-weight="700" fill="var(--text)">${escHtml(clipText(sv.name, 14))}</text>`);
+    out.push(`<text x="180" y="${sy + 16}" font-size="8.5" font-family="var(--font-mono)" text-anchor="end" fill="var(--muted)">${escHtml(sv.addr)}</text>`);
+    out.push(`<text x="20" y="${sy + 36}" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${tc.text}">${escHtml(clipText(sv.val, 20))}</text>`);
+    out.push(`<text x="20" y="${sy + 53}" font-size="9" fill="var(--muted)">${escHtml(clipText(sv.sub, 27))}</text>`);
+    sy += sh + 10;
+  });
+
+  out.push(`<rect x="14" y="220" width="172" height="134" rx="8" fill="var(--surface-alt)" stroke="var(--border)"/>`);
+  out.push(`<text x="22" y="240" font-size="9.5" font-weight="700" fill="var(--text)">CHỈ SỐ THỰC THI</text>`);
+  const cloneColor = m.clones > 1 ? "var(--err)" : (m.clones === 1 ? "var(--warn)" : "var(--ok)");
+  out.push(`<text x="22" y="264" font-size="9.5" fill="var(--muted)">Số lần clone Heap:</text>`);
+  out.push(`<text x="180" y="264" font-size="11" font-weight="800" font-family="var(--font-mono)" text-anchor="end" fill="${cloneColor}">${m.clones}</text>`);
+  out.push(`<text x="22" y="290" font-size="9.5" fill="var(--muted)">Heap cấp phát:</text>`);
+  out.push(`<text x="180" y="290" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--text)">${m.heapBytes} B</text>`);
+  out.push(`<rect x="20" y="306" width="160" height="38" rx="6" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="100" y="329" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--accent)">${escHtml(clipText(m.checkResult, 24))}</text>`);
+
+  out.push(`<rect x="208" y="50" width="284" height="312" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  const heapTargets = {};
+  let hy = 60;
+  (m.heaps || []).forEach((hp) => {
+    const tc = toneColors(hp.tone);
+    const hh = 138;
+    const isFreed = hp.rc === 0;
+    heapTargets[hp.id] = { x: 216, y: hy + 24, color: tc.stroke };
+    out.push(`<rect x="216" y="${hy}" width="268" height="${hh}" rx="8" fill="${isFreed ? 'var(--bg)' : tc.fill}" stroke="${tc.stroke}" stroke-width="1.4" ${isFreed ? 'stroke-dasharray="5,4"' : ''}/>`);
+    out.push(`<text x="224" y="${hy + 18}" font-size="10" font-weight="700" fill="var(--text)">${escHtml(clipText(hp.label, 24))} @ ${escHtml(hp.addr)}</text>`);
+    out.push(`<text x="478" y="${hy + 18}" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${tc.text}">${escHtml(hp.size)}</text>`);
+
+    const subRows = [
+      ["+0x00", "isa*", "Storage.Type"],
+      ["+0x08", `strongRC = ${hp.rc}`, hp.rcHex],
+      ["+0x10", "bytes[]", hp.bytes]
+    ];
+    let ry = hy + 27;
+    subRows.forEach(([off, lbl, val]) => {
+      out.push(`<rect x="222" y="${ry}" width="256" height="31" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+      out.push(`<text x="228" y="${ry + 19}" font-size="8.5" font-weight="700" font-family="var(--font-mono)" fill="var(--muted)">${escHtml(off)}</text>`);
+      out.push(`<text x="264" y="${ry + 19}" font-size="9" font-weight="700" fill="var(--text)">${escHtml(clipText(lbl, 16))}</text>`);
+      out.push(`<text x="472" y="${ry + 19}" font-size="9" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${tc.text}">${escHtml(clipText(val, 22))}</text>`);
+      ry += 35;
+    });
+    hy += hh + 14;
+  });
+
+  stackSources.forEach((s) => {
+    const tgt = heapTargets[s.target];
+    if (!tgt) return;
+    out.push(`<path d="M ${s.x} ${s.y} C 200 ${s.y}, 201 ${tgt.y}, ${tgt.x - 2} ${tgt.y}" fill="none" stroke="${s.color}" stroke-width="2.1"/>`);
+    out.push(`<polygon points="${tgt.x - 6},${tgt.y - 4} ${tgt.x},${tgt.y} ${tgt.x - 6},${tgt.y + 4}" fill="${s.color}"/>`);
+  });
+
+  svg.innerHTML = out.join("");
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "--surface-alt", "bgElevated", "bgCard", "surfaceAlt");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  switch (tone) {
+    case "ok": return { fill: "var(--ok-bg)", stroke: "var(--ok)", text: "var(--ok)" };
+    case "warn": return { fill: "var(--warn-bg)", stroke: "var(--warn)", text: "var(--warn)" };
+    case "err": return { fill: "var(--err-bg)", stroke: "var(--err)", text: "var(--err)" };
+    case "info": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "accent": return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+    case "meta": return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--muted)" };
+    default: return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+  }
+}
+
+function clipText(s, maxLen) {
+  const str = String(s || "");
+  return str.length > maxLen ? str.slice(0, maxLen - 1) + "…" : str;
+}
+
+const state = { modeIdx: 0, stepIdx: 0 };
+
+function renderShell() {
+  const mode = LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+  const steps = LAB_DATA.steps;
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const stepObj = steps[state.stepIdx];
+  const mData = stepObj.byMode[mode.id];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.tone || "info");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = mData.statusBadge;
+  stBadge.className = "badge " + (mData.statusTone || "info");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = stepObj.title;
+  document.getElementById("stepExplain").textContent = mData.explanation || stepObj.explanation;
+  document.getElementById("stepCode").textContent = mData.codeLine || "";
+
+  renderDiagram(mode, stepObj, mData);
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = (mData.table || []).map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.k)}</strong></td><td class="mono">${escHtml(r.v)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

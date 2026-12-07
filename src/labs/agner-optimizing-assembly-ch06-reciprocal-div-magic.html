@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Phép chia Nhân Nghịch đảo</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+
+.mode-summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.asm-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 480 340" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="asm-pill" id="stepAsm"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thông số / Thanh ghi</th><th>Giá trị chính xác</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Phép chia Nhân Nghịch đảo thay cho DIV/IDIV",
+  "subtitle": "Biến phép chia chậm 20–40 chu kỳ thành MUL 64-bit (EDX:EAX) + dịch bit và SIMD PMULHUW",
+  "modes": [
+    {
+      "id": "u32-div5-29",
+      "label": "uint32: 29 / 5 (M=0xCCCCCCCD)",
+      "badge": "SCALAR • 4 CHU KỲ vs 30 CHU KỲ",
+      "kind": "scalar",
+      "x": 29,
+      "d": 5,
+      "b": 2,
+      "totalShift": 34,
+      "M": 3435973837,
+      "MHex": "0xCCCCCCCD",
+      "prodHex": "0x0000001733333339",
+      "edxHex": "0x00000017",
+      "eaxHex": "0x33333339",
+      "quot": 5,
+      "quotHex": "0x00000005",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Công thức hằng số ma thuật cho d = 5",
+          "explanation": "Thay vì dùng lệnh DIV chậm 20–40 chu kỳ, trình biên dịch tính trước b = floor(log2(5)) = 2 và hệ số M = ceil(2^34 / 5) = 0xCCCCCCCD. Lúc chạy, CPU chỉ cần nạp x = 29 vào EAX và M vào EDX.",
+          "asm": "mov eax, 29 ; mov edx, 0xCCCCCCCD",
+          "cycleTotal": 1,
+          "eaxVal": "0x0000001D (29)",
+          "edxVal": "0xCCCCCCCD (3435973837)",
+          "hi32Val": "Chưa nhân",
+          "lo32Val": "Chưa nhân",
+          "resultVal": "Chưa có",
+          "divCycles": "20–40 cy",
+          "mulCycles": "1 / 4 cy",
+          "bitNote": "M = ceil(2^34 / 5) = 0xCCCCCCCD",
+          "rows": [
+            {
+              "k": "Số bị chia x (EAX)",
+              "v": "29 (0x0000001D)"
+            },
+            {
+              "k": "Số chia d",
+              "v": "5 (b = 2, tổng dịch = 34 bit)"
+            },
+            {
+              "k": "Hệ số M (EDX)",
+              "v": "3435973837 (0xCCCCCCCD)"
+            },
+            {
+              "k": "Độ trễ DIV gốc",
+              "v": "20–40 chu kỳ (không pipeline)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Lệnh MUL EDX nhân 64-bit hoàn toàn pipeline",
+          "explanation": "Lệnh mul edx thực hiện phép nhân không dấu 32×32 → 64 bit: 29 × 0xCCCCCCCD = 0x0000001733333339. Bộ nhân phần cứng chạy pipeline hoàn toàn với độ trễ chỉ 3–4 chu kỳ.",
+          "asm": "mul edx ; EDX:EAX = EAX * EDX (64-bit)",
+          "cycleTotal": 3,
+          "eaxVal": "0x33333339",
+          "edxVal": "0x00000017",
+          "hi32Val": "0x00000017 (23)",
+          "lo32Val": "0x33333339",
+          "resultVal": "Đang nhân (29 × M)",
+          "divCycles": "20–40 cy",
+          "mulCycles": "3 / 4 cy",
+          "bitNote": "Tích 64-bit: 0x00000017_33333339",
+          "rows": [
+            {
+              "k": "Tích 64-bit (EDX:EAX)",
+              "v": "0x00000017_33333339"
+            },
+            {
+              "k": "EDX [63:32] (>> 32)",
+              "v": "0x00000017 (23)"
+            },
+            {
+              "k": "EAX [31:0] (phần lẻ)",
+              "v": "0x33333339 (loại bỏ miễn phí)"
+            },
+            {
+              "k": "Ghi chú",
+              "v": "MUL tự đẩy >> 32 vào EDX không cần SHR 32!"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Tách 32 bit cao vào EDX (Miễn phí phép >> 32)",
+          "explanation": "Vì kết quả 64-bit tự động chia đôi vào EDX:EAX, thanh ghi EDX = 0x00000017 chính là giá trị đã dịch phải 32 bit mà không tốn lệnh nào. Sai số làm tròn tích M·x nằm gọn dưới 2^32 nên không thể làm tràn bit thương.",
+          "asm": "; EDX tự giữ bits[63:32] = 0x00000017 (23)",
+          "cycleTotal": 3,
+          "eaxVal": "0x33333339 (bỏ)",
+          "edxVal": "0x00000017 (23)",
+          "hi32Val": "0x00000017 (23)",
+          "lo32Val": "0x33333339",
+          "resultVal": "23 >> 2 (chờ bước 4)",
+          "divCycles": "20–40 cy",
+          "mulCycles": "3 / 4 cy",
+          "bitNote": "0 <= sai số < 2^32 (dư phân số trong EAX)",
+          "rows": [
+            {
+              "k": "EDX [63:32]",
+              "v": "0x00000017 (23)"
+            },
+            {
+              "k": "EAX [31:0]",
+              "v": "0x33333339 (bị cắt bỏ)"
+            },
+            {
+              "k": "Chứng minh sai số",
+              "v": "0 <= M*x - (2^34*x)/5 < 2^32"
+            },
+            {
+              "k": "Nhị phân 8 bit thấp EDX",
+              "v": "0b00010111"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Dịch phải SHR EDX, 2 lấy thương chính xác",
+          "explanation": "Lệnh shr edx, 2 dịch phải thêm 2 bit để hoàn tất tổng dịch 34 bit, biến 0x00000017 thành thương 5 (0x00000005). Phép dịch bit chỉ tốn đúng 1 chu kỳ ALU.",
+          "asm": "shr edx, 2 ; 23 >> 2 = 5",
+          "cycleTotal": 4,
+          "eaxVal": "0x33333339",
+          "edxVal": "0x00000005 (5)",
+          "hi32Val": "0x00000017 >> 2",
+          "lo32Val": "0x33333339",
+          "resultVal": "5 (0x00000005)",
+          "divCycles": "20–40 cy",
+          "mulCycles": "4 / 4 cy",
+          "bitNote": "0x00000017 >> 2 = 0x00000005 (5)",
+          "rows": [
+            {
+              "k": "Trước SHR (EDX)",
+              "v": "0x00000017 (cuối: 0b00010111)"
+            },
+            {
+              "k": "Sau SHR 2 (EDX)",
+              "v": "0x00000005 (cuối: 0b00000101)"
+            },
+            {
+              "k": "Thương chính xác floor(x/d)",
+              "v": "29 // 5 = 5"
+            },
+            {
+              "k": "Độ chính xác",
+              "v": "KHỚP 100% (mọi uint32 [0..2^32-1])"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. So sánh hiệu năng: 4 chu kỳ vs 20–40 chu kỳ",
+          "explanation": "Chuỗi MOV + MUL + SHR chỉ tốn tổng 4 chu kỳ và thông lượng đạt 1 phép chia/chu kỳ, nhanh gấp 5–10 lần lệnh DIV. Ngay cả ở biên cực đại x = 29, thương 5 vẫn chính xác tuyệt đối mà không bao giờ lệch 1 đơn vị.",
+          "asm": "; Xong trong 4 chu kỳ! Thương = 5",
+          "cycleTotal": 4,
+          "eaxVal": "0x33333339",
+          "edxVal": "0x00000005 (5)",
+          "hi32Val": "Thương = 5",
+          "lo32Val": "0x33333339",
+          "resultVal": "5 (CHÍNH XÁC)",
+          "divCycles": "20–40 cy",
+          "mulCycles": "4 cy (Nhanh ×7)",
+          "bitNote": "29 / 5 = 5 trong 4 chu kỳ!",
+          "rows": [
+            {
+              "k": "Kết quả (EDX)",
+              "v": "5 (0x00000005)"
+            },
+            {
+              "k": "Kiểm chứng nguyên",
+              "v": "floor(29 / 5) = 5"
+            },
+            {
+              "k": "Chuỗi MUL + SHR",
+              "v": "4 chu kỳ latency, 1 lệnh/chu kỳ"
+            },
+            {
+              "k": "Lệnh DIV cũ",
+              "v": "20–40 chu kỳ, nghẽn đường ống"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "u32-div5-max",
+      "label": "Biên 0xFFFFFFFF / 5",
+      "badge": "KIỂM THỬ BIÊN • KHỚP 100%",
+      "kind": "scalar",
+      "x": 4294967295,
+      "d": 5,
+      "b": 2,
+      "totalShift": 34,
+      "M": 3435973837,
+      "MHex": "0xCCCCCCCD",
+      "prodHex": "0xCCCCCCCC33333333",
+      "edxHex": "0xCCCCCCCC",
+      "eaxHex": "0x33333333",
+      "quot": 858993459,
+      "quotHex": "0x33333333",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Công thức hằng số ma thuật cho d = 5",
+          "explanation": "Thay vì dùng lệnh DIV chậm 20–40 chu kỳ, trình biên dịch tính trước b = floor(log2(5)) = 2 và hệ số M = ceil(2^34 / 5) = 0xCCCCCCCD. Lúc chạy, CPU chỉ cần nạp x = 4294967295 vào EAX và M vào EDX.",
+          "asm": "mov eax, 4294967295 ; mov edx, 0xCCCCCCCD",
+          "cycleTotal": 1,
+          "eaxVal": "0xFFFFFFFF (4294967295)",
+          "edxVal": "0xCCCCCCCD (3435973837)",
+          "hi32Val": "Chưa nhân",
+          "lo32Val": "Chưa nhân",
+          "resultVal": "Chưa có",
+          "divCycles": "20–40 cy",
+          "mulCycles": "1 / 4 cy",
+          "bitNote": "M = ceil(2^34 / 5) = 0xCCCCCCCD",
+          "rows": [
+            {
+              "k": "Số bị chia x (EAX)",
+              "v": "4294967295 (0xFFFFFFFF)"
+            },
+            {
+              "k": "Số chia d",
+              "v": "5 (b = 2, tổng dịch = 34 bit)"
+            },
+            {
+              "k": "Hệ số M (EDX)",
+              "v": "3435973837 (0xCCCCCCCD)"
+            },
+            {
+              "k": "Độ trễ DIV gốc",
+              "v": "20–40 chu kỳ (không pipeline)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Lệnh MUL EDX nhân 64-bit hoàn toàn pipeline",
+          "explanation": "Lệnh mul edx thực hiện phép nhân không dấu 32×32 → 64 bit: 4294967295 × 0xCCCCCCCD = 0xCCCCCCCC33333333. Bộ nhân phần cứng chạy pipeline hoàn toàn với độ trễ chỉ 3–4 chu kỳ.",
+          "asm": "mul edx ; EDX:EAX = EAX * EDX (64-bit)",
+          "cycleTotal": 3,
+          "eaxVal": "0x33333333",
+          "edxVal": "0xCCCCCCCC",
+          "hi32Val": "0xCCCCCCCC (3435973836)",
+          "lo32Val": "0x33333333",
+          "resultVal": "Đang nhân (4294967295 × M)",
+          "divCycles": "20–40 cy",
+          "mulCycles": "3 / 4 cy",
+          "bitNote": "Tích 64-bit: 0xCCCCCCCC_33333333",
+          "rows": [
+            {
+              "k": "Tích 64-bit (EDX:EAX)",
+              "v": "0xCCCCCCCC_33333333"
+            },
+            {
+              "k": "EDX [63:32] (>> 32)",
+              "v": "0xCCCCCCCC (3435973836)"
+            },
+            {
+              "k": "EAX [31:0] (phần lẻ)",
+              "v": "0x33333333 (loại bỏ miễn phí)"
+            },
+            {
+              "k": "Ghi chú",
+              "v": "MUL tự đẩy >> 32 vào EDX không cần SHR 32!"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Tách 32 bit cao vào EDX (Miễn phí phép >> 32)",
+          "explanation": "Vì kết quả 64-bit tự động chia đôi vào EDX:EAX, thanh ghi EDX = 0xCCCCCCCC chính là giá trị đã dịch phải 32 bit mà không tốn lệnh nào. Sai số làm tròn tích M·x nằm gọn dưới 2^32 nên không thể làm tràn bit thương.",
+          "asm": "; EDX tự giữ bits[63:32] = 0xCCCCCCCC (3435973836)",
+          "cycleTotal": 3,
+          "eaxVal": "0x33333333 (bỏ)",
+          "edxVal": "0xCCCCCCCC (3435973836)",
+          "hi32Val": "0xCCCCCCCC (3435973836)",
+          "lo32Val": "0x33333333",
+          "resultVal": "3435973836 >> 2 (chờ bước 4)",
+          "divCycles": "20–40 cy",
+          "mulCycles": "3 / 4 cy",
+          "bitNote": "0 <= sai số < 2^32 (dư phân số trong EAX)",
+          "rows": [
+            {
+              "k": "EDX [63:32]",
+              "v": "0xCCCCCCCC (3435973836)"
+            },
+            {
+              "k": "EAX [31:0]",
+              "v": "0x33333333 (bị cắt bỏ)"
+            },
+            {
+              "k": "Chứng minh sai số",
+              "v": "0 <= M*x - (2^34*x)/5 < 2^32"
+            },
+            {
+              "k": "Nhị phân 8 bit thấp EDX",
+              "v": "0b11001100"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Dịch phải SHR EDX, 2 lấy thương chính xác",
+          "explanation": "Lệnh shr edx, 2 dịch phải thêm 2 bit để hoàn tất tổng dịch 34 bit, biến 0xCCCCCCCC thành thương 858993459 (0x33333333). Phép dịch bit chỉ tốn đúng 1 chu kỳ ALU.",
+          "asm": "shr edx, 2 ; 3435973836 >> 2 = 858993459",
+          "cycleTotal": 4,
+          "eaxVal": "0x33333333",
+          "edxVal": "0x33333333 (858993459)",
+          "hi32Val": "0xCCCCCCCC >> 2",
+          "lo32Val": "0x33333333",
+          "resultVal": "858993459 (0x33333333)",
+          "divCycles": "20–40 cy",
+          "mulCycles": "4 / 4 cy",
+          "bitNote": "0xCCCCCCCC >> 2 = 0x33333333 (858993459)",
+          "rows": [
+            {
+              "k": "Trước SHR (EDX)",
+              "v": "0xCCCCCCCC (cuối: 0b11001100)"
+            },
+            {
+              "k": "Sau SHR 2 (EDX)",
+              "v": "0x33333333 (cuối: 0b00110011)"
+            },
+            {
+              "k": "Thương chính xác floor(x/d)",
+              "v": "4294967295 // 5 = 858993459"
+            },
+            {
+              "k": "Độ chính xác",
+              "v": "KHỚP 100% (mọi uint32 [0..2^32-1])"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. So sánh hiệu năng: 4 chu kỳ vs 20–40 chu kỳ",
+          "explanation": "Chuỗi MOV + MUL + SHR chỉ tốn tổng 4 chu kỳ và thông lượng đạt 1 phép chia/chu kỳ, nhanh gấp 5–10 lần lệnh DIV. Ngay cả ở biên cực đại x = 4294967295, thương 858993459 vẫn chính xác tuyệt đối mà không bao giờ lệch 1 đơn vị.",
+          "asm": "; Xong trong 4 chu kỳ! Thương = 858993459",
+          "cycleTotal": 4,
+          "eaxVal": "0x33333333",
+          "edxVal": "0x33333333 (858993459)",
+          "hi32Val": "Thương = 858993459",
+          "lo32Val": "0x33333333",
+          "resultVal": "858993459 (CHÍNH XÁC)",
+          "divCycles": "20–40 cy",
+          "mulCycles": "4 cy (Nhanh ×7)",
+          "bitNote": "4294967295 / 5 = 858993459 trong 4 chu kỳ!",
+          "rows": [
+            {
+              "k": "Kết quả (EDX)",
+              "v": "858993459 (0x33333333)"
+            },
+            {
+              "k": "Kiểm chứng nguyên",
+              "v": "floor(4294967295 / 5) = 858993459"
+            },
+            {
+              "k": "Chuỗi MUL + SHR",
+              "v": "4 chu kỳ latency, 1 lệnh/chu kỳ"
+            },
+            {
+              "k": "Lệnh DIV cũ",
+              "v": "20–40 chu kỳ, nghẽn đường ống"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "simd-u16-div10",
+      "label": "SIMD 8×uint16 / 10 (pmulhuw)",
+      "badge": "8 LÀN SONG SONG • KHÔNG CÓ VDIV!",
+      "kind": "simd",
+      "d": 10,
+      "b": 3,
+      "totalShift": 19,
+      "MHex": "0xCCCD",
+      "lanesIn": [
+        9,
+        10,
+        19,
+        20,
+        99,
+        100,
+        1000,
+        65535
+      ],
+      "lanesHi": [
+        7,
+        8,
+        15,
+        16,
+        79,
+        80,
+        800,
+        52428
+      ],
+      "lanesOut": [
+        0,
+        1,
+        1,
+        2,
+        9,
+        10,
+        100,
+        6553
+      ],
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Không có lệnh chia SIMD nguyên -> Dùng M = 0xCCCD",
+          "explanation": "x86-64 không hề có lệnh chia số nguyên vector (không có VDIV cho int16/int32), nên ta áp dụng nhân nghịch đảo cho 8 làn uint16 cùng lúc. Với d = 10, b = floor(log2(10)) = 3, hệ số 16-bit là M = ceil(2^19 / 10) = 0xCCCD (52429).",
+          "asm": "; XMM0 = [9, 10, 19, 20, 99, 100, 1000, 65535], RECIP = 8×0xCCCD",
+          "cycleTotal": 1,
+          "laneStage": "input",
+          "laneVals": [
+            9,
+            10,
+            19,
+            20,
+            99,
+            100,
+            1000,
+            65535
+          ],
+          "mulCycles": "1 / 5 cy",
+          "divCycles": "8×DIV (~160 cy)",
+          "rows": [
+            {
+              "k": "Thanh ghi XMM0 (128-bit)",
+              "v": "8 làn uint16: [9, 10, 19, 20, 99, 100, 1000, 65535]"
+            },
+            {
+              "k": "RECIPDIV (M)",
+              "v": "8 × 0xCCCD (52,429) = ceil(2^19 / 10)"
+            },
+            {
+              "k": "Làn [0..3]",
+              "v": "9, 10, 19, 20"
+            },
+            {
+              "k": "Làn [4..7]",
+              "v": "99, 100, 1000, 65535"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Nhân 32-bit ngầm trên cả 8 làn (x[i] * 0xCCCD)",
+          "explanation": "Bộ nhân SIMD nhân đồng thời từng làn 16-bit với 0xCCCD thành 8 tích tạm 32-bit nằm trong khoảng 0 đến 3,435,936,045. Chẳng hạn làn 7 tính 65535 × 52429 = 3,435,936,045 = 0xCCCD_3333.",
+          "asm": "pmulhuw xmm0, [rel RECIPDIV] ; Bước nội bộ: tính 32-bit x[i] * 0xCCCD",
+          "cycleTotal": 3,
+          "laneStage": "prod",
+          "laneVals": [
+            471861,
+            524290,
+            996151,
+            1048580,
+            5190471,
+            5242900,
+            52429000,
+            3435934515
+          ],
+          "mulCycles": "3 / 5 cy",
+          "divCycles": "8×DIV (~160 cy)",
+          "rows": [
+            {
+              "k": "Làn 0 (9 × 0xCCCD)",
+              "v": "471861 (0x00073335)"
+            },
+            {
+              "k": "Làn 1 (10 × 0xCCCD)",
+              "v": "524290 (0x00080002)"
+            },
+            {
+              "k": "Làn 6 (1000 × 0xCCCD)",
+              "v": "52429000 (0x032000C8)"
+            },
+            {
+              "k": "Làn 7 (65535 × 0xCCCD)",
+              "v": "3435934515 (0xCCCC3333)"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. PMULHUW lấy thẳng 16 bit cao (>> 16 miễn phí)",
+          "explanation": "Lệnh pmulhuw (Packed Multiply High Unsigned Word) tự động cắt bỏ 16 bit thấp và giữ lại đúng 16 bit cao của cả 8 tích trong XMM0. Với làn 7, 0xCCCD_3333 rút gọn về 0xCCCD (52429); làn 1 về 8 (0b00001000).",
+          "asm": "pmulhuw xmm0, [rel RECIPDIV] ; Giữ bits[31:16] cho cả 8 làn!",
+          "cycleTotal": 4,
+          "laneStage": "hi16",
+          "laneVals": [
+            7,
+            8,
+            15,
+            16,
+            79,
+            80,
+            800,
+            52428
+          ],
+          "mulCycles": "4 / 5 cy",
+          "divCycles": "8×DIV (~160 cy)",
+          "rows": [
+            {
+              "k": "XMM0 [0..3] (>>16)",
+              "v": "[7, 8, 15, 16]"
+            },
+            {
+              "k": "XMM0 [4..7] (>>16)",
+              "v": "[79, 80, 800, 52428]"
+            },
+            {
+              "k": "Làn 0 vs Làn 1",
+              "v": "9->7 (0b0111) vs 10->8 (0b1000)"
+            },
+            {
+              "k": "Làn 7 (65535)",
+              "v": "0xCCCC (52428)"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. PSRLW dịch phải 3 bit lấy 8 thương cùng lúc",
+          "explanation": "Lệnh psrlw xmm0, 3 dịch phải 3 bit đồng loạt trên cả 8 làn uint16 để hoàn tất tổng phép chia cho 2^19. Làn 0 (7 >> 3) ra 0, làn 1 (8 >> 3) ra 1, và làn 7 (52429 >> 3) ra đúng 6553.",
+          "asm": "psrlw xmm0, 3 ; Dịch phải 3 bit cả 8 làn -> x[i] / 10",
+          "cycleTotal": 5,
+          "laneStage": "out",
+          "laneVals": [
+            0,
+            1,
+            1,
+            2,
+            9,
+            10,
+            100,
+            6553
+          ],
+          "mulCycles": "5 / 5 cy",
+          "divCycles": "8×DIV (~160 cy)",
+          "rows": [
+            {
+              "k": "Kết quả [0..3]",
+              "v": "[0, 1, 1, 2] (từ [9, 10, 19, 20])"
+            },
+            {
+              "k": "Kết quả [4..7]",
+              "v": "[9, 10, 100, 6553] (từ [99, 100, 1000, 65535])"
+            },
+            {
+              "k": "Độ chính xác",
+              "v": "Đã kiểm chứng 100% trên toàn bộ 65,536 giá trị uint16"
+            },
+            {
+              "k": "Chi phí",
+              "v": "Chỉ 2 lệnh SIMD (~5 chu kỳ cho 8 phép chia!)"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Tăng tốc >30 lần so với 8 lệnh DIV nối tiếp",
+          "explanation": "Thay vì tách vector ra 8 lệnh DIV vô hướng tốn khoảng 160 chu kỳ, bộ đôi pmulhuw + psrlw giải quyết trọn vẹn 8 phép chia trong khoảng 5 chu kỳ (0.62 chu kỳ/phần tử). Khi nâng lên AVX2 (vpmulhuw ymm), thông lượng tăng tiếp lên 16 phần tử mỗi nhịp.",
+          "asm": "; 8 phép chia uint16 xong trong 2 lệnh (~0.62 cy/phần tử)!",
+          "cycleTotal": 5,
+          "laneStage": "out",
+          "laneVals": [
+            0,
+            1,
+            1,
+            2,
+            9,
+            10,
+            100,
+            6553
+          ],
+          "mulCycles": "5 cy (0.62 cy/làn!)",
+          "divCycles": "~160 cy (8×DIV)",
+          "rows": [
+            {
+              "k": "Đầu vào 8×uint16",
+              "v": "[9, 10, 19, 20, 99, 100, 1000, 65535]"
+            },
+            {
+              "k": "Đầu ra XMM0",
+              "v": "[0, 1, 1, 2, 9, 10, 100, 6553]"
+            },
+            {
+              "k": "Tăng tốc vs 8×DIV",
+              "v": "~32× nhanh hơn trên SSE2, ~64× trên AVX2"
+            },
+            {
+              "k": "Hằng số uint16 / 10",
+              "v": "M = 0xCCCD, psrlw 3"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Công thức hằng số ma thuật cho d = 5",
+      "explanation": "Thay vì dùng lệnh DIV chậm 20–40 chu kỳ, trình biên dịch tính trước b = floor(log2(5)) = 2 và hệ số M = ceil(2^34 / 5) = 0xCCCCCCCD. Lúc chạy, CPU chỉ cần nạp x = 29 vào EAX và M vào EDX.",
+      "asm": "mov eax, 29 ; mov edx, 0xCCCCCCCD",
+      "cycleTotal": 1,
+      "eaxVal": "0x0000001D (29)",
+      "edxVal": "0xCCCCCCCD (3435973837)",
+      "hi32Val": "Chưa nhân",
+      "lo32Val": "Chưa nhân",
+      "resultVal": "Chưa có",
+      "divCycles": "20–40 cy",
+      "mulCycles": "1 / 4 cy",
+      "bitNote": "M = ceil(2^34 / 5) = 0xCCCCCCCD",
+      "rows": [
+        {
+          "k": "Số bị chia x (EAX)",
+          "v": "29 (0x0000001D)"
+        },
+        {
+          "k": "Số chia d",
+          "v": "5 (b = 2, tổng dịch = 34 bit)"
+        },
+        {
+          "k": "Hệ số M (EDX)",
+          "v": "3435973837 (0xCCCCCCCD)"
+        },
+        {
+          "k": "Độ trễ DIV gốc",
+          "v": "20–40 chu kỳ (không pipeline)"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "2. Lệnh MUL EDX nhân 64-bit hoàn toàn pipeline",
+      "explanation": "Lệnh mul edx thực hiện phép nhân không dấu 32×32 → 64 bit: 29 × 0xCCCCCCCD = 0x0000001733333339. Bộ nhân phần cứng chạy pipeline hoàn toàn với độ trễ chỉ 3–4 chu kỳ.",
+      "asm": "mul edx ; EDX:EAX = EAX * EDX (64-bit)",
+      "cycleTotal": 3,
+      "eaxVal": "0x33333339",
+      "edxVal": "0x00000017",
+      "hi32Val": "0x00000017 (23)",
+      "lo32Val": "0x33333339",
+      "resultVal": "Đang nhân (29 × M)",
+      "divCycles": "20–40 cy",
+      "mulCycles": "3 / 4 cy",
+      "bitNote": "Tích 64-bit: 0x00000017_33333339",
+      "rows": [
+        {
+          "k": "Tích 64-bit (EDX:EAX)",
+          "v": "0x00000017_33333339"
+        },
+        {
+          "k": "EDX [63:32] (>> 32)",
+          "v": "0x00000017 (23)"
+        },
+        {
+          "k": "EAX [31:0] (phần lẻ)",
+          "v": "0x33333339 (loại bỏ miễn phí)"
+        },
+        {
+          "k": "Ghi chú",
+          "v": "MUL tự đẩy >> 32 vào EDX không cần SHR 32!"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "3. Tách 32 bit cao vào EDX (Miễn phí phép >> 32)",
+      "explanation": "Vì kết quả 64-bit tự động chia đôi vào EDX:EAX, thanh ghi EDX = 0x00000017 chính là giá trị đã dịch phải 32 bit mà không tốn lệnh nào. Sai số làm tròn tích M·x nằm gọn dưới 2^32 nên không thể làm tràn bit thương.",
+      "asm": "; EDX tự giữ bits[63:32] = 0x00000017 (23)",
+      "cycleTotal": 3,
+      "eaxVal": "0x33333339 (bỏ)",
+      "edxVal": "0x00000017 (23)",
+      "hi32Val": "0x00000017 (23)",
+      "lo32Val": "0x33333339",
+      "resultVal": "23 >> 2 (chờ bước 4)",
+      "divCycles": "20–40 cy",
+      "mulCycles": "3 / 4 cy",
+      "bitNote": "0 <= sai số < 2^32 (dư phân số trong EAX)",
+      "rows": [
+        {
+          "k": "EDX [63:32]",
+          "v": "0x00000017 (23)"
+        },
+        {
+          "k": "EAX [31:0]",
+          "v": "0x33333339 (bị cắt bỏ)"
+        },
+        {
+          "k": "Chứng minh sai số",
+          "v": "0 <= M*x - (2^34*x)/5 < 2^32"
+        },
+        {
+          "k": "Nhị phân 8 bit thấp EDX",
+          "v": "0b00010111"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "4. Dịch phải SHR EDX, 2 lấy thương chính xác",
+      "explanation": "Lệnh shr edx, 2 dịch phải thêm 2 bit để hoàn tất tổng dịch 34 bit, biến 0x00000017 thành thương 5 (0x00000005). Phép dịch bit chỉ tốn đúng 1 chu kỳ ALU.",
+      "asm": "shr edx, 2 ; 23 >> 2 = 5",
+      "cycleTotal": 4,
+      "eaxVal": "0x33333339",
+      "edxVal": "0x00000005 (5)",
+      "hi32Val": "0x00000017 >> 2",
+      "lo32Val": "0x33333339",
+      "resultVal": "5 (0x00000005)",
+      "divCycles": "20–40 cy",
+      "mulCycles": "4 / 4 cy",
+      "bitNote": "0x00000017 >> 2 = 0x00000005 (5)",
+      "rows": [
+        {
+          "k": "Trước SHR (EDX)",
+          "v": "0x00000017 (cuối: 0b00010111)"
+        },
+        {
+          "k": "Sau SHR 2 (EDX)",
+          "v": "0x00000005 (cuối: 0b00000101)"
+        },
+        {
+          "k": "Thương chính xác floor(x/d)",
+          "v": "29 // 5 = 5"
+        },
+        {
+          "k": "Độ chính xác",
+          "v": "KHỚP 100% (mọi uint32 [0..2^32-1])"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "5. So sánh hiệu năng: 4 chu kỳ vs 20–40 chu kỳ",
+      "explanation": "Chuỗi MOV + MUL + SHR chỉ tốn tổng 4 chu kỳ và thông lượng đạt 1 phép chia/chu kỳ, nhanh gấp 5–10 lần lệnh DIV. Ngay cả ở biên cực đại x = 29, thương 5 vẫn chính xác tuyệt đối mà không bao giờ lệch 1 đơn vị.",
+      "asm": "; Xong trong 4 chu kỳ! Thương = 5",
+      "cycleTotal": 4,
+      "eaxVal": "0x33333339",
+      "edxVal": "0x00000005 (5)",
+      "hi32Val": "Thương = 5",
+      "lo32Val": "0x33333339",
+      "resultVal": "5 (CHÍNH XÁC)",
+      "divCycles": "20–40 cy",
+      "mulCycles": "4 cy (Nhanh ×7)",
+      "bitNote": "29 / 5 = 5 trong 4 chu kỳ!",
+      "rows": [
+        {
+          "k": "Kết quả (EDX)",
+          "v": "5 (0x00000005)"
+        },
+        {
+          "k": "Kiểm chứng nguyên",
+          "v": "floor(29 / 5) = 5"
+        },
+        {
+          "k": "Chuỗi MUL + SHR",
+          "v": "4 chu kỳ latency, 1 lệnh/chu kỳ"
+        },
+        {
+          "k": "Lệnh DIV cũ",
+          "v": "20–40 chu kỳ, nghẽn đường ống"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+
+function renderLabSpecific(mode, st) {
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge ok";
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = `MUL: ${st.mulCycles} vs DIV: ${st.divCycles}`;
+  stBadge.className = "badge ok";
+
+  document.getElementById("modeSummary").textContent =
+    mode.kind === "scalar"
+      ? `x = ${mode.x} | d = ${mode.d} | M = ${mode.MHex} | Tổng dịch: 32 + ${mode.b} = ${mode.totalShift} bit`
+      : `8 làn uint16 song song | d = ${mode.d} | M = ${mode.MHex} | pmulhuw (>>16) + psrlw ${mode.b}`;
+
+  const svg = document.getElementById("diagram");
+  let out = "";
+
+  if (mode.kind === "scalar") {
+    // Top row: Inputs + Latency comparison
+    out += `<rect x="10" y="10" width="290" height="72" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+    out += `<text x="20" y="28" font-size="10.5" font-weight="700" fill="var(--muted)">TOÁN HẠNG ĐẦU VÀO (32-BIT)</text>`;
+    out += `<text x="20" y="48" font-size="11.5" font-weight="700" font-family="var(--font-mono)" fill="var(--text)">EAX (x) = ${escHtml(st.eaxVal)}</text>`;
+    out += `<text x="20" y="68" font-size="11.5" font-weight="700" font-family="var(--font-mono)" fill="var(--accent)">EDX (M) = ${escHtml(st.edxVal)}</text>`;
+
+    out += `<rect x="308" y="10" width="162" height="72" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+    out += `<text x="389" y="28" font-size="10" font-weight="700" text-anchor="middle" fill="var(--muted)">ĐỘ TRỄ CHU KỲ</text>`;
+    out += `<rect x="318" y="38" width="24" height="12" rx="3" fill="var(--ok)"/>`;
+    out += `<text x="348" y="48" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--ok)">MUL+SHR: 4 cy</text>`;
+    out += `<rect x="318" y="57" width="136" height="12" rx="3" fill="var(--err-bg)" stroke="var(--err)"/>`;
+    out += `<text x="386" y="66.5" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--err)">DIV: 20–40 cy</text>`;
+
+    // Middle: 64-bit EDX:EAX Product Split
+    const mulActive = st.step >= 2;
+    out += `<rect x="10" y="92" width="460" height="114" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+    out += `<text x="20" y="110" font-size="10.5" font-weight="700" fill="var(--muted)">TÍCH 64-BIT TỪ LỆNH MUL EDX (EDX:EAX = M × x)</text>`;
+
+    // EDX [63:32]
+    out += `<rect x="18" y="120" width="218" height="58" rx="7" fill="${mulActive ? "var(--ok-bg)" : "var(--surface-alt)"}" stroke="${mulActive ? "var(--ok)" : "var(--border)"}" stroke-width="1.6"/>`;
+    out += `<text x="127" y="137" font-size="10" font-weight="700" text-anchor="middle" fill="${mulActive ? "var(--ok)" : "var(--muted)"}">EDX [63:32] — Tự động >> 32</text>`;
+    out += `<text x="127" y="161" font-size="12" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${escHtml(st.hi32Val)}</text>`;
+
+    // EAX [31:0]
+    out += `<rect x="244" y="120" width="218" height="58" rx="7" fill="var(--surface-alt)" stroke="var(--border)" stroke-dasharray="4 3"/>`;
+    out += `<text x="353" y="137" font-size="10" font-weight="700" text-anchor="middle" fill="var(--muted)">EAX [31:0] — Phần lẻ cắt bỏ</text>`;
+    out += `<text x="353" y="161" font-size="12" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">${escHtml(st.lo32Val)}</text>`;
+
+    out += `<text x="240" y="196" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--accent)">${escHtml(st.bitNote)}</text>`;
+
+    // Bottom: Shift & Result
+    const done = st.step >= 4;
+    out += `<rect x="10" y="216" width="460" height="114" rx="9" fill="${done ? "var(--ok-bg)" : "var(--surface)"}" stroke="${done ? "var(--ok)" : "var(--border)"}" stroke-width="${done ? 1.8 : 1}"/>`;
+    out += `<text x="20" y="236" font-size="10.5" font-weight="700" fill="${done ? "var(--ok)" : "var(--muted)"}">DỊCH PHẢI BỔ SUNG (SHR EDX, ${mode.b}) &amp; KIỂM CHỨNG</text>`;
+    out += `<text x="240" y="268" font-size="16" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="${done ? "var(--ok)" : "var(--text)"}">Thương = ${escHtml(st.resultVal)}</text>`;
+    out += `<text x="240" y="293" font-size="11" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">Công thức: (${mode.x} × ${mode.MHex}) >> ${mode.totalShift} = ${mode.quot}</text>`;
+    out += `<text x="240" y="314" font-size="10.5" font-weight="600" text-anchor="middle" fill="var(--muted)">floor(${mode.x} / ${mode.d}) = ${mode.quot} • Sai số phần dư luôn &lt; 2^32 (Khớp 100%)</text>`;
+  } else {
+    // SIMD 8x uint16 layout
+    out += `<rect x="10" y="10" width="460" height="44" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+    out += `<text x="20" y="29" font-size="11" font-weight="700" fill="var(--text)">XMM0: 8 LÀN UINT16 SONG SONG</text>`;
+    out += `<text x="460" y="29" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--ok)">${escHtml(st.mulCycles)} vs ${escHtml(st.divCycles)}</text>`;
+    out += `<text x="20" y="45" font-size="10" font-family="var(--font-mono)" fill="var(--muted)">M = 0xCCCD (52429) • pmulhuw (>>16) + psrlw 3 (>>3) => >> 19 bit</text>`;
+
+    // 8 lane cards in 2 rows of 4
+    const stageNames = {
+      input: "Đầu vào x[i]",
+      prod:  "x[i] × 0xCCCD (32b)",
+      hi16:  "pmulhuw (>> 16)",
+      out:   "psrlw 3 (x[i] / 10)"
+    };
+    const stageColor = st.laneStage === "out" ? "var(--ok)" : (st.laneStage === "hi16" ? "var(--accent)" : "var(--info)");
+    const stageBg = st.laneStage === "out" ? "var(--ok-bg)" : (st.laneStage === "hi16" ? "var(--accent-soft)" : "var(--info-bg)");
+
+    out += `<text x="240" y="72" font-size="11" font-weight="700" text-anchor="middle" fill="${stageColor}">Trạng thái 8 làn: ${stageNames[st.laneStage] || ""}</text>`;
+
+    st.laneVals.forEach((val, idx) => {
+      const col = idx % 4;
+      const row = Math.floor(idx / 4);
+      const lx = 14 + col * 114;
+      const ly = 84 + row * 94;
+      out += `<rect x="${lx}" y="${ly}" width="106" height="82" rx="8" fill="${stageBg}" stroke="${stageColor}" stroke-width="1.4"/>`;
+      out += `<text x="${lx + 8}" y="${ly + 18}" font-size="9.5" font-weight="700" fill="var(--muted)">Làn ${idx} (x=${mode.lanesIn[idx]})</text>`;
+      const valStr = st.laneStage === "prod" ? `0x${val.toString(16).toUpperCase()}` : String(val);
+      out += `<text x="${lx + 53}" y="${ly + 48}" font-size="${valStr.length > 7 ? 10.5 : 14}" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${escHtml(valStr)}</text>`;
+      out += `<text x="${lx + 53}" y="${ly + 69}" font-size="9.5" font-family="var(--font-mono)" text-anchor="middle" fill="${stageColor}">đích: ${mode.lanesOut[idx]}</text>`;
+    });
+
+    // Bottom summary bar
+    out += `<rect x="10" y="274" width="460" height="56" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+    out += `<text x="240" y="297" font-size="11.5" font-weight="700" text-anchor="middle" fill="var(--text)">pmulhuw xmm0, [RECIPDIV]  →  psrlw xmm0, 3</text>`;
+    out += `<text x="240" y="317" font-size="10.5" text-anchor="middle" fill="var(--ok)">Xong cả 8 phép chia uint16 cùng lúc trong ~5 chu kỳ (0.62 cy/phần tử)!</text>`;
+  }
+
+  svg.innerHTML = out;
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = st.rows.map((r) =>
+    `<tr><td><strong>${escHtml(r.k)}</strong></td><td class="mono">${escHtml(r.v)}</td></tr>`
+  ).join("");
+}
+
+
+function renderShell() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const st = steps[state.stepIdx];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepExplain").textContent = st.explanation;
+  document.getElementById("stepAsm").textContent = st.asm || "";
+
+  renderLabSpecific(mode, st, steps);
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  const steps = currentSteps();
+  if (state.stepIdx < steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < currentSteps().length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

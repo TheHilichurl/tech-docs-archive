@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Công thức Call Hook: rel32 = target - source - 5</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F2ECE1;
+  --card-bg: #FFFDF9;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.12);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.12);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card-bg: #201C18;
+  --code-text: #F2ECE1;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 2px;
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.pitfall-box {
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.state-table th {
+  width: 44%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--card-bg);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 36px;
+  }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">Interactive Technical Lab</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ tham số"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <svg id="lab-svg" viewBox="0 0 400 328" role="img" aria-label="Công thức Call Hook: rel32 = target - source - 5"></svg>
+    </section>
+
+    <div class="controls-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-pill" id="step-pill" aria-live="polite">Bước 1 / 4</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+      <div class="pitfall-box" id="pitfall-box"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Công thức Call Hook: rel32 = target - source - 5",
+  "subtitle": "Quan sát cơ chế CPU cộng rel32 vào EIP_next, mã hóa Little-Endian và vá 5 byte lệnh CALL (0xE8).",
+  "modes": [
+    {
+      "id": "book-wrap",
+      "label": "Ví dụ sách (0xDEADBEEF → 0x0BADF00D)",
+      "note": "Ví dụ kinh điển trong sách: phép trừ modulo 2^32 vẫn khớp khi CPU cộng EIP_next + rel32.",
+      "sourceAddr": "0xDEADBEEF",
+      "eipNext": "0xDEADBEF4",
+      "origTarget": "0x0BADF00D",
+      "newTarget": "0xE0001000",
+      "origRelHex": "0x2D003119",
+      "newRelHex": "0x0152510C",
+      "origBytes": "E8 19 31 00 2D",
+      "newBytes": "E8 0C 51 52 01",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp lệnh 5 byte & tăng EIP = source + 5",
+          "explanation": "Khi CPU giải mã xong lệnh CALL 5 byte tại 0xDEADBEEF, thanh ghi EIP đã tự động tăng lên trỏ tới lệnh kế tiếp tại 0xDEADBEF4. Mọi độ dời rel32 đều tính từ mốc EIP_next này, không phải từ 0xDEADBEEF.",
+          "phase": "fetch",
+          "sourceAddr": "0xDEADBEEF",
+          "patchAddr": "0xDEADBEF0",
+          "eipNext": "0xDEADBEF4",
+          "opcode": "0xE8",
+          "relHex": "0x2D003119",
+          "relSigned": "+754,987,289",
+          "bytes5": "E8 19 31 00 2D",
+          "targetAddr": "0x0BADF00D",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Lỗi phổ biến: Quên trừ 5 khiến đích nhảy bị lệch đúng 5 byte tới 0xE0001005 và chạy vào giữa lệnh!",
+          "stateRows": [
+            {
+              "k": "hookAt (source)",
+              "v": "0xDEADBEEF"
+            },
+            {
+              "k": "EIP_next (source + 5)",
+              "v": "0xDEADBEF4"
+            },
+            {
+              "k": "5 byte hiện tại ở RAM",
+              "v": "E8 19 31 00 2D"
+            },
+            {
+              "k": "Quyền trang nhớ (.text)",
+              "v": "PAGE_EXECUTE_READ (cấm ghi)"
+            },
+            {
+              "k": "Đích hiện tại",
+              "v": "0x0BADF00D"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Đọc originalOffset & khôi phục hàm gốc",
+          "explanation": "Hàm callHook() đọc 4 byte tại hookAt+1 (0xDEADBEF0) theo thứ tự little-endian để lấy originalOffset = 0x2D003119. Cộng EIP_next + originalOffset trả về đúng địa chỉ hàm gốc 0x0BADF00D.",
+          "phase": "read_orig",
+          "sourceAddr": "0xDEADBEEF",
+          "patchAddr": "0xDEADBEF0",
+          "eipNext": "0xDEADBEF4",
+          "opcode": "0xE8",
+          "relHex": "0x2D003119",
+          "relSigned": "+754,987,289",
+          "bytes5": "E8 19 31 00 2D",
+          "targetAddr": "0x0BADF00D",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Đừng đọc ngược thứ tự byte: 4 byte trong RAM lưu dạng little-endian (byte thấp nhất nằm trước).",
+          "stateRows": [
+            {
+              "k": "Đọc DWORD tại hookAt + 1",
+              "v": "19 31 00 2D"
+            },
+            {
+              "k": "originalOffset (uint32)",
+              "v": "0x2D003119"
+            },
+            {
+              "k": "originalOffset (int32)",
+              "v": "+754,987,289 byte"
+            },
+            {
+              "k": "Khôi phục (EIP_next + off)",
+              "v": "0x0BADF00D"
+            },
+            {
+              "k": "Giá trị trả về callHook()",
+              "v": "0x0BADF00D"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Tính newOffset = newFunc - hookAt - 5",
+          "explanation": "Áp dụng công thức 0xE0001000 - 0xDEADBEF4 (modulo 2^32) để thu được newOffset = 0x0152510C (+22,171,916 byte). Biểu diễn 4 byte little-endian cần ghi là 0C 51 52 01.",
+          "phase": "compute",
+          "sourceAddr": "0xDEADBEEF",
+          "patchAddr": "0xDEADBEF0",
+          "eipNext": "0xDEADBEF4",
+          "opcode": "0xE8",
+          "relHex": "0x0152510C",
+          "relSigned": "+22,171,916",
+          "bytes5": "E8 0C 51 52 01",
+          "targetAddr": "0xE0001000",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Nếu dùng công thức thiếu -5 (0x01525111), CPU sẽ nhảy tới 0xE0001005 thay vì 0xE0001000!",
+          "stateRows": [
+            {
+              "k": "Hàm đích mới (newFunc)",
+              "v": "0xE0001000"
+            },
+            {
+              "k": "Mốc trừ (hookAt + 5)",
+              "v": "0xDEADBEF4"
+            },
+            {
+              "k": "newOffset (hex 32-bit)",
+              "v": "0x0152510C"
+            },
+            {
+              "k": "newOffset (có dấu int32)",
+              "v": "+22,171,916 byte"
+            },
+            {
+              "k": "4 byte Little-Endian mới",
+              "v": "0C 51 52 01"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Mở quyền PAGE_EXECUTE_READWRITE & vá 4 byte",
+          "explanation": "Gọi VirtualProtectEx mở quyền RWX tại 0xDEADBEF0, giữ nguyên opcode 0xE8 ở byte đầu và ghi đè 4 byte 0C 51 52 01. Sau đó lập tức khôi phục lại cờ bảo vệ trang nhớ ban đầu.",
+          "phase": "patch",
+          "sourceAddr": "0xDEADBEEF",
+          "patchAddr": "0xDEADBEF0",
+          "eipNext": "0xDEADBEF4",
+          "opcode": "0xE8",
+          "relHex": "0x0152510C",
+          "relSigned": "+22,171,916",
+          "bytes5": "E8 0C 51 52 01",
+          "targetAddr": "0xE0001000",
+          "prot": "PAGE_EXECUTE_READWRITE → RX",
+          "misconception": "Ghi trực tiếp vào phân đoạn .text khi chưa gọi VirtualProtectEx sẽ gây lỗi Access Violation (0xC0000005).",
+          "stateRows": [
+            {
+              "k": "VirtualProtectEx()",
+              "v": "RX → RWX → RX"
+            },
+            {
+              "k": "Byte [hookAt + 0]",
+              "v": "0xE8 (giữ nguyên CALL rel32)"
+            },
+            {
+              "k": "Byte [hookAt + 1..4]",
+              "v": "0C 51 52 01"
+            },
+            {
+              "k": "Lệnh 5 byte sau khi vá",
+              "v": "E8 0C 51 52 01"
+            },
+            {
+              "k": "Con trỏ hàm gốc đã lưu",
+              "v": "0x0BADF00D"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "CPU thực thi CALL → nhảy tới newFunc",
+          "explanation": "Khi luồng game đi qua 0xDEADBEEF, CPU đẩy địa chỉ trả về 0xDEADBEF4 lên Stack và cộng 0xDEADBEF4 + 0x0152510C = 0xE0001000. Hàm hook thực thi xong có thể gọi tiếp 0x0BADF00D rồi RET về 0xDEADBEF4.",
+          "phase": "exec",
+          "sourceAddr": "0xDEADBEEF",
+          "patchAddr": "0xDEADBEF0",
+          "eipNext": "0xDEADBEF4",
+          "opcode": "0xE8",
+          "relHex": "0x0152510C",
+          "relSigned": "+22,171,916",
+          "bytes5": "E8 0C 51 52 01",
+          "targetAddr": "0xE0001000",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Nếu hàm hook dùng sai quy ước gọi (__stdcall thay vì __cdecl), Stack sẽ bị dọn sai làm game crash khi RET.",
+          "stateRows": [
+            {
+              "k": "Return Address đẩy lên Stack",
+              "v": "0xDEADBEF4"
+            },
+            {
+              "k": "Phép cộng của CPU",
+              "v": "0xDEADBEF4 + 0x0152510C"
+            },
+            {
+              "k": "EIP mới (sau bước 32-bit)",
+              "v": "0xE0001000"
+            },
+            {
+              "k": "Khớp newFunc?",
+              "v": "ĐÚNG 100%"
+            },
+            {
+              "k": "Gọi tiếp hàm gốc",
+              "v": "origFunc() → 0x0BADF00D"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "forward-pos",
+      "label": "Nhảy tiến dương (+rel32)",
+      "note": "Địa chỉ hàm hook lớn hơn EIP_next (0x00851000 > 0x00401505) nên rel32 là số dương.",
+      "sourceAddr": "0x00401500",
+      "eipNext": "0x00401505",
+      "origTarget": "0x00425000",
+      "newTarget": "0x00851000",
+      "origRelHex": "0x00023AFB",
+      "newRelHex": "0x0044FAFB",
+      "origBytes": "E8 FB 3A 02 00",
+      "newBytes": "E8 FB FA 44 00",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp lệnh 5 byte & tăng EIP = source + 5",
+          "explanation": "Khi CPU giải mã xong lệnh CALL 5 byte tại 0x00401500, thanh ghi EIP đã tự động tăng lên trỏ tới lệnh kế tiếp tại 0x00401505. Mọi độ dời rel32 đều tính từ mốc EIP_next này, không phải từ 0x00401500.",
+          "phase": "fetch",
+          "sourceAddr": "0x00401500",
+          "patchAddr": "0x00401501",
+          "eipNext": "0x00401505",
+          "opcode": "0xE8",
+          "relHex": "0x00023AFB",
+          "relSigned": "+146,171",
+          "bytes5": "E8 FB 3A 02 00",
+          "targetAddr": "0x00425000",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Lỗi phổ biến: Quên trừ 5 khiến đích nhảy bị lệch đúng 5 byte tới 0x00851005 và chạy vào giữa lệnh!",
+          "stateRows": [
+            {
+              "k": "hookAt (source)",
+              "v": "0x00401500"
+            },
+            {
+              "k": "EIP_next (source + 5)",
+              "v": "0x00401505"
+            },
+            {
+              "k": "5 byte hiện tại ở RAM",
+              "v": "E8 FB 3A 02 00"
+            },
+            {
+              "k": "Quyền trang nhớ (.text)",
+              "v": "PAGE_EXECUTE_READ (cấm ghi)"
+            },
+            {
+              "k": "Đích hiện tại",
+              "v": "0x00425000"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Đọc originalOffset & khôi phục hàm gốc",
+          "explanation": "Hàm callHook() đọc 4 byte tại hookAt+1 (0x00401501) theo thứ tự little-endian để lấy originalOffset = 0x00023AFB. Cộng EIP_next + originalOffset trả về đúng địa chỉ hàm gốc 0x00425000.",
+          "phase": "read_orig",
+          "sourceAddr": "0x00401500",
+          "patchAddr": "0x00401501",
+          "eipNext": "0x00401505",
+          "opcode": "0xE8",
+          "relHex": "0x00023AFB",
+          "relSigned": "+146,171",
+          "bytes5": "E8 FB 3A 02 00",
+          "targetAddr": "0x00425000",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Đừng đọc ngược thứ tự byte: 4 byte trong RAM lưu dạng little-endian (byte thấp nhất nằm trước).",
+          "stateRows": [
+            {
+              "k": "Đọc DWORD tại hookAt + 1",
+              "v": "FB 3A 02 00"
+            },
+            {
+              "k": "originalOffset (uint32)",
+              "v": "0x00023AFB"
+            },
+            {
+              "k": "originalOffset (int32)",
+              "v": "+146,171 byte"
+            },
+            {
+              "k": "Khôi phục (EIP_next + off)",
+              "v": "0x00425000"
+            },
+            {
+              "k": "Giá trị trả về callHook()",
+              "v": "0x00425000"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Tính newOffset = newFunc - hookAt - 5",
+          "explanation": "Áp dụng công thức 0x00851000 - 0x00401505 (modulo 2^32) để thu được newOffset = 0x0044FAFB (+4,520,699 byte). Biểu diễn 4 byte little-endian cần ghi là FB FA 44 00.",
+          "phase": "compute",
+          "sourceAddr": "0x00401500",
+          "patchAddr": "0x00401501",
+          "eipNext": "0x00401505",
+          "opcode": "0xE8",
+          "relHex": "0x0044FAFB",
+          "relSigned": "+4,520,699",
+          "bytes5": "E8 FB FA 44 00",
+          "targetAddr": "0x00851000",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Nếu dùng công thức thiếu -5 (0x0044FB00), CPU sẽ nhảy tới 0x00851005 thay vì 0x00851000!",
+          "stateRows": [
+            {
+              "k": "Hàm đích mới (newFunc)",
+              "v": "0x00851000"
+            },
+            {
+              "k": "Mốc trừ (hookAt + 5)",
+              "v": "0x00401505"
+            },
+            {
+              "k": "newOffset (hex 32-bit)",
+              "v": "0x0044FAFB"
+            },
+            {
+              "k": "newOffset (có dấu int32)",
+              "v": "+4,520,699 byte"
+            },
+            {
+              "k": "4 byte Little-Endian mới",
+              "v": "FB FA 44 00"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Mở quyền PAGE_EXECUTE_READWRITE & vá 4 byte",
+          "explanation": "Gọi VirtualProtectEx mở quyền RWX tại 0x00401501, giữ nguyên opcode 0xE8 ở byte đầu và ghi đè 4 byte FB FA 44 00. Sau đó lập tức khôi phục lại cờ bảo vệ trang nhớ ban đầu.",
+          "phase": "patch",
+          "sourceAddr": "0x00401500",
+          "patchAddr": "0x00401501",
+          "eipNext": "0x00401505",
+          "opcode": "0xE8",
+          "relHex": "0x0044FAFB",
+          "relSigned": "+4,520,699",
+          "bytes5": "E8 FB FA 44 00",
+          "targetAddr": "0x00851000",
+          "prot": "PAGE_EXECUTE_READWRITE → RX",
+          "misconception": "Ghi trực tiếp vào phân đoạn .text khi chưa gọi VirtualProtectEx sẽ gây lỗi Access Violation (0xC0000005).",
+          "stateRows": [
+            {
+              "k": "VirtualProtectEx()",
+              "v": "RX → RWX → RX"
+            },
+            {
+              "k": "Byte [hookAt + 0]",
+              "v": "0xE8 (giữ nguyên CALL rel32)"
+            },
+            {
+              "k": "Byte [hookAt + 1..4]",
+              "v": "FB FA 44 00"
+            },
+            {
+              "k": "Lệnh 5 byte sau khi vá",
+              "v": "E8 FB FA 44 00"
+            },
+            {
+              "k": "Con trỏ hàm gốc đã lưu",
+              "v": "0x00425000"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "CPU thực thi CALL → nhảy tới newFunc",
+          "explanation": "Khi luồng game đi qua 0x00401500, CPU đẩy địa chỉ trả về 0x00401505 lên Stack và cộng 0x00401505 + 0x0044FAFB = 0x00851000. Hàm hook thực thi xong có thể gọi tiếp 0x00425000 rồi RET về 0x00401505.",
+          "phase": "exec",
+          "sourceAddr": "0x00401500",
+          "patchAddr": "0x00401501",
+          "eipNext": "0x00401505",
+          "opcode": "0xE8",
+          "relHex": "0x0044FAFB",
+          "relSigned": "+4,520,699",
+          "bytes5": "E8 FB FA 44 00",
+          "targetAddr": "0x00851000",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Nếu hàm hook dùng sai quy ước gọi (__stdcall thay vì __cdecl), Stack sẽ bị dọn sai làm game crash khi RET.",
+          "stateRows": [
+            {
+              "k": "Return Address đẩy lên Stack",
+              "v": "0x00401505"
+            },
+            {
+              "k": "Phép cộng của CPU",
+              "v": "0x00401505 + 0x0044FAFB"
+            },
+            {
+              "k": "EIP mới (sau bước 32-bit)",
+              "v": "0x00851000"
+            },
+            {
+              "k": "Khớp newFunc?",
+              "v": "ĐÚNG 100%"
+            },
+            {
+              "k": "Gọi tiếp hàm gốc",
+              "v": "origFunc() → 0x00425000"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "backward-neg",
+      "label": "Nhảy lùi bù 2 (-rel32)",
+      "note": "Địa chỉ hàm hook nhỏ hơn EIP_next (0x003F1000 < 0x00401505) nên rel32 âm dạng bù 2 (0xFF...).",
+      "sourceAddr": "0x00401500",
+      "eipNext": "0x00401505",
+      "origTarget": "0x00425000",
+      "newTarget": "0x003F1000",
+      "origRelHex": "0x00023AFB",
+      "newRelHex": "0xFFFEFAFB",
+      "origBytes": "E8 FB 3A 02 00",
+      "newBytes": "E8 FB FA FE FF",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Nạp lệnh 5 byte & tăng EIP = source + 5",
+          "explanation": "Khi CPU giải mã xong lệnh CALL 5 byte tại 0x00401500, thanh ghi EIP đã tự động tăng lên trỏ tới lệnh kế tiếp tại 0x00401505. Mọi độ dời rel32 đều tính từ mốc EIP_next này, không phải từ 0x00401500.",
+          "phase": "fetch",
+          "sourceAddr": "0x00401500",
+          "patchAddr": "0x00401501",
+          "eipNext": "0x00401505",
+          "opcode": "0xE8",
+          "relHex": "0x00023AFB",
+          "relSigned": "+146,171",
+          "bytes5": "E8 FB 3A 02 00",
+          "targetAddr": "0x00425000",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Lỗi phổ biến: Quên trừ 5 khiến đích nhảy bị lệch đúng 5 byte tới 0x003F1005 và chạy vào giữa lệnh!",
+          "stateRows": [
+            {
+              "k": "hookAt (source)",
+              "v": "0x00401500"
+            },
+            {
+              "k": "EIP_next (source + 5)",
+              "v": "0x00401505"
+            },
+            {
+              "k": "5 byte hiện tại ở RAM",
+              "v": "E8 FB 3A 02 00"
+            },
+            {
+              "k": "Quyền trang nhớ (.text)",
+              "v": "PAGE_EXECUTE_READ (cấm ghi)"
+            },
+            {
+              "k": "Đích hiện tại",
+              "v": "0x00425000"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Đọc originalOffset & khôi phục hàm gốc",
+          "explanation": "Hàm callHook() đọc 4 byte tại hookAt+1 (0x00401501) theo thứ tự little-endian để lấy originalOffset = 0x00023AFB. Cộng EIP_next + originalOffset trả về đúng địa chỉ hàm gốc 0x00425000.",
+          "phase": "read_orig",
+          "sourceAddr": "0x00401500",
+          "patchAddr": "0x00401501",
+          "eipNext": "0x00401505",
+          "opcode": "0xE8",
+          "relHex": "0x00023AFB",
+          "relSigned": "+146,171",
+          "bytes5": "E8 FB 3A 02 00",
+          "targetAddr": "0x00425000",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Đừng đọc ngược thứ tự byte: 4 byte trong RAM lưu dạng little-endian (byte thấp nhất nằm trước).",
+          "stateRows": [
+            {
+              "k": "Đọc DWORD tại hookAt + 1",
+              "v": "FB 3A 02 00"
+            },
+            {
+              "k": "originalOffset (uint32)",
+              "v": "0x00023AFB"
+            },
+            {
+              "k": "originalOffset (int32)",
+              "v": "+146,171 byte"
+            },
+            {
+              "k": "Khôi phục (EIP_next + off)",
+              "v": "0x00425000"
+            },
+            {
+              "k": "Giá trị trả về callHook()",
+              "v": "0x00425000"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "Tính newOffset = newFunc - hookAt - 5",
+          "explanation": "Áp dụng công thức 0x003F1000 - 0x00401505 (modulo 2^32) để thu được newOffset = 0xFFFEFAFB (-66,821 byte). Biểu diễn 4 byte little-endian cần ghi là FB FA FE FF.",
+          "phase": "compute",
+          "sourceAddr": "0x00401500",
+          "patchAddr": "0x00401501",
+          "eipNext": "0x00401505",
+          "opcode": "0xE8",
+          "relHex": "0xFFFEFAFB",
+          "relSigned": "-66,821",
+          "bytes5": "E8 FB FA FE FF",
+          "targetAddr": "0x003F1000",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Nếu dùng công thức thiếu -5 (0xFFFEFB00), CPU sẽ nhảy tới 0x003F1005 thay vì 0x003F1000!",
+          "stateRows": [
+            {
+              "k": "Hàm đích mới (newFunc)",
+              "v": "0x003F1000"
+            },
+            {
+              "k": "Mốc trừ (hookAt + 5)",
+              "v": "0x00401505"
+            },
+            {
+              "k": "newOffset (hex 32-bit)",
+              "v": "0xFFFEFAFB"
+            },
+            {
+              "k": "newOffset (có dấu int32)",
+              "v": "-66,821 byte"
+            },
+            {
+              "k": "4 byte Little-Endian mới",
+              "v": "FB FA FE FF"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Mở quyền PAGE_EXECUTE_READWRITE & vá 4 byte",
+          "explanation": "Gọi VirtualProtectEx mở quyền RWX tại 0x00401501, giữ nguyên opcode 0xE8 ở byte đầu và ghi đè 4 byte FB FA FE FF. Sau đó lập tức khôi phục lại cờ bảo vệ trang nhớ ban đầu.",
+          "phase": "patch",
+          "sourceAddr": "0x00401500",
+          "patchAddr": "0x00401501",
+          "eipNext": "0x00401505",
+          "opcode": "0xE8",
+          "relHex": "0xFFFEFAFB",
+          "relSigned": "-66,821",
+          "bytes5": "E8 FB FA FE FF",
+          "targetAddr": "0x003F1000",
+          "prot": "PAGE_EXECUTE_READWRITE → RX",
+          "misconception": "Ghi trực tiếp vào phân đoạn .text khi chưa gọi VirtualProtectEx sẽ gây lỗi Access Violation (0xC0000005).",
+          "stateRows": [
+            {
+              "k": "VirtualProtectEx()",
+              "v": "RX → RWX → RX"
+            },
+            {
+              "k": "Byte [hookAt + 0]",
+              "v": "0xE8 (giữ nguyên CALL rel32)"
+            },
+            {
+              "k": "Byte [hookAt + 1..4]",
+              "v": "FB FA FE FF"
+            },
+            {
+              "k": "Lệnh 5 byte sau khi vá",
+              "v": "E8 FB FA FE FF"
+            },
+            {
+              "k": "Con trỏ hàm gốc đã lưu",
+              "v": "0x00425000"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "CPU thực thi CALL → nhảy tới newFunc",
+          "explanation": "Khi luồng game đi qua 0x00401500, CPU đẩy địa chỉ trả về 0x00401505 lên Stack và cộng 0x00401505 + 0xFFFEFAFB = 0x003F1000. Hàm hook thực thi xong có thể gọi tiếp 0x00425000 rồi RET về 0x00401505.",
+          "phase": "exec",
+          "sourceAddr": "0x00401500",
+          "patchAddr": "0x00401501",
+          "eipNext": "0x00401505",
+          "opcode": "0xE8",
+          "relHex": "0xFFFEFAFB",
+          "relSigned": "-66,821",
+          "bytes5": "E8 FB FA FE FF",
+          "targetAddr": "0x003F1000",
+          "prot": "PAGE_EXECUTE_READ (RX)",
+          "misconception": "Nếu hàm hook dùng sai quy ước gọi (__stdcall thay vì __cdecl), Stack sẽ bị dọn sai làm game crash khi RET.",
+          "stateRows": [
+            {
+              "k": "Return Address đẩy lên Stack",
+              "v": "0x00401505"
+            },
+            {
+              "k": "Phép cộng của CPU",
+              "v": "0x00401505 + 0xFFFEFAFB"
+            },
+            {
+              "k": "EIP mới (sau bước 32-bit)",
+              "v": "0x003F1000"
+            },
+            {
+              "k": "Khớp newFunc?",
+              "v": "ĐÚNG 100%"
+            },
+            {
+              "k": "Gọi tiếp hàm gốc",
+              "v": "origFunc() → 0x00425000"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Nạp lệnh 5 byte & tăng EIP = source + 5",
+      "explanation": "Khi CPU giải mã xong lệnh CALL 5 byte tại 0xDEADBEEF, thanh ghi EIP đã tự động tăng lên trỏ tới lệnh kế tiếp tại 0xDEADBEF4. Mọi độ dời rel32 đều tính từ mốc EIP_next này, không phải từ 0xDEADBEEF.",
+      "phase": "fetch",
+      "sourceAddr": "0xDEADBEEF",
+      "patchAddr": "0xDEADBEF0",
+      "eipNext": "0xDEADBEF4",
+      "opcode": "0xE8",
+      "relHex": "0x2D003119",
+      "relSigned": "+754,987,289",
+      "bytes5": "E8 19 31 00 2D",
+      "targetAddr": "0x0BADF00D",
+      "prot": "PAGE_EXECUTE_READ (RX)",
+      "misconception": "Lỗi phổ biến: Quên trừ 5 khiến đích nhảy bị lệch đúng 5 byte tới 0xE0001005 và chạy vào giữa lệnh!",
+      "stateRows": [
+        {
+          "k": "hookAt (source)",
+          "v": "0xDEADBEEF"
+        },
+        {
+          "k": "EIP_next (source + 5)",
+          "v": "0xDEADBEF4"
+        },
+        {
+          "k": "5 byte hiện tại ở RAM",
+          "v": "E8 19 31 00 2D"
+        },
+        {
+          "k": "Quyền trang nhớ (.text)",
+          "v": "PAGE_EXECUTE_READ (cấm ghi)"
+        },
+        {
+          "k": "Đích hiện tại",
+          "v": "0x0BADF00D"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Đọc originalOffset & khôi phục hàm gốc",
+      "explanation": "Hàm callHook() đọc 4 byte tại hookAt+1 (0xDEADBEF0) theo thứ tự little-endian để lấy originalOffset = 0x2D003119. Cộng EIP_next + originalOffset trả về đúng địa chỉ hàm gốc 0x0BADF00D.",
+      "phase": "read_orig",
+      "sourceAddr": "0xDEADBEEF",
+      "patchAddr": "0xDEADBEF0",
+      "eipNext": "0xDEADBEF4",
+      "opcode": "0xE8",
+      "relHex": "0x2D003119",
+      "relSigned": "+754,987,289",
+      "bytes5": "E8 19 31 00 2D",
+      "targetAddr": "0x0BADF00D",
+      "prot": "PAGE_EXECUTE_READ (RX)",
+      "misconception": "Đừng đọc ngược thứ tự byte: 4 byte trong RAM lưu dạng little-endian (byte thấp nhất nằm trước).",
+      "stateRows": [
+        {
+          "k": "Đọc DWORD tại hookAt + 1",
+          "v": "19 31 00 2D"
+        },
+        {
+          "k": "originalOffset (uint32)",
+          "v": "0x2D003119"
+        },
+        {
+          "k": "originalOffset (int32)",
+          "v": "+754,987,289 byte"
+        },
+        {
+          "k": "Khôi phục (EIP_next + off)",
+          "v": "0x0BADF00D"
+        },
+        {
+          "k": "Giá trị trả về callHook()",
+          "v": "0x0BADF00D"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "Tính newOffset = newFunc - hookAt - 5",
+      "explanation": "Áp dụng công thức 0xE0001000 - 0xDEADBEF4 (modulo 2^32) để thu được newOffset = 0x0152510C (+22,171,916 byte). Biểu diễn 4 byte little-endian cần ghi là 0C 51 52 01.",
+      "phase": "compute",
+      "sourceAddr": "0xDEADBEEF",
+      "patchAddr": "0xDEADBEF0",
+      "eipNext": "0xDEADBEF4",
+      "opcode": "0xE8",
+      "relHex": "0x0152510C",
+      "relSigned": "+22,171,916",
+      "bytes5": "E8 0C 51 52 01",
+      "targetAddr": "0xE0001000",
+      "prot": "PAGE_EXECUTE_READ (RX)",
+      "misconception": "Nếu dùng công thức thiếu -5 (0x01525111), CPU sẽ nhảy tới 0xE0001005 thay vì 0xE0001000!",
+      "stateRows": [
+        {
+          "k": "Hàm đích mới (newFunc)",
+          "v": "0xE0001000"
+        },
+        {
+          "k": "Mốc trừ (hookAt + 5)",
+          "v": "0xDEADBEF4"
+        },
+        {
+          "k": "newOffset (hex 32-bit)",
+          "v": "0x0152510C"
+        },
+        {
+          "k": "newOffset (có dấu int32)",
+          "v": "+22,171,916 byte"
+        },
+        {
+          "k": "4 byte Little-Endian mới",
+          "v": "0C 51 52 01"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Mở quyền PAGE_EXECUTE_READWRITE & vá 4 byte",
+      "explanation": "Gọi VirtualProtectEx mở quyền RWX tại 0xDEADBEF0, giữ nguyên opcode 0xE8 ở byte đầu và ghi đè 4 byte 0C 51 52 01. Sau đó lập tức khôi phục lại cờ bảo vệ trang nhớ ban đầu.",
+      "phase": "patch",
+      "sourceAddr": "0xDEADBEEF",
+      "patchAddr": "0xDEADBEF0",
+      "eipNext": "0xDEADBEF4",
+      "opcode": "0xE8",
+      "relHex": "0x0152510C",
+      "relSigned": "+22,171,916",
+      "bytes5": "E8 0C 51 52 01",
+      "targetAddr": "0xE0001000",
+      "prot": "PAGE_EXECUTE_READWRITE → RX",
+      "misconception": "Ghi trực tiếp vào phân đoạn .text khi chưa gọi VirtualProtectEx sẽ gây lỗi Access Violation (0xC0000005).",
+      "stateRows": [
+        {
+          "k": "VirtualProtectEx()",
+          "v": "RX → RWX → RX"
+        },
+        {
+          "k": "Byte [hookAt + 0]",
+          "v": "0xE8 (giữ nguyên CALL rel32)"
+        },
+        {
+          "k": "Byte [hookAt + 1..4]",
+          "v": "0C 51 52 01"
+        },
+        {
+          "k": "Lệnh 5 byte sau khi vá",
+          "v": "E8 0C 51 52 01"
+        },
+        {
+          "k": "Con trỏ hàm gốc đã lưu",
+          "v": "0x0BADF00D"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "CPU thực thi CALL → nhảy tới newFunc",
+      "explanation": "Khi luồng game đi qua 0xDEADBEEF, CPU đẩy địa chỉ trả về 0xDEADBEF4 lên Stack và cộng 0xDEADBEF4 + 0x0152510C = 0xE0001000. Hàm hook thực thi xong có thể gọi tiếp 0x0BADF00D rồi RET về 0xDEADBEF4.",
+      "phase": "exec",
+      "sourceAddr": "0xDEADBEEF",
+      "patchAddr": "0xDEADBEF0",
+      "eipNext": "0xDEADBEF4",
+      "opcode": "0xE8",
+      "relHex": "0x0152510C",
+      "relSigned": "+22,171,916",
+      "bytes5": "E8 0C 51 52 01",
+      "targetAddr": "0xE0001000",
+      "prot": "PAGE_EXECUTE_READ (RX)",
+      "misconception": "Nếu hàm hook dùng sai quy ước gọi (__stdcall thay vì __cdecl), Stack sẽ bị dọn sai làm game crash khi RET.",
+      "stateRows": [
+        {
+          "k": "Return Address đẩy lên Stack",
+          "v": "0xDEADBEF4"
+        },
+        {
+          "k": "Phép cộng của CPU",
+          "v": "0xDEADBEF4 + 0x0152510C"
+        },
+        {
+          "k": "EIP mới (sau bước 32-bit)",
+          "v": "0xE0001000"
+        },
+        {
+          "k": "Khớp newFunc?",
+          "v": "ĐÚNG 100%"
+        },
+        {
+          "k": "Gọi tiếp hàm gốc",
+          "v": "origFunc() → 0x0BADF00D"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement;
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark" || colorMode === "light") {
+    root.setAttribute("data-color-mode", colorMode);
+  }
+
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (typeof cssVars[k] === "string" && cssVars[k].trim()) return cssVars[k].trim();
+      if (typeof tokens[k] === "string" && tokens[k].trim()) return tokens[k].trim();
+    }
+    return null;
+  };
+
+  const map = {
+    "--bg": pick("--bg", "--bg-base", "bg", "bgBase"),
+    "--surface": pick("--surface", "--bg-surface", "surface", "bgSurface"),
+    "--card-bg": pick("--card-bg", "--bg-card", "cardBg", "bgCard"),
+    "--text": pick("--text", "--text-primary", "text", "textPrimary"),
+    "--muted": pick("--muted", "--text-muted", "muted", "textMuted"),
+    "--accent": pick("--accent", "accent"),
+    "--accent-soft": pick("--accent-soft", "accentSoft"),
+    "--border": pick("--border", "--border-subtle", "border", "borderSubtle"),
+    "--code-bg": pick("--code-bg", "codeBg"),
+    "--code-text": pick("--code-text", "codeText"),
+    "--font-sans": pick("--font-sans", "fontSans"),
+    "--font-mono": pick("--font-mono", "fontMono"),
+  };
+
+  for (const [k, v] of Object.entries(map)) {
+    if (v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e && e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+
+function getCodeStrip(mode, st) {
+  if (st.phase === "fetch") return `EIP_next = ${st.sourceAddr} + 5 = ${st.eipNext}`;
+  if (st.phase === "read_orig") return `origTarget = ${st.eipNext} + ${st.relHex} = ${st.targetAddr}`;
+  if (st.phase === "compute") return `newRel32 = ${st.targetAddr} - ${st.eipNext} = ${st.relHex} (${st.relSigned})`;
+  if (st.phase === "patch") return `VirtualProtectEx(RWX) -> write(${st.patchAddr}, [${st.bytes5.slice(3)}])`;
+  return `CALL: ${st.eipNext} + ${st.relHex} = ${st.targetAddr}`;
+}
+
+function renderDiagram(mode, st) {
+  const svg = document.getElementById("lab-svg");
+  const bytes = (st.bytes5 || "E8 00 00 00 00").split(" ");
+  const isPatched = st.phase === "patch" || st.phase === "exec" || st.phase === "compute";
+
+  const defs = `
+    <defs>
+      <marker id="arr-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--border)"/>
+      </marker>
+      <marker id="arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+      <marker id="arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok)"/>
+      </marker>
+    </defs>
+  `;
+
+  let out = defs;
+
+  // Section 1: 5-byte CALL instruction memory strip
+  out += `<text x="14" y="20" font-size="11" font-weight="700" fill="var(--muted)" font-family="var(--font-sans)">Bố cục 5 byte lệnh CALL rel32 tại ${esc(st.sourceAddr)} (${esc(st.prot)})</text>`;
+
+  const cellW = 70;
+  const startX = 14;
+  bytes.forEach((b, i) => {
+    const cx = startX + i * 75;
+    const isOp = i === 0;
+    const hiByte = !isOp && (st.phase === "read_orig" || st.phase === "patch" || st.phase === "compute");
+    const stroke = isOp ? "var(--text)" : (hiByte ? (st.phase === "patch" ? "var(--warn)" : "var(--accent)") : "var(--border)");
+    const fill = isOp ? "var(--code-bg)" : (hiByte ? (st.phase === "patch" ? "var(--warn-soft)" : "var(--accent-soft)") : "var(--card-bg)");
+    const fg = isOp ? "var(--code-text)" : (hiByte ? "var(--accent)" : "var(--text)");
+
+    out += `<rect x="${cx}" y="30" width="${cellW}" height="48" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${hiByte ? 2 : 1.2}"/>`;
+    out += `<text x="${cx + cellW / 2}" y="45" text-anchor="middle" font-size="9.5" font-weight="700" fill="${isOp ? 'var(--code-text)' : 'var(--muted)'}" font-family="var(--font-mono)">+${i} (${isOp ? 'Opcode' : 'rel32[' + (i - 1) + ']'})</text>`;
+    out += `<text x="${cx + cellW / 2}" y="66" text-anchor="middle" font-size="14" font-weight="700" fill="${fg}" font-family="var(--font-mono)">0x${esc(b)}</text>`;
+  });
+
+  // EIP_next pointer bracket below the 5 bytes
+  out += `<path d="M 14 84 L 14 92 L 384 92 L 384 84" fill="none" stroke="var(--border)" stroke-width="1.2"/>`;
+  out += `<text x="14" y="106" font-size="10.5" font-weight="600" fill="var(--muted)" font-family="var(--font-mono)">hookAt: ${esc(st.sourceAddr)}</text>`;
+  out += `<text x="384" y="106" text-anchor="end" font-size="11" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">EIP_next (+5): ${esc(st.eipNext)}</text>`;
+
+  // Section 2: Arithmetic box
+  out += `<rect x="14" y="120" width="372" height="78" rx="8" fill="var(--card-bg)" stroke="var(--accent)" stroke-width="1.4"/>`;
+  const eqTitle = st.phase === "fetch" || st.phase === "read_orig"
+    ? "Giải mã rel32 hiện tại (Little-Endian → uint32):"
+    : "Phép tính rel32 mới & kiểm chứng CPU:";
+  const eqLine1 = st.phase === "fetch" || st.phase === "read_orig"
+    ? `rel32 = ${st.relHex}  (${st.relSigned} byte)`
+    : `${st.targetAddr} - ${st.eipNext} = ${st.relHex} (${st.relSigned})`;
+  const eqLine2 = st.phase === "fetch" || st.phase === "read_orig"
+    ? `Target = ${st.eipNext} + ${st.relHex} = ${st.targetAddr}`
+    : `CPU cộng: ${st.eipNext} + ${st.relHex} = ${st.targetAddr}`;
+
+  out += `<text x="24" y="140" font-size="11" font-weight="700" fill="var(--muted)" font-family="var(--font-sans)">${esc(eqTitle)}</text>`;
+  out += `<text x="24" y="162" font-size="11" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">${esc(eqLine1)}</text>`;
+  out += `<text x="24" y="183" font-size="11" font-weight="700" fill="var(--ok)" font-family="var(--font-mono)">${esc(eqLine2)}</text>`;
+
+  // Section 3: Control flow graph (hookAt -> EIP_next -> origTarget vs newFunc)
+  out += `<rect x="14" y="218" width="112" height="54" rx="7" fill="var(--card-bg)" stroke="var(--border)"/>`;
+  out += `<text x="70" y="238" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--muted)" font-family="var(--font-sans)">EIP_next (Return)</text>`;
+  out += `<text x="70" y="257" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(st.eipNext)}</text>`;
+
+  // Orig target box
+  const origHi = st.phase === "fetch" || st.phase === "read_orig";
+  out += `<rect x="246" y="212" width="140" height="44" rx="7" fill="${origHi ? 'var(--accent-soft)' : 'var(--card-bg)'}" stroke="${origHi ? 'var(--accent)' : 'var(--border)'}" stroke-width="${origHi ? 2 : 1}"/>`;
+  out += `<text x="316" y="230" text-anchor="middle" font-size="10" font-weight="700" fill="var(--muted)" font-family="var(--font-sans)">Hàm gốc (origFunc)</text>`;
+  out += `<text x="316" y="246" text-anchor="middle" font-size="11.5" font-weight="700" fill="${origHi ? 'var(--accent)' : 'var(--text)'}" font-family="var(--font-mono)">${esc(mode.origTarget)}</text>`;
+
+  // Hook target box
+  const newHi = isPatched;
+  out += `<rect x="246" y="272" width="140" height="44" rx="7" fill="${st.phase === 'exec' ? 'var(--ok-soft)' : (newHi ? 'var(--accent-soft)' : 'var(--card-bg)')}" stroke="${st.phase === 'exec' ? 'var(--ok)' : (newHi ? 'var(--accent)' : 'var(--border)')}" stroke-width="${newHi ? 2 : 1}" opacity="${newHi ? '1' : '0.55'}"/>`;
+  out += `<text x="316" y="290" text-anchor="middle" font-size="10" font-weight="700" fill="var(--muted)" font-family="var(--font-sans)">Hàm Hook (newFunc)</text>`;
+  out += `<text x="316" y="306" text-anchor="middle" font-size="11.5" font-weight="700" fill="${st.phase === 'exec' ? 'var(--ok)' : (newHi ? 'var(--accent)' : 'var(--text)')}" font-family="var(--font-mono)">${esc(mode.newTarget)}</text>`;
+
+  // Arrows from EIP_next
+  out += `<path d="M 126 238 C 175 238, 195 234, 244 234" fill="none" stroke="${origHi ? 'var(--accent)' : 'var(--border)'}" stroke-width="${origHi ? 2.2 : 1.2}" stroke-dasharray="${origHi ? 'none' : '4 3'}" marker-end="${origHi ? 'url(#arr-a)' : 'url(#arr-m)'}"/>`;
+  out += `<path d="M 126 254 C 175 254, 195 294, 244 294" fill="none" stroke="${st.phase === 'exec' ? 'var(--ok)' : (newHi ? 'var(--accent)' : 'var(--border)')}" stroke-width="${newHi ? 2.2 : 1.2}" marker-end="${st.phase === 'exec' ? 'url(#arr-o)' : (newHi ? 'url(#arr-a)' : 'url(#arr-m)')}"/>`;
+
+  out += `<text x="184" y="226" text-anchor="middle" font-size="9.5" font-weight="700" fill="${origHi ? 'var(--accent)' : 'var(--muted)'}" font-family="var(--font-mono)">${origHi ? esc(mode.origRelHex) : 'cũ'}</text>`;
+  out += `<text x="184" y="308" text-anchor="middle" font-size="9.5" font-weight="700" fill="${newHi ? 'var(--accent)' : 'var(--muted)'}" font-family="var(--font-mono)">${esc(mode.newRelHex)}</text>`;
+
+  svg.innerHTML = out;
+}
+
+
+let modeIdx = 0;
+let stepIdx = 0;
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderApp() {
+  const mode = LAB_DATA.modes[modeIdx] || LAB_DATA.modes[0];
+  const steps = mode && Array.isArray(mode.steps) ? mode.steps : LAB_DATA.steps;
+  const total = steps.length;
+  if (stepIdx >= total) stepIdx = total - 1;
+  if (stepIdx < 0) stepIdx = 0;
+  const st = steps[stepIdx];
+
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      modeIdx = Number(btn.dataset.mode);
+      renderApp();
+    });
+  });
+
+  document.getElementById("mode-note").textContent = mode.note || "";
+  document.getElementById("step-pill").textContent = `Bước ${stepIdx + 1} / ${total}`;
+  document.getElementById("btn-prev").disabled = stepIdx === 0;
+  document.getElementById("btn-next").disabled = stepIdx === total - 1;
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-text").textContent = st.explanation;
+  document.getElementById("code-strip").textContent = getCodeStrip(mode, st);
+  document.getElementById("pitfall-box").textContent = st.misconception || "";
+
+  const tbody = document.getElementById("state-tbody");
+  tbody.innerHTML = (st.stateRows || [])
+    .map((r) => `<tr><th>${esc(r.k)}</th><td>${esc(r.v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, st);
+}
+
+document.getElementById("btn-prev").addEventListener("click", () => {
+  if (stepIdx > 0) {
+    stepIdx--;
+    renderApp();
+  }
+});
+
+document.getElementById("btn-next").addEventListener("click", () => {
+  const mode = LAB_DATA.modes[modeIdx] || LAB_DATA.modes[0];
+  const total = (mode && mode.steps ? mode.steps : LAB_DATA.steps).length;
+  if (stepIdx < total - 1) {
+    stepIdx++;
+    renderApp();
+  }
+});
+
+document.getElementById("btn-reset").addEventListener("click", () => {
+  modeIdx = 0;
+  stepIdx = 0;
+  renderApp();
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft") document.getElementById("btn-prev").click();
+  if (e.key === "ArrowRight") document.getElementById("btn-next").click();
+});
+
+renderApp();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+
+  </script>
+</body>
+</html>

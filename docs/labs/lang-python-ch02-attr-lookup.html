@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thứ tự Tra cứu Thuộc tính (object.__getattribute__) trong CPython</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #181410;
+  --surface: #211B16;
+  --card: #28211B;
+  --text: #EFE7DB;
+  --muted: #B9AA96;
+  --accent: #D98258;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --border: #483D32;
+  --code-bg: #14110E;
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">CPYTHON OBJECT MODEL · DESCRIPTOR & ATTRIBUTE LOOKUP</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 420 316" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Offset</th><th>Trường / Cơ chế</th><th>Giá trị / Trạng thái</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Thứ tự Tra cứu Thuộc tính (object.__getattribute__) trong CPython",
+  "subtitle": "Theo dõi chuỗi ưu tiên bất biến MRO → Data Descriptor → obj.__dict__ → Non-Data Descriptor → __getattr__ và lối tắt Special Method Slot.",
+  "addrs": {
+    "obj": "0x7f8a10402100",
+    "dict": "0x7f8a104084c0",
+    "typeUser": "0x55b4c2108800",
+    "typeBase": "0x55b4c2108400",
+    "typeObj": "0x55b4c1f40000",
+    "propScore": "0x55b4c2109240",
+    "fnGreet": "0x7f8a103f1400",
+    "customFn": "0x7f8a10415900",
+    "slotSqLen": "0x55b4c2108938"
+  },
+  "modes": [
+    {
+      "id": "data-descr",
+      "label": "Data Descriptor (@property)",
+      "note": "u.__dict__[\"score\"] = 999 bị bỏ qua vì @property trên User có tp_descr_set != NULL.",
+      "expr": "u.score",
+      "cFunc": "_PyObject_GenericGetAttrWithDict",
+      "attrName": "score",
+      "dictEntries": [
+        {
+          "k": "_score",
+          "v": "42",
+          "hit": false
+        },
+        {
+          "k": "score",
+          "v": "999",
+          "hit": false,
+          "blocked": true
+        }
+      ],
+      "mroTarget": {
+        "owner": "User",
+        "addr": "0x55b4c2109240",
+        "kind": "property (Data)",
+        "hasGet": "!= NULL",
+        "hasSet": "!= NULL"
+      }
+    },
+    {
+      "id": "non-data-descr",
+      "label": "Non-Data (Method bị che)",
+      "note": "Hàm def greet(self) chỉ có tp_descr_get (Non-Data) nên bị u.__dict__[\"greet\"] che khuất.",
+      "expr": "u.greet",
+      "cFunc": "_PyObject_GenericGetAttrWithDict",
+      "attrName": "greet",
+      "dictEntries": [
+        {
+          "k": "_score",
+          "v": "42",
+          "hit": false
+        },
+        {
+          "k": "greet",
+          "v": "custom_fn",
+          "hit": true,
+          "blocked": false
+        }
+      ],
+      "mroTarget": {
+        "owner": "User",
+        "addr": "0x7f8a103f1400",
+        "kind": "function (Non-Data)",
+        "hasGet": "!= NULL",
+        "hasSet": "NULL"
+      }
+    },
+    {
+      "id": "special-dunder",
+      "label": "Special Method (len(u))",
+      "note": "len(u) dùng Special Method Lookup đọc thẳng khe sq_length trên type(u), phớt lờ u.__dict__.",
+      "expr": "len(u)",
+      "cFunc": "PyObject_Size -> sq_length",
+      "attrName": "__len__",
+      "dictEntries": [
+        {
+          "k": "_score",
+          "v": "42",
+          "hit": false
+        },
+        {
+          "k": "__len__",
+          "v": "lambda:999",
+          "hit": false,
+          "blocked": true
+        }
+      ],
+      "mroTarget": {
+        "owner": "User",
+        "addr": "0x55b4c2108938",
+        "kind": "slot sq_length",
+        "hasGet": "slot C",
+        "hasSet": "bypass dict"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Đọc ob_type & Chuẩn bị Đường dẫn Tra cứu",
+      "explanation": "CPython đọc trường ob_type (+0x08) từ con trỏ u để xác định kiểu User và chuỗi kế thừa MRO. Đồng thời hàm tra cứu ghi nhận con trỏ từ điển thực thể u.__dict__ trên heap.",
+      "byMode": {
+        "data-descr": {
+          "title": "Bước 1: Đọc ob_type & Khởi động _PyObject_GenericGetAttrWithDict",
+          "explanation": "Biểu thức u.score đọc ob_type (+0x08) của u (0x7f8a10402100) trỏ tới lớp User (0x55b4c2108800). Chuỗi User.__mro__ = (User, Base, object) và con trỏ u.__dict__ (0x7f8a104084c0) được chuẩn bị.",
+          "activeStage": 0,
+          "stageBadges": [
+            "ACTIVE",
+            "WAIT",
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "focusBox": "obj",
+          "resultText": "Đang định vị kiểu User...",
+          "table": [
+            [
+              "u (PyObject*)",
+              "0x7f8a10402100",
+              "ob_type -> User (0x55b4c2108800)"
+            ],
+            [
+              "User.__mro__",
+              "tuple[3]",
+              "(User, Base, object)"
+            ],
+            [
+              "u.__dict__",
+              "0x7f8a104084c0",
+              "{\"_score\": 42, \"score\": 999}"
+            ],
+            [
+              "Hàm C lõi",
+              "_PyObject_GenericGetAttrWithDict",
+              "Tìm thuộc tính \"score\""
+            ]
+          ]
+        },
+        "non-data-descr": {
+          "title": "Bước 1: Đọc ob_type & Khởi động _PyObject_GenericGetAttrWithDict",
+          "explanation": "Biểu thức u.greet đọc ob_type (+0x08) của u (0x7f8a10402100) trỏ tới lớp User (0x55b4c2108800). Thực thể này đã gán đè u.__dict__[\"greet\"] = custom_fn trước đó.",
+          "activeStage": 0,
+          "stageBadges": [
+            "ACTIVE",
+            "WAIT",
+            "WAIT",
+            "WAIT",
+            "WAIT"
+          ],
+          "focusBox": "obj",
+          "resultText": "Đang định vị kiểu User...",
+          "table": [
+            [
+              "u (PyObject*)",
+              "0x7f8a10402100",
+              "ob_type -> User (0x55b4c2108800)"
+            ],
+            [
+              "User.__mro__",
+              "tuple[3]",
+              "(User, Base, object)"
+            ],
+            [
+              "u.__dict__",
+              "0x7f8a104084c0",
+              "{\"_score\": 42, \"greet\": custom_fn}"
+            ],
+            [
+              "Hàm C lõi",
+              "_PyObject_GenericGetAttrWithDict",
+              "Tìm thuộc tính \"greet\""
+            ]
+          ]
+        },
+        "special-dunder": {
+          "title": "Bước 1: Special Method Lookup nhảy thẳng sang Type Slot",
+          "explanation": "Lời gọi len(u) không gọi _PyObject_GenericGetAttrWithDict mà đi đường PyObject_Size. CPython chỉ đọc ob_type (+0x08) tới User (0x55b4c2108800) và không lấy con trỏ u.__dict__.",
+          "activeStage": 0,
+          "stageBadges": [
+            "SLOT-PATH",
+            "SKIP",
+            "BYPASS",
+            "SLOT",
+            "DONE"
+          ],
+          "focusBox": "mro",
+          "resultText": "Rẽ nhánh Special Method Slot...",
+          "table": [
+            [
+              "u (PyObject*)",
+              "0x7f8a10402100",
+              "ob_type -> User (0x55b4c2108800)"
+            ],
+            [
+              "Cơ chế gọi",
+              "PyObject_Size(u)",
+              "Đọc khe type->tp_as_sequence"
+            ],
+            [
+              "u.__dict__",
+              "0x7f8a104084c0",
+              "Chứa \"__len__\": lambda:999 (bị phớt lờ)"
+            ],
+            [
+              "MRO Cache",
+              "User -> Base -> object",
+              "Dùng Type Slot thay vì tra dict thực thể"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Duyệt MRO & Kiểm tra Data Descriptor (tp_descr_set)",
+      "explanation": "Trình thông dịch duyệt MRO từ User lên Base rồi object để kiểm tra đối tượng descr trên lớp. Nếu descr có tp_descr_set != NULL, nó là Data Descriptor và thắng tuyệt đối.",
+      "byMode": {
+        "data-descr": {
+          "title": "Bước 2: HIT Data Descriptor (@property) — Dừng ngay trước __dict__",
+          "explanation": "Tại User.tp_dict, đối tượng property (0x55b4c2109240) có cả tp_descr_get và tp_descr_set != NULL. CPython lập tức gọi descr.__get__(u, User) và không bao giờ kiểm tra u.__dict__.",
+          "activeStage": 1,
+          "stageBadges": [
+            "OK",
+            "HIT!",
+            "SKIP",
+            "SKIP",
+            "SKIP"
+          ],
+          "focusBox": "mro",
+          "resultText": "HIT Data Descriptor -> gọi property.fget(u)",
+          "table": [
+            [
+              "MRO Lookup",
+              "User.tp_dict[\"score\"]",
+              "Tìm thấy property @ 0x55b4c2109240"
+            ],
+            [
+              "tp_descr_get",
+              "property_descr_get",
+              "!= NULL (khả đọc)"
+            ],
+            [
+              "tp_descr_set",
+              "property_descr_set",
+              "!= NULL -> DATA DESCRIPTOR"
+            ],
+            [
+              "Hành động",
+              "descr.__get__(u, User)",
+              "Ngắt sớm, bỏ qua u.__dict__[\"score\"]"
+            ]
+          ]
+        },
+        "non-data-descr": {
+          "title": "Bước 2: Thấy Non-Data Descriptor (tp_descr_set == NULL) -> Đi tiếp",
+          "explanation": "Tại User.tp_dict, đối tượng hàm greet (0x7f8a103f1400) có tp_descr_get != NULL nhưng tp_descr_set == NULL. Vì đây là Non-Data Descriptor, CPython tạm giữ con trỏ descr rồi chuyển sang Bước 3.",
+          "activeStage": 1,
+          "stageBadges": [
+            "OK",
+            "NON-DATA",
+            "NEXT",
+            "WAIT",
+            "WAIT"
+          ],
+          "focusBox": "mro",
+          "resultText": "Lưu tạm descr = User.greet, đi tiếp...",
+          "table": [
+            [
+              "MRO Lookup",
+              "User.tp_dict[\"greet\"]",
+              "Tìm thấy function @ 0x7f8a103f1400"
+            ],
+            [
+              "tp_descr_get",
+              "func_descr_get",
+              "!= NULL (tạo bound method)"
+            ],
+            [
+              "tp_descr_set",
+              "0x0000000000000000",
+              "NULL -> NON-DATA DESCRIPTOR"
+            ],
+            [
+              "Hành động",
+              "Lưu tạm biến cục bộ descr",
+              "Chưa gọi! Phải kiểm tra u.__dict__ trước"
+            ]
+          ]
+        },
+        "special-dunder": {
+          "title": "Bước 2: Kiểm tra khe tp_as_sequence->sq_length trên User",
+          "explanation": "Khi định nghĩa def __len__(self) trên lớp User, CPython cập nhật khe con trỏ hàm C slot_sq_length tại địa chỉ 0x55b4c2108938. Bộ giải chỉ kiểm tra khe C này trên type(u) mà không tra bảng băm thực thể.",
+          "activeStage": 3,
+          "stageBadges": [
+            "OK",
+            "N/A",
+            "BYPASS",
+            "SLOT-HIT",
+            "WAIT"
+          ],
+          "focusBox": "mro",
+          "resultText": "HIT slot_sq_length @ 0x55b4c2108938",
+          "table": [
+            [
+              "Khe kiểu C",
+              "User->tp_as_sequence",
+              "Con trỏ bảng giao thức sequence"
+            ],
+            [
+              "sq_length",
+              "0x55b4c2108938",
+              "Trỏ hàm wrapper slot_sq_length"
+            ],
+            [
+              "So sánh dict",
+              "Không gọi PyDict_GetItem",
+              "Bảo vệ bất biến toán tử & len()"
+            ],
+            [
+              "Trạng thái",
+              "Sẵn sàng thực thi",
+              "Bỏ qua hoàn toàn u.__dict__"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Kiểm tra Từ điển Thực thể (obj.__dict__)",
+      "explanation": "Bước 3 chỉ chạy khi không tìm thấy Data Descriptor ở Bước 2. Nếu khóa tồn tại trong obj.__dict__, giá trị thực thể sẽ được trả về ngay và che khuất mọi Non-Data Descriptor trên lớp.",
+      "byMode": {
+        "data-descr": {
+          "title": "Bước 3: Bị bỏ qua — u.__dict__[\"score\"] = 999 vô hiệu",
+          "explanation": "Nhánh kiểm tra u.__dict__ (0x7f8a104084c0) không bao giờ được thực thi trong đường dẫn này. Giá trị 999 bị chèn vào u.__dict__[\"score\"] hoàn toàn không thể qua mặt @property.",
+          "activeStage": 1,
+          "stageBadges": [
+            "OK",
+            "HIT!",
+            "BYPASSED",
+            "SKIP",
+            "SKIP"
+          ],
+          "focusBox": "dict",
+          "resultText": "u.__dict__[\"score\"]=999 bị phớt lờ!",
+          "table": [
+            [
+              "u.__dict__[\"score\"]",
+              "999 (0x3e7)",
+              "BỊ BỎ QUA (không được tra cứu)"
+            ],
+            [
+              "Lý do",
+              "Data Descriptor thắng",
+              "Quy tắc ưu tiên cứng trong CPython"
+            ],
+            [
+              "fget(u)",
+              "Đọc self._score",
+              "Trả về giá trị thật 42"
+            ],
+            [
+              "Bảo toàn invariant",
+              "Không bị lén ghi đè",
+              "Đảm bảo logic validation của @property"
+            ]
+          ]
+        },
+        "non-data-descr": {
+          "title": "Bước 3: HIT u.__dict__[\"greet\"] -> Trả custom_fn",
+          "explanation": "CPython tra bảng băm u.__dict__ (0x7f8a104084c0) và tìm thấy ngay khóa \"greet\" trỏ tới custom_fn (0x7f8a10415900). Nó trả thẳng custom_fn và che khuất hoàn toàn hàm User.greet đã tìm thấy ở Bước 2.",
+          "activeStage": 2,
+          "stageBadges": [
+            "OK",
+            "HOLD",
+            "HIT!",
+            "SHADOWED",
+            "SKIP"
+          ],
+          "focusBox": "dict",
+          "resultText": "HIT u.__dict__ -> trả custom_fn (không bind self)",
+          "table": [
+            [
+              "Tra u.__dict__",
+              "key == \"greet\"",
+              "HIT tại 0x7f8a104084c0"
+            ],
+            [
+              "Giá trị trả",
+              "custom_fn @ 0x7f8a10415900",
+              "Trả thẳng object từ __dict__"
+            ],
+            [
+              "User.greet",
+              "0x7f8a103f1400",
+              "BỊ CHE KHUẤT (không gọi __get__)"
+            ],
+            [
+              "Lưu ý quan trọng",
+              "Không tự bind self",
+              "Gọi u.greet() chạy custom_fn() với 0 đối số"
+            ]
+          ]
+        },
+        "special-dunder": {
+          "title": "Bước 3: Xác nhận u.__dict__[\"__len__\"] bị CPython phớt lờ",
+          "explanation": "Dù u.__dict__ chứa \"__len__\": lambda: 999 tại 0x7f8a104084c0, hàm C PyObject_Size không có bước tra từ điển thực thể. Thiết kế này ngăn việc gán đè dunder trên một thực thể đơn lẻ làm hỏng ngữ nghĩa built-in.",
+          "activeStage": 3,
+          "stageBadges": [
+            "OK",
+            "N/A",
+            "IGNORED",
+            "SLOT-HIT",
+            "WAIT"
+          ],
+          "focusBox": "dict",
+          "resultText": "u.__dict__[\"__len__\"] vô tác dụng với len(u)",
+          "table": [
+            [
+              "u.__dict__[\"__len__\"]",
+              "lambda: 999",
+              "Tồn tại trên heap nhưng BỊ PHỚT LỜ"
+            ],
+            [
+              "Gọi u.__len__()",
+              "999 (nếu gọi tường minh)",
+              "Truy cập chấm dùng _PyObject_GenericGetAttrWithDict"
+            ],
+            [
+              "Gọi len(u)",
+              "4 (dùng slot C)",
+              "Special Method Lookup chỉ nhìn type(u)"
+            ],
+            [
+              "Kết luận bẫy",
+              "u.__len__ != len(u)",
+              "Cạm bẫy kinh điển khi monkey-patch dunder"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Quay lại Non-Data Descriptor / Thực thi Slot Kiểu",
+      "explanation": "Nếu obj.__dict__ không có khóa, CPython mới quay lại đối tượng descr giữ từ Bước 2 để gọi descr.__get__ hoặc trả thuộc tính lớp. Với Special Method, CPython thực thi thẳng con trỏ slot C trên type(u).",
+      "byMode": {
+        "data-descr": {
+          "title": "Bước 4: Thực thi property.fget(u) & Trả về 42",
+          "explanation": "Hàm property_descr_get gọi getter User.score.fget(u), truy cập khe nội bộ _score và trả về 42. Nhánh Bước 4 cho Non-Data Descriptor không cần đụng tới.",
+          "activeStage": 1,
+          "stageBadges": [
+            "OK",
+            "DONE",
+            "BYPASSED",
+            "SKIP",
+            "WAIT"
+          ],
+          "focusBox": "result",
+          "resultText": "Kết quả: u.score == 42",
+          "table": [
+            [
+              "Hàm thực thi",
+              "User.score.fget(u)",
+              "Đọc u._score = 42"
+            ],
+            [
+              "Giá trị trả về",
+              "PyLong(42)",
+              "Khớp logic getter của lớp"
+            ],
+            [
+              "Độ ưu tiên",
+              "Mức #1 (Cao nhất)",
+              "Data Descriptor > Instance __dict__"
+            ],
+            [
+              "Trạng thái",
+              "Hoàn tất tra cứu",
+              "Chuẩn bị ghi Inline Cache PEP 659"
+            ]
+          ]
+        },
+        "non-data-descr": {
+          "title": "Bước 4: Nếu __dict__ rỗng mới gọi func.__get__(u, User)",
+          "explanation": "Vì u.__dict__ đã khớp ở Bước 3, Bước 4 không chạy và trả custom_fn. Nếu xóa u.__dict__[\"greet\"], Bước 4 sẽ gọi func_descr_get(greet, u, User) để sinh ra PyMethodObject gắn kết self=u.",
+          "activeStage": 2,
+          "stageBadges": [
+            "OK",
+            "HOLD",
+            "DONE",
+            "ALT-PATH",
+            "WAIT"
+          ],
+          "focusBox": "result",
+          "resultText": "Kết quả: custom_fn() -> 'shadowed'",
+          "table": [
+            [
+              "Nhánh thực tế",
+              "Trả custom_fn",
+              "u.greet() -> \"shadowed\""
+            ],
+            [
+              "Nhánh phản chứng",
+              "Nếu del u.greet",
+              "Bước 4 gọi func.__get__(u, User)"
+            ],
+            [
+              "Bound Method",
+              "PyMethodObject",
+              "Gói (im_func=User.greet, im_self=u)"
+            ],
+            [
+              "Độ ưu tiên",
+              "Mức #2 > Mức #3",
+              "Instance __dict__ > Non-Data Descriptor"
+            ]
+          ]
+        },
+        "special-dunder": {
+          "title": "Bước 4: Gọi slot_sq_length(u) -> User.__len__(u) = 4",
+          "explanation": "PyObject_Size gọi trực tiếp con trỏ tại 0x55b4c2108938, kích hoạt User.__len__(u) với tham số tự gắn self=u. Hàm trả về số nguyên C Py_ssize_t = 4 bất chấp nội dung u.__dict__.",
+          "activeStage": 3,
+          "stageBadges": [
+            "OK",
+            "N/A",
+            "BYPASSED",
+            "DONE",
+            "WAIT"
+          ],
+          "focusBox": "result",
+          "resultText": "Kết quả: len(u) == 4",
+          "table": [
+            [
+              "Lời gọi slot C",
+              "(*tp_as_sequence->sq_length)(u)",
+              "Gọi User.__len__(u)"
+            ],
+            [
+              "Giá trị C trả về",
+              "Py_ssize_t = 4",
+              "Chuyển thành PyLong(4)"
+            ],
+            [
+              "Tốc độ",
+              "O(1) nhảy con trỏ",
+              "Không băm chuỗi \"__len__\" trên dict"
+            ],
+            [
+              "Bất biến",
+              "Bảo toàn cho +, len, with",
+              "Đặc thù riêng của Special Methods"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Dự phòng __getattr__ & Bảo toàn Cache PEP 659",
+      "explanation": "Chỉ khi cả 3 tầng MRO Data, obj.__dict__ và MRO Non-Data đều thất bại, CPython mới gọi __getattr__(self, name) hoặc ném AttributeError. Nếu thành công, PEP 659 chuyên biệt hóa lệnh LOAD_ATTR để tăng tốc lần gọi sau.",
+      "byMode": {
+        "data-descr": {
+          "title": "Bước 5: Tổng kết — Chuyên biệt hóa LOAD_ATTR_PROPERTY",
+          "explanation": "Tra cứu thành công ở tầng #1 nên __getattr__ không được kích hoạt và không phát sinh AttributeError. PEP 659 gắn nhãn bytecode thành LOAD_ATTR_PROPERTY để lần sau bỏ qua duyệt MRO lặp lại.",
+          "activeStage": 4,
+          "stageBadges": [
+            "1.MRO",
+            "2.DATA!",
+            "3.SKIP",
+            "4.SKIP",
+            "CACHE"
+          ],
+          "focusBox": "pipeline",
+          "resultText": "Hoàn tất: u.score -> 42 (LOAD_ATTR_PROPERTY)",
+          "table": [
+            [
+              "Kết quả cuối",
+              "42",
+              "Trả từ @property getter"
+            ],
+            [
+              "__getattr__",
+              "Không gọi",
+              "Chỉ gọi khi MRO + __dict__ đều miss"
+            ],
+            [
+              "PEP 659 Cache",
+              "LOAD_ATTR_PROPERTY",
+              "Kiểm tra type_version == User"
+            ],
+            [
+              "Thứ tự bất biến",
+              "Data > __dict__ > Non-Data > __getattr__",
+              "Không ngoại lệ trừ khi ghi đè __getattribute__"
+            ]
+          ]
+        },
+        "non-data-descr": {
+          "title": "Bước 5: Tổng kết — Chuyên biệt hóa LOAD_ATTR_INSTANCE_VALUE",
+          "explanation": "Tra cứu thành công ở tầng #2 (u.__dict__) nên __getattr__ không chạy. Vì thuộc tính nằm trong từ điển thực thể, PEP 659 chuyên biệt hóa thành LOAD_ATTR_INSTANCE_VALUE đọc thẳng offset.",
+          "activeStage": 4,
+          "stageBadges": [
+            "1.MRO",
+            "2.HOLD",
+            "3.DICT!",
+            "4.SHADOW",
+            "CACHE"
+          ],
+          "focusBox": "pipeline",
+          "resultText": "Hoàn tất: u.greet -> custom_fn (\"shadowed\")",
+          "table": [
+            [
+              "Kết quả cuối",
+              "custom_fn() -> \"shadowed\"",
+              "Che khuất User.greet"
+            ],
+            [
+              "__getattr__",
+              "Không gọi",
+              "Chỉ kích hoạt khi mọi tầng miss"
+            ],
+            [
+              "PEP 659 Cache",
+              "LOAD_ATTR_INSTANCE_VALUE",
+              "Khóa bằng tp_version_tag & keys_version"
+            ],
+            [
+              "Thứ tự bất biến",
+              "Data > __dict__ > Non-Data > __getattr__",
+              "Giải thích cơ chế che khuất method"
+            ]
+          ]
+        },
+        "special-dunder": {
+          "title": "Bước 5: Tổng kết — Special Method Slot giữ An toàn Kiểu",
+          "explanation": "Lối tắt Special Method Lookup không đi qua __getattr__ và bỏ qua hoàn toàn obj.__dict__. Điều này đảm bảo len(u), u + v hay with u luôn nhất quán theo định nghĩa lớp trên type(u).",
+          "activeStage": 4,
+          "stageBadges": [
+            "1.TYPE",
+            "2.N/A",
+            "3.BYPASS",
+            "4.SLOT!",
+            "DONE"
+          ],
+          "focusBox": "pipeline",
+          "resultText": "Hoàn tất: len(u) -> 4 (bỏ qua 999)",
+          "table": [
+            [
+              "Kết quả cuối",
+              "4",
+              "Trả từ User.__len__(u) qua sq_length"
+            ],
+            [
+              "__getattr__",
+              "Không bao giờ gọi",
+              "Special method không fallback __getattr__"
+            ],
+            [
+              "Nếu xóa khỏi lớp",
+              "TypeError",
+              "Ví dụ: object has no len()"
+            ],
+            [
+              "Quy tắc vàng",
+              "Dunder tra trên type(obj)",
+              "Không phụ thuộc obj.__dict__"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+
+function renderSvg(svgEl, mode, step, st) {
+  const focus = st.focusBox || "";
+  const isSpecial = mode.id === "special-dunder";
+  const stages = ["1. MRO", "2. Data", "3. __dict__", "4. NonData", "5. Fallback"];
+  const badges = st.stageBadges || ["WAIT", "WAIT", "WAIT", "WAIT", "WAIT"];
+
+  const dictRows = mode.dictEntries.map((ent, idx) => {
+    const ry = 136 + idx * 30;
+    const isHit = ent.hit && st.activeStage >= 2;
+    const isBlocked = ent.blocked && (st.activeStage === 1 || st.activeStage >= 2);
+    const fill = isHit ? "var(--ok-bg)" : (isBlocked ? "var(--err-bg)" : "var(--card)");
+    const stroke = isHit ? "var(--ok-fg)" : (isBlocked ? "var(--err-fg)" : "var(--border)");
+    const tag = isHit ? "HIT" : (isBlocked ? "SKIP" : "DATA");
+    const tagColor = isHit ? "var(--ok-fg)" : (isBlocked ? "var(--err-fg)" : "var(--muted)");
+    return `
+      <rect x="16" y="${ry}" width="180" height="24" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="1.1"/>
+      <text x="22" y="${ry + 15}" font-size="9" fill="var(--text)">"${esc(ent.k)}": ${esc(ent.v)}</text>
+      <text x="190" y="${ry + 15}" text-anchor="end" font-size="8.2" font-weight="700" fill="${tagColor}">${tag}</text>
+    `;
+  }).join("");
+
+  const stageBoxes = stages.map((lbl, i) => {
+    const sx = 8 + i * 83;
+    const active = st.activeStage === i;
+    const badge = badges[i] || "";
+    let fill = "var(--surface)";
+    let stroke = "var(--border)";
+    let txtCol = "var(--text)";
+    let subCol = "var(--muted)";
+    if (active) {
+      fill = "var(--accent-soft)";
+      stroke = "var(--accent)";
+      txtCol = "var(--accent)";
+      subCol = "var(--accent)";
+    } else if (badge === "HIT!" || badge === "SLOT-HIT" || badge === "SLOT!" || badge === "DICT!" || badge === "DATA!") {
+      fill = "var(--ok-bg)";
+      stroke = "var(--ok-fg)";
+      subCol = "var(--ok-fg)";
+    } else if (badge === "BYPASS" || badge === "BYPASSED" || badge === "IGNORED" || badge === "SKIP") {
+      fill = "var(--card)";
+      subCol = "var(--muted)";
+    }
+    const arrow = i < 4 ? `<path d="M ${sx + 73} 280 L ${sx + 81} 280" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr1)"/>` : "";
+    return `
+      <rect x="${sx}" y="254" width="72" height="52" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${active ? 1.8 : 1.1}"/>
+      <text x="${sx + 36}" y="274" text-anchor="middle" font-size="8.7" font-weight="700" fill="${txtCol}">${esc(lbl)}</text>
+      <text x="${sx + 36}" y="294" text-anchor="middle" font-size="8" font-weight="700" fill="${subCol}">${esc(badge)}</text>
+      ${arrow}
+    `;
+  }).join("");
+
+  const objStroke = focus === "obj" ? "var(--accent)" : "var(--border)";
+  const dictStroke = focus === "dict" ? "var(--accent)" : "var(--border)";
+  const mroStroke = focus === "mro" ? "var(--accent)" : "var(--border)";
+
+  svgEl.innerHTML = `
+    <defs>
+      <marker id="arr1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)"/>
+      </marker>
+    </defs>
+
+    <rect x="8" y="8" width="404" height="36" rx="8" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1"/>
+    <text x="16" y="30" font-size="11.5" font-weight="700" fill="var(--code-fg)">Expr: ${esc(mode.expr)}</text>
+    <text x="404" y="29" text-anchor="end" font-size="9.5" fill="var(--warn-fg)">${esc(mode.cFunc)}</text>
+
+    <rect x="8" y="52" width="196" height="156" rx="9" fill="var(--surface)" stroke="${focus === "obj" || focus === "dict" ? "var(--accent)" : "var(--border)"}" stroke-width="1.3"/>
+    <text x="16" y="69" font-size="9.5" font-weight="700" fill="var(--text)">Instance u @ ${esc(LAB_DATA.addrs.obj)}</text>
+
+    <rect x="16" y="76" width="180" height="28" rx="6" fill="var(--card)" stroke="${objStroke}" stroke-width="1.1"/>
+    <text x="22" y="94" font-size="9" fill="var(--text)">+0x08 ob_type → User (${esc(LAB_DATA.addrs.typeUser.slice(-6))})</text>
+
+    <rect x="14" y="110" width="184" height="90" rx="7" fill="var(--bg)" stroke="${dictStroke}" stroke-width="1.1"/>
+    <text x="20" y="126" font-size="8.7" font-weight="700" fill="var(--muted)">u.__dict__ @ ${esc(LAB_DATA.addrs.dict)}</text>
+    ${dictRows}
+
+    <rect x="216" y="52" width="196" height="156" rx="9" fill="var(--surface)" stroke="${mroStroke}" stroke-width="1.3"/>
+    <text x="224" y="69" font-size="9.5" font-weight="700" fill="var(--text)">MRO: User → Base → object</text>
+
+    <rect x="224" y="76" width="180" height="34" rx="6" fill="var(--card)" stroke="${mroStroke}" stroke-width="1.1"/>
+    <text x="230" y="91" font-size="8.7" font-weight="700" fill="var(--accent)">${esc(mode.mroTarget.owner)}: "${esc(mode.attrName)}"</text>
+    <text x="230" y="104" font-size="8.3" fill="var(--muted)">@ ${esc(mode.mroTarget.addr)}</text>
+
+    <rect x="224" y="118" width="180" height="82" rx="7" fill="var(--card)" stroke="var(--border)" stroke-width="1.1"/>
+    <text x="230" y="135" font-size="8.8" font-weight="700" fill="var(--text)">Kiểu: ${esc(mode.mroTarget.kind)}</text>
+    <text x="230" y="154" font-size="8.8" fill="var(--ok-fg)">tp_descr_get: ${esc(mode.mroTarget.hasGet)}</text>
+    <text x="230" y="172" font-size="8.8" fill="${mode.mroTarget.hasSet === "!= NULL" ? "var(--ok-fg)" : "var(--warn-fg)"}">tp_descr_set: ${esc(mode.mroTarget.hasSet)}</text>
+    <text x="230" y="190" font-size="8.3" fill="var(--muted)">${isSpecial ? "Lối tắt slot C bỏ qua __dict__" : (mode.id === "data-descr" ? "Data Descr ưu tiên tuyệt đối" : "Non-Data nhường __dict__")}</text>
+
+    <rect x="8" y="216" width="404" height="30" rx="7" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.2"/>
+    <text x="210" y="235" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent)">${esc(st.resultText)}</text>
+
+    ${stageBoxes}
+  `;
+}
+
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+
+  </script>
+</body>
+</html>

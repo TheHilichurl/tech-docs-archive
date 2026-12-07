@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Không gian Ảo 8 GiB & Trang Canh PROT_NONE</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.controls-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.step-badge {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 10px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+  .state-table th, .state-table td { padding: 6px 8px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">WEBASSEMBLY INTERNALS · INTERACTIVE LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 330" role="img" aria-label="Sơ đồ minh họa kỹ thuật WebAssembly"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Địa chỉ</th><th>Ký hiệu / Vai trò</th><th>Giá trị / Trạng thái</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Không gian Ảo 8 GiB & Trang Canh PROT_NONE",
+  "subtitle": "Theo dõi phép tính r14 + rax + offset, mở rộng 0 (zero-extend) 32→64 bit và chuyển Page Fault thành Wasm Trap.",
+  "modes": [
+    {
+      "id": "mem32_valid",
+      "label": "Memory32: Hợp lệ (0x0002_0400)",
+      "note": "Truy cập nằm trong 256 KiB đã cấp phát (4 pages): CPU chạy 1 lệnh mov duy nhất, không tốn nhánh cmp/jae."
+    },
+    {
+      "id": "mem32_oob_guard",
+      "label": "Memory32: Tràn Guard (0xFFFF_FFF8)",
+      "note": "Phép zero-extend eax→rax khiến 0xFFFF_FFF8 + 16 = 0x1_0000_0008 rơi vào vùng PROT_NONE và kích hoạt SIGSEGV → Trap."
+    },
+    {
+      "id": "mem64_explicit",
+      "label": "Memory64: Kiểm tra Biên Tường minh",
+      "note": "Địa chỉ 64-bit vượt khung 8 GiB nên mất cơ chế Guard Page miễn phí; JIT bắt buộc chèn cặp lệnh cmp + jae trước khi đọc."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Đặt trước 8 GiB địa chỉ ảo cho Linear Memory",
+      "explanation": "Runtime đặt trước 8 GiB địa chỉ ảo liên tiếp nhưng mới chỉ cấp quyền RW cho 4 page đầu (256 KiB). Toàn bộ vùng từ current_size tới 8 GiB được đánh dấu PROT_NONE nên không tốn RAM vật lý.",
+      "byMode": {
+        "mem32_valid": {
+          "title": "Bước 1: Đặt trước 8 GiB Ảo & Ghim r14 = Base",
+          "explanation": "Runtime cấp quyền đọc/ghi (RW) cho 4 page đầu (0x0004_0000 = 256 KiB) tại nền r14 = 0x0000_7f80_0000_0000. Các vùng Unmapped (tới 4 GiB) và Guard (4–8 GiB) đều mang cờ PROT_NONE nên không tiêu thụ RAM vật lý.",
+          "active": "layout",
+          "status": "OK",
+          "statusLabel": "KHỞI TẠO: 256 KiB RW / 8 GiB ẢO",
+          "ptrHex": "0x0002_0400",
+          "raxHex": "0x0000_0000_0002_0400",
+          "eaHex": "—",
+          "hostAddrHex": "0x0000_7f80_0000_0000",
+          "zone": "committed",
+          "instr": "i32.load offset=16 ($ptr)",
+          "table": [
+            [
+              "r14 (Base)",
+              "Nền Linear Memory",
+              "0x0000_7f80_0000_0000"
+            ],
+            [
+              "Committed RW",
+              "4 pages × 64 KiB",
+              "0x0000_0000 .. 0x0004_0000 (256 KiB)"
+            ],
+            [
+              "Shadow Stack / Heap",
+              "__stack_ptr / __heap_base",
+              "0x0001_0000 / 0x0002_0000"
+            ],
+            [
+              "Unmapped + Guard",
+              "PROT_NONE (0 B RAM)",
+              "0x0004_0000 .. 0x2_0000_0000 (8 GiB)"
+            ]
+          ]
+        },
+        "mem32_oob_guard": {
+          "title": "Bước 1: Đặt trước 8 GiB Ảo & Ghim r14 = Base",
+          "explanation": "Runtime cấp quyền RW cho 256 KiB đầu tiên và khóa toàn bộ phần còn lại đến 8 GiB bằng PROT_NONE. Vùng Guard 4–8 GiB được sinh ra để hứng mọi phép cộng offset= 32-bit vượt mốc 4 GiB.",
+          "active": "layout",
+          "status": "OK",
+          "statusLabel": "KHỞI TẠO: 256 KiB RW / 8 GiB ẢO",
+          "ptrHex": "0xffff_fff8",
+          "raxHex": "0x0000_0000_ffff_fff8",
+          "eaHex": "—",
+          "hostAddrHex": "0x0000_7f80_0000_0000",
+          "zone": "committed",
+          "instr": "i32.load offset=16 ($ptr)",
+          "table": [
+            [
+              "r14 (Base)",
+              "Nền Linear Memory",
+              "0x0000_7f80_0000_0000"
+            ],
+            [
+              "Committed RW",
+              "4 pages × 64 KiB",
+              "0x0000_0000 .. 0x0004_0000 (256 KiB)"
+            ],
+            [
+              "Unmapped (PROT_NONE)",
+              "current_size .. 4 GiB",
+              "0x0004_0000 .. 0x1_0000_0000"
+            ],
+            [
+              "Guard (PROT_NONE)",
+              "4 GiB .. 8 GiB",
+              "0x1_0000_0000 .. 0x2_0000_0000"
+            ]
+          ]
+        },
+        "mem64_explicit": {
+          "title": "Bước 1: Memory64 Mất Khung Guard 8 GiB",
+          "explanation": "Khi module dùng Memory64 với con trỏ 64-bit, tổng địa chỉ có thể vượt xa giới hạn 8 GiB nên cơ chế Guard Page tĩnh vô hiệu. Runtime vẫn giữ vùng nhớ 256 KiB nhưng phải xuất thanh ghi r15 lưu current_size để kiểm tra biên.",
+          "active": "layout",
+          "status": "WARN",
+          "statusLabel": "MEMORY64: CẦN R15 = CURRENT_SIZE",
+          "ptrHex": "0x0000_0001_0000_0000",
+          "raxHex": "0x0000_0001_0000_0000",
+          "eaHex": "—",
+          "hostAddrHex": "0x0000_7f80_0000_0000",
+          "zone": "committed",
+          "instr": "i32.load (Memory64) offset=16",
+          "table": [
+            [
+              "r14 (Base)",
+              "Nền Linear Memory",
+              "0x0000_7f80_0000_0000"
+            ],
+            [
+              "r15 (Bound)",
+              "current_size (64-bit)",
+              "0x0000_0000_0004_0000"
+            ],
+            [
+              "Không gian địa chỉ",
+              "64-bit đầy đủ",
+              "0x0000 .. 0xFFFF_FFFF_FFFF_FFFF"
+            ],
+            [
+              "Bảo vệ biên",
+              "Hardware Guard vô hiệu",
+              "Phải dùng lệnh cmp + jae tường minh"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Nạp con trỏ vào thanh ghi & mở rộng không dấu",
+      "explanation": "Lệnh Wasm đưa giá trị $ptr vào thanh ghi 32-bit eax. Trên x86-64, mọi phép ghi vào eax tự động xóa sạch 32 bit cao của rax (zero-extend) thay vì mở rộng dấu.",
+      "byMode": {
+        "mem32_valid": {
+          "title": "Bước 2: Nạp $ptr = 0x0002_0400 vào eax → rax",
+          "explanation": "Con trỏ Heap 32-bit 0x0002_0400 được nạp vào eax, tự động zero-extend thành rax = 0x0000_0000_0002_0400. Giá trị này nằm trong vùng Guest Heap sau __heap_base (0x0002_0000).",
+          "active": "reg_ext",
+          "status": "OK",
+          "statusLabel": "ZERO-EXTEND: EAX → RAX",
+          "ptrHex": "0x0002_0400",
+          "raxHex": "0x0000_0000_0002_0400",
+          "eaHex": "—",
+          "hostAddrHex": "0x0000_7f80_0002_0400",
+          "zone": "committed",
+          "instr": "mov eax, 0x00020400 ; rax[63:32]=0",
+          "table": [
+            [
+              "$ptr (Wasm i32)",
+              "Toán hạng trên Stack",
+              "0x0002_0400"
+            ],
+            [
+              "eax -> rax (x86-64)",
+              "Zero-extension 32→64 bit",
+              "0x0000_0000_0002_0400"
+            ],
+            [
+              "Vùng Guest",
+              "Sau __heap_base (0x2_0000)",
+              "Guest Heap (+1024 B)"
+            ],
+            [
+              "Chi phí nhánh",
+              "Kiểm tra biên trước đọc",
+              "0 lệnh cmp / 0 lệnh jae"
+            ]
+          ]
+        },
+        "mem32_oob_guard": {
+          "title": "Bước 2: Bẫy 0xFFFF_FFF8 & Phép Zero-Extend",
+          "explanation": "Với $ptr = 0xFFFF_FFF8, CPU ghi vào eax giúp rax nhận giá trị dương 0x0000_0000_FFFF_FFF8 thay vì số âm -8. Nhờ đó, phép cộng tiếp theo sẽ tịnh tiến lên trên 4 GiB chứ không thể lùi xuống dưới r14!",
+          "active": "reg_ext",
+          "status": "WARN",
+          "statusLabel": "ZERO-EXTEND CHẶN TRÀN ÂM",
+          "ptrHex": "0xffff_fff8",
+          "raxHex": "0x0000_0000_ffff_fff8",
+          "eaHex": "—",
+          "hostAddrHex": "0x0000_7f80_ffff_fff8",
+          "zone": "unmapped",
+          "instr": "mov eax, 0xfffffff8 ; rax = +4294967288",
+          "table": [
+            [
+              "$ptr (Wasm i32)",
+              "Bit mẫu 0xFFFF_FFF8",
+              "0xffff_fff8"
+            ],
+            [
+              "eax -> rax (x86-64)",
+              "32 bit cao bị xóa về 0",
+              "0x0000_0000_ffff_fff8"
+            ],
+            [
+              "Nếu sign-extend (sai)",
+              "sẽ thành -8 (0xFFFF...FFF8)",
+              "Đọc lùi trước Base → Thoát Sandbox!"
+            ],
+            [
+              "Phạm vi rax",
+              "u32 không dấu [0 .. 4 GiB)",
+              "0 .. 4,294,967,295"
+            ]
+          ]
+        },
+        "mem64_explicit": {
+          "title": "Bước 2: Nạp Con Trỏ 64-bit vào rax",
+          "explanation": "Lệnh Memory64 nhận trực tiếp chỉ số i64 = 0x0000_0001_0000_0000 (đúng mốc 4 GiB) vào thanh ghi rax. Vì i64 không còn bị chặn dưới 4 GiB, runtime không thể dựa vào vùng Guard 8 GiB nữa.",
+          "active": "reg_ext",
+          "status": "WARN",
+          "statusLabel": "MEMORY64: CON TRỎ 64-BIT TRỰC TIẾP",
+          "ptrHex": "0x0000_0001_0000_0000",
+          "raxHex": "0x0000_0001_0000_0000",
+          "eaHex": "—",
+          "hostAddrHex": "Chưa tính (chờ kiểm tra biên)",
+          "zone": "guard",
+          "instr": "mov rax, 0x100000000 ; 64-bit index",
+          "table": [
+            [
+              "$ptr (Wasm i64)",
+              "Toán hạng 64-bit",
+              "0x0000_0001_0000_0000"
+            ],
+            [
+              "rax (x86-64)",
+              "Giữ nguyên 64 bit",
+              "0x0000_0001_0000_0000"
+            ],
+            [
+              "r15 (current_size)",
+              "Ngưỡng hợp lệ hiện tại",
+              "0x0000_0000_0004_0000"
+            ],
+            [
+              "Thao tác kế tiếp",
+              "Cộng offset và kiểm tra tràn",
+              "lea + cmp + jae"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Tính Địa chỉ Hiệu dụng (EA) với offset=16",
+      "explanation": "Địa chỉ hiệu dụng Wasm được tính theo số học không dấu 64-bit: ea = u64(base) + 16. Phép cộng này không bao giờ bị tràn vòng (wrap-around) về 0 như số học 32-bit.",
+      "byMode": {
+        "mem32_valid": {
+          "title": "Bước 3: Tính EA = 0x0002_0400 + 16 = 0x0002_0410",
+          "explanation": "Chế độ đánh địa chỉ [r14 + rax + 16] của x86-64 cộng đồng thời nền r14, chỉ số rax và hằng offset 16 trong đúng 1 chu kỳ giải mã. Địa chỉ Wasm đích 0x0002_0410 nằm gọn trong đoạn [0, 0x0004_0000).",
+          "active": "ea_calc",
+          "status": "OK",
+          "statusLabel": "EA = 0x0002_0410 (< 256 KiB)",
+          "ptrHex": "0x0002_0400",
+          "raxHex": "0x0000_0000_0002_0400",
+          "eaHex": "0x0000_0000_0002_0410",
+          "hostAddrHex": "0x0000_7f80_0002_0410",
+          "zone": "committed",
+          "instr": "lea rcx, [r14 + rax + 16]",
+          "table": [
+            [
+              "u64($ptr) + 16",
+              "Địa chỉ hiệu dụng (EA)",
+              "0x0000_0000_0002_0410"
+            ],
+            [
+              "Khoảng truy cập 4 B",
+              "i32.load đọc [EA .. EA+3]",
+              "0x0002_0410 .. 0x0002_0413"
+            ],
+            [
+              "Host Virtual Addr",
+              "r14 + EA",
+              "0x0000_7f80_0002_0410"
+            ],
+            [
+              "So sánh current_size",
+              "0x0002_0414 <= 0x0004_0000",
+              "Trong biên Committed RW"
+            ]
+          ]
+        },
+        "mem32_oob_guard": {
+          "title": "Bước 3: Tránh Bẫy Wrap-Around 32-bit (EA = 0x1_0000_0008)",
+          "explanation": "Nếu cộng kiểu 32-bit, 0xFFFF_FFF8 + 16 sẽ tràn vòng về 0x0000_0008 (Shadow Stack!). Nhưng vì rax đã mở rộng lên 64-bit, ea = 0x0000_0001_0000_0008 rơi chuẩn xác vào vùng Guard 4–8 GiB.",
+          "active": "ea_calc",
+          "status": "ERR",
+          "statusLabel": "EA = 0x1_0000_0008 (VÙNG GUARD 4–8 GiB)",
+          "ptrHex": "0xffff_fff8",
+          "raxHex": "0x0000_0000_ffff_fff8",
+          "eaHex": "0x0000_0001_0000_0008",
+          "hostAddrHex": "0x0000_7f81_0000_0008",
+          "zone": "guard",
+          "instr": "r14 + 0x00000000fffffff8 + 16",
+          "table": [
+            [
+              "u64($ptr) + 16",
+              "Địa chỉ hiệu dụng 64-bit",
+              "0x0000_0001_0000_0008"
+            ],
+            [
+              "Bẫy 32-bit đã tránh",
+              "(u32)0xFFFFFFF8 + 16",
+              "0x0000_0008 (Bị cấm trong Wasm!)"
+            ],
+            [
+              "Host Virtual Addr",
+              "r14 + 0x1_0000_0008",
+              "0x0000_7f81_0000_0008"
+            ],
+            [
+              "Miền chứa EA",
+              "[4 GiB .. 8 GiB)",
+              "Guard Region (PROT_NONE)"
+            ]
+          ]
+        },
+        "mem64_explicit": {
+          "title": "Bước 3: Kiểm tra Tràn Cộng & Biên Trên Tường minh",
+          "explanation": "Với Memory64, JIT tính ea = rax + 16 rồi phải kiểm tra cả tràn 64-bit (CF=1) lẫn điều kiện ea + 4 > r15. Chỉ cần một phép cmp + jae thêm vào mỗi lần đọc/ghi là hiệu năng vòng lặp sụt rõ rệt.",
+          "active": "ea_calc",
+          "status": "ERR",
+          "statusLabel": "KIỂM TRA TƯỜNG MINH: EA >= R15",
+          "ptrHex": "0x0000_0001_0000_0000",
+          "raxHex": "0x0000_0001_0000_0000",
+          "eaHex": "0x0000_0001_0000_0010",
+          "hostAddrHex": "Bị chặn trước khi giải tham chiếu",
+          "zone": "guard",
+          "instr": "lea rcx, [rax + 20] ; cmp rcx, r15",
+          "table": [
+            [
+              "EA + width (4 B)",
+              "0x1_0000_0010 + 4",
+              "0x0000_0001_0000_0014"
+            ],
+            [
+              "r15 (current_size)",
+              "Ngưỡng tối đa hợp lệ",
+              "0x0000_0000_0004_0000"
+            ],
+            [
+              "Điều kiện cmp",
+              "0x1_0000_0014 > 0x0004_0000",
+              "Tràn biên! (CF=0, jae nhảy)"
+            ],
+            [
+              "Chi phí JIT",
+              "Tăng áp lực thanh ghi & rẽ nhánh",
+              "+2 đến +4 lệnh mỗi load/store"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "MMU tra Page Table hoặc Nhánh Rẽ Phần Mềm",
+      "explanation": "Trên Memory32, phần cứng MMU tự động đối chiếu quyền trang RW/PROT_NONE trong lúc lệnh mov chạy. Nếu rơi vào PROT_NONE, CPU phát ngắt Page Fault và chuyển quyền cho Signal Handler của runtime.",
+      "byMode": {
+        "mem32_valid": {
+          "title": "Bước 4: MMU Xác nhận Trang RW — 0 Lệnh Kiểm Tra",
+          "explanation": "Lệnh mov eax, dword ptr [r14 + rax + 16] gửi thẳng địa chỉ 0x7f80_0002_0410 qua TLB/MMU. Vì trang này đã ánh xạ quyền RW, phần cứng hoàn tất phép đọc mà không phát sinh bất kỳ nhánh rẽ kiểm tra nào.",
+          "active": "mmu_check",
+          "status": "OK",
+          "statusLabel": "TLB HIT · QUYỀN TRANG: RW-",
+          "ptrHex": "0x0002_0400",
+          "raxHex": "0x0000_0000_0002_0400",
+          "eaHex": "0x0000_0000_0002_0410",
+          "hostAddrHex": "0x0000_7f80_0002_0410",
+          "zone": "committed",
+          "instr": "mov eax, dword ptr [r14 + rax + 16]",
+          "table": [
+            [
+              "Địa chỉ vật lý/ảo",
+              "Page 0x2 (0x20000..0x2FFFF)",
+              "0x0000_7f80_0002_0410"
+            ],
+            [
+              "Quyền PTE (MMU)",
+              "Present=1, Read/Write=1",
+              "Hợp lệ — Không Page Fault"
+            ],
+            [
+              "Nhánh rẽ CPU",
+              "Branch Predictor overhead",
+              "0 lệnh cmp / 0% mispredict"
+            ],
+            [
+              "Tốc độ thực thi",
+              "Tương đương C/Rust native",
+              "~1 chu kỳ L1D cache hit"
+            ]
+          ]
+        },
+        "mem32_oob_guard": {
+          "title": "Bước 4: MMU Bắn SIGSEGV → Signal Handler Tra Bảng PC",
+          "explanation": "Lệnh mov chạm vào trang 0x7f81_0000_0008 mang cờ PROT_NONE nên MMU lập tức bắn ngoại lệ Page Fault (SIGSEGV). Signal Handler tra bảng PC của mã Wasm JIT để xác nhận đây là lỗi biên hợp lệ rồi nắn RIP sang Trap Trampoline.",
+          "active": "mmu_check",
+          "status": "ERR",
+          "statusLabel": "PAGE FAULT (SIGSEGV) → PC LOOKUP",
+          "ptrHex": "0xffff_fff8",
+          "raxHex": "0x0000_0000_ffff_fff8",
+          "eaHex": "0x0000_0001_0000_0008",
+          "hostAddrHex": "0x0000_7f81_0000_0008",
+          "zone": "guard",
+          "instr": "mov eax, [r14+rax+16] -> #PF (SIGSEGV)",
+          "table": [
+            [
+              "Địa chỉ gây lỗi (CR2)",
+              "Nằm trong Guard 4–8 GiB",
+              "0x0000_7f81_0000_0008"
+            ],
+            [
+              "Quyền PTE (MMU)",
+              "PROT_NONE (Present=0)",
+              "Hardware Page Fault (#PF)"
+            ],
+            [
+              "Tín hiệu OS",
+              "Linux SIGSEGV / Win AV",
+              "Runtime Signal Handler bắt được"
+            ],
+            [
+              "PC Lookup Table",
+              "Khớp RIP với bảng lệnh JIT",
+              "Xác nhận OOB -> Nhảy Trampoline"
+            ]
+          ]
+        },
+        "mem64_explicit": {
+          "title": "Bước 4: Lệnh jae Rẽ Nhánh Thẳng Tới Trap Stub",
+          "explanation": "Thay vì chờ MMU bắn SIGSEGV tốn hàng nghìn chu kỳ ngữ cảnh kernel, lệnh jae (Jump Above or Equal) phát hiện ngay ea + 4 > r15 ngay tại user-space. CPU nhảy sang nhãn chậm để ném Wasm Trap trước khi chạm bộ nhớ.",
+          "active": "mmu_check",
+          "status": "ERR",
+          "statusLabel": "JAE RẼ NHÁNH → TRAP STUB (USER-SPACE)",
+          "ptrHex": "0x0000_0001_0000_0000",
+          "raxHex": "0x0000_0001_0000_0000",
+          "eaHex": "0x0000_0001_0000_0010",
+          "hostAddrHex": "Chưa từng chạm MMU",
+          "zone": "guard",
+          "instr": "jae __wasm_trap_oob",
+          "table": [
+            [
+              "Cơ chế phát hiện",
+              "Software bounds check",
+              "cmp rcx, r15 + jae"
+            ],
+            [
+              "Phản ứng CPU",
+              "Rẽ nhánh sang cold stub",
+              "Không phát sinh SIGSEGV"
+            ],
+            [
+              "Đánh đổi hiệu năng",
+              "Chi phí trên MỌI lệnh đọc",
+              "Giảm ~10–30% mã nặng bộ nhớ"
+            ],
+            [
+              "Khi nào xảy ra",
+              "Wasm64 (>4 GiB) hoặc Host 32-bit",
+              "Không đặt được Guard 8 GiB"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Hoàn tất Thực thi: Trả Giá Trị hoặc Ném Wasm Trap",
+      "explanation": "Khi hợp lệ, dữ liệu đọc từ Linear Memory được nạp thẳng vào thanh ghi kết quả của Wasm. Khi vượt biên, instance chuyển sang trạng thái trapped và hủy khung gọi an toàn mà không rò rỉ bộ nhớ Host.",
+      "byMode": {
+        "mem32_valid": {
+          "title": "Bước 5: Nạp Xong 4 Byte Dữ Liệu (0x41424344)",
+          "explanation": "Thanh ghi eax nhận 4 byte little-endian tại 0x0002_0410 và đẩy lên đỉnh operand stack Wasm. Toàn bộ quy trình cô lập phần cứng diễn ra trong suốt chỉ với 1 lệnh máy duy nhất.",
+          "active": "result",
+          "status": "OK",
+          "statusLabel": "THÀNH CÔNG: EAX = 0x41424344",
+          "ptrHex": "0x0002_0400",
+          "raxHex": "0x0000_0000_4142_4344",
+          "eaHex": "0x0000_0000_0002_0410",
+          "hostAddrHex": "0x0000_7f80_0002_0410",
+          "zone": "committed",
+          "instr": "Operand Stack <- i32(0x41424344)",
+          "table": [
+            [
+              "Giá trị trả về",
+              "4 byte little-endian",
+              "0x41424344"
+            ],
+            [
+              "Số lệnh bounds check",
+              "Phát sinh trên x86-64",
+              "0 lệnh (Virtual Guard Pages)"
+            ],
+            [
+              "Trạng thái Instance",
+              "Running bình thường",
+              "Không có Trap"
+            ],
+            [
+              "Lưu ý Pooling",
+              "Server chạy hàng nghìn sandbox",
+              "Tái sử dụng khe 8 GiB tránh hết VMA"
+            ]
+          ]
+        },
+        "mem32_oob_guard": {
+          "title": "Bước 5: Runtime Bắt Trap — Sandbox An Toàn Tuyệt Đối",
+          "explanation": "Trampoline thu hồi khung ngăn xếp của instance và báo lỗi 'out of bounds memory access' về Host mà tiến trình không bị sập. Tuy nhiên, nếu tạo hàng nghìn sandbox trên Linux, cần Pooling Allocator tái dùng khe 8 GiB để tránh cạn vm.max_map_count.",
+          "active": "result",
+          "status": "ERR",
+          "statusLabel": "WASM TRAP: OUT OF BOUNDS ACCESS",
+          "ptrHex": "0xffff_fff8",
+          "raxHex": "0x0000_0000_ffff_fff8",
+          "eaHex": "0x0000_0001_0000_0008",
+          "hostAddrHex": "0x0000_7f81_0000_0008",
+          "zone": "guard",
+          "instr": "Trap: out of bounds memory access",
+          "table": [
+            [
+              "Trạng thái Instance",
+              "Trapped (Đã thu hồi)",
+              "Không sập tiến trình Host"
+            ],
+            [
+              "Vùng khác biệt",
+              "Native Stack / VMContext",
+              "Tách biệt hoàn toàn khỏi 8 GiB này"
+            ],
+            [
+              "Chi phí RAM thực tế",
+              "Của 8 GiB đặt trước",
+              "Chỉ 256 KiB (Committed RW)"
+            ],
+            [
+              "Giới hạn OS",
+              "vm.max_map_count (Linux)",
+              "Pooling Allocator tái dùng khe 8 GiB"
+            ]
+          ]
+        },
+        "mem64_explicit": {
+          "title": "Bước 5: Trap Từ Software Check — Đánh Đổi Băng Thông",
+          "explanation": "Hàm trả về lỗi 'out of bounds memory access' giống hệt Memory32 về mặt ngữ nghĩa Wasm. Sự khác biệt nằm ở tầng hợp ngữ: Memory64 đánh đổi không gian >4 GiB bằng chi phí kiểm tra biên tường minh trên mọi truy cập.",
+          "active": "result",
+          "status": "ERR",
+          "statusLabel": "WASM TRAP (TỪ SOFTWARE CHECK)",
+          "ptrHex": "0x0000_0001_0000_0000",
+          "raxHex": "0x0000_0001_0000_0000",
+          "eaHex": "0x0000_0001_0000_0010",
+          "hostAddrHex": "Không chạm bộ nhớ Host",
+          "zone": "guard",
+          "instr": "Trap: out of bounds memory access",
+          "table": [
+            [
+              "Trạng thái Instance",
+              "Trapped (Đã thu hồi)",
+              "Ngữ nghĩa an toàn giữ nguyên"
+            ],
+            [
+              "So sánh Memory32",
+              "Tốn thêm cmp + jae",
+              "Không tận dụng được Guard 8 GiB"
+            ],
+            [
+              "Gợi ý tối ưu",
+              "Compiler LICM / Range Check",
+              "Đưa kiểm tra biên ra ngoài vòng lặp"
+            ],
+            [
+              "Khuyến nghị 2026",
+              "Chỉ bật Memory64 khi > 4 GiB",
+              "Giữ Memory32 cho tốc độ tối đa"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function statusColors(status) {
+  if (status === "ERR") {
+    return { fg: "var(--err-fg)", bg: "var(--err-bg)" };
+  }
+  if (status === "WARN") {
+    return { fg: "var(--warn-fg)", bg: "var(--warn-bg)" };
+  }
+  return { fg: "var(--ok-fg)", bg: "var(--ok-bg)" };
+}
+
+function clipText(str, maxLen) {
+  const s = String(str ?? "");
+  return s.length > maxLen ? s.slice(0, maxLen - 1) + "…" : s;
+}
+
+function wrapTwoLines(str, maxLen) {
+  const s = String(str ?? "").trim();
+  if (s.length <= maxLen) return [s, ""];
+  let cut = s.lastIndexOf(" ", maxLen);
+  if (cut < Math.floor(maxLen * 0.45)) cut = maxLen;
+  return [s.slice(0, cut).trim(), clipText(s.slice(cut).trim(), maxLen)];
+}
+
+function renderSvg(svg, mode, step, st) {
+  const sc = statusColors(st.status);
+  const isMem64 = mode.id === "mem64_explicit";
+  const z = st.zone || "committed";
+  const act = st.active || "layout";
+
+  const boxFill = "var(--surface)";
+  const hiFill = "var(--accent-soft)";
+  const strokeMain = "var(--border)";
+  const strokeAcc = "var(--accent)";
+  const txt = "var(--text)";
+  const muted = "var(--muted)";
+
+  const zCommFill = z === "committed" ? (st.status === "OK" ? "var(--ok-bg)" : hiFill) : boxFill;
+  const zCommStroke = z === "committed" ? (st.status === "OK" ? "var(--ok-fg)" : strokeAcc) : strokeMain;
+
+  const zUnmapFill = z === "unmapped" ? "var(--warn-bg)" : boxFill;
+  const zUnmapStroke = z === "unmapped" ? "var(--warn-fg)" : strokeMain;
+
+  const zGuardFill = z === "guard" ? "var(--err-bg)" : boxFill;
+  const zGuardStroke = z === "guard" ? "var(--err-fg)" : strokeMain;
+
+  let targetY = 84;
+  let arrColor = "var(--ok-fg)";
+  let markerId = "arr-ok";
+  if (z === "unmapped") {
+    targetY = 158;
+    arrColor = "var(--warn-fg)";
+    markerId = "arr-warn";
+  } else if (z === "guard") {
+    targetY = 230;
+    arrColor = "var(--err-fg)";
+    markerId = "arr-err";
+  }
+
+  const showArrow = act === "ea_calc" || act === "mmu_check" || act === "result";
+  const checkLine = isMem64 ? "cmp rcx, r15 + jae trap" : "0 cmp (Hardware Guard)";
+  const resultLine = st.status === "ERR"
+    ? (isMem64 ? "jae -> __wasm_trap_oob" : "#PF SIGSEGV -> Trap")
+    : (st.status === "WARN" ? "Chờ cộng offset=16" : "RW- Hit (1 chu kỳ mov)");
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok-fg)"/>
+      </marker>
+      <marker id="arr-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warn-fg)"/>
+      </marker>
+      <marker id="arr-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--err-fg)"/>
+      </marker>
+    </defs>
+
+    <rect x="12" y="8" width="436" height="28" rx="6" fill="${sc.bg}" stroke="${sc.fg}" stroke-width="1"/>
+    <text x="20" y="26" font-size="10" font-weight="700" fill="${sc.fg}">${esc(clipText(st.statusLabel, 42))}</text>
+    <text x="440" y="26" font-size="9.5" font-weight="700" text-anchor="end" fill="${txt}">${isMem64 ? "Memory64" : "Memory32"}</text>
+
+    <!-- Left: 8 GiB Virtual Address Space -->
+    <rect x="12" y="46" width="218" height="78" rx="7" fill="${zCommFill}" stroke="${zCommStroke}" stroke-width="${z === "committed" ? "1.8" : "1.2"}"/>
+    <text x="20" y="62" font-size="10" font-weight="700" fill="${txt}">Committed RW (256 KiB)</text>
+    <text x="20" y="77" font-size="8.7" fill="${muted}">0x0000_0000..1_0000: Shadow Stack</text>
+    <text x="20" y="92" font-size="8.7" fill="${muted}">0x0001_0000..2_0000: .data / .bss</text>
+    <text x="20" y="107" font-size="8.7" fill="${txt}">0x0002_0000..4_0000: Guest Heap</text>
+
+    <rect x="12" y="132" width="218" height="56" rx="7" fill="${zUnmapFill}" stroke="${zUnmapStroke}" stroke-width="${z === "unmapped" ? "1.8" : "1.2"}"/>
+    <text x="20" y="149" font-size="10" font-weight="700" fill="${txt}">Unmapped (PROT_NONE)</text>
+    <text x="20" y="164" font-size="8.7" fill="${muted}">0x0004_0000 .. 0x1_0000_0000</text>
+    <text x="20" y="179" font-size="8.6" fill="${muted}">0 B RAM vật lý · Trap khi chạm</text>
+
+    <rect x="12" y="196" width="218" height="68" rx="7" fill="${zGuardFill}" stroke="${zGuardStroke}" stroke-width="${z === "guard" ? "1.8" : "1.2"}" opacity="${isMem64 ? "0.55" : "1"}"/>
+    <text x="20" y="213" font-size="10" font-weight="700" fill="${txt}">Guard 4–8 GiB (PROT_NONE)</text>
+    <text x="20" y="229" font-size="8.7" fill="${muted}">0x1_0000_0000 .. 0x2_0000_0000</text>
+    <text x="20" y="244" font-size="8.5" fill="${isMem64 ? "var(--err-fg)" : muted}">${isMem64 ? "Vô hiệu cho con trỏ 64-bit!" : "Hứng u32(ptr)+u32(offset)"}</text>
+    <text x="20" y="257" font-size="8.3" fill="${muted}">r14 = 0x0000_7f80_0000_0000</text>
+
+    <!-- Right: CPU & MMU Pipeline -->
+    <rect x="252" y="46" width="196" height="68" rx="7" fill="${act === "reg_ext" ? hiFill : boxFill}" stroke="${act === "reg_ext" ? strokeAcc : strokeMain}" stroke-width="1.5"/>
+    <text x="260" y="62" font-size="10" font-weight="700" fill="${txt}">1. Nạp $ptr &amp; Mở rộng</text>
+    <text x="260" y="79" font-size="8.8" fill="${muted}">$ptr: ${esc(clipText(st.ptrHex, 24))}</text>
+    <text x="260" y="95" font-size="8.8" fill="${txt}">rax : ${esc(clipText(st.raxHex, 24))}</text>
+    <text x="260" y="108" font-size="8.2" fill="${strokeAcc}">${isMem64 ? "64-bit trực tiếp (vượt 4 GiB)" : "eax->rax: bit[63:32] tự xóa về 0"}</text>
+
+    <rect x="252" y="122" width="196" height="68" rx="7" fill="${act === "ea_calc" ? hiFill : boxFill}" stroke="${act === "ea_calc" ? strokeAcc : strokeMain}" stroke-width="1.5"/>
+    <text x="260" y="138" font-size="10" font-weight="700" fill="${txt}">2. Địa chỉ Hiệu dụng (EA)</text>
+    <text x="260" y="155" font-size="8.6" fill="${txt}">EA = ${esc(clipText(st.eaHex, 24))}</text>
+    <text x="260" y="171" font-size="8.3" fill="${muted}">Host: ${esc(clipText(st.hostAddrHex, 25))}</text>
+    <text x="260" y="184" font-size="8.2" fill="${muted}">Cộng 64-bit không dấu (no wrap)</text>
+
+    <rect x="252" y="198" width="196" height="66" rx="7" fill="${(act === "mmu_check" || act === "result") ? sc.bg : boxFill}" stroke="${(act === "mmu_check" || act === "result") ? sc.fg : strokeMain}" stroke-width="1.5"/>
+    <text x="260" y="214" font-size="10" font-weight="700" fill="${txt}">3. Kiểm tra &amp; Thực thi</text>
+    <text x="260" y="231" font-size="8.7" fill="${muted}">${esc(checkLine)}</text>
+    <text x="260" y="247" font-size="8.9" font-weight="700" fill="${sc.fg}">${esc(resultLine)}</text>
+    <text x="260" y="259" font-size="8.1" fill="${muted}">Page = 64 KiB (0x1_0000)</text>
+
+    ${showArrow ? `<path d="M 252 156 C 240 156, 242 ${targetY}, 233 ${targetY}" fill="none" stroke="${arrColor}" stroke-width="2.2" marker-end="url(#${markerId})"/>` : ""}
+
+    <!-- Bottom Instruction Bar -->
+    <rect x="12" y="274" width="436" height="44" rx="6" fill="var(--code-bg)" stroke="${strokeMain}" stroke-width="1"/>
+    <text x="22" y="292" font-size="9.8" font-weight="700" fill="var(--code-fg)">${esc(clipText(st.instr, 58))}</text>
+    <text x="22" y="309" font-size="8.6" fill="#D5C8B8">current_size = 0x0004_0000 (4 pages) · r15 = bound (Memory64)</text>
+  `;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

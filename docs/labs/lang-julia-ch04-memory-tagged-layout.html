@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Julia 1.11+ Memory{T}, jl_taggedvalue_t & Inline Union</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-soft: rgba(185, 28, 28, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #171411;
+  --surface: #211C17;
+  --surface-alt: #2B241E;
+  --text: #F2ECE1;
+  --muted: #C2B6A3;
+  --accent: #D98254;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --border: #473D32;
+  --code-bg: #120F0C;
+  --code-text: #F2ECE1;
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.16);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  margin: 0 0 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-btn:hover { border-color: var(--accent); }
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-soft); color: var(--err); border-color: var(--err); }
+
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ctrl-btn:hover:not(:disabled) { border-color: var(--accent); }
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child td,
+.state-table tr:last-child th { border-bottom: none; }
+
+.state-table th {
+  width: 42%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar { grid-template-columns: 1fr 1fr; }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 38px;
+  }
+  .state-table th,
+  .state-table td {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">Julia 1.11+ Internals · Ch.04 · Block 4</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <div class="stage-meta">
+        <span class="badge" id="stage-badge"></span>
+        <span class="badge" id="mode-meta-pill"></span>
+      </div>
+      <div class="svg-wrap">
+        <svg id="lab-svg" viewBox="0 0 540 392" role="img" aria-label="Julia 1.11+ Memory{T}, jl_taggedvalue_t & Inline Union"></svg>
+      </div>
+      <div class="controls-bar">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-pill" id="step-pill">Bước 1/5</span>
+        <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+        <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+      </div>
+    </section>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <div class="table-scroll">
+        <table class="state-table">
+          <tbody id="state-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Julia 1.11+ Memory{T}, jl_taggedvalue_t (-8B) & Inline Union",
+  "subtitle": "Soi bố cục phẳng Memory{Point2D}, con trỏ gắn thẻ gc_bits ở -0x08 trên Heap và mảng Inline Small Union.",
+  "modes": [
+    {
+      "id": "isbits",
+      "label": "isbits: Vector{Point2D}",
+      "summary": "Point2D bất biến (16 B) lưu phẳng liên tiếp trong Memory{Point2D}: 0 box heap, 1 lần đọc tuần tự, thân thiện L1/SIMD.",
+      "elemType": "Point2D (isbits, 16 B)",
+      "arrayAddr": "0x7f1a00180010",
+      "memAddr": "0x7f1a00201010",
+      "dataAddr": "0x7f1a00201020",
+      "viewDataAddr": "0x7f1a00201030",
+      "totalDataBytes": 48,
+      "totalHeapAllocs": 2,
+      "gcScanEdges": 0,
+      "cacheLines64B": 1,
+      "snapshots": {
+        "step1": {
+          "badge": "ARRAY{T,1} → MEMORYREF{T}",
+          "badgeKind": "ok",
+          "code": "struct Point2D; x::Float64; y::Float64; end; v = [Point2D(1.5,-2.0), Point2D(3.25,0.5), Point2D(4.0,8.0)]",
+          "activeZone": "wrapper",
+          "memRefPtr": "0x7f1a00201020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00108c00",
+          "datatypeHex": "0x7f1a00108c00",
+          "gcBits": "00 (Young Clean)",
+          "targetElem": "v (3 × 16 B = 48 B)",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "p1.x (1.5)",
+              "hex": "0x3ff8000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x18",
+              "label": "p1.y (-2.0)",
+              "hex": "0xc000000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x20",
+              "label": "p2.x (3.25)",
+              "hex": "0x400a000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x28",
+              "label": "p2.y (0.5)",
+              "hex": "0x3fe0000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x30",
+              "label": "p3.x (4.0)",
+              "hex": "0x4010000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x38",
+              "label": "p3.y (8.0)",
+              "hex": "0x4020000000000000",
+              "kind": "inline"
+            }
+          ],
+          "boxDetail": null,
+          "tableRows": [
+            [
+              "Vỏ Array{Point2D, 1}",
+              "0x7f1a00180010 (ref::MemoryRef + size=(3,))"
+            ],
+            [
+              "ref.ptr_or_offset",
+              "0x7f1a00201020 (+0x10 sau đầu Memory)"
+            ],
+            [
+              "ref.mem (Memory{Point2D})",
+              "0x7f1a00201010 (length=3, isbits=true)"
+            ],
+            [
+              "Tổng byte vùng dữ liệu",
+              "48 B (3 × 16 B, vừa khít 1 cache line 64 B)"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "INLINE CONTIGUOUS MEMORY{POINT2D}",
+          "badgeKind": "ok",
+          "code": "isbitstype(Point2D) == true  # Khớp ABI mảng struct C: [x1,y1, x2,y2, x3,y3] không có con trỏ!",
+          "activeZone": "buffer",
+          "memRefPtr": "0x7f1a00201020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00108c00",
+          "datatypeHex": "0x7f1a00108c00",
+          "gcBits": "00 (Young Clean)",
+          "targetElem": "Offset +0x10 .. +0x3F",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "p1.x (1.5)",
+              "hex": "0x3ff8000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x18",
+              "label": "p1.y (-2.0)",
+              "hex": "0xc000000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x20",
+              "label": "p2.x (3.25)",
+              "hex": "0x400a000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x28",
+              "label": "p2.y (0.5)",
+              "hex": "0x3fe0000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x30",
+              "label": "p3.x (4.0)",
+              "hex": "0x4010000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x38",
+              "label": "p3.y (8.0)",
+              "hex": "0x4020000000000000",
+              "kind": "inline"
+            }
+          ],
+          "boxDetail": null,
+          "tableRows": [
+            [
+              "Phần tử #1 (Point2D)",
+              "+0x10..+0x1F → 0x7f1a00201020 (16 B)"
+            ],
+            [
+              "Phần tử #2 (Point2D)",
+              "+0x20..+0x2F → 0x7f1a00201030 (16 B)"
+            ],
+            [
+              "Phần tử #3 (Point2D)",
+              "+0x30..+0x3F → 0x7f1a00201040 (16 B)"
+            ],
+            [
+              "Hộp heap cho phần tử",
+              "0 box (không cấp phát jl_value_t* riêng lẻ)"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "JL_TAGGEDVALUE_T AT -0x08",
+          "badgeKind": "ok",
+          "code": "// Chỉ Memory{Point2D} có header -0x08; 3 phần tử bên trong KHÔNG mang header riêng",
+          "activeZone": "tag",
+          "memRefPtr": "0x7f1a00201020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00108c00",
+          "datatypeHex": "0x7f1a00108c00",
+          "gcBits": "00 (Young Clean)",
+          "targetElem": "Header tại -0x08 (0x7f1a00201008)",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "p1.x (1.5)",
+              "hex": "0x3ff8000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x18",
+              "label": "p1.y (-2.0)",
+              "hex": "0xc000000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x20",
+              "label": "p2.x (3.25)",
+              "hex": "0x400a000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x28",
+              "label": "p2.y (0.5)",
+              "hex": "0x3fe0000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x30",
+              "label": "p3.x (4.0)",
+              "hex": "0x4010000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x38",
+              "label": "p3.y (8.0)",
+              "hex": "0x4020000000000000",
+              "kind": "inline"
+            }
+          ],
+          "boxDetail": {
+            "title": "Tag của Memory{Point2D}",
+            "ptrHex": "0x7f1a00201010",
+            "tagAddr": "0x7f1a00201008 (-0x08)",
+            "rawHeader": "0x7f1a00108c00",
+            "dtMask": "0x7f1a00108c00",
+            "gcBits": "0b00 (Young Unmarked)",
+            "payloadLabel": "len=3 | data inline (+0x10)"
+          },
+          "tableRows": [
+            [
+              "Con trỏ jl_value_t* (mem)",
+              "0x7f1a00201010 (trỏ vào +0x00, SAU header)"
+            ],
+            [
+              "Header jl_taggedvalue_t (-0x08)",
+              "0x7f1a00201008 = 0x7f1a00108c00"
+            ],
+            [
+              "Giải mã DataType (header & ~0xF)",
+              "0x7f1a00108c00 (Memory{Point2D})"
+            ],
+            [
+              "Cờ gc_bits (header & 0x3)",
+              "0b00 (căn lề 16B chừa trống 4 bit thấp)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "TRUY XUẤT V[2] (0 INDIRECTION)",
+          "badgeKind": "ok",
+          "code": "p2 = v[2]  # Load trực tiếp [ptr + (2-1)*16] = [0x7f1a00201020 + 0x10] = 0x7f1a00201030",
+          "activeZone": "access",
+          "memRefPtr": "0x7f1a00201020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00108c00",
+          "datatypeHex": "0x7f1a00108c00",
+          "gcBits": "00 (Young Clean)",
+          "targetElem": "v[2] = Point2D(3.25, 0.5)",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "p1.x (1.5)",
+              "hex": "0x3ff8000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x18",
+              "label": "p1.y (-2.0)",
+              "hex": "0xc000000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x20",
+              "label": "p2.x (3.25) [HIT]",
+              "hex": "0x400a000000000000",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x28",
+              "label": "p2.y (0.5) [HIT]",
+              "hex": "0x3fe0000000000000",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x30",
+              "label": "p3.x (4.0)",
+              "hex": "0x4010000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x38",
+              "label": "p3.y (8.0)",
+              "hex": "0x4020000000000000",
+              "kind": "inline"
+            }
+          ],
+          "boxDetail": null,
+          "tableRows": [
+            [
+              "Công thức địa chỉ v[2]",
+              "0x7f1a00201020 + (2 - 1) × 16 = 0x7f1a00201030"
+            ],
+            [
+              "Số lần giải tham chiếu con trỏ",
+              "0 indirection (đọc thẳng vào thanh ghi XMM)"
+            ],
+            [
+              "Giá trị đọc (16 B)",
+              "x=0x400a000000000000 (3.25), y=0x3fe0000000000000 (0.5)"
+            ],
+            [
+              "Kiểm tra tag runtime",
+              "Không cần (kiểu Point2D tĩnh biết lúc biên dịch)"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "@VIEW V[2:3] & ÁP LỰC GC = 0",
+          "badgeKind": "ok",
+          "code": "sv = @view v[2:3]  # SubArray dịch ptr_or_offset += 16 B -> 0x7f1a00201030, 0 byte sao chép!",
+          "activeZone": "view",
+          "memRefPtr": "0x7f1a00201030 (+16 B)",
+          "memRefLen": "(2,)",
+          "tagHeaderHex": "0x7f1a00108c00",
+          "datatypeHex": "0x7f1a00108c00",
+          "gcBits": "00 (0 edge quét GC)",
+          "targetElem": "SubArray trỏ từ +0x20",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "p1.x (ngoài view)",
+              "hex": "0x3ff8000000000000",
+              "kind": "dim"
+            },
+            {
+              "off": "+0x18",
+              "label": "p1.y (ngoài view)",
+              "hex": "0xc000000000000000",
+              "kind": "dim"
+            },
+            {
+              "off": "+0x20",
+              "label": "sv[1].x (3.25)",
+              "hex": "0x400a000000000000",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x28",
+              "label": "sv[1].y (0.5)",
+              "hex": "0x3fe0000000000000",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x30",
+              "label": "sv[2].x (4.0)",
+              "hex": "0x4010000000000000",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x38",
+              "label": "sv[2].y (8.0)",
+              "hex": "0x4020000000000000",
+              "kind": "hit"
+            }
+          ],
+          "boxDetail": null,
+          "tableRows": [
+            [
+              "Con trỏ view @view v[2:3]",
+              "0x7f1a00201030 (cùng Memory{Point2D}, 0 copy)"
+            ],
+            [
+              "Cạnh con trỏ GC phải quét",
+              "0 cạnh (GC bỏ qua toàn bộ mảng isbits)"
+            ],
+            [
+              "Mật độ Cache Line (64 B)",
+              "48/48 B hữu ích (1 cache line chứa cả 3 phần tử)"
+            ],
+            [
+              "So với Vector{Any}",
+              "Giảm 50% RAM payload & loại bỏ 100% pointer chase"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "boxed",
+      "label": "Boxed: Vector{Any}",
+      "summary": "Vector{Any} chỉ lưu con trỏ 8B trỏ rải rác tới từng Box Float64 trên heap; mỗi Box mang tiêu đề jl_taggedvalue_t ở -0x08.",
+      "elemType": "Any (Boxed jl_value_t*, 8B ptr)",
+      "arrayAddr": "0x7f1a00180040",
+      "memAddr": "0x7f1a00202010",
+      "dataAddr": "0x7f1a00202020",
+      "viewDataAddr": "0x7f1a00202028",
+      "totalDataBytes": 72,
+      "totalHeapAllocs": 5,
+      "gcScanEdges": 3,
+      "cacheLines64B": 4,
+      "snapshots": {
+        "step1": {
+          "badge": "ARRAY{ANY,1} → MẢNG CON TRỎ",
+          "badgeKind": "warn",
+          "code": "v = Any[1.5, 3.25, 4.0]  # Memory{Any} chỉ chứa 3 con trỏ jl_value_t* 8-byte!",
+          "activeZone": "wrapper",
+          "memRefPtr": "0x7f1a00202020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00108e01",
+          "datatypeHex": "0x7f1a00108e00",
+          "gcBits": "01 (Young Marked)",
+          "targetElem": "3 con trỏ + 3 hộp Heap",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "ptr[1] -> Box #1",
+              "hex": "0x7f1a00203010",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x18",
+              "label": "ptr[2] -> Box #2",
+              "hex": "0x7f1a00203030",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x20",
+              "label": "ptr[3] -> Box #3",
+              "hex": "0x7f1a00203050",
+              "kind": "ptr"
+            }
+          ],
+          "boxDetail": {
+            "title": "Box #2 (Float64 @ Heap)",
+            "ptrHex": "0x7f1a00203030",
+            "tagAddr": "0x7f1a00203028 (-0x08)",
+            "rawHeader": "0x7f1a00104a01",
+            "dtMask": "0x7f1a00104a00 (Float64)",
+            "gcBits": "0b01 (Young Marked)",
+            "payloadLabel": "+0x00: 0x400a000000000000"
+          },
+          "tableRows": [
+            [
+              "Vỏ Array{Any, 1}",
+              "0x7f1a00180040 (ref::MemoryRef{Any} + (3,))"
+            ],
+            [
+              "Bộ đệm Memory{Any}",
+              "24 B chứa 3 con trỏ 64-bit tới heap"
+            ],
+            [
+              "Số hộp Float64 rời rạc",
+              "3 boxes × 16 B (8B tag + 8B payload) = 48 B"
+            ],
+            [
+              "Tổng RAM dữ liệu + header",
+              "72 B rải rác trên 4 vùng nhớ khác nhau"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "MẢNG CON TRỎ RẢI RÁC HEAP",
+          "badgeKind": "warn",
+          "code": "// Mỗi phần tử phải cấp phát 16B riêng: 8B header ở -0x08 + 8B IEEE-754 tại +0x00",
+          "activeZone": "buffer",
+          "memRefPtr": "0x7f1a00202020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00108e01",
+          "datatypeHex": "0x7f1a00108e00",
+          "gcBits": "01 (Young Marked)",
+          "targetElem": "3 jl_value_t* slots",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "ptr[1] -> 1.5",
+              "hex": "0x7f1a00203010",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x18",
+              "label": "ptr[2] -> 3.25",
+              "hex": "0x7f1a00203030",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x20",
+              "label": "ptr[3] -> 4.0",
+              "hex": "0x7f1a00203050",
+              "kind": "ptr"
+            }
+          ],
+          "boxDetail": {
+            "title": "Box #2 (Float64 @ Heap)",
+            "ptrHex": "0x7f1a00203030",
+            "tagAddr": "0x7f1a00203028 (-0x08)",
+            "rawHeader": "0x7f1a00104a01",
+            "dtMask": "0x7f1a00104a00 (Float64)",
+            "gcBits": "0b01 (Young Marked)",
+            "payloadLabel": "+0x00: 0x400a000000000000"
+          },
+          "tableRows": [
+            [
+              "Box #1 (1.5)",
+              "tag @ 0x7f1a00203008 | val @ 0x7f1a00203010"
+            ],
+            [
+              "Box #2 (3.25)",
+              "tag @ 0x7f1a00203028 | val @ 0x7f1a00203030"
+            ],
+            [
+              "Box #3 (4.0)",
+              "tag @ 0x7f1a00203048 | val @ 0x7f1a00203050"
+            ],
+            [
+              "Tác động SIMD",
+              "Bị vô hiệu hóa (dữ liệu không liên tiếp)"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "GIẢI MÃ -0x08 JL_TAGGEDVALUE_T",
+          "badgeKind": "err",
+          "code": "typeof(v[2])  # Đọc *(uint64_t*)(ptr - 8) & ~0xF -> 0x7f1a00104a00 (Float64); & 0x3 -> gc_bits",
+          "activeZone": "tag",
+          "memRefPtr": "0x7f1a00202020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00104a03",
+          "datatypeHex": "0x7f1a00104a00",
+          "gcBits": "11 (Old & Marked)",
+          "targetElem": "Box #2 (-0x08 Tag)",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "ptr[1] -> Box #1",
+              "hex": "0x7f1a00203010",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x18",
+              "label": "ptr[2] -> Box #2",
+              "hex": "0x7f1a00203030",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x20",
+              "label": "ptr[3] -> Box #3",
+              "hex": "0x7f1a00203050",
+              "kind": "ptr"
+            }
+          ],
+          "boxDetail": {
+            "title": "Box #2 Tag Bit-Field",
+            "ptrHex": "0x7f1a00203030",
+            "tagAddr": "0x7f1a00203028 (-0x08)",
+            "rawHeader": "0x7f1a00104a03",
+            "dtMask": "0x7f1a00104a00 (Float64)",
+            "gcBits": "0b11 (GC_OLD_MARKED)",
+            "payloadLabel": "+0x00: 0x400a000000000000"
+          },
+          "tableRows": [
+            [
+              "Địa chỉ trả về (jl_value_t*)",
+              "0x7f1a00203030 (trỏ thẳng vào 8B payload)"
+            ],
+            [
+              "Địa chỉ đọc tag (ptr - 8)",
+              "0x7f1a00203028 = 0x7f1a00104a03"
+            ],
+            [
+              "Bit [63:4] DataType Ptr",
+              "0x7f1a00104a00 (jl_float64_type)"
+            ],
+            [
+              "Bit [1:0] gc_bits",
+              "0b11 (Bit1=1 Old Gen, Bit0=1 Marked Alive)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "2 INDIRECTIONS + CACHE MISS RISK",
+          "badgeKind": "err",
+          "code": "x = v[2] + 1.0  # 1) Load ptr[2]; 2) Kiểm tra tag ở [ptr-8]; 3) Load payload [ptr+0]; 4) jl_apply_generic",
+          "activeZone": "access",
+          "memRefPtr": "0x7f1a00202020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00104a01",
+          "datatypeHex": "0x7f1a00104a00",
+          "gcBits": "01 (Young Marked)",
+          "targetElem": "v[2] -> 0x7f1a00203030",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "ptr[1] -> Box #1",
+              "hex": "0x7f1a00203010",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x18",
+              "label": "ptr[2] -> Box #2 [HIT]",
+              "hex": "0x7f1a00203030",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x20",
+              "label": "ptr[3] -> Box #3",
+              "hex": "0x7f1a00203050",
+              "kind": "ptr"
+            }
+          ],
+          "boxDetail": {
+            "title": "Chuỗi Đọc Phụ Thuộc",
+            "ptrHex": "0x7f1a00203030",
+            "tagAddr": "0x7f1a00203028 (-0x08)",
+            "rawHeader": "0x7f1a00104a01",
+            "dtMask": "0x7f1a00104a00 (Float64)",
+            "gcBits": "0b01 (Young Marked)",
+            "payloadLabel": "Read #2: 0x400a000000000000 (3.25)"
+          },
+          "tableRows": [
+            [
+              "Lần đọc 1 (L1 Array slot)",
+              "[0x7f1a00202020 + 8] → 0x7f1a00203030"
+            ],
+            [
+              "Lần đọc 2 (Tag @ -0x08)",
+              "[0x7f1a00203028] → kiểm tra có phải Float64?"
+            ],
+            [
+              "Lần đọc 3 (Payload @ +0x00)",
+              "[0x7f1a00203030] → 0x400a000000000000 (3.25)"
+            ],
+            [
+              "Rủi ro hiệu năng",
+              "Pointer chasing gây stall đường ống CPU & L1 miss"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "ÁP LỰC QUÉT CON TRỎ GC",
+          "badgeKind": "err",
+          "code": "// GC Mark Phase buộc duyệt cả 3 con trỏ trong Memory{Any} + đặt cờ gc_bits từng hộp",
+          "activeZone": "view",
+          "memRefPtr": "0x7f1a00202028 (+8 B)",
+          "memRefLen": "(2,)",
+          "tagHeaderHex": "0x7f1a00104a03",
+          "datatypeHex": "0x7f1a00104a00",
+          "gcBits": "11 (3 cạnh GC)",
+          "targetElem": "GC quét từng Box",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "ptr[1] (ngoài view)",
+              "hex": "0x7f1a00203010",
+              "kind": "dim"
+            },
+            {
+              "off": "+0x18",
+              "label": "sv[1] -> Box #2",
+              "hex": "0x7f1a00203030",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x20",
+              "label": "sv[2] -> Box #3",
+              "hex": "0x7f1a00203050",
+              "kind": "hit"
+            }
+          ],
+          "boxDetail": {
+            "title": "GC Mark-Sweep Cost",
+            "ptrHex": "0x7f1a00203030",
+            "tagAddr": "0x7f1a00203028 (-0x08)",
+            "rawHeader": "0x7f1a00104a03",
+            "dtMask": "0x7f1a00104a00 (Float64)",
+            "gcBits": "0b11 (Mark + Sweep)",
+            "payloadLabel": "3 boxes = 48 B + 24 B ptrs"
+          },
+          "tableRows": [
+            [
+              "Số cạnh GC phải lần theo",
+              "3 cạnh (tăng tuyến tính O(N) theo độ dài mảng)"
+            ],
+            [
+              "Ghi bộ nhớ khi Mark",
+              "Cập nhật bit 0 ở -0x08 của cả 3 box (dirty cache)"
+            ],
+            [
+              "Kích thước 1M phần tử",
+              "24 MB (trỏ) + 16 MB (boxes) = 40 MB vs 8 MB phẳng"
+            ],
+            [
+              "Giải pháp chuẩn Julia",
+              "Tránh Vector{Any}, dùng kiểu cụ thể hoặc Small Union"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "union",
+      "label": "Union{Float64, Missing}",
+      "summary": "Inline Small Union Array xếp phẳng slot 8B nối tiếp mảng tag 1-byte song song: 0 box heap, 0 cạnh GC, tiết kiệm tới 62% RAM.",
+      "elemType": "Union{Float64, Missing} (Inline 8B + 1B tag)",
+      "arrayAddr": "0x7f1a00180080",
+      "memAddr": "0x7f1a00204010",
+      "dataAddr": "0x7f1a00204020",
+      "viewDataAddr": "0x7f1a00204028",
+      "totalDataBytes": 27,
+      "totalHeapAllocs": 2,
+      "gcScanEdges": 0,
+      "cacheLines64B": 1,
+      "snapshots": {
+        "step1": {
+          "badge": "INLINE SMALL UNION ARRAY",
+          "badgeKind": "ok",
+          "code": "v = Union{Float64, Missing}[1.5, missing, 4.0]  # Base.isbitsunion == true -> Không boxing!",
+          "activeZone": "wrapper",
+          "memRefPtr": "0x7f1a00204020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00108f00",
+          "datatypeHex": "0x7f1a00108f00",
+          "gcBits": "00 (Young Clean)",
+          "targetElem": "24 B values + 3 B tags",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "val[1] (1.5)",
+              "hex": "0x3ff8000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x18",
+              "label": "val[2] (unused 8B)",
+              "hex": "0x0000000000000000",
+              "kind": "dim"
+            },
+            {
+              "off": "+0x20",
+              "label": "val[3] (4.0)",
+              "hex": "0x4010000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x28",
+              "label": "tags[1..3] (1B/elem)",
+              "hex": "[0x00, 0x01, 0x00]",
+              "kind": "tag"
+            }
+          ],
+          "boxDetail": null,
+          "tableRows": [
+            [
+              "Điều kiện kích hoạt",
+              "Union <= 4 kiểu isbits (Float64 + Missing)"
+            ],
+            [
+              "Mảng giá trị (stride 8 B)",
+              "3 × max(8, 0) = 24 B tại +0x10..+0x27"
+            ],
+            [
+              "Mảng selector tag (1 B/slot)",
+              "3 × 1 B = 3 B nối ngay sau tại +0x28..+0x2A"
+            ],
+            [
+              "Tổng dung lượng dữ liệu",
+              "27 B (so với 72 B nếu bị boxed Any -> giảm 62.5%)"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "8B PAYLOAD + 1B SELECTOR ARRAY",
+          "badgeKind": "ok",
+          "code": "// tag 0x00 => Float64 (8B payload); tag 0x01 => Missing (0B singleton, bỏ qua payload)",
+          "activeZone": "buffer",
+          "memRefPtr": "0x7f1a00204020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00108f00",
+          "datatypeHex": "0x7f1a00108f00",
+          "gcBits": "00 (Young Clean)",
+          "targetElem": "Selector tags @ +0x28",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "val[1] -> Float64",
+              "hex": "0x3ff8000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x18",
+              "label": "val[2] -> padding",
+              "hex": "0x0000000000000000",
+              "kind": "dim"
+            },
+            {
+              "off": "+0x20",
+              "label": "val[3] -> Float64",
+              "hex": "0x4010000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x28",
+              "label": "tag[1]=00 tag[2]=01 tag[3]=00",
+              "hex": "00 01 00",
+              "kind": "tag"
+            }
+          ],
+          "boxDetail": null,
+          "tableRows": [
+            [
+              "Slot #1 (+0x10, tag[1]=0x00)",
+              "Float64 = 0x3ff8000000000000 (1.5)"
+            ],
+            [
+              "Slot #2 (+0x18, tag[2]=0x01)",
+              "Missing singleton (sizeof=0 -> không cần đọc +0x18)"
+            ],
+            [
+              "Slot #3 (+0x20, tag[3]=0x00)",
+              "Float64 = 0x4010000000000000 (4.0)"
+            ],
+            [
+              "Địa chỉ mảng selector",
+              "data_ptr + 3 × 8 = 0x7f1a00204038 (+0x28)"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "KHÔNG CẦN -0x08 BOX CHO PHẦN TỬ",
+          "badgeKind": "ok",
+          "code": "// Thay 8B jl_taggedvalue_t mỗi phần tử bằng đúng 1 byte selector (tiết kiệm 7B/phần tử!)",
+          "activeZone": "tag",
+          "memRefPtr": "0x7f1a00204020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00108f00",
+          "datatypeHex": "0x7f1a00108f00",
+          "gcBits": "00 (0 pointer edges)",
+          "targetElem": "1 byte/elem thay vì 8B tag",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "val[1] (Float64)",
+              "hex": "0x3ff8000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x18",
+              "label": "val[2] (Missing slot)",
+              "hex": "0x0000000000000000",
+              "kind": "dim"
+            },
+            {
+              "off": "+0x20",
+              "label": "val[3] (Float64)",
+              "hex": "0x4010000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x28",
+              "label": "Selector 1B/phần tử",
+              "hex": "[0x00, 0x01, 0x00]",
+              "kind": "hit"
+            }
+          ],
+          "boxDetail": {
+            "title": "Tag của Memory{Union}",
+            "ptrHex": "0x7f1a00204010",
+            "tagAddr": "0x7f1a00204008 (-0x08)",
+            "rawHeader": "0x7f1a00108f00",
+            "dtMask": "0x7f1a00108f00",
+            "gcBits": "0b00 (Không chứa ptr)",
+            "payloadLabel": "1B selector thay thế 8B box"
+          },
+          "tableRows": [
+            [
+              "Chi phí thẻ kiểu / phần tử",
+              "1 byte (so với 8 B header + 8 B ptr ở Boxed Any)"
+            ],
+            [
+              "Số lần cấp phát heap",
+              "Chỉ 1 khối Memory duy nhất cho cả payload & tags"
+            ],
+            [
+              "Giới hạn Inline Union",
+              "Tối đa <= 4 kiểu isbits (Union Splitting)"
+            ],
+            [
+              "Nếu thêm kiểu thứ 5 / Any",
+              "Rớt ngay về Memory{Any} (boxed con trỏ)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "ĐỌC V[2] QUA SELECTOR BYTE 0x01",
+          "badgeKind": "ok",
+          "code": "x = v[2]  # Đọc 1 byte tại tags[2] == 0x01 -> nhánh Union Splitting trả về singleton `missing`",
+          "activeZone": "access",
+          "memRefPtr": "0x7f1a00204020",
+          "memRefLen": "(3,)",
+          "tagHeaderHex": "0x7f1a00108f00",
+          "datatypeHex": "0x7f1a00108f00",
+          "gcBits": "00 (Inline Branch)",
+          "targetElem": "v[2] -> tag 0x01 => missing",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "val[1] (1.5)",
+              "hex": "0x3ff8000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x18",
+              "label": "val[2] (bỏ qua đọc)",
+              "hex": "0x0000000000000000",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x20",
+              "label": "val[3] (4.0)",
+              "hex": "0x4010000000000000",
+              "kind": "inline"
+            },
+            {
+              "off": "+0x28",
+              "label": "tag[2] = 0x01 [HIT]",
+              "hex": "[0x00, *0x01*, 0x00]",
+              "kind": "hit"
+            }
+          ],
+          "boxDetail": null,
+          "tableRows": [
+            [
+              "Bước 1: Đọc selector byte",
+              "*(uint8_t*)(0x7f1a00204038 + 1) == 0x01"
+            ],
+            [
+              "Bước 2: Nhánh Union Splitting",
+              "tag == 0x01 -> trả về global `missing` ngay"
+            ],
+            [
+              "Nếu là v[1] (tag == 0x00)",
+              "Đọc inline 8B tại 0x7f1a00204020 = 0x3ff8000000000000"
+            ],
+            [
+              "Cấp phát heap khi đọc",
+              "0 B (không qua jl_apply_generic)"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "0 CẠNH GC & HIỆU NĂNG DATAFRAMES",
+          "badgeKind": "ok",
+          "code": "// Cột 1M dòng Vector{Union{Float64, Missing}}: 9 MB phẳng (0 cạnh GC) vs 40 MB boxed!",
+          "activeZone": "view",
+          "memRefPtr": "0x7f1a00204028 (+8 B)",
+          "memRefLen": "(2,)",
+          "tagHeaderHex": "0x7f1a00108f00",
+          "datatypeHex": "0x7f1a00108f00",
+          "gcBits": "00 (0 edge quét GC)",
+          "targetElem": "9 B/elem vs 24 B/elem",
+          "slots": [
+            {
+              "off": "+0x10",
+              "label": "val[1] (ngoài view)",
+              "hex": "0x3ff8000000000000",
+              "kind": "dim"
+            },
+            {
+              "off": "+0x18",
+              "label": "sv[1] (missing)",
+              "hex": "0x0000000000000000",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x20",
+              "label": "sv[2] (4.0)",
+              "hex": "0x4010000000000000",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x28",
+              "label": "tags: [00] | [01, 00]",
+              "hex": "00 | 01 00",
+              "kind": "tag"
+            }
+          ],
+          "boxDetail": null,
+          "tableRows": [
+            [
+              "Dung lượng 1M phần tử",
+              "8 MB (payload) + 1 MB (tags) = 9 MB liên tiếp"
+            ],
+            [
+              "Số cạnh con trỏ GC quét",
+              "0 cạnh (bỏ qua hoàn toàn khi GC đánh dấu)"
+            ],
+            [
+              "So với Vector{Any} (1M)",
+              "Tiết kiệm 31 MB RAM (~77.5%) & loại GC pause"
+            ],
+            [
+              "Nơi ứng dụng thực tế",
+              "Cột dữ liệu khuyết trong DataFrames.jl / Arrow.jl"
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Vỏ Array{T, N} & Con trỏ MemoryRef{T} (Julia 1.11+)",
+      "explanation": "Từ Julia 1.11, Array{T, N} không còn là cấu trúc C jl_array_t mà trở thành vỏ struct Julia thuần chứa MemoryRef{T} và bộ kích thước size. Nhờ tách lớp quản lý vùng nhớ thô sang Memory{T}, trình biên dịch có thể theo dõi con trỏ và tối ưu hóa trực tiếp bằng escape analysis.",
+      "snapshotKey": "step1"
+    },
+    {
+      "step": 2,
+      "title": "Bố cục Vùng nhớ Memory{T}: Phẳng, Boxed và Inline Union",
+      "explanation": "Kiểu isbits như Point2D được xếp phẳng liên tiếp trong Memory{T} hệt mảng struct C, trong khi Vector{Any} chỉ giữ các con trỏ 8 byte trỏ rải rác lên heap. Đặc biệt, Vector{Union{Float64, Missing}} đặt các slot 8 byte nối tiếp một mảng selector 1 byte ở cuối để tránh boxing.",
+      "snapshotKey": "step2"
+    },
+    {
+      "step": 3,
+      "title": "Tiêu đề jl_taggedvalue_t tại -0x08 & 2 Bit Cờ gc_bits",
+      "explanation": "Mọi đối tượng heap trong Julia đều được cấp phát căn lề 16 byte với con trỏ jl_value_t* trỏ vào +0x00 ngay sau tiêu đề 8 byte nằm tại offset âm -0x08. Vì 4 bit thấp của con trỏ jl_datatype_t* luôn bằng 0, runtime nhúng trực tiếp 2 bit cờ gc_bits vào đó để phục vụ Mark-Sweep.",
+      "snapshotKey": "step3"
+    },
+    {
+      "step": 4,
+      "title": "Truy xuất Phần tử Thứ 2: Số Lần Giải Tham chiếu & Tag Check",
+      "explanation": "Đọc v[2] trên mảng isbits chỉ tốn đúng 1 phép cộng địa chỉ cơ sở không cần kiểm tra tag, còn mảng Union kiểm tra 1 byte selector song song rồi rẽ nhánh nội tuyến. Ngược lại, Vector{Any} buộc CPU thực hiện chuỗi đọc phụ thuộc qua nhiều vùng nhớ rời rạc, dễ gây cache miss.",
+      "snapshotKey": "step4"
+    },
+    {
+      "step": 5,
+      "title": "Lát cắt @view Zero-Copy & Áp lực Quét Con trỏ của GC",
+      "explanation": "Thao tác @view v[2:3] chỉ tạo SubArray bằng cách dịch ptr_or_offset trên MemoryRef thêm 16 byte hoặc 8 byte mà không sao chép một byte dữ liệu nào. Về phía GC, cả mảng isbits lẫn Inline Small Union đều tạo 0 cạnh con trỏ phải quét, giúp giảm mạnh bộ nhớ và thời gian dừng.",
+      "snapshotKey": "step5"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+const state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+function renderDiagram(mode, step, snap) {
+  const svg = document.getElementById("lab-svg");
+  const isWrapper = snap.activeZone === "wrapper" || snap.activeZone === "view";
+  const isTag = snap.activeZone === "tag";
+
+  const top = `
+    <rect x="12" y="10" width="516" height="88" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="27" font-size="11" font-weight="700" fill="var(--text)">Julia 1.11+ Array{T, 1} → MemoryRef{T} → Memory{T}</text>
+
+    <rect x="20" y="34" width="224" height="54" rx="6" fill="${isWrapper ? "var(--accent-soft)" : "var(--surface-alt)"}" stroke="${isWrapper ? "var(--accent)" : "var(--border)"}" stroke-width="${isWrapper ? 1.6 : 1}"/>
+    <text x="28" y="50" font-size="10" font-weight="700" fill="var(--text)">Array{T, 1} (${esc(mode.arrayAddr)})</text>
+    <text x="28" y="65" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">ptr: ${esc(snap.memRefPtr)}</text>
+    <text x="28" y="80" font-size="9.5" fill="var(--accent)" font-weight="700" font-family="var(--font-mono)">size: ${esc(snap.memRefLen)}</text>
+
+    <path d="M 248 61 L 274 61" stroke="var(--accent)" stroke-width="2" fill="none"/>
+    <polygon points="272,56 280,61 272,66" fill="var(--accent)"/>
+
+    <rect x="284" y="34" width="236" height="54" rx="6" fill="${isTag ? "var(--warn-soft)" : "var(--surface-alt)"}" stroke="${isTag ? "var(--warn)" : "var(--border)"}" stroke-width="${isTag ? 1.6 : 1}"/>
+    <text x="292" y="50" font-size="10" font-weight="700" fill="var(--text)">Memory{T} (${esc(mode.memAddr)})</text>
+    <text x="292" y="65" font-size="9.2" fill="var(--muted)" font-family="var(--font-mono)">-0x08: ${esc(snap.tagHeaderHex)}</text>
+    <text x="292" y="80" font-size="9.2" fill="var(--ok)" font-weight="700" font-family="var(--font-mono)">gc_bits: ${esc(snap.gcBits)}</text>
+  `;
+
+  const slotPalette = {
+    inline: { bg: "var(--ok-soft)", bd: "var(--ok)", tx: "var(--text)" },
+    ptr: { bg: "var(--warn-soft)", bd: "var(--warn)", tx: "var(--text)" },
+    tag: { bg: "var(--accent-soft)", bd: "var(--accent)", tx: "var(--accent)" },
+    dim: { bg: "var(--surface-alt)", bd: "var(--border)", tx: "var(--muted)" },
+    hit: { bg: "var(--ok)", bd: "var(--ok)", tx: "#FFFFFF" },
+  };
+
+  let left = `
+    <rect x="12" y="106" width="316" height="276" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="125" font-size="11" font-weight="700" fill="var(--text)">Bộ đệm Dữ liệu Memory</text>
+    <text x="318" y="125" text-anchor="end" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">${esc(mode.elemType)}</text>
+  `;
+
+  snap.slots.forEach((s, idx) => {
+    const ry = 136 + idx * 39;
+    const st = slotPalette[s.kind] || slotPalette.inline;
+    const isHit = s.kind === "hit";
+    left += `
+      <rect x="20" y="${ry}" width="300" height="34" rx="5" fill="${st.bg}" stroke="${st.bd}" stroke-width="${isHit ? 1.8 : 1}"/>
+      <text x="27" y="${ry + 14}" font-size="9.5" font-weight="700" fill="${isHit ? "#FFFFFF" : "var(--muted)"}" font-family="var(--font-mono)">${esc(s.off)}</text>
+      <text x="68" y="${ry + 14}" font-size="9.8" font-weight="700" fill="${st.tx}">${esc(s.label)}</text>
+      <text x="27" y="${ry + 28}" font-size="9.2" fill="${isHit ? "#FFFFFF" : "var(--text)"}" font-family="var(--font-mono)">${esc(s.hex)}</text>
+    `;
+  });
+
+  let right = `<rect x="336" y="106" width="192" height="276" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+
+  if (snap.boxDetail) {
+    const b = snap.boxDetail;
+    right += `
+      <text x="346" y="125" font-size="10.8" font-weight="700" fill="var(--warn)">${esc(b.title)}</text>
+      <text x="346" y="140" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">ptr: ${esc(b.ptrHex)}</text>
+
+      <rect x="346" y="148" width="172" height="84" rx="6" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.3"/>
+      <text x="354" y="164" font-size="9.5" font-weight="700" fill="var(--warn)" font-family="var(--font-mono)">${esc(b.tagAddr)}</text>
+      <text x="354" y="180" font-size="9.2" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">Raw: ${esc(b.rawHeader)}</text>
+      <text x="354" y="196" font-size="8.8" fill="var(--muted)" font-family="var(--font-mono)">&amp;~0xF: ${esc(b.dtMask)}</text>
+      <text x="354" y="212" font-size="9.2" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">&amp;0x3: ${esc(b.gcBits)}</text>
+
+      <rect x="346" y="240" width="172" height="58" rx="6" fill="var(--bg)" stroke="var(--border)"/>
+      <text x="354" y="257" font-size="9.5" font-weight="700" fill="var(--text)">Payload tại +0x00 (8B):</text>
+      <text x="354" y="276" font-size="9.2" font-weight="700" fill="var(--ok)" font-family="var(--font-mono)">${esc(b.payloadLabel)}</text>
+
+      <rect x="346" y="306" width="172" height="64" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+      <text x="354" y="323" font-size="9.5" font-weight="700" fill="var(--text)">Tổng Chi phí Bộ nhớ:</text>
+      <text x="354" y="340" font-size="9.2" fill="var(--muted)" font-family="var(--font-mono)">Data: ${mode.totalDataBytes} B · ${mode.cacheLines64B} cache line</text>
+      <text x="354" y="356" font-size="9.2" font-weight="700" fill="${mode.gcScanEdges > 0 ? "var(--err)" : "var(--ok)"}" font-family="var(--font-mono)">GC scan edges: ${mode.gcScanEdges}</text>
+    `;
+    if (mode.id === "boxed") {
+      right += `<path d="M 320 192 L 344 192" fill="none" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="4 2"/>`;
+    }
+  } else {
+    right += `
+      <text x="346" y="125" font-size="10.8" font-weight="700" fill="var(--text)">Thông số Runtime &amp; GC</text>
+
+      <rect x="346" y="138" width="172" height="52" rx="6" fill="var(--accent-soft)" stroke="var(--accent)"/>
+      <text x="354" y="155" font-size="9.5" font-weight="700" fill="var(--muted)">Tiêu điểm Bước:</text>
+      <text x="354" y="174" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.targetElem)}</text>
+
+      <rect x="346" y="198" width="172" height="54" rx="6" fill="var(--bg)" stroke="var(--border)"/>
+      <text x="354" y="215" font-size="9.5" font-weight="700" fill="var(--muted)">DataType (-0x08 &amp; ~0xF):</text>
+      <text x="354" y="234" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.datatypeHex)}</text>
+
+      <rect x="346" y="260" width="172" height="52" rx="6" fill="var(--bg)" stroke="var(--border)"/>
+      <text x="354" y="277" font-size="9.5" font-weight="700" fill="var(--muted)">Dữ liệu &amp; Cache L1 (64B):</text>
+      <text x="354" y="296" font-size="9.5" font-weight="700" fill="var(--ok)" font-family="var(--font-mono)">${mode.totalDataBytes} B · ${mode.cacheLines64B} cache line</text>
+
+      <rect x="346" y="320" width="172" height="50" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/>
+      <text x="354" y="337" font-size="9.5" font-weight="700" fill="var(--ok)">Cạnh Quét Con trỏ GC:</text>
+      <text x="354" y="356" font-size="10" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${mode.gcScanEdges} edges (${mode.totalHeapAllocs} allocs)</text>
+    `;
+  }
+
+  svg.innerHTML = top + left + right;
+}
+
+function renderCommon() {
+  const mode = getMode();
+  const step = getStep();
+  const snap = mode.snapshots[step.snapshotKey];
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.setAttribute("aria-pressed", idx === state.modeIdx ? "true" : "false");
+  });
+  document.getElementById("mode-note").textContent = mode.summary;
+
+  const b1 = document.getElementById("stage-badge");
+  b1.textContent = snap.badge;
+  b1.className = "badge " + (snap.badgeKind || "");
+
+  document.getElementById("mode-meta-pill").textContent = mode.label;
+  document.getElementById("step-pill").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-heading").textContent = `${step.step}. ${step.title}`;
+  document.getElementById("step-text").textContent = step.explanation;
+  document.getElementById("code-strip").textContent = snap.code;
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+
+  document.getElementById("state-tbody").innerHTML = snap.tableRows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, step, snap);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" aria-pressed="${i === 0 ? "true" : "false"}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".mode-btn");
+    if (!btn) return;
+    state.modeIdx = Number(btn.dataset.idx);
+    renderCommon();
+  });
+
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderCommon(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; renderCommon(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderCommon();
+  });
+
+  renderCommon();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+  </script>
+</body>
+</html>

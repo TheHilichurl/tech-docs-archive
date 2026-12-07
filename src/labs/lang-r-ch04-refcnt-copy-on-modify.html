@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VECTOR_SEXPREC (48 B), REFCNT & Copy-on-Modify</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-soft: rgba(185, 28, 28, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #171411;
+  --surface: #211C17;
+  --surface-alt: #2B241E;
+  --text: #F2ECE1;
+  --muted: #C2B6A3;
+  --accent: #D98254;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --border: #473D32;
+  --code-bg: #120F0C;
+  --code-text: #F2ECE1;
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.16);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  margin: 0 0 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-btn:hover { border-color: var(--accent); }
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-soft); color: var(--err); border-color: var(--err); }
+
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ctrl-btn:hover:not(:disabled) { border-color: var(--accent); }
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+
+.state-table th {
+  width: 42%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 36px;
+  }
+  .state-table th,
+  .state-table td {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">R Internals · Ch.04 · Block 11</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <div class="stage-meta">
+        <span class="badge" id="stage-badge"></span>
+        <span class="badge" id="mode-meta-pill"></span>
+      </div>
+      <div class="svg-wrap">
+        <svg id="lab-svg" viewBox="0 0 540 388" role="img" aria-label="Sơ đồ VECTOR_SEXPREC 48 byte, REFCNT và Copy-on-Modify trong R"></svg>
+      </div>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-pill" id="step-pill" aria-live="polite">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <div class="table-scroll">
+        <table class="state-table">
+          <tbody id="state-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "VECTOR_SEXPREC (48 B), REFCNT & Copy-on-Modify",
+  "subtitle": "Ch.04 · Block 11 · Theo dõi header 48 byte, bitfield sxpinfo (REFCNT) và nhân bản bộ nhớ R 4.x",
+  "modes": [
+    {
+      "id": "realsxp_refcnt",
+      "label": "REALSXP 1M phần tử (R 4.x REFCNT)",
+      "summary": "Theo dõi vector double 1.000.000 phần tử (8.000.048 B): đột biến tại chỗ khi REFCNT = 1, chỉ gọi duplicate() khi REFCNT > 1 và giảm lại về 1 khi rm(y) (khác NAMED < R 4.0).",
+      "kind": "atomic",
+      "headerBytes": 48,
+      "totalBytesPerVec": 8000048,
+      "snapshots": {
+        "step1": {
+          "badge": "ALLOC • REFCNT = 1 • 8.00 MB",
+          "badgeKind": "ok",
+          "code": "x <- runif(1e6)  # REALSXP (type=14), len=1000000, REFCNT=1",
+          "heapUsedBytes": 8000048,
+          "heapUsedLabel": "8,000,048 B (~7.63 MiB)",
+          "copyEvents": 0,
+          "bindings": [
+            {
+              "sym": "x",
+              "target": "vecA",
+              "active": true
+            }
+          ],
+          "blocks": [
+            {
+              "id": "vecA",
+              "label": "REALSXP x (Mảng double)",
+              "addr": "0x55A8F1000000",
+              "payloadAddr": "0x55A8F1000030",
+              "type": "REALSXP (14)",
+              "refcnt": 1,
+              "alt": 0,
+              "length": 1000000,
+              "truelength": 0,
+              "bytes": 8000048,
+              "sxpinfo": "0x000000010000000E",
+              "vals": [
+                "0.318",
+                "0.742",
+                "0.105",
+                "..."
+              ],
+              "state": "ok"
+            }
+          ],
+          "tableRows": [
+            [
+              "Địa chỉ header (obj_addr(x))",
+              "0x55A8F1000000"
+            ],
+            [
+              "Địa chỉ payload (+0x30)",
+              "0x55A8F1000030"
+            ],
+            [
+              "Kích thước VECTOR_SEXPREC",
+              "48 B + 8,000,000 B = 8,000,048 B"
+            ],
+            [
+              "sxpinfo (type=14, alt=0, REFCNT=1)",
+              "0x000000010000000E"
+            ],
+            [
+              "Số lần duplicate()",
+              "0 lần (mới cấp phát)"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "IN-PLACE • REFCNT = 1 (0 COPY)",
+          "badgeKind": "ok",
+          "code": "x[1L] <- 42.0  # MAYBE_SHARED(x) == FALSE -> ghi trực tiếp tại +0x30",
+          "heapUsedBytes": 8000048,
+          "heapUsedLabel": "8,000,048 B (0 B cấp thêm)",
+          "copyEvents": 0,
+          "bindings": [
+            {
+              "sym": "x",
+              "target": "vecA",
+              "active": true
+            }
+          ],
+          "blocks": [
+            {
+              "id": "vecA",
+              "label": "REALSXP x (Ghi tại chỗ!)",
+              "addr": "0x55A8F1000000",
+              "payloadAddr": "0x55A8F1000030",
+              "type": "REALSXP (14)",
+              "refcnt": 1,
+              "alt": 0,
+              "length": 1000000,
+              "truelength": 0,
+              "bytes": 8000048,
+              "sxpinfo": "0x000000010000000E",
+              "vals": [
+                "42.000*",
+                "0.742",
+                "0.105",
+                "..."
+              ],
+              "state": "ok"
+            }
+          ],
+          "tableRows": [
+            [
+              "Kiểm tra MAYBE_SHARED(x)",
+              "REFCNT(1) <= 1 -> FALSE (sửa tại chỗ)"
+            ],
+            [
+              "Địa chỉ sau đột biến",
+              "0x55A8F1000000 (KHÔNG đổi)"
+            ],
+            [
+              "Phần tử x[1L] tại +0x30",
+              "0.318 -> 42.000 (ghi đè 8 byte)"
+            ],
+            [
+              "Lưu ý RStudio Env Pane",
+              "Nếu inspector giữ ref, REFCNT = 2 sẽ ép copy!"
+            ],
+            [
+              "Số lần duplicate()",
+              "0 lần"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "SHARED • REFCNT = 2 (0 COPY)",
+          "badgeKind": "warn",
+          "code": "y <- x  # Chỉ thêm binding trong ENVSXP, chưa copy 8 MB!",
+          "heapUsedBytes": 8000048,
+          "heapUsedLabel": "8,000,048 B (cả x và y dùng chung)",
+          "copyEvents": 0,
+          "bindings": [
+            {
+              "sym": "x",
+              "target": "vecA",
+              "active": true
+            },
+            {
+              "sym": "y",
+              "target": "vecA",
+              "active": true
+            }
+          ],
+          "blocks": [
+            {
+              "id": "vecA",
+              "label": "REALSXP chung (x, y)",
+              "addr": "0x55A8F1000000",
+              "payloadAddr": "0x55A8F1000030",
+              "type": "REALSXP (14)",
+              "refcnt": 2,
+              "alt": 0,
+              "length": 1000000,
+              "truelength": 0,
+              "bytes": 8000048,
+              "sxpinfo": "0x000000020000000E",
+              "vals": [
+                "42.000",
+                "0.742",
+                "0.105",
+                "..."
+              ],
+              "state": "warn"
+            }
+          ],
+          "tableRows": [
+            [
+              "obj_addr(x) == obj_addr(y)",
+              "TRUE (0x55A8F1000000)"
+            ],
+            [
+              "sxpinfo REFCNT",
+              "1 -> 2 (tăng bộ đếm tham chiếu)"
+            ],
+            [
+              "MAYBE_SHARED(x / y)",
+              "TRUE (REFCNT > 1)"
+            ],
+            [
+              "Tổng RAM trên Heap",
+              "8,000,048 B (chưa nhân bản)"
+            ],
+            [
+              "Số lần duplicate()",
+              "0 lần"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "COPY-ON-MODIFY • duplicate() +8.00 MB",
+          "badgeKind": "err",
+          "code": "y[1L] <- 99.0  # tracemem: 0x55A8F1000000 -> 0x55A8F17A1280",
+          "heapUsedBytes": 16000096,
+          "heapUsedLabel": "16,000,096 B (tăng gấp đôi!)",
+          "copyEvents": 1,
+          "bindings": [
+            {
+              "sym": "x",
+              "target": "vecA",
+              "active": true
+            },
+            {
+              "sym": "y",
+              "target": "vecB",
+              "active": true
+            }
+          ],
+          "blocks": [
+            {
+              "id": "vecA",
+              "label": "REALSXP x (Bản gốc giữ nguyên)",
+              "addr": "0x55A8F1000000",
+              "payloadAddr": "0x55A8F1000030",
+              "type": "REALSXP (14)",
+              "refcnt": 1,
+              "alt": 0,
+              "length": 1000000,
+              "truelength": 0,
+              "bytes": 8000048,
+              "sxpinfo": "0x000000010000000E",
+              "vals": [
+                "42.000",
+                "0.742",
+                "0.105",
+                "..."
+              ],
+              "state": "ok"
+            },
+            {
+              "id": "vecB",
+              "label": "REALSXP y (Bản sao duplicate)",
+              "addr": "0x55A8F17A1270",
+              "payloadAddr": "0x55A8F17A12A0",
+              "type": "REALSXP (14)",
+              "refcnt": 1,
+              "alt": 0,
+              "length": 1000000,
+              "truelength": 0,
+              "bytes": 8000048,
+              "sxpinfo": "0x000000010000000E",
+              "vals": [
+                "99.000*",
+                "0.742",
+                "0.105",
+                "..."
+              ],
+              "state": "accent"
+            }
+          ],
+          "tableRows": [
+            [
+              "Lý do kích hoạt duplicate()",
+              "MAYBE_SHARED(y) == TRUE (REFCNT = 2 > 1)"
+            ],
+            [
+              "Địa chỉ x (không đổi)",
+              "0x55A8F1000000 (REFCNT giảm 2 -> 1)"
+            ],
+            [
+              "Địa chỉ y mới (duplicate)",
+              "0x55A8F17A1270 (REFCNT = 1)"
+            ],
+            [
+              "Tổng RAM trên Heap",
+              "16,000,096 B (~15.26 MiB)"
+            ],
+            [
+              "Giá trị x[1L] vs y[1L]",
+              "x[1L] = 42.0 | y[1L] = 99.0"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "R 4.x REFCNT-- (vs bẫy NAMED)",
+          "badgeKind": "ok",
+          "code": "rm(y); x[2L] <- 7.5  # REFCNT(x)==1 -> sửa tại chỗ; R <4.0 NAMED=2 sẽ copy thừa!",
+          "heapUsedBytes": 8000048,
+          "heapUsedLabel": "8,000,048 B (vecB chờ GC gen 0)",
+          "copyEvents": 1,
+          "bindings": [
+            {
+              "sym": "x",
+              "target": "vecA",
+              "active": true
+            }
+          ],
+          "blocks": [
+            {
+              "id": "vecA",
+              "label": "REALSXP x (Sửa tại chỗ lần 2!)",
+              "addr": "0x55A8F1000000",
+              "payloadAddr": "0x55A8F1000030",
+              "type": "REALSXP (14)",
+              "refcnt": 1,
+              "alt": 0,
+              "length": 1000000,
+              "truelength": 0,
+              "bytes": 8000048,
+              "sxpinfo": "0x000000010000000E",
+              "vals": [
+                "42.000",
+                "7.500*",
+                "0.105",
+                "..."
+              ],
+              "state": "ok"
+            }
+          ],
+          "tableRows": [
+            [
+              "Sau rm(y) / duplicate()",
+              "REFCNT(x) == 1 (giảm được trong R 4.x)"
+            ],
+            [
+              "x[2L] <- 7.5 trên R 4.x",
+              "Ghi tại chỗ @ 0x55A8F1000000 (0 copy)"
+            ],
+            [
+              "Bẫy R < 4.0 (NAMED 2-bit)",
+              "NAMED kẹt ở 2 mãi mãi -> copy thừa 8 MB!"
+            ],
+            [
+              "Đối tượng cũ của y",
+              "0x55A8F17A1270 mất binding, chờ GC thu hồi"
+            ],
+            [
+              "Số lần duplicate() tổng",
+              "Chỉ 1 lần (tiết kiệm 8.00 MB ở bước 5)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "list_shallow",
+      "label": "List / DataFrame Shallow Copy",
+      "summary": "Trên list hoặc data.frame (VECSXP chứa mảng con trỏ 8-byte), sửa một phần tử/cột chỉ shallow copy mảng con trỏ 64 B và nhân bản riêng nhánh bị sửa, cột còn lại vẫn dùng chung bộ nhớ.",
+      "kind": "list",
+      "headerBytes": 48,
+      "totalBytesPerVec": 12160,
+      "snapshots": {
+        "step1": {
+          "badge": "VECSXP • 3 KHỐI HEAP (12,160 B)",
+          "badgeKind": "ok",
+          "code": "lst1 <- list(a = 1:1000, b = runif(1000))  # VECSXP(2) trỏ tới a & b",
+          "heapUsedBytes": 12160,
+          "heapUsedLabel": "12,160 B",
+          "copyEvents": 0,
+          "bindings": [
+            {
+              "sym": "lst1",
+              "target": "vecList1",
+              "active": true
+            }
+          ],
+          "blocks": [
+            {
+              "id": "vecList1",
+              "label": "VECSXP lst1 (2 slots * 8B)",
+              "addr": "0x55A8F2100000",
+              "type": "VECSXP (19)",
+              "refcnt": 1,
+              "bytes": 64,
+              "slots": [
+                "0x55A8F2101000",
+                "0x55A8F2102000"
+              ],
+              "state": "ok"
+            },
+            {
+              "id": "colA1",
+              "label": "Cột a: INTSXP (1000)",
+              "addr": "0x55A8F2101000",
+              "type": "INTSXP (13)",
+              "refcnt": 1,
+              "bytes": 4048,
+              "vals": [
+                "1L",
+                "2L",
+                "3L",
+                "..."
+              ],
+              "state": "ok"
+            },
+            {
+              "id": "colB",
+              "label": "Cột b: REALSXP (1000)",
+              "addr": "0x55A8F2102000",
+              "type": "REALSXP (14)",
+              "refcnt": 1,
+              "bytes": 8048,
+              "vals": [
+                "0.41",
+                "0.88",
+                "0.19",
+                "..."
+              ],
+              "state": "ok"
+            }
+          ],
+          "tableRows": [
+            [
+              "VECSXP lst1 (48B + 2*8B)",
+              "0x55A8F2100000 (64 B)"
+            ],
+            [
+              "Slot[0] -> Cột a (INTSXP)",
+              "0x55A8F2101000 (4,048 B)"
+            ],
+            [
+              "Slot[1] -> Cột b (REALSXP)",
+              "0x55A8F2102000 (8,048 B)"
+            ],
+            [
+              "Tổng RAM hiện tại",
+              "12,160 B"
+            ],
+            [
+              "REFCNT từng khối",
+              "lst1: 1 | a: 1 | b: 1"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "IN-PLACE • THÊM TÊN / SỬA ĐƠN",
+          "badgeKind": "ok",
+          "code": "lst1[[1L]][1L] <- 10L  # REFCNT(lst1)==1 và REFCNT(a)==1 -> ghi tại chỗ",
+          "heapUsedBytes": 12160,
+          "heapUsedLabel": "12,160 B (0 B cấp thêm)",
+          "copyEvents": 0,
+          "bindings": [
+            {
+              "sym": "lst1",
+              "target": "vecList1",
+              "active": true
+            }
+          ],
+          "blocks": [
+            {
+              "id": "vecList1",
+              "label": "VECSXP lst1 (Giữ nguyên)",
+              "addr": "0x55A8F2100000",
+              "type": "VECSXP (19)",
+              "refcnt": 1,
+              "bytes": 64,
+              "slots": [
+                "0x55A8F2101000",
+                "0x55A8F2102000"
+              ],
+              "state": "ok"
+            },
+            {
+              "id": "colA1",
+              "label": "Cột a: INTSXP (Sửa tại chỗ)",
+              "addr": "0x55A8F2101000",
+              "type": "INTSXP (13)",
+              "refcnt": 1,
+              "bytes": 4048,
+              "vals": [
+                "10L*",
+                "2L",
+                "3L",
+                "..."
+              ],
+              "state": "ok"
+            },
+            {
+              "id": "colB",
+              "label": "Cột b: REALSXP (Không chạm)",
+              "addr": "0x55A8F2102000",
+              "type": "REALSXP (14)",
+              "refcnt": 1,
+              "bytes": 8048,
+              "vals": [
+                "0.41",
+                "0.88",
+                "0.19",
+                "..."
+              ],
+              "state": "ok"
+            }
+          ],
+          "tableRows": [
+            [
+              "REFCNT(lst1) & REFCNT(a)",
+              "Đều bằng 1 -> sửa thẳng a[1]"
+            ],
+            [
+              "Địa chỉ lst1 / a / b",
+              "Không khối nào đổi địa chỉ"
+            ],
+            [
+              "Phần tử a[1L]",
+              "1L -> 10L"
+            ],
+            [
+              "Cấp phát thêm",
+              "0 byte"
+            ],
+            [
+              "Số lần duplicate()",
+              "0 lần"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "SHARED VECSXP • REFCNT = 2",
+          "badgeKind": "warn",
+          "code": "lst2 <- lst1  # Chỉ tăng REFCNT(lst1) = 2; slot con trỏ chưa sao chép",
+          "heapUsedBytes": 12160,
+          "heapUsedLabel": "12,160 B (chia sẻ cả 3 khối)",
+          "copyEvents": 0,
+          "bindings": [
+            {
+              "sym": "lst1",
+              "target": "vecList1",
+              "active": true
+            },
+            {
+              "sym": "lst2",
+              "target": "vecList1",
+              "active": true
+            }
+          ],
+          "blocks": [
+            {
+              "id": "vecList1",
+              "label": "VECSXP chung (lst1, lst2)",
+              "addr": "0x55A8F2100000",
+              "type": "VECSXP (19)",
+              "refcnt": 2,
+              "bytes": 64,
+              "slots": [
+                "0x55A8F2101000",
+                "0x55A8F2102000"
+              ],
+              "state": "warn"
+            },
+            {
+              "id": "colA1",
+              "label": "Cột a: INTSXP",
+              "addr": "0x55A8F2101000",
+              "type": "INTSXP (13)",
+              "refcnt": 1,
+              "bytes": 4048,
+              "vals": [
+                "10L",
+                "2L",
+                "3L",
+                "..."
+              ],
+              "state": "warn"
+            },
+            {
+              "id": "colB",
+              "label": "Cột b: REALSXP",
+              "addr": "0x55A8F2102000",
+              "type": "REALSXP (14)",
+              "refcnt": 1,
+              "bytes": 8048,
+              "vals": [
+                "0.41",
+                "0.88",
+                "0.19",
+                "..."
+              ],
+              "state": "warn"
+            }
+          ],
+          "tableRows": [
+            [
+              "REFCNT(VECSXP)",
+              "1 -> 2 (trỏ từ lst1 và lst2)"
+            ],
+            [
+              "REFCNT(a) & REFCNT(b)",
+              "Vẫn là 1 (chỉ được tham chiếu bởi VECSXP)"
+            ],
+            [
+              "obj_addr(lst1) == obj_addr(lst2)",
+              "TRUE (0x55A8F2100000)"
+            ],
+            [
+              "Tổng RAM trên Heap",
+              "12,160 B"
+            ],
+            [
+              "Cấp phát thêm",
+              "0 byte"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "SHALLOW COPY • CỘT b DÙNG CHUNG!",
+          "badgeKind": "accent",
+          "code": "lst2[[1L]][1L] <- 999L  # shallow_duplicate(VECSXP) + duplicate(a); b giữ nguyên!",
+          "heapUsedBytes": 16272,
+          "heapUsedLabel": "16,272 B (+4,112 B)",
+          "copyEvents": 1,
+          "bindings": [
+            {
+              "sym": "lst1",
+              "target": "vecList1",
+              "active": true
+            },
+            {
+              "sym": "lst2",
+              "target": "vecList2",
+              "active": true
+            }
+          ],
+          "blocks": [
+            {
+              "id": "vecList1",
+              "label": "VECSXP lst1",
+              "addr": "0x55A8F2100000",
+              "type": "VECSXP (19)",
+              "refcnt": 1,
+              "bytes": 64,
+              "slots": [
+                "0x55A8F2101000",
+                "0x55A8F2102000"
+              ],
+              "state": "ok"
+            },
+            {
+              "id": "vecList2",
+              "label": "VECSXP lst2 (Shallow 64 B)",
+              "addr": "0x55A8F2103000",
+              "type": "VECSXP (19)",
+              "refcnt": 1,
+              "bytes": 64,
+              "slots": [
+                "0x55A8F2104000",
+                "0x55A8F2102000"
+              ],
+              "state": "accent"
+            },
+            {
+              "id": "colA1",
+              "label": "Cột a (lst1)",
+              "addr": "0x55A8F2101000",
+              "type": "INTSXP (13)",
+              "refcnt": 1,
+              "bytes": 4048,
+              "vals": [
+                "10L",
+                "2L",
+                "..."
+              ],
+              "state": "ok"
+            },
+            {
+              "id": "colA2",
+              "label": "Cột a' (lst2 copy)",
+              "addr": "0x55A8F2104000",
+              "type": "INTSXP (13)",
+              "refcnt": 1,
+              "bytes": 4048,
+              "vals": [
+                "999L*",
+                "2L",
+                "..."
+              ],
+              "state": "accent"
+            },
+            {
+              "id": "colB",
+              "label": "Cột b (DÙNG CHUNG!)",
+              "addr": "0x55A8F2102000",
+              "type": "REALSXP (14)",
+              "refcnt": 2,
+              "bytes": 8048,
+              "vals": [
+                "0.41",
+                "0.88",
+                "..."
+              ],
+              "state": "warn"
+            }
+          ],
+          "tableRows": [
+            [
+              "Shallow copy VECSXP",
+              "0x55A8F2103000 (+64 B mảng 2 con trỏ)"
+            ],
+            [
+              "Deep copy riêng cột a",
+              "0x55A8F2104000 (+4,048 B)"
+            ],
+            [
+              "Cột b (KHÔNG sao chép!)",
+              "Dùng chung @ 0x55A8F2102000 (REFCNT = 2)"
+            ],
+            [
+              "Tiết kiệm so với deep copy",
+              "Tiết kiệm 8,048 B (cột b 8.05 KB)"
+            ],
+            [
+              "Kiểm chứng lobstr::ref()",
+              "lst1[[2]] và lst2[[2]] cùng địa chỉ!"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "BẪY SỬA DÒNG DATA.FRAME (P CỘT)",
+          "badgeKind": "err",
+          "code": "df2[1L, ] <- new_row  # Chạm P cột -> nếu P=50 cột, nhân bản cả 50 cột!",
+          "heapUsedBytes": 24320,
+          "heapUsedLabel": "24,320 B (mọi cột bị copy!)",
+          "copyEvents": 2,
+          "bindings": [
+            {
+              "sym": "lst1",
+              "target": "vecList1",
+              "active": true
+            },
+            {
+              "sym": "lst2",
+              "target": "vecList2",
+              "active": true
+            }
+          ],
+          "blocks": [
+            {
+              "id": "vecList1",
+              "label": "VECSXP df1",
+              "addr": "0x55A8F2100000",
+              "type": "VECSXP (19)",
+              "refcnt": 1,
+              "bytes": 64,
+              "slots": [
+                "0x55A8F2101000",
+                "0x55A8F2102000"
+              ],
+              "state": "ok"
+            },
+            {
+              "id": "vecList2",
+              "label": "VECSXP df2",
+              "addr": "0x55A8F2103000",
+              "type": "VECSXP (19)",
+              "refcnt": 1,
+              "bytes": 64,
+              "slots": [
+                "0x55A8F2104000",
+                "0x55A8F2105000"
+              ],
+              "state": "err"
+            },
+            {
+              "id": "colA1",
+              "label": "Cột a (df1)",
+              "addr": "0x55A8F2101000",
+              "type": "INTSXP",
+              "refcnt": 1,
+              "bytes": 4048,
+              "vals": [
+                "10L",
+                "..."
+              ],
+              "state": "ok"
+            },
+            {
+              "id": "colB1",
+              "label": "Cột b (df1)",
+              "addr": "0x55A8F2102000",
+              "type": "REALSXP",
+              "refcnt": 1,
+              "bytes": 8048,
+              "vals": [
+                "0.41",
+                "..."
+              ],
+              "state": "ok"
+            },
+            {
+              "id": "colA2",
+              "label": "Cột a' (Đã copy)",
+              "addr": "0x55A8F2104000",
+              "type": "INTSXP",
+              "refcnt": 1,
+              "bytes": 4048,
+              "vals": [
+                "999L",
+                "..."
+              ],
+              "state": "err"
+            },
+            {
+              "id": "colB2",
+              "label": "Cột b' (Copy!)",
+              "addr": "0x55A8F2105000",
+              "type": "REALSXP",
+              "refcnt": 1,
+              "bytes": 8048,
+              "vals": [
+                "0.99*",
+                "..."
+              ],
+              "state": "err"
+            }
+          ],
+          "tableRows": [
+            [
+              "Sửa theo cột (df2$a <- ...)",
+              "O(1) bảng con trỏ + chỉ copy 1 cột (nhanh)"
+            ],
+            [
+              "Sửa theo dòng (df2[i, ] <- ...)",
+              "Đụng toàn bộ P cột -> copy O(N * P)!"
+            ],
+            [
+              "Bố cục columnar data.frame",
+              "Mỗi cột là 1 vector liên tục riêng biệt"
+            ],
+            [
+              "Tại sao vòng lặp sửa dòng chậm",
+              "1000 lần lặp * 50 cột = 50.000 lần copy!"
+            ],
+            [
+              "Giải pháp hiệu năng cao",
+              "Vector hóa theo cột hoặc data.table `:=`"
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấp phát VECTOR_SEXPREC 48-byte Header trên Heap",
+      "explanation": "Mọi vector R bắt đầu bằng header 48 byte gồm bitfield sxpinfo (+0x00), con trỏ attrib/GC và trường length/truelength (+0x20/+0x28). Khi khởi tạo biến đầu tiên, REFCNT bằng 1 và dữ liệu thật nằm ngay sau header từ offset +0x30.",
+      "snapshotKey": "step1"
+    },
+    {
+      "step": 2,
+      "title": "Đột biến tại chỗ khi REFCNT == 1 (In-Place Mutation)",
+      "explanation": "Khi ghi đè phần tử, trình thông dịch kiểm tra macro MAYBE_SHARED(x) tức REFCNT > 1. Nếu chỉ có đúng một binding giữ tham chiếu (REFCNT == 1), R sửa trực tiếp tại địa chỉ heap hiện tại mà không tốn 1 byte cấp phát mới.",
+      "snapshotKey": "step2"
+    },
+    {
+      "step": 3,
+      "title": "Gán biến mới (y <- x): Tăng REFCNT lên 2, Chưa Copy",
+      "explanation": "Phép gán trong R chỉ tạo thêm một tên biểu tượng (SYMSXP) trong môi trường (ENVSXP) trỏ về cùng địa chỉ heap và nâng REFCNT lên 2. Cả hai biến chia sẻ chung hoàn toàn vùng nhớ mà chưa xảy ra thao tác nhân bản vật lý nào.",
+      "snapshotKey": "step3"
+    },
+    {
+      "step": 4,
+      "title": "Kích hoạt Copy-on-Modify: duplicate() vs Shallow Copy",
+      "explanation": "Vì REFCNT > 1, lệnh ghi lên vector nguyên tử buộc R gọi duplicate() nhân bản toàn bộ 8 MB, nhưng trên list/data.frame R chỉ shallow copy mảng con trỏ 8-byte. Nhờ đó các cột không bị đụng tới vẫn dùng chung vùng nhớ gốc qua refcount.",
+      "snapshotKey": "step4"
+    },
+    {
+      "step": 5,
+      "title": "Thu hồi REFCNT của R 4.x & Bẫy Sửa Dòng Data Frame",
+      "explanation": "Khác với trường NAMED 2-bit trước R 4.0 bị kẹt ở trạng thái sao chép vĩnh viễn, REFCNT của R 4.x giảm lại về 1 khi xóa binding phụ để khôi phục quyền sửa tại chỗ. Ngược lại, sửa theo từng dòng trên data.frame lại chạm đồng loạt P cột nên gây bùng nổ nhân bản.",
+      "snapshotKey": "step5"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  if (tone === "ok") return { fill: "var(--ok-soft)", stroke: "var(--ok)", text: "var(--ok)" };
+  if (tone === "warn") return { fill: "var(--warn-soft)", stroke: "var(--warn)", text: "var(--warn)" };
+  if (tone === "err") return { fill: "var(--err-soft)", stroke: "var(--err)", text: "var(--err)" };
+  if (tone === "accent") return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+  return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--text)" };
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+const state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+
+function renderDiagram(mode, step, snap) {
+  const svg = document.getElementById("lab-svg");
+  const defs = `
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+      <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok)"/>
+      </marker>
+      <marker id="arr-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warn)"/>
+      </marker>
+      <marker id="arr-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--err)"/>
+      </marker>
+    </defs>
+  `;
+
+  // Left Top: ENVSXP Bindings (x: 10..146, y: 10..138)
+  let left = `
+    <rect x="10" y="10" width="136" height="128" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="20" y="28" font-size="10.5" font-weight="700" fill="var(--accent)">ENVSXP Bindings</text>
+    <text x="20" y="42" font-size="9" fill="var(--muted)">SYMSXP -> Heap SEXP</text>
+  `;
+  const bindPos = {};
+  snap.bindings.forEach((b, idx) => {
+    const by = 52 + idx * 38;
+    bindPos[b.sym] = { x: 136, y: by + 16, target: b.target };
+    left += `
+      <rect x="20" y="${by}" width="116" height="32" rx="6" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.4"/>
+      <text x="30" y="${by + 20}" font-size="11.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(b.sym)}</text>
+      <text x="128" y="${by + 20}" font-size="9" text-anchor="end" fill="var(--accent)" font-family="var(--font-mono)">ptr -&gt;</text>
+    `;
+  });
+
+  // Left Bottom: VECTOR_SEXPREC 48B Header (x: 10..146, y: 148..348)
+  const primaryBlk = snap.blocks[0];
+  const refTone = primaryBlk.refcnt > 1 ? toneColors("warn") : toneColors("ok");
+  left += `
+    <rect x="10" y="148" width="136" height="200" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="18" y="166" font-size="10" font-weight="700" fill="var(--text)">VECTOR_SEXPREC</text>
+    <text x="18" y="179" font-size="9" fill="var(--muted)">Header 48 B (+0x00..2F)</text>
+
+    <rect x="18" y="186" width="120" height="36" rx="5" fill="${refTone.fill}" stroke="${refTone.stroke}" stroke-width="1.3"/>
+    <text x="24" y="200" font-size="9" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">+0x00 sxpinfo (8B)</text>
+    <text x="24" y="215" font-size="9.5" font-weight="700" fill="${refTone.text}" font-family="var(--font-mono)">REFCNT = ${primaryBlk.refcnt} (alt=${primaryBlk.alt ?? 0})</text>
+
+    <rect x="18" y="226" width="120" height="24" rx="4" fill="var(--surface-alt)" stroke="var(--border)"/>
+    <text x="24" y="242" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">+0x08 attrib (8B)</text>
+
+    <rect x="18" y="254" width="120" height="24" rx="4" fill="var(--surface-alt)" stroke="var(--border)"/>
+    <text x="24" y="270" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">+0x10..1F GC next/prev</text>
+
+    <rect x="18" y="282" width="120" height="26" rx="4" fill="var(--surface-alt)" stroke="var(--border)"/>
+    <text x="24" y="299" font-size="9" fill="var(--text)" font-family="var(--font-mono)">+0x20 length: ${esc(primaryBlk.length ?? 2)}</text>
+
+    <rect x="18" y="312" width="120" height="26" rx="4" fill="var(--surface-alt)" stroke="var(--border)"/>
+    <text x="24" y="329" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">+0x28 truelength: 0</text>
+  `;
+
+  let right = "";
+  let arrows = "";
+
+  if (mode.kind === "atomic") {
+    const blkPos = {};
+    snap.blocks.forEach((blk, idx) => {
+      const y0 = 12 + idx * 170;
+      const t = toneColors(blk.state);
+      blkPos[blk.id] = { x: 170, y: y0 + 44 };
+      right += `
+        <rect x="170" y="${y0}" width="358" height="156" rx="9" fill="var(--surface)" stroke="${t.stroke}" stroke-width="1.6"/>
+        <rect x="170" y="${y0}" width="358" height="32" rx="9" fill="${t.fill}"/>
+        <text x="182" y="${y0 + 20}" font-size="11" font-weight="700" fill="${t.text}">${esc(blk.label)}</text>
+        <text x="516" y="${y0 + 20}" font-size="10" font-weight="700" text-anchor="end" fill="${t.text}" font-family="var(--font-mono)">REFCNT=${blk.refcnt}</text>
+
+        <text x="182" y="${y0 + 50}" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">Header: ${esc(blk.addr)}</text>
+        <text x="516" y="${y0 + 50}" font-size="9.5" text-anchor="end" fill="var(--muted)" font-family="var(--font-mono)">${esc(blk.bytes.toLocaleString("en-US"))} B</text>
+
+        <text x="182" y="${y0 + 68}" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">sxpinfo: ${esc(blk.sxpinfo)} | payload: ${esc(blk.payloadAddr)}</text>
+        <text x="182" y="${y0 + 88}" font-size="9.5" font-weight="700" fill="var(--text)">Payload +0x30 (double[1,000,000]):</text>
+      `;
+
+      const vals = blk.vals || [];
+      vals.forEach((v, vi) => {
+        const cx = 182 + vi * 84;
+        const cy = y0 + 98;
+        const changed = String(v).includes("*");
+        right += `
+          <rect x="${cx}" y="${cy}" width="78" height="42" rx="6" fill="${changed ? t.fill : "var(--bg)"}" stroke="${changed ? t.stroke : "var(--border)"}" stroke-width="${changed ? "1.6" : "1"}"/>
+          <text x="${cx + 39}" y="${cy + 15}" font-size="8.5" text-anchor="middle" fill="var(--muted)" font-family="var(--font-mono)">[${vi + 1}]</text>
+          <text x="${cx + 39}" y="${cy + 32}" font-size="10.5" font-weight="700" text-anchor="middle" fill="${changed ? t.text : "var(--text)"}" font-family="var(--font-mono)">${esc(v)}</text>
+        `;
+      });
+    });
+
+    Object.values(bindPos).forEach((bp, idx) => {
+      const dst = blkPos[bp.target];
+      if (!dst) return;
+      const mx = 154 + idx * 6;
+      const mk = bp.target === "vecB" ? "arr" : (primaryBlk.refcnt > 1 ? "arr-warn" : "arr-ok");
+      const sc = bp.target === "vecB" ? "var(--accent)" : (primaryBlk.refcnt > 1 ? "var(--warn)" : "var(--ok)");
+      arrows += `<path d="M ${bp.x} ${bp.y} L ${mx} ${bp.y} L ${mx} ${dst.y} L ${dst.x - 4} ${dst.y}" fill="none" stroke="${sc}" stroke-width="1.8" marker-end="url(#${mk})"/>`;
+    });
+  } else {
+    // List / DataFrame shallow copy layout
+    const vecLists = snap.blocks.filter((b) => b.type.startsWith("VECSXP"));
+    const colBlocks = snap.blocks.filter((b) => !b.type.startsWith("VECSXP"));
+    const blkPos = {};
+
+    vecLists.forEach((vl, idx) => {
+      const y0 = 14 + idx * 168;
+      const t = toneColors(vl.state);
+      blkPos[vl.id] = { x: 168, y: y0 + 28, slotsY: [y0 + 78, y0 + 114], slots: vl.slots };
+      right += `
+        <rect x="168" y="${y0}" width="166" height="142" rx="8" fill="var(--surface)" stroke="${t.stroke}" stroke-width="1.5"/>
+        <rect x="168" y="${y0}" width="166" height="28" rx="8" fill="${t.fill}"/>
+        <text x="176" y="${y0 + 18}" font-size="9.5" font-weight="700" fill="${t.text}">${esc(vl.label)}</text>
+        <text x="176" y="${y0 + 44}" font-size="8.8" fill="var(--muted)" font-family="var(--font-mono)">${esc(vl.addr)} (${vl.bytes}B)</text>
+        <text x="326" y="${y0 + 44}" font-size="9" font-weight="700" text-anchor="end" fill="${t.text}" font-family="var(--font-mono)">REF=${vl.refcnt}</text>
+
+        <rect x="176" y="${y0 + 56}" width="150" height="32" rx="5" fill="var(--bg)" stroke="var(--border)"/>
+        <text x="182" y="${y0 + 70}" font-size="8.5" fill="var(--muted)" font-family="var(--font-mono)">Slot[0] (a)</text>
+        <text x="182" y="${y0 + 82}" font-size="9" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(vl.slots[0])}</text>
+
+        <rect x="176" y="${y0 + 94}" width="150" height="32" rx="5" fill="var(--bg)" stroke="var(--border)"/>
+        <text x="182" y="${y0 + 108}" font-size="8.5" fill="var(--muted)" font-family="var(--font-mono)">Slot[1] (b)</text>
+        <text x="182" y="${y0 + 120}" font-size="9" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(vl.slots[1])}</text>
+      `;
+    });
+
+    const colMap = {};
+    const stepY = colBlocks.length <= 2 ? 140 : (colBlocks.length === 3 ? 104 : 80);
+    const boxH = colBlocks.length <= 2 ? 116 : (colBlocks.length === 3 ? 92 : 72);
+    colBlocks.forEach((cb, idx) => {
+      const y0 = 14 + idx * stepY;
+      const t = toneColors(cb.state);
+      colMap[cb.addr + "_" + cb.id] = { x: 362, y: y0 + boxH / 2 };
+      if (!colMap[cb.addr]) colMap[cb.addr] = [];
+      colMap[cb.addr].push({ x: 362, y: y0 + boxH / 2, state: cb.state });
+      right += `
+        <rect x="362" y="${y0}" width="166" height="${boxH}" rx="8" fill="var(--surface)" stroke="${t.stroke}" stroke-width="1.5"/>
+        <rect x="362" y="${y0}" width="166" height="24" rx="8" fill="${t.fill}"/>
+        <text x="370" y="${y0 + 16}" font-size="9.5" font-weight="700" fill="${t.text}">${esc(cb.label)}</text>
+        <text x="520" y="${y0 + 16}" font-size="8.8" font-weight="700" text-anchor="end" fill="${t.text}" font-family="var(--font-mono)">REF=${cb.refcnt}</text>
+        <text x="370" y="${y0 + 38}" font-size="8.5" fill="var(--muted)" font-family="var(--font-mono)">${esc(cb.addr)} (${cb.bytes.toLocaleString("en-US")} B)</text>
+        <text x="370" y="${y0 + 54}" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">[${esc((cb.vals || []).join(", "))}]</text>
+      `;
+    });
+
+    Object.values(bindPos).forEach((bp, idx) => {
+      const dst = blkPos[bp.target];
+      if (!dst) return;
+      const mx = 152 + idx * 5;
+      const mk = bp.target === "vecList2" ? "arr" : "arr-ok";
+      const sc = bp.target === "vecList2" ? "var(--accent)" : "var(--ok)";
+      arrows += `<path d="M ${bp.x} ${bp.y} L ${mx} ${bp.y} L ${mx} ${dst.y} L ${dst.x - 4} ${dst.y}" fill="none" stroke="${sc}" stroke-width="1.7" marker-end="url(#${mk})"/>`;
+    });
+
+    vecLists.forEach((vl, vIdx) => {
+      const info = blkPos[vl.id];
+      vl.slots.forEach((addr, sIdx) => {
+        const candidates = colMap[addr] || [];
+        const target = candidates.length > 1 ? (candidates[vIdx] || candidates[0]) : candidates[0];
+        if (!target) return;
+        const sy = info.slotsY[sIdx];
+        const mk = target.state === "warn" ? "arr-warn" : (target.state === "err" ? "arr-err" : (target.state === "accent" ? "arr" : "arr-ok"));
+        const sc = target.state === "warn" ? "var(--warn)" : (target.state === "err" ? "var(--err)" : (target.state === "accent" ? "var(--accent)" : "var(--ok)"));
+        const cpx = 342 + sIdx * 6;
+        arrows += `<path d="M 326 ${sy} C ${cpx} ${sy}, ${cpx} ${target.y}, ${target.x - 4} ${target.y}" fill="none" stroke="${sc}" stroke-width="1.6" marker-end="url(#${mk})"/>`;
+      });
+    });
+  }
+
+  // Bottom Status Strip (y: 356..382)
+  const footer = `
+    <rect x="10" y="356" width="518" height="24" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+    <text x="20" y="372" font-size="10" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">Heap đang giữ: ${esc(snap.heapUsedLabel)}</text>
+    <text x="518" y="372" font-size="10" font-weight="700" text-anchor="end" fill="${snap.copyEvents > 0 ? "var(--accent)" : "var(--ok)"}" font-family="var(--font-mono)">duplicate() đã gọi: ${snap.copyEvents}</text>
+  `;
+
+  svg.innerHTML = defs + left + right + arrows + footer;
+}
+
+
+function renderCommon() {
+  const mode = getMode();
+  const step = getStep();
+  const snap = mode.snapshots[step.snapshotKey];
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.setAttribute("aria-pressed", idx === state.modeIdx ? "true" : "false");
+  });
+  document.getElementById("mode-note").textContent = mode.summary;
+
+  const b1 = document.getElementById("stage-badge");
+  b1.textContent = snap.badge;
+  b1.className = "badge " + (snap.badgeKind || "");
+
+  const b2 = document.getElementById("mode-meta-pill");
+  b2.textContent = mode.label;
+
+  document.getElementById("step-pill").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-heading").textContent = `${step.step}. ${step.title}`;
+  document.getElementById("step-text").textContent = step.explanation;
+  document.getElementById("code-strip").textContent = snap.code;
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+
+  document.getElementById("state-tbody").innerHTML = snap.tableRows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, step, snap);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" aria-pressed="${i === 0 ? "true" : "false"}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".mode-btn");
+    if (!btn) return;
+    state.modeIdx = Number(btn.dataset.idx);
+    renderCommon();
+  });
+
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderCommon(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; renderCommon(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderCommon();
+  });
+
+  renderCommon();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+
+  </script>
+</body>
+</html>

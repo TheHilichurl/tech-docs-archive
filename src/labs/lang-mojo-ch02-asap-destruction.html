@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASAP Destruction vs RAII: Dòng đời Tensor & Bẫy Lock Guard</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+  --info-fg: #24578A;
+  --info-bg: rgba(36, 87, 138, 0.13);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head, .stage-card, .step-info, .state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.stage-card { padding: 10px; }
+.state-card { padding: 10px 12px; }
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 140px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 270" role="img" aria-label="ASAP Destruction vs RAII: Dòng đời Tensor & Bẫy Lock Guard"></svg>
+      </div>
+      <p class="hint-note">Chuyển đổi giữa Mojo ASAP, C++/Rust RAII và Bẫy Lock Guard để quan sát thời điểm __del__() chạy.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "ASAP Destruction vs RAII: Dòng đời Tensor & Bẫy Lock Guard",
+  "subtitle": "So sánh giải phóng tức thì sau lần dùng cuối (Last-Use) với hủy cuối khối lệnh (End-of-Scope)",
+  "modes": [
+    {
+      "id": "pipeline-asap",
+      "label": "Mojo ASAP (Tensor)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Khởi tạo Tensor đầu vào a và b (32 MiB)",
+          "explanation": "Lệnh var a và var b cấp phát hai bộ đệm Float32 16 MiB liên tiếp tại 0x7F10_0000 và 0x7F20_0000. Cả hai biến đều đang sống (LIVE) trên đồ thị liveness để chuẩn bị đưa vào phép nhân ma trận.",
+          "codeLine": "1: var a = rand(1024, 4096); var b = rand(1024, 4096)",
+          "activeOp": "Alloc a, b (32 MiB)",
+          "liveMiB": 32,
+          "peakMiB": 32,
+          "maxScaleMiB": 80,
+          "buffers": [
+            {
+              "name": "a",
+              "addr": "0x7F10_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Khởi tạo 16 MiB"
+            },
+            {
+              "name": "b",
+              "addr": "0x7F20_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Khởi tạo 16 MiB"
+            }
+          ],
+          "destructorEvents": "Chưa có (__del__ chưa chèn)",
+          "mutexState": "N/A (Pipeline Tensor)",
+          "alertBanner": ""
+        },
+        {
+          "step": 2,
+          "title": "matmul(a, b) → ASAP hủy a, b ngay sau lần dùng cuối",
+          "explanation": "Phép matmul cấp phát t1 tại 0x7F30_0000 khiến mức đỉnh tạm chạm 48 MiB trong lúc tính. Ngay khi matmul xong, bộ phân tích liveness thấy a và b không còn dùng phía sau nên chèn a.__del__() và b.__del__() tức thì.",
+          "codeLine": "2: var t1 = matmul(a, b)  # ASAP: a.__del__(), b.__del__()",
+          "activeOp": "Alloc t1 (+16 MiB) -> Free a, b (-32 MiB)",
+          "liveMiB": 16,
+          "peakMiB": 48,
+          "maxScaleMiB": 80,
+          "buffers": [
+            {
+              "name": "a",
+              "addr": "0x7F10_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "ASAP __del__() sau matmul"
+            },
+            {
+              "name": "b",
+              "addr": "0x7F20_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "ASAP __del__() sau matmul"
+            },
+            {
+              "name": "t1",
+              "addr": "0x7F30_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Kết quả matmul (16 MiB)"
+            }
+          ],
+          "destructorEvents": "a.__del__() @ L2, b.__del__() @ L2",
+          "mutexState": "N/A (Pipeline Tensor)",
+          "alertBanner": ""
+        },
+        {
+          "step": 3,
+          "title": "softmax(t1) → Tái dùng 0x7F10_0000 & hủy t1",
+          "explanation": "t2 được cấp phát 16 MiB vào đúng vùng nhớ trống 0x7F10_0000 của a trước đó, giữ bộ nhớ trong hàm ở mức 32 MiB. Ngay sau softmax, ASAP hủy t1.__del__() để chỉ còn t2 (16 MiB) tồn tại.",
+          "codeLine": "3: var t2 = softmax(t1)   # ASAP: t1.__del__()",
+          "activeOp": "Reuse 0x7F10_0000 cho t2 -> Free t1 (-16 MiB)",
+          "liveMiB": 16,
+          "peakMiB": 48,
+          "maxScaleMiB": 80,
+          "buffers": [
+            {
+              "name": "t2",
+              "addr": "0x7F10_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Tái dùng slot của a"
+            },
+            {
+              "name": "b",
+              "addr": "0x7F20_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "Vùng trống sẵn sàng"
+            },
+            {
+              "name": "t1",
+              "addr": "0x7F30_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "ASAP __del__() sau softmax"
+            }
+          ],
+          "destructorEvents": "t1.__del__() @ L3",
+          "mutexState": "N/A (Pipeline Tensor)",
+          "alertBanner": ""
+        },
+        {
+          "step": 4,
+          "title": "linear(t2) → Tái dùng 0x7F20_0000 & hủy t2",
+          "explanation": "t3 tái sử dụng vùng 0x7F20_0000 nên mức tiêu thụ thực tế khi thực thi chỉ dao động 32 MiB mà không vượt ngưỡng đỉnh 48 MiB. Khi linear kết thúc, t2.__del__() chạy ngay lập tức chỉ giữ lại kết quả t3.",
+          "codeLine": "4: var t3 = linear(t2)    # ASAP: t2.__del__()",
+          "activeOp": "Reuse 0x7F20_0000 cho t3 -> Free t2 (-16 MiB)",
+          "liveMiB": 16,
+          "peakMiB": 48,
+          "maxScaleMiB": 80,
+          "buffers": [
+            {
+              "name": "t2",
+              "addr": "0x7F10_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "ASAP __del__() sau linear"
+            },
+            {
+              "name": "t3",
+              "addr": "0x7F20_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Tái dùng slot của b"
+            },
+            {
+              "name": "t1",
+              "addr": "0x7F30_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "Đã giải phóng ở L3"
+            }
+          ],
+          "destructorEvents": "t2.__del__() @ L4",
+          "mutexState": "N/A (Pipeline Tensor)",
+          "alertBanner": ""
+        },
+        {
+          "step": 5,
+          "title": "return t3^ → Chuyển quyền sở hữu Zero-Copy",
+          "explanation": "Toán tử ^ chuyển quyền sở hữu con trỏ 0x7F20_0000 ra ngoài hàm mà không cần sao chép hay gọi __del__ cho t3. Đỉnh bộ nhớ cả pipeline chỉ đạt 48 MiB, giảm đúng 40.0% so với 80 MiB của RAII truyền thống.",
+          "codeLine": "5: return t3^             # Move zero-copy, Peak = 48 MiB (-40%)",
+          "activeOp": "Move t3^ ra caller (0 B copy)",
+          "liveMiB": 16,
+          "peakMiB": 48,
+          "maxScaleMiB": 80,
+          "buffers": [
+            {
+              "name": "t2",
+              "addr": "0x7F10_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "Đã thu hồi"
+            },
+            {
+              "name": "t3",
+              "addr": "0x7F20_0000",
+              "sizeMiB": 16,
+              "status": "MOVED",
+              "note": "Chuyển chủ sở hữu (^ )"
+            },
+            {
+              "name": "t1",
+              "addr": "0x7F30_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "Đã thu hồi"
+            }
+          ],
+          "destructorEvents": "t3 chuyển quyền (^), 0 rò rỉ",
+          "mutexState": "N/A (Pipeline Tensor)",
+          "alertBanner": ""
+        }
+      ]
+    },
+    {
+      "id": "pipeline-raii",
+      "label": "C++/Rust RAII (})",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Khởi tạo a và b (32 MiB trên Heap/VRAM)",
+          "explanation": "Tương tự Mojo, hai tensor đầu vào a và b được cấp phát 32 MiB. Trong mô hình RAII của C++/Rust, cả hai sẽ bị ghim sống cho tới tận dấu ngoặc nhọn đóng khối }.",
+          "codeLine": "1: auto a = rand(1024, 4096); auto b = rand(1024, 4096);",
+          "activeOp": "Alloc a, b (32 MiB)",
+          "liveMiB": 32,
+          "peakMiB": 32,
+          "maxScaleMiB": 80,
+          "buffers": [
+            {
+              "name": "a",
+              "addr": "0x7F10_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Sống tới }"
+            },
+            {
+              "name": "b",
+              "addr": "0x7F20_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Sống tới }"
+            }
+          ],
+          "destructorEvents": "Chờ cuối scope }",
+          "mutexState": "N/A (RAII Scope)",
+          "alertBanner": ""
+        },
+        {
+          "step": 2,
+          "title": "t1 = matmul(a, b) → Giữ nguyên a, b chưa hủy",
+          "explanation": "t1 cấp phát thêm 16 MiB nâng tổng bộ nhớ đang giữ lên 48 MiB. Dù không còn dòng nào đọc a hay b nữa, trình biên dịch vẫn giữ chúng sống đến cuối hàm.",
+          "codeLine": "2: auto t1 = matmul(a, b); // a, b van LIVE",
+          "activeOp": "Alloc t1 (+16 MiB), không giải phóng a, b",
+          "liveMiB": 48,
+          "peakMiB": 48,
+          "maxScaleMiB": 80,
+          "buffers": [
+            {
+              "name": "a",
+              "addr": "0x7F10_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Bị giữ dù hết dùng"
+            },
+            {
+              "name": "b",
+              "addr": "0x7F20_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Bị giữ dù hết dùng"
+            },
+            {
+              "name": "t1",
+              "addr": "0x7F30_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Đang sống"
+            }
+          ],
+          "destructorEvents": "Chờ cuối scope }",
+          "mutexState": "N/A (RAII Scope)",
+          "alertBanner": ""
+        },
+        {
+          "step": 3,
+          "title": "t2 = softmax(t1) → Bốn tensor cùng nằm trên VRAM (64 MiB)",
+          "explanation": "Vì a, b và t1 đều chưa được giải phóng, t2 buộc phải xin thêm 16 MiB tại 0x7F40_0000. Bộ nhớ sống vọt lên 64 MiB dù chỉ duy nhất t2 thực sự cần thiết cho bước tiếp theo.",
+          "codeLine": "3: auto t2 = softmax(t1); // a, b, t1 van LIVE",
+          "activeOp": "Alloc t2 (+16 MiB) -> Tổng 64 MiB",
+          "liveMiB": 64,
+          "peakMiB": 64,
+          "maxScaleMiB": 80,
+          "buffers": [
+            {
+              "name": "a",
+              "addr": "0x7F10_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Chờ }"
+            },
+            {
+              "name": "b",
+              "addr": "0x7F20_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Chờ }"
+            },
+            {
+              "name": "t1",
+              "addr": "0x7F30_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Bị giữ dù hết dùng"
+            },
+            {
+              "name": "t2",
+              "addr": "0x7F40_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Đang sống"
+            }
+          ],
+          "destructorEvents": "Chờ cuối scope }",
+          "mutexState": "N/A (RAII Scope)",
+          "alertBanner": ""
+        },
+        {
+          "step": 4,
+          "title": "t3 = linear(t2) → Đỉnh 80 MiB (+66.7% dư thừa)",
+          "explanation": "Cả 5 tensor a, b, t1, t2 và t3 tồn tại song song khiến đỉnh bộ nhớ chạm 80 MiB. Trên GPU thiếu VRAM, sự phình to này dễ gây OOM nếu lập trình viên không chèn khối {...} hoặc gọi drop() thủ công.",
+          "codeLine": "4: auto t3 = linear(t2);  // Peak = 80 MiB!",
+          "activeOp": "Alloc t3 (+16 MiB) -> Đỉnh 80 MiB",
+          "liveMiB": 80,
+          "peakMiB": 80,
+          "maxScaleMiB": 80,
+          "buffers": [
+            {
+              "name": "a",
+              "addr": "0x7F10_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Thừa 16 MiB"
+            },
+            {
+              "name": "b",
+              "addr": "0x7F20_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Thừa"
+            },
+            {
+              "name": "t1",
+              "addr": "0x7F30_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Thừa"
+            },
+            {
+              "name": "t2",
+              "addr": "0x7F40_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Thừa"
+            },
+            {
+              "name": "t3",
+              "addr": "0x7F50_0000",
+              "sizeMiB": 16,
+              "status": "LIVE",
+              "note": "Kết quả"
+            }
+          ],
+          "destructorEvents": "Chờ cuối scope }",
+          "mutexState": "N/A (RAII Scope)",
+          "alertBanner": "CẢNH BÁO VRAM: Đỉnh 80 MiB cao hơn 66.7% (+32 MiB) so với Mojo ASAP (48 MiB)."
+        },
+        {
+          "step": 5,
+          "title": "Thoát khối } → Hủy hàng loạt theo thứ tự ngược",
+          "explanation": "Chỉ khi gặp dấu } cuối hàm, RAII mới kích hoạt chuỗi ~t2(), ~t1(), ~b(), ~a() theo thứ tự đảo ngược sau khi trả về t3. Tất cả giải phóng dồn vào một điểm thay vì rải đều theo vòng đời sử dụng.",
+          "codeLine": "5: return t3; } // ~t2(), ~t1(), ~b(), ~a() tai }",
+          "activeOp": "Hủy ngược t2 -> t1 -> b -> a tại }",
+          "liveMiB": 16,
+          "peakMiB": 80,
+          "maxScaleMiB": 80,
+          "buffers": [
+            {
+              "name": "a",
+              "addr": "0x7F10_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "~a() tại }"
+            },
+            {
+              "name": "b",
+              "addr": "0x7F20_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "~b() tại }"
+            },
+            {
+              "name": "t1",
+              "addr": "0x7F30_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "~t1() tại }"
+            },
+            {
+              "name": "t2",
+              "addr": "0x7F40_0000",
+              "sizeMiB": 16,
+              "status": "FREED",
+              "note": "~t2() tại }"
+            },
+            {
+              "name": "t3",
+              "addr": "0x7F50_0000",
+              "sizeMiB": 16,
+              "status": "MOVED",
+              "note": "Trả về caller"
+            }
+          ],
+          "destructorEvents": "~t2(), ~t1(), ~b(), ~a() cùng chạy ở }",
+          "mutexState": "N/A (RAII Scope)",
+          "alertBanner": ""
+        }
+      ]
+    },
+    {
+      "id": "lock-bug",
+      "label": "Bẫy Lock Guard (Lỗi)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Trạng thái ban đầu trước khi vào miền găng",
+          "explanation": "Biến chia sẻ shared[0] tại 0x7F80_0040 đang giữ giá trị 41 và mutex đang ở trạng thái UNLOCKED (0). Luồng A chuẩn bị xin khóa để thực hiện phép cộng an toàn.",
+          "codeLine": "1: # mutex = 0 (UNLOCKED), shared[0] = 41",
+          "activeOp": "Chuẩn bị acquire mutex",
+          "liveMiB": 0,
+          "peakMiB": 0,
+          "maxScaleMiB": 16,
+          "buffers": [
+            {
+              "name": "mutex",
+              "addr": "0x7F80_0000",
+              "sizeMiB": 4,
+              "status": "FREED",
+              "note": "state = 0 (UNLOCKED)"
+            },
+            {
+              "name": "shared[0]",
+              "addr": "0x7F80_0040",
+              "sizeMiB": 4,
+              "status": "LIVE",
+              "note": "val = 41"
+            }
+          ],
+          "destructorEvents": "Chưa có guard",
+          "mutexState": "0 (UNLOCKED) | shared[0] = 41",
+          "alertBanner": ""
+        },
+        {
+          "step": 2,
+          "title": "var lock = mutex.acquire() → Khóa được cấp cho Luồng A",
+          "explanation": "Hàm acquire() đặt mutex = 1 (LOCKED) và trả về đối tượng guard lock trên stack (0x7FFD_1020). Một lập trình viên quen C++ sẽ đinh ninh khóa này giữ nguyên cho tới hết hàm.",
+          "codeLine": "2: var lock = mutex.acquire()  # mutex -> 1 (LOCKED)",
+          "activeOp": "mutex.state: 0 -> 1 (LOCKED)",
+          "liveMiB": 8,
+          "peakMiB": 8,
+          "maxScaleMiB": 16,
+          "buffers": [
+            {
+              "name": "lock",
+              "addr": "0x7FFD_1020",
+              "sizeMiB": 4,
+              "status": "LIVE",
+              "note": "Guard nắm mutex=1"
+            },
+            {
+              "name": "shared[0]",
+              "addr": "0x7F80_0040",
+              "sizeMiB": 4,
+              "status": "LIVE",
+              "note": "val = 41 (Được khóa)"
+            }
+          ],
+          "destructorEvents": "lock vừa khởi tạo",
+          "mutexState": "1 (LOCKED bởi Luồng A) | shared[0] = 41",
+          "alertBanner": ""
+        },
+        {
+          "step": 3,
+          "title": "BẪY ASAP: Hủy lock.__del__() ngay trước miền găng!",
+          "explanation": "Trình biên dịch thấy không có dòng nào phía sau nhắc lại tên biến lock nên kết luận lần dùng cuối là dòng 2. ASAP chèn lock.__del__() ngay lập tức, trả mutex về 0 (UNLOCKED) khi chưa kịp sửa shared[0]!",
+          "codeLine": "3: [ASAP Auto] lock.__del__()   # NGUY HIỂM: Mở khóa quá sớm!",
+          "activeOp": "ASAP hủy lock -> mutex: 1 -> 0 (UNLOCKED)",
+          "liveMiB": 4,
+          "peakMiB": 8,
+          "maxScaleMiB": 16,
+          "buffers": [
+            {
+              "name": "lock",
+              "addr": "0x7FFD_1020",
+              "sizeMiB": 4,
+              "status": "FREED",
+              "note": "ASAP __del__() -> UNLOCK!"
+            },
+            {
+              "name": "shared[0]",
+              "addr": "0x7F80_0040",
+              "sizeMiB": 4,
+              "status": "LIVE",
+              "note": "MẤT BẢO VỆ!"
+            }
+          ],
+          "destructorEvents": "lock.__del__() CHẠY SỚM @ L2.5!",
+          "mutexState": "0 (UNLOCKED SỚM!) | Nguy cơ Race",
+          "alertBanner": "BẪY DATA RACE: mutex đã mở khóa trước dòng shared[0] += 1 vì lock không được dùng lại!"
+        },
+        {
+          "step": 4,
+          "title": "shared[0] += 1 chạy không khóa → Đụng độ Luồng B",
+          "explanation": "Luồng A đọc 41 nhưng đúng lúc đó Luồng B cũng xin được mutex (vì đã bị mở khóa) và ghi đè giá trị 99 vào 0x7F80_0040. Dữ liệu bị sai lệch hoàn toàn do xung đột đồng thời (data race).",
+          "codeLine": "4: shared[0] += 1  # Luồng B chen ngang ghi đè!",
+          "activeOp": "Ghi đụng độ giữa Luồng A & Luồng B",
+          "liveMiB": 4,
+          "peakMiB": 8,
+          "maxScaleMiB": 16,
+          "buffers": [
+            {
+              "name": "lock",
+              "addr": "0x7FFD_1020",
+              "sizeMiB": 4,
+              "status": "FREED",
+              "note": "Đã chết từ bước 3"
+            },
+            {
+              "name": "shared[0]",
+              "addr": "0x7F80_0040",
+              "sizeMiB": 4,
+              "status": "RACE",
+              "note": "41 vs 99 -> LỖI RACE!"
+            }
+          ],
+          "destructorEvents": "Đã mở khóa sai thời điểm",
+          "mutexState": "CORRUPTED (Data Race trên 0x7F80_0040)",
+          "alertBanner": "DATA RACE XẢY RA: Không có sự bảo vệ của mutex trong lúc cập nhật shared[0]."
+        },
+        {
+          "step": 5,
+          "title": "Thoát hàm với trạng thái bộ nhớ sai lệch",
+          "explanation": "Hàm kết thúc mà trình biên dịch không báo lỗi cú pháp vì quy tắc ASAP hoạt động đúng theo đồ thị liveness. Đây là cái bẫy phổ biến nhất khi chuyển tư duy RAII từ C++/Rust sang Mojo.",
+          "codeLine": "5: return  # Trả về với shared[0] sai lệch",
+          "activeOp": "Thoát hàm (sai logic đồng bộ)",
+          "liveMiB": 0,
+          "peakMiB": 8,
+          "maxScaleMiB": 16,
+          "buffers": [
+            {
+              "name": "lock",
+              "addr": "0x7FFD_1020",
+              "sizeMiB": 4,
+              "status": "FREED",
+              "note": "Đã hủy sớm"
+            },
+            {
+              "name": "shared[0]",
+              "addr": "0x7F80_0040",
+              "sizeMiB": 4,
+              "status": "RACE",
+              "note": "Giá trị hỏng"
+            }
+          ],
+          "destructorEvents": "lock đã bị hủy trước miền găng",
+          "mutexState": "0 (UNLOCKED) | Giá trị hỏng",
+          "alertBanner": "KHẮC PHỤC: Dùng khối `with mutex.lock():` hoặc đặt `_ = lock^` sau miền găng."
+        }
+      ]
+    },
+    {
+      "id": "lock-fix",
+      "label": "Sửa Lock (_ = lock^)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Trạng thái ban đầu trước khi vào miền găng",
+          "explanation": "shared[0] tại 0x7F80_0040 giữ giá trị 41 và mutex ở trạng thái UNLOCKED (0). Ta bổ sung lệnh giữ vòng đời _ = lock^ (hoặc dùng khối with) ở cuối vùng bảo vệ.",
+          "codeLine": "1: # mutex = 0 (UNLOCKED), shared[0] = 41",
+          "activeOp": "Chuẩn bị acquire mutex có neo vòng đời",
+          "liveMiB": 0,
+          "peakMiB": 0,
+          "maxScaleMiB": 16,
+          "buffers": [
+            {
+              "name": "mutex",
+              "addr": "0x7F80_0000",
+              "sizeMiB": 4,
+              "status": "FREED",
+              "note": "state = 0 (UNLOCKED)"
+            },
+            {
+              "name": "shared[0]",
+              "addr": "0x7F80_0040",
+              "sizeMiB": 4,
+              "status": "LIVE",
+              "note": "val = 41"
+            }
+          ],
+          "destructorEvents": "Chưa có guard",
+          "mutexState": "0 (UNLOCKED) | shared[0] = 41",
+          "alertBanner": ""
+        },
+        {
+          "step": 2,
+          "title": "var lock = mutex.acquire() → Neo liveness xuống dòng 4",
+          "explanation": "Vì trình biên dịch nhìn thấy biến lock còn xuất hiện tại _ = lock^ ở dòng 4, đồ thị liveness kéo dài vòng đời của lock qua toàn bộ miền găng. Khóa mutex = 1 (LOCKED) được bảo toàn.",
+          "codeLine": "2: var lock = mutex.acquire()  # Liveness kéo tới dòng 4",
+          "activeOp": "mutex.state: 0 -> 1 (LOCKED)",
+          "liveMiB": 8,
+          "peakMiB": 8,
+          "maxScaleMiB": 16,
+          "buffers": [
+            {
+              "name": "lock",
+              "addr": "0x7FFD_1020",
+              "sizeMiB": 4,
+              "status": "LIVE",
+              "note": "BẮT BUỘC SỐNG tới L4"
+            },
+            {
+              "name": "shared[0]",
+              "addr": "0x7F80_0040",
+              "sizeMiB": 4,
+              "status": "LIVE",
+              "note": "val = 41 (An toàn)"
+            }
+          ],
+          "destructorEvents": "Trì hoãn __del__() tới sau dòng 4",
+          "mutexState": "1 (LOCKED bởi Luồng A) | shared[0] = 41",
+          "alertBanner": ""
+        },
+        {
+          "step": 3,
+          "title": "shared[0] += 1 → Thực thi nguyên tử dưới khóa LOCKED",
+          "explanation": "Trong suốt lúc Luồng A đọc 41 và ghi lại 42 vào 0x7F80_0040, mutex vẫn giữ trạng thái LOCKED (1). Mọi luồng khác muốn truy cập đều bị chặn lại cho đến khi thao tác hoàn tất.",
+          "codeLine": "3: shared[0] += 1  # mutex vẫn = 1 (LOCKED), 41 -> 42",
+          "activeOp": "Cập nhật an toàn 41 -> 42 (Mutex đang khóa)",
+          "liveMiB": 8,
+          "peakMiB": 8,
+          "maxScaleMiB": 16,
+          "buffers": [
+            {
+              "name": "lock",
+              "addr": "0x7FFD_1020",
+              "sizeMiB": 4,
+              "status": "LIVE",
+              "note": "Đang giữ khóa mutex=1"
+            },
+            {
+              "name": "shared[0]",
+              "addr": "0x7F80_0040",
+              "sizeMiB": 4,
+              "status": "LIVE",
+              "note": "val = 42 (An toàn)"
+            }
+          ],
+          "destructorEvents": "lock vẫn LIVE suốt miền găng",
+          "mutexState": "1 (LOCKED) | shared[0] = 42",
+          "alertBanner": ""
+        },
+        {
+          "step": 4,
+          "title": "_ = lock^ → Điểm dùng cuối tường minh giải phóng mutex",
+          "explanation": "Dòng _ = lock^ tiêu thụ biến lock sau khi shared[0] đã ghi xong giá trị 42. Ngay lúc này ASAP gọi lock.__del__() đưa mutex về 0 (UNLOCKED) đúng chuẩn trật tự đồng bộ.",
+          "codeLine": "4: _ = lock^       # Last-use tường minh -> lock.__del__()",
+          "activeOp": "Move lock^ -> ASAP __del__() -> mutex: 1 -> 0",
+          "liveMiB": 4,
+          "peakMiB": 8,
+          "maxScaleMiB": 16,
+          "buffers": [
+            {
+              "name": "lock",
+              "addr": "0x7FFD_1020",
+              "sizeMiB": 4,
+              "status": "FREED",
+              "note": "Hủy đúng lúc sau L3"
+            },
+            {
+              "name": "shared[0]",
+              "addr": "0x7F80_0040",
+              "sizeMiB": 4,
+              "status": "LIVE",
+              "note": "val = 42 (Đã chốt)"
+            }
+          ],
+          "destructorEvents": "lock.__del__() @ L4 (Đúng thời điểm!)",
+          "mutexState": "0 (UNLOCKED đúng lúc) | shared[0] = 42",
+          "alertBanner": ""
+        },
+        {
+          "step": 5,
+          "title": "Thoát hàm an toàn → Zero Data Race",
+          "explanation": "Luồng B chỉ vào miền găng sau khi nhận được giá trị nhất quán 42 tại 0x7F80_0040. Kết hợp khối with (context manager) hoặc _ = lock^ giúp kết hợp tốc độ ASAP với an toàn luồng tuyệt đối.",
+          "codeLine": "5: return  # Trả về an toàn, shared[0] = 42",
+          "activeOp": "Thoát hàm sạch, đồng bộ hoàn hảo",
+          "liveMiB": 0,
+          "peakMiB": 8,
+          "maxScaleMiB": 16,
+          "buffers": [
+            {
+              "name": "lock",
+              "addr": "0x7FFD_1020",
+              "sizeMiB": 4,
+              "status": "FREED",
+              "note": "Đã giải phóng sạch"
+            },
+            {
+              "name": "shared[0]",
+              "addr": "0x7F80_0040",
+              "sizeMiB": 4,
+              "status": "LIVE",
+              "note": "val = 42 (Nhất quán)"
+            }
+          ],
+          "destructorEvents": "Hoàn tất sạch sẽ",
+          "mutexState": "0 (UNLOCKED) | shared[0] = 42 (An toàn)",
+          "alertBanner": ""
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Khởi tạo Tensor đầu vào a và b (32 MiB)",
+      "explanation": "Lệnh var a và var b cấp phát hai bộ đệm Float32 16 MiB liên tiếp tại 0x7F10_0000 và 0x7F20_0000. Cả hai biến đều đang sống (LIVE) trên đồ thị liveness để chuẩn bị đưa vào phép nhân ma trận.",
+      "codeLine": "1: var a = rand(1024, 4096); var b = rand(1024, 4096)",
+      "activeOp": "Alloc a, b (32 MiB)",
+      "liveMiB": 32,
+      "peakMiB": 32,
+      "maxScaleMiB": 80,
+      "buffers": [
+        {
+          "name": "a",
+          "addr": "0x7F10_0000",
+          "sizeMiB": 16,
+          "status": "LIVE",
+          "note": "Khởi tạo 16 MiB"
+        },
+        {
+          "name": "b",
+          "addr": "0x7F20_0000",
+          "sizeMiB": 16,
+          "status": "LIVE",
+          "note": "Khởi tạo 16 MiB"
+        }
+      ],
+      "destructorEvents": "Chưa có (__del__ chưa chèn)",
+      "mutexState": "N/A (Pipeline Tensor)",
+      "alertBanner": ""
+    },
+    {
+      "step": 2,
+      "title": "matmul(a, b) → ASAP hủy a, b ngay sau lần dùng cuối",
+      "explanation": "Phép matmul cấp phát t1 tại 0x7F30_0000 khiến mức đỉnh tạm chạm 48 MiB trong lúc tính. Ngay khi matmul xong, bộ phân tích liveness thấy a và b không còn dùng phía sau nên chèn a.__del__() và b.__del__() tức thì.",
+      "codeLine": "2: var t1 = matmul(a, b)  # ASAP: a.__del__(), b.__del__()",
+      "activeOp": "Alloc t1 (+16 MiB) -> Free a, b (-32 MiB)",
+      "liveMiB": 16,
+      "peakMiB": 48,
+      "maxScaleMiB": 80,
+      "buffers": [
+        {
+          "name": "a",
+          "addr": "0x7F10_0000",
+          "sizeMiB": 16,
+          "status": "FREED",
+          "note": "ASAP __del__() sau matmul"
+        },
+        {
+          "name": "b",
+          "addr": "0x7F20_0000",
+          "sizeMiB": 16,
+          "status": "FREED",
+          "note": "ASAP __del__() sau matmul"
+        },
+        {
+          "name": "t1",
+          "addr": "0x7F30_0000",
+          "sizeMiB": 16,
+          "status": "LIVE",
+          "note": "Kết quả matmul (16 MiB)"
+        }
+      ],
+      "destructorEvents": "a.__del__() @ L2, b.__del__() @ L2",
+      "mutexState": "N/A (Pipeline Tensor)",
+      "alertBanner": ""
+    },
+    {
+      "step": 3,
+      "title": "softmax(t1) → Tái dùng 0x7F10_0000 & hủy t1",
+      "explanation": "t2 được cấp phát 16 MiB vào đúng vùng nhớ trống 0x7F10_0000 của a trước đó, giữ bộ nhớ trong hàm ở mức 32 MiB. Ngay sau softmax, ASAP hủy t1.__del__() để chỉ còn t2 (16 MiB) tồn tại.",
+      "codeLine": "3: var t2 = softmax(t1)   # ASAP: t1.__del__()",
+      "activeOp": "Reuse 0x7F10_0000 cho t2 -> Free t1 (-16 MiB)",
+      "liveMiB": 16,
+      "peakMiB": 48,
+      "maxScaleMiB": 80,
+      "buffers": [
+        {
+          "name": "t2",
+          "addr": "0x7F10_0000",
+          "sizeMiB": 16,
+          "status": "LIVE",
+          "note": "Tái dùng slot của a"
+        },
+        {
+          "name": "b",
+          "addr": "0x7F20_0000",
+          "sizeMiB": 16,
+          "status": "FREED",
+          "note": "Vùng trống sẵn sàng"
+        },
+        {
+          "name": "t1",
+          "addr": "0x7F30_0000",
+          "sizeMiB": 16,
+          "status": "FREED",
+          "note": "ASAP __del__() sau softmax"
+        }
+      ],
+      "destructorEvents": "t1.__del__() @ L3",
+      "mutexState": "N/A (Pipeline Tensor)",
+      "alertBanner": ""
+    },
+    {
+      "step": 4,
+      "title": "linear(t2) → Tái dùng 0x7F20_0000 & hủy t2",
+      "explanation": "t3 tái sử dụng vùng 0x7F20_0000 nên mức tiêu thụ thực tế khi thực thi chỉ dao động 32 MiB mà không vượt ngưỡng đỉnh 48 MiB. Khi linear kết thúc, t2.__del__() chạy ngay lập tức chỉ giữ lại kết quả t3.",
+      "codeLine": "4: var t3 = linear(t2)    # ASAP: t2.__del__()",
+      "activeOp": "Reuse 0x7F20_0000 cho t3 -> Free t2 (-16 MiB)",
+      "liveMiB": 16,
+      "peakMiB": 48,
+      "maxScaleMiB": 80,
+      "buffers": [
+        {
+          "name": "t2",
+          "addr": "0x7F10_0000",
+          "sizeMiB": 16,
+          "status": "FREED",
+          "note": "ASAP __del__() sau linear"
+        },
+        {
+          "name": "t3",
+          "addr": "0x7F20_0000",
+          "sizeMiB": 16,
+          "status": "LIVE",
+          "note": "Tái dùng slot của b"
+        },
+        {
+          "name": "t1",
+          "addr": "0x7F30_0000",
+          "sizeMiB": 16,
+          "status": "FREED",
+          "note": "Đã giải phóng ở L3"
+        }
+      ],
+      "destructorEvents": "t2.__del__() @ L4",
+      "mutexState": "N/A (Pipeline Tensor)",
+      "alertBanner": ""
+    },
+    {
+      "step": 5,
+      "title": "return t3^ → Chuyển quyền sở hữu Zero-Copy",
+      "explanation": "Toán tử ^ chuyển quyền sở hữu con trỏ 0x7F20_0000 ra ngoài hàm mà không cần sao chép hay gọi __del__ cho t3. Đỉnh bộ nhớ cả pipeline chỉ đạt 48 MiB, giảm đúng 40.0% so với 80 MiB của RAII truyền thống.",
+      "codeLine": "5: return t3^             # Move zero-copy, Peak = 48 MiB (-40%)",
+      "activeOp": "Move t3^ ra caller (0 B copy)",
+      "liveMiB": 16,
+      "peakMiB": 48,
+      "maxScaleMiB": 80,
+      "buffers": [
+        {
+          "name": "t2",
+          "addr": "0x7F10_0000",
+          "sizeMiB": 16,
+          "status": "FREED",
+          "note": "Đã thu hồi"
+        },
+        {
+          "name": "t3",
+          "addr": "0x7F20_0000",
+          "sizeMiB": 16,
+          "status": "MOVED",
+          "note": "Chuyển chủ sở hữu (^ )"
+        },
+        {
+          "name": "t1",
+          "addr": "0x7F30_0000",
+          "sizeMiB": 16,
+          "status": "FREED",
+          "note": "Đã thu hồi"
+        }
+      ],
+      "destructorEvents": "t3 chuyển quyền (^), 0 rò rỉ",
+      "mutexState": "N/A (Pipeline Tensor)",
+      "alertBanner": ""
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || cv["--bg"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || cv["--surface"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard || tokens.card);
+  setVar("--text", cv["--text-primary"] || cv["--text"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || cv["--muted"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || cv["--border"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-midx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.midx);
+      state.stepIdx = 0;
+      if ("selectedIdx" in state) state.selectedIdx = null;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    if ("selectedIdx" in state) state.selectedIdx = null;
+    renderAll();
+  });
+}
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+};
+
+function statusStyle(status) {
+  if (status === "LIVE") return { fill: "var(--ok-bg)", stroke: "var(--ok-fg)", badge: "var(--ok-fg)", label: "LIVE" };
+  if (status === "MOVED") return { fill: "var(--info-bg)", stroke: "var(--info-fg)", badge: "var(--info-fg)", label: "MOVED ^" };
+  if (status === "RACE") return { fill: "var(--warn-bg)", stroke: "var(--warn-fg)", badge: "var(--warn-fg)", label: "DATA RACE!" };
+  return { fill: "var(--surface)", stroke: "var(--border)", badge: "var(--muted)", label: "FREED" };
+}
+
+function renderStep(st) {
+  const svgParts = [];
+  const mode = currentMode();
+  const isLockMode = mode.id.startsWith("lock-");
+
+  // 1. Dark code bar
+  svgParts.push(`<rect x="10" y="8" width="400" height="28" rx="7" fill="var(--code-bg)"/>`);
+  svgParts.push(`<text x="18" y="25" fill="var(--code-text)" font-family="ui-monospace,monospace" font-size="10.5" font-weight="600">${esc(st.codeLine)}</text>`);
+
+  // 2. Footprint bar (Tensor MiB) or Mutex Status Banner (Lock Guard)
+  if (!isLockMode) {
+    const maxMib = st.maxScaleMiB || 80;
+    svgParts.push(`<rect x="10" y="42" width="400" height="30" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+    svgParts.push(`<text x="18" y="61" fill="var(--text)" font-size="10.2" font-weight="700">Live ${st.liveMiB} / Peak ${st.peakMiB} MiB</text>`);
+    svgParts.push(`<rect x="164" y="50" width="236" height="14" rx="4" fill="var(--bg)" stroke="var(--border)"/>`);
+    const fillW = Math.round((st.liveMiB / maxMib) * 236);
+    const peakLineX = 164 + Math.round((st.peakMiB / maxMib) * 236);
+    const barCol = st.peakMiB > 48 ? "var(--warn-fg)" : "var(--ok-fg)";
+    if (fillW > 0) {
+      svgParts.push(`<rect x="164" y="50" width="${fillW}" height="14" rx="4" fill="${barCol}" opacity="0.82"/>`);
+    }
+    svgParts.push(`<line x1="${peakLineX}" y1="47" x2="${peakLineX}" y2="67" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 2"/>`);
+  } else {
+    const isUnlockedBad = st.mutexState.includes("SỚM") || st.mutexState.includes("CORRUPTED");
+    const isLocked = st.mutexState.startsWith("1 (LOCKED");
+    const bg = isUnlockedBad ? "var(--warn-bg)" : (isLocked ? "var(--ok-bg)" : "var(--card)");
+    const fg = isUnlockedBad ? "var(--warn-fg)" : (isLocked ? "var(--ok-fg)" : "var(--muted)");
+    svgParts.push(`<rect x="10" y="42" width="400" height="30" rx="8" fill="${bg}" stroke="${fg}"/>`);
+    svgParts.push(`<text x="210" y="61" text-anchor="middle" fill="${fg}" font-family="ui-monospace,monospace" font-size="11" font-weight="700">Mutex: ${esc(st.mutexState)}</text>`);
+  }
+
+  // 3. Buffer / Resource Slots
+  const bufs = st.buffers || [];
+  const startY = 80;
+  const rowH = 34;
+  const gap = 6;
+  bufs.forEach((b, idx) => {
+    const y = startY + idx * (rowH + gap);
+    const sty = statusStyle(b.status);
+    const dash = b.status === "FREED" ? ` stroke-dasharray="4 3"` : "";
+    svgParts.push(`<rect x="10" y="${y}" width="400" height="${rowH}" rx="8" fill="${sty.fill}" stroke="${sty.stroke}" stroke-width="1.3"${dash}/>`);
+    svgParts.push(`<rect x="18" y="${y + 6}" width="64" height="22" rx="5" fill="var(--card)" stroke="${sty.stroke}"/>`);
+    svgParts.push(`<text x="50" y="${y + 21}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="11" font-weight="700">${esc(b.name)}</text>`);
+    svgParts.push(`<text x="90" y="${y + 15}" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="9.5">${esc(b.addr)} (${b.sizeMiB} MiB)</text>`);
+    svgParts.push(`<text x="90" y="${y + 27}" fill="var(--text)" font-size="10.5" font-weight="600">${esc(b.note)}</text>`);
+    svgParts.push(`<rect x="328" y="${y + 7}" width="74" height="20" rx="10" fill="${sty.badge}"/>`);
+    svgParts.push(`<text x="365" y="${y + 20}" text-anchor="middle" fill="#FFFFFF" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">${esc(sty.label)}</text>`);
+  });
+
+  const vbH = Math.max(200, startY + bufs.length * (rowH + gap) + 6);
+  const svgEl = document.getElementById("lab-svg");
+  svgEl.setAttribute("viewBox", `0 0 420 ${vbH}`);
+  svgEl.innerHTML = svgParts.join("");
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+
+  const alertEl = document.getElementById("alert-banner");
+  if (st.alertBanner) {
+    alertEl.hidden = false;
+    alertEl.textContent = st.alertBanner;
+  } else {
+    alertEl.hidden = true;
+    alertEl.textContent = "";
+  }
+
+  const rows = [
+    ["Dòng thực thi", st.codeLine],
+    ["Hành động Bộ nhớ", st.activeOp],
+    ["Live / Peak Footprint", isLockMode ? "Stack guard (4B) + Shared (4B)" : `${st.liveMiB} MiB đang sống | Đỉnh ${st.peakMiB} MiB`],
+    ["Thời điểm __del__()", st.destructorEvents],
+    ["Trạng thái Tài nguyên", st.mutexState],
+  ];
+  document.getElementById("state-tbody").innerHTML = rows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const steps = currentSteps();
+  renderStep(steps[state.stepIdx] || steps[0]);
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

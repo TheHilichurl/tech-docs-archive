@@ -1,0 +1,4581 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fortran Dope Vector (CFI_cdesc_t), Column-Major & Bẫy Copy-In/Out</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+  --info-fg: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.12);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 284" role="img" aria-label="Fortran Dope Vector (CFI_cdesc_t), Column-Major & Bẫy Copy-In/Out"></svg>
+      </div>
+      <p class="hint-note">Mẹo: Nhấn vào bất kỳ ô nào trong Ma trận hoặc Bộ nhớ vật lý để kiểm tra công thức địa chỉ Column-Major.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Fortran Dope Vector (CFI_cdesc_t), Column-Major & Bẫy Copy-In/Out",
+  "subtitle": "Theo dõi bộ mô tả 72 byte, công thức địa chỉ tùy biên và chi phí cấp phát tạm khi cắt lát sai chiều",
+  "modes": [
+    {
+      "id": "col-contiguous",
+      "label": "Cắt theo Cột A(:, 2:3) — Zero-Copy SIMD",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Cấp phát A(-1:1, 1:3) theo Column-Major",
+          "explanation": "Fortran lưu ma trận A(-1:1, 1:3) (9 phần tử real64 = 72 byte) liên tiếp theo từng cột tại 0x7F201000. Chỉ số đầu i biến thiên nhanh nhất với bước nhảy dim[0].sm = 8 byte, còn bước nhảy cột dim[1].sm = 24 byte.",
+          "codeLine": "real(dp) :: A(-1:1, 1:3)  ! 9 * 8 = 72 bytes (0x48 B)",
+          "descriptor": {
+            "name": "A",
+            "structSize": 72,
+            "baseAddr": "0x7F201000",
+            "elemLen": 8,
+            "rank": 2,
+            "attribute": "allocatable (0x01)",
+            "dim0": {
+              "lb": -1,
+              "ext": 3,
+              "sm": 8
+            },
+            "dim1": {
+              "lb": 1,
+              "ext": 3,
+              "sm": 24
+            },
+            "isContiguous": true,
+            "tempAllocBytes": 0,
+            "simdMode": "Chưa gọi kernel",
+            "llvmIr": "alloca [9 x double], align 8"
+          },
+          "grid": [
+            [
+              {
+                "i": -1,
+                "j": 1,
+                "coord": "A(-1,1)",
+                "storageIdx": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F201000",
+                "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+                "value": 1.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 2,
+                "coord": "A(-1,2)",
+                "storageIdx": 3,
+                "offsetBytes": 24,
+                "offsetHex": "+0x18",
+                "addr": "0x7F201018",
+                "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+                "value": 1.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 3,
+                "coord": "A(-1,3)",
+                "storageIdx": 6,
+                "offsetBytes": 48,
+                "offsetHex": "+0x30",
+                "addr": "0x7F201030",
+                "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+                "value": 1.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 0,
+                "j": 1,
+                "coord": "A(0,1)",
+                "storageIdx": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F201008",
+                "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+                "value": 2.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 2,
+                "coord": "A(0,2)",
+                "storageIdx": 4,
+                "offsetBytes": 32,
+                "offsetHex": "+0x20",
+                "addr": "0x7F201020",
+                "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+                "value": 2.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 3,
+                "coord": "A(0,3)",
+                "storageIdx": 7,
+                "offsetBytes": 56,
+                "offsetHex": "+0x38",
+                "addr": "0x7F201038",
+                "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+                "value": 2.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 1,
+                "j": 1,
+                "coord": "A(1,1)",
+                "storageIdx": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F201010",
+                "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+                "value": 3.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 2,
+                "coord": "A(1,2)",
+                "storageIdx": 5,
+                "offsetBytes": 40,
+                "offsetHex": "+0x28",
+                "addr": "0x7F201028",
+                "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+                "value": 3.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 3,
+                "coord": "A(1,3)",
+                "storageIdx": 8,
+                "offsetBytes": 64,
+                "offsetHex": "+0x40",
+                "addr": "0x7F201040",
+                "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+                "value": 3.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ]
+          ],
+          "ram": [
+            {
+              "index": 0,
+              "i": -1,
+              "j": 1,
+              "coord": "A(-1,1)",
+              "offsetBytes": 0,
+              "offsetHex": "+0x00",
+              "addr": "0x7F201000",
+              "value": 1.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 1,
+              "i": 0,
+              "j": 1,
+              "coord": "A(0,1)",
+              "offsetBytes": 8,
+              "offsetHex": "+0x08",
+              "addr": "0x7F201008",
+              "value": 2.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 2,
+              "i": 1,
+              "j": 1,
+              "coord": "A(1,1)",
+              "offsetBytes": 16,
+              "offsetHex": "+0x10",
+              "addr": "0x7F201010",
+              "value": 3.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 3,
+              "i": -1,
+              "j": 2,
+              "coord": "A(-1,2)",
+              "offsetBytes": 24,
+              "offsetHex": "+0x18",
+              "addr": "0x7F201018",
+              "value": 1.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 4,
+              "i": 0,
+              "j": 2,
+              "coord": "A(0,2)",
+              "offsetBytes": 32,
+              "offsetHex": "+0x20",
+              "addr": "0x7F201020",
+              "value": 2.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 5,
+              "i": 1,
+              "j": 2,
+              "coord": "A(1,2)",
+              "offsetBytes": 40,
+              "offsetHex": "+0x28",
+              "addr": "0x7F201028",
+              "value": 3.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 6,
+              "i": -1,
+              "j": 3,
+              "coord": "A(-1,3)",
+              "offsetBytes": 48,
+              "offsetHex": "+0x30",
+              "addr": "0x7F201030",
+              "value": 1.3,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 7,
+              "i": 0,
+              "j": 3,
+              "coord": "A(0,3)",
+              "offsetBytes": 56,
+              "offsetHex": "+0x38",
+              "addr": "0x7F201038",
+              "value": 2.3,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 8,
+              "i": 1,
+              "j": 3,
+              "coord": "A(1,3)",
+              "offsetBytes": 64,
+              "offsetHex": "+0x40",
+              "addr": "0x7F201040",
+              "value": 3.3,
+              "mutated": false,
+              "selected": false
+            }
+          ],
+          "tempRam": null,
+          "alert": null
+        },
+        {
+          "step": 2,
+          "title": "Tạo Dope Vector cho lát cắt cột A(:, 2:3)",
+          "explanation": "Khi truyền A(:, 2:3) vào thủ tục nhận s(:,:), Fortran không sao chép dữ liệu mà truyền con trỏ tới struct CFI_cdesc_t (72 byte). Trường base_addr dịch đúng +0x18 sang 0x7F201018 (A(-1,2)) và lower_bound tự reset về 1.",
+          "codeLine": "call scale_col(A(:, 2:3))  ! base_addr += 3 * 8 = +0x18",
+          "descriptor": {
+            "name": "s(:,:) <- A(:,2:3)",
+            "structSize": 72,
+            "baseAddr": "0x7F201018",
+            "elemLen": 8,
+            "rank": 2,
+            "attribute": "assumed-shape (0x00)",
+            "dim0": {
+              "lb": 1,
+              "ext": 3,
+              "sm": 8
+            },
+            "dim1": {
+              "lb": 1,
+              "ext": 2,
+              "sm": 24
+            },
+            "isContiguous": true,
+            "tempAllocBytes": 0,
+            "simdMode": "Zero-Copy Descriptor",
+            "llvmIr": "ptr noalias %s (CFI_cdesc_t*)"
+          },
+          "grid": [
+            [
+              {
+                "i": -1,
+                "j": 1,
+                "coord": "A(-1,1)",
+                "storageIdx": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F201000",
+                "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+                "value": 1.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 2,
+                "coord": "A(-1,2)",
+                "storageIdx": 3,
+                "offsetBytes": 24,
+                "offsetHex": "+0x18",
+                "addr": "0x7F201018",
+                "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+                "value": 1.2,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 3,
+                "coord": "A(-1,3)",
+                "storageIdx": 6,
+                "offsetBytes": 48,
+                "offsetHex": "+0x30",
+                "addr": "0x7F201030",
+                "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+                "value": 1.3,
+                "inSlice": true,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 0,
+                "j": 1,
+                "coord": "A(0,1)",
+                "storageIdx": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F201008",
+                "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+                "value": 2.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 2,
+                "coord": "A(0,2)",
+                "storageIdx": 4,
+                "offsetBytes": 32,
+                "offsetHex": "+0x20",
+                "addr": "0x7F201020",
+                "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+                "value": 2.2,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 3,
+                "coord": "A(0,3)",
+                "storageIdx": 7,
+                "offsetBytes": 56,
+                "offsetHex": "+0x38",
+                "addr": "0x7F201038",
+                "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+                "value": 2.3,
+                "inSlice": true,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 1,
+                "j": 1,
+                "coord": "A(1,1)",
+                "storageIdx": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F201010",
+                "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+                "value": 3.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 2,
+                "coord": "A(1,2)",
+                "storageIdx": 5,
+                "offsetBytes": 40,
+                "offsetHex": "+0x28",
+                "addr": "0x7F201028",
+                "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+                "value": 3.2,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 3,
+                "coord": "A(1,3)",
+                "storageIdx": 8,
+                "offsetBytes": 64,
+                "offsetHex": "+0x40",
+                "addr": "0x7F201040",
+                "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+                "value": 3.3,
+                "inSlice": true,
+                "mutated": false
+              }
+            ]
+          ],
+          "ram": [
+            {
+              "index": 0,
+              "i": -1,
+              "j": 1,
+              "coord": "A(-1,1)",
+              "offsetBytes": 0,
+              "offsetHex": "+0x00",
+              "addr": "0x7F201000",
+              "value": 1.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 1,
+              "i": 0,
+              "j": 1,
+              "coord": "A(0,1)",
+              "offsetBytes": 8,
+              "offsetHex": "+0x08",
+              "addr": "0x7F201008",
+              "value": 2.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 2,
+              "i": 1,
+              "j": 1,
+              "coord": "A(1,1)",
+              "offsetBytes": 16,
+              "offsetHex": "+0x10",
+              "addr": "0x7F201010",
+              "value": 3.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 3,
+              "i": -1,
+              "j": 2,
+              "coord": "A(-1,2)",
+              "offsetBytes": 24,
+              "offsetHex": "+0x18",
+              "addr": "0x7F201018",
+              "value": 1.2,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 4,
+              "i": 0,
+              "j": 2,
+              "coord": "A(0,2)",
+              "offsetBytes": 32,
+              "offsetHex": "+0x20",
+              "addr": "0x7F201020",
+              "value": 2.2,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 5,
+              "i": 1,
+              "j": 2,
+              "coord": "A(1,2)",
+              "offsetBytes": 40,
+              "offsetHex": "+0x28",
+              "addr": "0x7F201028",
+              "value": 3.2,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 6,
+              "i": -1,
+              "j": 3,
+              "coord": "A(-1,3)",
+              "offsetBytes": 48,
+              "offsetHex": "+0x30",
+              "addr": "0x7F201030",
+              "value": 1.3,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 7,
+              "i": 0,
+              "j": 3,
+              "coord": "A(0,3)",
+              "offsetBytes": 56,
+              "offsetHex": "+0x38",
+              "addr": "0x7F201038",
+              "value": 2.3,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 8,
+              "i": 1,
+              "j": 3,
+              "coord": "A(1,3)",
+              "offsetBytes": 64,
+              "offsetHex": "+0x40",
+              "addr": "0x7F201040",
+              "value": 3.3,
+              "mutated": false,
+              "selected": true
+            }
+          ],
+          "tempRam": null,
+          "alert": null
+        },
+        {
+          "step": 3,
+          "title": "Xác minh điều kiện Contiguous không cấp phát",
+          "explanation": "Trình biên dịch kiểm tra dim[0].sm = 8 bằng elem_len và dim[1].sm = 24 bằng extent(3) × 8. Do toàn bộ 6 phần tử (48 byte) nằm khít nhau từ +0x18 đến +0x40, thuộc tính contiguous được thỏa mãn với 0 byte cấp phát tạm.",
+          "codeLine": "dim[0].sm == 8 && dim[1].sm == 24  =>  contiguous = TRUE",
+          "descriptor": {
+            "name": "s(:,:) [contiguous]",
+            "structSize": 72,
+            "baseAddr": "0x7F201018",
+            "elemLen": 8,
+            "rank": 2,
+            "attribute": "contiguous + noalias",
+            "dim0": {
+              "lb": 1,
+              "ext": 3,
+              "sm": 8
+            },
+            "dim1": {
+              "lb": 1,
+              "ext": 2,
+              "sm": 24
+            },
+            "isContiguous": true,
+            "tempAllocBytes": 0,
+            "simdMode": "Đủ điều kiện vmovupd/vmulpd",
+            "llvmIr": "define void @scale_col(ptr noalias %s)"
+          },
+          "grid": [
+            [
+              {
+                "i": -1,
+                "j": 1,
+                "coord": "A(-1,1)",
+                "storageIdx": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F201000",
+                "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+                "value": 1.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 2,
+                "coord": "A(-1,2)",
+                "storageIdx": 3,
+                "offsetBytes": 24,
+                "offsetHex": "+0x18",
+                "addr": "0x7F201018",
+                "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+                "value": 1.2,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 3,
+                "coord": "A(-1,3)",
+                "storageIdx": 6,
+                "offsetBytes": 48,
+                "offsetHex": "+0x30",
+                "addr": "0x7F201030",
+                "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+                "value": 1.3,
+                "inSlice": true,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 0,
+                "j": 1,
+                "coord": "A(0,1)",
+                "storageIdx": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F201008",
+                "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+                "value": 2.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 2,
+                "coord": "A(0,2)",
+                "storageIdx": 4,
+                "offsetBytes": 32,
+                "offsetHex": "+0x20",
+                "addr": "0x7F201020",
+                "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+                "value": 2.2,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 3,
+                "coord": "A(0,3)",
+                "storageIdx": 7,
+                "offsetBytes": 56,
+                "offsetHex": "+0x38",
+                "addr": "0x7F201038",
+                "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+                "value": 2.3,
+                "inSlice": true,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 1,
+                "j": 1,
+                "coord": "A(1,1)",
+                "storageIdx": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F201010",
+                "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+                "value": 3.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 2,
+                "coord": "A(1,2)",
+                "storageIdx": 5,
+                "offsetBytes": 40,
+                "offsetHex": "+0x28",
+                "addr": "0x7F201028",
+                "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+                "value": 3.2,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 3,
+                "coord": "A(1,3)",
+                "storageIdx": 8,
+                "offsetBytes": 64,
+                "offsetHex": "+0x40",
+                "addr": "0x7F201040",
+                "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+                "value": 3.3,
+                "inSlice": true,
+                "mutated": false
+              }
+            ]
+          ],
+          "ram": [
+            {
+              "index": 0,
+              "i": -1,
+              "j": 1,
+              "coord": "A(-1,1)",
+              "offsetBytes": 0,
+              "offsetHex": "+0x00",
+              "addr": "0x7F201000",
+              "value": 1.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 1,
+              "i": 0,
+              "j": 1,
+              "coord": "A(0,1)",
+              "offsetBytes": 8,
+              "offsetHex": "+0x08",
+              "addr": "0x7F201008",
+              "value": 2.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 2,
+              "i": 1,
+              "j": 1,
+              "coord": "A(1,1)",
+              "offsetBytes": 16,
+              "offsetHex": "+0x10",
+              "addr": "0x7F201010",
+              "value": 3.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 3,
+              "i": -1,
+              "j": 2,
+              "coord": "A(-1,2)",
+              "offsetBytes": 24,
+              "offsetHex": "+0x18",
+              "addr": "0x7F201018",
+              "value": 1.2,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 4,
+              "i": 0,
+              "j": 2,
+              "coord": "A(0,2)",
+              "offsetBytes": 32,
+              "offsetHex": "+0x20",
+              "addr": "0x7F201020",
+              "value": 2.2,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 5,
+              "i": 1,
+              "j": 2,
+              "coord": "A(1,2)",
+              "offsetBytes": 40,
+              "offsetHex": "+0x28",
+              "addr": "0x7F201028",
+              "value": 3.2,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 6,
+              "i": -1,
+              "j": 3,
+              "coord": "A(-1,3)",
+              "offsetBytes": 48,
+              "offsetHex": "+0x30",
+              "addr": "0x7F201030",
+              "value": 1.3,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 7,
+              "i": 0,
+              "j": 3,
+              "coord": "A(0,3)",
+              "offsetBytes": 56,
+              "offsetHex": "+0x38",
+              "addr": "0x7F201038",
+              "value": 2.3,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 8,
+              "i": 1,
+              "j": 3,
+              "coord": "A(1,3)",
+              "offsetBytes": 64,
+              "offsetHex": "+0x40",
+              "addr": "0x7F201040",
+              "value": 3.3,
+              "mutated": false,
+              "selected": true
+            }
+          ],
+          "tempRam": null,
+          "alert": null
+        },
+        {
+          "step": 4,
+          "title": "Thực thi SIMD AVX trực tiếp với noalias",
+          "explanation": "Nhờ luật Không Alias của ISO Fortran kết hợp unit-stride, LLVM Flang phát sinh lệnh nạp vector vmovupd thẳng từ 0x7F201018 mà không chèn nhánh kiểm tra chồng lấn. Cả 6 phần tử cột 2 và cột 3 được nhân 2.0 trực tiếp tại chỗ.",
+          "codeLine": "s = 2.0_dp * s  ! vmovupd + vmulpd (0x7F201018..0x7F201040)",
+          "descriptor": {
+            "name": "s(:,:) [executing]",
+            "structSize": 72,
+            "baseAddr": "0x7F201018",
+            "elemLen": 8,
+            "rank": 2,
+            "attribute": "contiguous + noalias",
+            "dim0": {
+              "lb": 1,
+              "ext": 3,
+              "sm": 8
+            },
+            "dim1": {
+              "lb": 1,
+              "ext": 2,
+              "sm": 24
+            },
+            "isContiguous": true,
+            "tempAllocBytes": 0,
+            "simdMode": "AVX vmulpd (Unit-Stride, No Alias Check)",
+            "llvmIr": "store <4 x double> %v, ptr %s, align 8"
+          },
+          "grid": [
+            [
+              {
+                "i": -1,
+                "j": 1,
+                "coord": "A(-1,1)",
+                "storageIdx": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F201000",
+                "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+                "value": 1.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 2,
+                "coord": "A(-1,2)",
+                "storageIdx": 3,
+                "offsetBytes": 24,
+                "offsetHex": "+0x18",
+                "addr": "0x7F201018",
+                "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+                "value": 2.4,
+                "inSlice": true,
+                "mutated": true
+              },
+              {
+                "i": -1,
+                "j": 3,
+                "coord": "A(-1,3)",
+                "storageIdx": 6,
+                "offsetBytes": 48,
+                "offsetHex": "+0x30",
+                "addr": "0x7F201030",
+                "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+                "value": 2.6,
+                "inSlice": true,
+                "mutated": true
+              }
+            ],
+            [
+              {
+                "i": 0,
+                "j": 1,
+                "coord": "A(0,1)",
+                "storageIdx": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F201008",
+                "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+                "value": 2.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 2,
+                "coord": "A(0,2)",
+                "storageIdx": 4,
+                "offsetBytes": 32,
+                "offsetHex": "+0x20",
+                "addr": "0x7F201020",
+                "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+                "value": 4.4,
+                "inSlice": true,
+                "mutated": true
+              },
+              {
+                "i": 0,
+                "j": 3,
+                "coord": "A(0,3)",
+                "storageIdx": 7,
+                "offsetBytes": 56,
+                "offsetHex": "+0x38",
+                "addr": "0x7F201038",
+                "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+                "value": 4.6,
+                "inSlice": true,
+                "mutated": true
+              }
+            ],
+            [
+              {
+                "i": 1,
+                "j": 1,
+                "coord": "A(1,1)",
+                "storageIdx": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F201010",
+                "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+                "value": 3.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 2,
+                "coord": "A(1,2)",
+                "storageIdx": 5,
+                "offsetBytes": 40,
+                "offsetHex": "+0x28",
+                "addr": "0x7F201028",
+                "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+                "value": 6.4,
+                "inSlice": true,
+                "mutated": true
+              },
+              {
+                "i": 1,
+                "j": 3,
+                "coord": "A(1,3)",
+                "storageIdx": 8,
+                "offsetBytes": 64,
+                "offsetHex": "+0x40",
+                "addr": "0x7F201040",
+                "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+                "value": 6.6,
+                "inSlice": true,
+                "mutated": true
+              }
+            ]
+          ],
+          "ram": [
+            {
+              "index": 0,
+              "i": -1,
+              "j": 1,
+              "coord": "A(-1,1)",
+              "offsetBytes": 0,
+              "offsetHex": "+0x00",
+              "addr": "0x7F201000",
+              "value": 1.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 1,
+              "i": 0,
+              "j": 1,
+              "coord": "A(0,1)",
+              "offsetBytes": 8,
+              "offsetHex": "+0x08",
+              "addr": "0x7F201008",
+              "value": 2.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 2,
+              "i": 1,
+              "j": 1,
+              "coord": "A(1,1)",
+              "offsetBytes": 16,
+              "offsetHex": "+0x10",
+              "addr": "0x7F201010",
+              "value": 3.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 3,
+              "i": -1,
+              "j": 2,
+              "coord": "A(-1,2)",
+              "offsetBytes": 24,
+              "offsetHex": "+0x18",
+              "addr": "0x7F201018",
+              "value": 2.4,
+              "mutated": true,
+              "selected": true
+            },
+            {
+              "index": 4,
+              "i": 0,
+              "j": 2,
+              "coord": "A(0,2)",
+              "offsetBytes": 32,
+              "offsetHex": "+0x20",
+              "addr": "0x7F201020",
+              "value": 4.4,
+              "mutated": true,
+              "selected": true
+            },
+            {
+              "index": 5,
+              "i": 1,
+              "j": 2,
+              "coord": "A(1,2)",
+              "offsetBytes": 40,
+              "offsetHex": "+0x28",
+              "addr": "0x7F201028",
+              "value": 6.4,
+              "mutated": true,
+              "selected": true
+            },
+            {
+              "index": 6,
+              "i": -1,
+              "j": 3,
+              "coord": "A(-1,3)",
+              "offsetBytes": 48,
+              "offsetHex": "+0x30",
+              "addr": "0x7F201030",
+              "value": 2.6,
+              "mutated": true,
+              "selected": true
+            },
+            {
+              "index": 7,
+              "i": 0,
+              "j": 3,
+              "coord": "A(0,3)",
+              "offsetBytes": 56,
+              "offsetHex": "+0x38",
+              "addr": "0x7F201038",
+              "value": 4.6,
+              "mutated": true,
+              "selected": true
+            },
+            {
+              "index": 8,
+              "i": 1,
+              "j": 3,
+              "coord": "A(1,3)",
+              "offsetBytes": 64,
+              "offsetHex": "+0x40",
+              "addr": "0x7F201040",
+              "value": 6.6,
+              "mutated": true,
+              "selected": true
+            }
+          ],
+          "tempRam": null,
+          "alert": null
+        },
+        {
+          "step": 5,
+          "title": "Trả về Caller không cần Copy-Out",
+          "explanation": "Thủ tục kết thúc mà không tốn chi phí copy-out hay giải phóng bộ nhớ tạm. Dữ liệu cột 2–3 trong A đã cập nhật từ 1.2..3.3 lên 2.4..6.6, trong khi cột 1 vẫn nguyên vẹn và tổng heap tạm sử dụng bằng 0 byte.",
+          "codeLine": "end subroutine scale_col  ! 0 B copy-in, 0 B copy-out",
+          "descriptor": {
+            "name": "A(-1:1, 1:3) [sau trả về]",
+            "structSize": 72,
+            "baseAddr": "0x7F201000",
+            "elemLen": 8,
+            "rank": 2,
+            "attribute": "allocatable (0x01)",
+            "dim0": {
+              "lb": -1,
+              "ext": 3,
+              "sm": 8
+            },
+            "dim1": {
+              "lb": 1,
+              "ext": 3,
+              "sm": 24
+            },
+            "isContiguous": true,
+            "tempAllocBytes": 0,
+            "simdMode": "Hoàn tất (0 B overhead)",
+            "llvmIr": "ret void (zero temp alloc)"
+          },
+          "grid": [
+            [
+              {
+                "i": -1,
+                "j": 1,
+                "coord": "A(-1,1)",
+                "storageIdx": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F201000",
+                "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+                "value": 1.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 2,
+                "coord": "A(-1,2)",
+                "storageIdx": 3,
+                "offsetBytes": 24,
+                "offsetHex": "+0x18",
+                "addr": "0x7F201018",
+                "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+                "value": 2.4,
+                "inSlice": false,
+                "mutated": true
+              },
+              {
+                "i": -1,
+                "j": 3,
+                "coord": "A(-1,3)",
+                "storageIdx": 6,
+                "offsetBytes": 48,
+                "offsetHex": "+0x30",
+                "addr": "0x7F201030",
+                "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+                "value": 2.6,
+                "inSlice": false,
+                "mutated": true
+              }
+            ],
+            [
+              {
+                "i": 0,
+                "j": 1,
+                "coord": "A(0,1)",
+                "storageIdx": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F201008",
+                "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+                "value": 2.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 2,
+                "coord": "A(0,2)",
+                "storageIdx": 4,
+                "offsetBytes": 32,
+                "offsetHex": "+0x20",
+                "addr": "0x7F201020",
+                "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+                "value": 4.4,
+                "inSlice": false,
+                "mutated": true
+              },
+              {
+                "i": 0,
+                "j": 3,
+                "coord": "A(0,3)",
+                "storageIdx": 7,
+                "offsetBytes": 56,
+                "offsetHex": "+0x38",
+                "addr": "0x7F201038",
+                "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+                "value": 4.6,
+                "inSlice": false,
+                "mutated": true
+              }
+            ],
+            [
+              {
+                "i": 1,
+                "j": 1,
+                "coord": "A(1,1)",
+                "storageIdx": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F201010",
+                "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+                "value": 3.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 2,
+                "coord": "A(1,2)",
+                "storageIdx": 5,
+                "offsetBytes": 40,
+                "offsetHex": "+0x28",
+                "addr": "0x7F201028",
+                "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+                "value": 6.4,
+                "inSlice": false,
+                "mutated": true
+              },
+              {
+                "i": 1,
+                "j": 3,
+                "coord": "A(1,3)",
+                "storageIdx": 8,
+                "offsetBytes": 64,
+                "offsetHex": "+0x40",
+                "addr": "0x7F201040",
+                "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+                "value": 6.6,
+                "inSlice": false,
+                "mutated": true
+              }
+            ]
+          ],
+          "ram": [
+            {
+              "index": 0,
+              "i": -1,
+              "j": 1,
+              "coord": "A(-1,1)",
+              "offsetBytes": 0,
+              "offsetHex": "+0x00",
+              "addr": "0x7F201000",
+              "value": 1.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 1,
+              "i": 0,
+              "j": 1,
+              "coord": "A(0,1)",
+              "offsetBytes": 8,
+              "offsetHex": "+0x08",
+              "addr": "0x7F201008",
+              "value": 2.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 2,
+              "i": 1,
+              "j": 1,
+              "coord": "A(1,1)",
+              "offsetBytes": 16,
+              "offsetHex": "+0x10",
+              "addr": "0x7F201010",
+              "value": 3.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 3,
+              "i": -1,
+              "j": 2,
+              "coord": "A(-1,2)",
+              "offsetBytes": 24,
+              "offsetHex": "+0x18",
+              "addr": "0x7F201018",
+              "value": 2.4,
+              "mutated": true,
+              "selected": false
+            },
+            {
+              "index": 4,
+              "i": 0,
+              "j": 2,
+              "coord": "A(0,2)",
+              "offsetBytes": 32,
+              "offsetHex": "+0x20",
+              "addr": "0x7F201020",
+              "value": 4.4,
+              "mutated": true,
+              "selected": false
+            },
+            {
+              "index": 5,
+              "i": 1,
+              "j": 2,
+              "coord": "A(1,2)",
+              "offsetBytes": 40,
+              "offsetHex": "+0x28",
+              "addr": "0x7F201028",
+              "value": 6.4,
+              "mutated": true,
+              "selected": false
+            },
+            {
+              "index": 6,
+              "i": -1,
+              "j": 3,
+              "coord": "A(-1,3)",
+              "offsetBytes": 48,
+              "offsetHex": "+0x30",
+              "addr": "0x7F201030",
+              "value": 2.6,
+              "mutated": true,
+              "selected": false
+            },
+            {
+              "index": 7,
+              "i": 0,
+              "j": 3,
+              "coord": "A(0,3)",
+              "offsetBytes": 56,
+              "offsetHex": "+0x38",
+              "addr": "0x7F201038",
+              "value": 4.6,
+              "mutated": true,
+              "selected": false
+            },
+            {
+              "index": 8,
+              "i": 1,
+              "j": 3,
+              "coord": "A(1,3)",
+              "offsetBytes": 64,
+              "offsetHex": "+0x40",
+              "addr": "0x7F201040",
+              "value": 6.6,
+              "mutated": true,
+              "selected": false
+            }
+          ],
+          "tempRam": null,
+          "alert": null
+        }
+      ]
+    },
+    {
+      "id": "row-copyinout",
+      "label": "Cắt theo Hàng A(0, :) — Bẫy Copy-In/Out",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Ma trận A(-1:1, 1:3) lưu theo Column-Major",
+          "explanation": "Lập trình viên muốn nhân đôi hàng giữa A(0, :) gồm 3 phần tử [2.1, 2.2, 2.3]. Tuy nhiên trong bộ nhớ Column-Major, ba phần tử này nằm rải rác cách nhau đúng 24 byte (+0x08, +0x20, +0x38).",
+          "codeLine": "call scale_row(A(0, :))  ! Yêu cầu tham số contiguous",
+          "descriptor": {
+            "name": "A(-1:1, 1:3)",
+            "structSize": 72,
+            "baseAddr": "0x7F201000",
+            "elemLen": 8,
+            "rank": 2,
+            "attribute": "allocatable (0x01)",
+            "dim0": {
+              "lb": -1,
+              "ext": 3,
+              "sm": 8
+            },
+            "dim1": {
+              "lb": 1,
+              "ext": 3,
+              "sm": 24
+            },
+            "isContiguous": true,
+            "tempAllocBytes": 0,
+            "simdMode": "Chờ cắt hàng A(0, :)",
+            "llvmIr": "alloca [9 x double], align 8"
+          },
+          "grid": [
+            [
+              {
+                "i": -1,
+                "j": 1,
+                "coord": "A(-1,1)",
+                "storageIdx": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F201000",
+                "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+                "value": 1.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 2,
+                "coord": "A(-1,2)",
+                "storageIdx": 3,
+                "offsetBytes": 24,
+                "offsetHex": "+0x18",
+                "addr": "0x7F201018",
+                "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+                "value": 1.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 3,
+                "coord": "A(-1,3)",
+                "storageIdx": 6,
+                "offsetBytes": 48,
+                "offsetHex": "+0x30",
+                "addr": "0x7F201030",
+                "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+                "value": 1.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 0,
+                "j": 1,
+                "coord": "A(0,1)",
+                "storageIdx": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F201008",
+                "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+                "value": 2.1,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 2,
+                "coord": "A(0,2)",
+                "storageIdx": 4,
+                "offsetBytes": 32,
+                "offsetHex": "+0x20",
+                "addr": "0x7F201020",
+                "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+                "value": 2.2,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 3,
+                "coord": "A(0,3)",
+                "storageIdx": 7,
+                "offsetBytes": 56,
+                "offsetHex": "+0x38",
+                "addr": "0x7F201038",
+                "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+                "value": 2.3,
+                "inSlice": true,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 1,
+                "j": 1,
+                "coord": "A(1,1)",
+                "storageIdx": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F201010",
+                "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+                "value": 3.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 2,
+                "coord": "A(1,2)",
+                "storageIdx": 5,
+                "offsetBytes": 40,
+                "offsetHex": "+0x28",
+                "addr": "0x7F201028",
+                "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+                "value": 3.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 3,
+                "coord": "A(1,3)",
+                "storageIdx": 8,
+                "offsetBytes": 64,
+                "offsetHex": "+0x40",
+                "addr": "0x7F201040",
+                "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+                "value": 3.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ]
+          ],
+          "ram": [
+            {
+              "index": 0,
+              "i": -1,
+              "j": 1,
+              "coord": "A(-1,1)",
+              "offsetBytes": 0,
+              "offsetHex": "+0x00",
+              "addr": "0x7F201000",
+              "value": 1.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 1,
+              "i": 0,
+              "j": 1,
+              "coord": "A(0,1)",
+              "offsetBytes": 8,
+              "offsetHex": "+0x08",
+              "addr": "0x7F201008",
+              "value": 2.1,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 2,
+              "i": 1,
+              "j": 1,
+              "coord": "A(1,1)",
+              "offsetBytes": 16,
+              "offsetHex": "+0x10",
+              "addr": "0x7F201010",
+              "value": 3.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 3,
+              "i": -1,
+              "j": 2,
+              "coord": "A(-1,2)",
+              "offsetBytes": 24,
+              "offsetHex": "+0x18",
+              "addr": "0x7F201018",
+              "value": 1.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 4,
+              "i": 0,
+              "j": 2,
+              "coord": "A(0,2)",
+              "offsetBytes": 32,
+              "offsetHex": "+0x20",
+              "addr": "0x7F201020",
+              "value": 2.2,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 5,
+              "i": 1,
+              "j": 2,
+              "coord": "A(1,2)",
+              "offsetBytes": 40,
+              "offsetHex": "+0x28",
+              "addr": "0x7F201028",
+              "value": 3.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 6,
+              "i": -1,
+              "j": 3,
+              "coord": "A(-1,3)",
+              "offsetBytes": 48,
+              "offsetHex": "+0x30",
+              "addr": "0x7F201030",
+              "value": 1.3,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 7,
+              "i": 0,
+              "j": 3,
+              "coord": "A(0,3)",
+              "offsetBytes": 56,
+              "offsetHex": "+0x38",
+              "addr": "0x7F201038",
+              "value": 2.3,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 8,
+              "i": 1,
+              "j": 3,
+              "coord": "A(1,3)",
+              "offsetBytes": 64,
+              "offsetHex": "+0x40",
+              "addr": "0x7F201040",
+              "value": 3.3,
+              "mutated": false,
+              "selected": false
+            }
+          ],
+          "tempRam": null,
+          "alert": null
+        },
+        {
+          "step": 2,
+          "title": "Dope Vector hàng có stride dim[0].sm = 24 B",
+          "explanation": "Lát cắt 1D A(0, :) tạo CFI_cdesc_t (48 byte, rank=1) trỏ base_addr tới A(0,1) tại 0x7F201008. Vì nhảy qua 3 phần tử mỗi cột, bước nhảy dim[0].sm lên tới 24 byte thay vì 8 byte.",
+          "codeLine": "CFI_cdesc_t(rank=1): base=0x7F201008, sm=24 B (!= 8 B)",
+          "descriptor": {
+            "name": "A(0, :) [slice]",
+            "structSize": 48,
+            "baseAddr": "0x7F201008",
+            "elemLen": 8,
+            "rank": 1,
+            "attribute": "non-contiguous slice",
+            "dim0": {
+              "lb": 1,
+              "ext": 3,
+              "sm": 24
+            },
+            "dim1": null,
+            "isContiguous": false,
+            "tempAllocBytes": 0,
+            "simdMode": "Bẫy Stride = 24 B (Non-Contiguous!)",
+            "llvmIr": "sm (24) != elem_len (8) -> copy required"
+          },
+          "grid": [
+            [
+              {
+                "i": -1,
+                "j": 1,
+                "coord": "A(-1,1)",
+                "storageIdx": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F201000",
+                "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+                "value": 1.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 2,
+                "coord": "A(-1,2)",
+                "storageIdx": 3,
+                "offsetBytes": 24,
+                "offsetHex": "+0x18",
+                "addr": "0x7F201018",
+                "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+                "value": 1.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 3,
+                "coord": "A(-1,3)",
+                "storageIdx": 6,
+                "offsetBytes": 48,
+                "offsetHex": "+0x30",
+                "addr": "0x7F201030",
+                "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+                "value": 1.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 0,
+                "j": 1,
+                "coord": "A(0,1)",
+                "storageIdx": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F201008",
+                "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+                "value": 2.1,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 2,
+                "coord": "A(0,2)",
+                "storageIdx": 4,
+                "offsetBytes": 32,
+                "offsetHex": "+0x20",
+                "addr": "0x7F201020",
+                "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+                "value": 2.2,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 3,
+                "coord": "A(0,3)",
+                "storageIdx": 7,
+                "offsetBytes": 56,
+                "offsetHex": "+0x38",
+                "addr": "0x7F201038",
+                "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+                "value": 2.3,
+                "inSlice": true,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 1,
+                "j": 1,
+                "coord": "A(1,1)",
+                "storageIdx": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F201010",
+                "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+                "value": 3.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 2,
+                "coord": "A(1,2)",
+                "storageIdx": 5,
+                "offsetBytes": 40,
+                "offsetHex": "+0x28",
+                "addr": "0x7F201028",
+                "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+                "value": 3.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 3,
+                "coord": "A(1,3)",
+                "storageIdx": 8,
+                "offsetBytes": 64,
+                "offsetHex": "+0x40",
+                "addr": "0x7F201040",
+                "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+                "value": 3.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ]
+          ],
+          "ram": [
+            {
+              "index": 0,
+              "i": -1,
+              "j": 1,
+              "coord": "A(-1,1)",
+              "offsetBytes": 0,
+              "offsetHex": "+0x00",
+              "addr": "0x7F201000",
+              "value": 1.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 1,
+              "i": 0,
+              "j": 1,
+              "coord": "A(0,1)",
+              "offsetBytes": 8,
+              "offsetHex": "+0x08",
+              "addr": "0x7F201008",
+              "value": 2.1,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 2,
+              "i": 1,
+              "j": 1,
+              "coord": "A(1,1)",
+              "offsetBytes": 16,
+              "offsetHex": "+0x10",
+              "addr": "0x7F201010",
+              "value": 3.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 3,
+              "i": -1,
+              "j": 2,
+              "coord": "A(-1,2)",
+              "offsetBytes": 24,
+              "offsetHex": "+0x18",
+              "addr": "0x7F201018",
+              "value": 1.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 4,
+              "i": 0,
+              "j": 2,
+              "coord": "A(0,2)",
+              "offsetBytes": 32,
+              "offsetHex": "+0x20",
+              "addr": "0x7F201020",
+              "value": 2.2,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 5,
+              "i": 1,
+              "j": 2,
+              "coord": "A(1,2)",
+              "offsetBytes": 40,
+              "offsetHex": "+0x28",
+              "addr": "0x7F201028",
+              "value": 3.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 6,
+              "i": -1,
+              "j": 3,
+              "coord": "A(-1,3)",
+              "offsetBytes": 48,
+              "offsetHex": "+0x30",
+              "addr": "0x7F201030",
+              "value": 1.3,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 7,
+              "i": 0,
+              "j": 3,
+              "coord": "A(0,3)",
+              "offsetBytes": 56,
+              "offsetHex": "+0x38",
+              "addr": "0x7F201038",
+              "value": 2.3,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 8,
+              "i": 1,
+              "j": 3,
+              "coord": "A(1,3)",
+              "offsetBytes": 64,
+              "offsetHex": "+0x40",
+              "addr": "0x7F201040",
+              "value": 3.3,
+              "mutated": false,
+              "selected": false
+            }
+          ],
+          "tempRam": null,
+          "alert": "CẢNH BÁO: dim[0].sm = 24 B != 8 B. Lát cắt hàng không liên tục — bắt buộc kích hoạt Copy-In/Copy-Out!"
+        },
+        {
+          "step": 3,
+          "title": "Copy-In: Cấp phát mảng tạm 24B & gom dữ liệu",
+          "explanation": "Vì hàm scale_row yêu cầu contiguous, trình biên dịch ngầm cấp phát vùng nhớ tạm tmp(1:3) tại 0x7F208000 (24 byte). Nó sao chép lần lượt các ô rời rạc +0x08, +0x20, +0x38 vào tmp(+0x00, +0x08, +0x10).",
+          "codeLine": "tmp = malloc(24); tmp(1..3) = [A(0,1), A(0,2), A(0,3)]",
+          "descriptor": {
+            "name": "tmp(1:3) [copy-in]",
+            "structSize": 48,
+            "baseAddr": "0x7F208000",
+            "elemLen": 8,
+            "rank": 1,
+            "attribute": "temp contiguous copy",
+            "dim0": {
+              "lb": 1,
+              "ext": 3,
+              "sm": 8
+            },
+            "dim1": null,
+            "isContiguous": true,
+            "tempAllocBytes": 24,
+            "simdMode": "Copy-In 24 B (3 gather loads)",
+            "llvmIr": "call ptr @malloc(i64 24) ; scatter-gather copy-in"
+          },
+          "grid": [
+            [
+              {
+                "i": -1,
+                "j": 1,
+                "coord": "A(-1,1)",
+                "storageIdx": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F201000",
+                "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+                "value": 1.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 2,
+                "coord": "A(-1,2)",
+                "storageIdx": 3,
+                "offsetBytes": 24,
+                "offsetHex": "+0x18",
+                "addr": "0x7F201018",
+                "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+                "value": 1.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 3,
+                "coord": "A(-1,3)",
+                "storageIdx": 6,
+                "offsetBytes": 48,
+                "offsetHex": "+0x30",
+                "addr": "0x7F201030",
+                "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+                "value": 1.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 0,
+                "j": 1,
+                "coord": "A(0,1)",
+                "storageIdx": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F201008",
+                "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+                "value": 2.1,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 2,
+                "coord": "A(0,2)",
+                "storageIdx": 4,
+                "offsetBytes": 32,
+                "offsetHex": "+0x20",
+                "addr": "0x7F201020",
+                "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+                "value": 2.2,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 3,
+                "coord": "A(0,3)",
+                "storageIdx": 7,
+                "offsetBytes": 56,
+                "offsetHex": "+0x38",
+                "addr": "0x7F201038",
+                "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+                "value": 2.3,
+                "inSlice": true,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 1,
+                "j": 1,
+                "coord": "A(1,1)",
+                "storageIdx": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F201010",
+                "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+                "value": 3.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 2,
+                "coord": "A(1,2)",
+                "storageIdx": 5,
+                "offsetBytes": 40,
+                "offsetHex": "+0x28",
+                "addr": "0x7F201028",
+                "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+                "value": 3.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 3,
+                "coord": "A(1,3)",
+                "storageIdx": 8,
+                "offsetBytes": 64,
+                "offsetHex": "+0x40",
+                "addr": "0x7F201040",
+                "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+                "value": 3.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ]
+          ],
+          "ram": [
+            {
+              "index": 0,
+              "i": -1,
+              "j": 1,
+              "coord": "A(-1,1)",
+              "offsetBytes": 0,
+              "offsetHex": "+0x00",
+              "addr": "0x7F201000",
+              "value": 1.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 1,
+              "i": 0,
+              "j": 1,
+              "coord": "A(0,1)",
+              "offsetBytes": 8,
+              "offsetHex": "+0x08",
+              "addr": "0x7F201008",
+              "value": 2.1,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 2,
+              "i": 1,
+              "j": 1,
+              "coord": "A(1,1)",
+              "offsetBytes": 16,
+              "offsetHex": "+0x10",
+              "addr": "0x7F201010",
+              "value": 3.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 3,
+              "i": -1,
+              "j": 2,
+              "coord": "A(-1,2)",
+              "offsetBytes": 24,
+              "offsetHex": "+0x18",
+              "addr": "0x7F201018",
+              "value": 1.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 4,
+              "i": 0,
+              "j": 2,
+              "coord": "A(0,2)",
+              "offsetBytes": 32,
+              "offsetHex": "+0x20",
+              "addr": "0x7F201020",
+              "value": 2.2,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 5,
+              "i": 1,
+              "j": 2,
+              "coord": "A(1,2)",
+              "offsetBytes": 40,
+              "offsetHex": "+0x28",
+              "addr": "0x7F201028",
+              "value": 3.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 6,
+              "i": -1,
+              "j": 3,
+              "coord": "A(-1,3)",
+              "offsetBytes": 48,
+              "offsetHex": "+0x30",
+              "addr": "0x7F201030",
+              "value": 1.3,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 7,
+              "i": 0,
+              "j": 3,
+              "coord": "A(0,3)",
+              "offsetBytes": 56,
+              "offsetHex": "+0x38",
+              "addr": "0x7F201038",
+              "value": 2.3,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 8,
+              "i": 1,
+              "j": 3,
+              "coord": "A(1,3)",
+              "offsetBytes": 64,
+              "offsetHex": "+0x40",
+              "addr": "0x7F201040",
+              "value": 3.3,
+              "mutated": false,
+              "selected": false
+            }
+          ],
+          "tempRam": {
+            "label": "Mảng tạm Copy-In/Out tmp(1:3)",
+            "baseAddr": "0x7F208000",
+            "totalBytes": 24,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F208000",
+                "value": 2.1,
+                "mutated": false
+              },
+              {
+                "index": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F208008",
+                "value": 2.2,
+                "mutated": false
+              },
+              {
+                "index": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F208010",
+                "value": 2.3,
+                "mutated": false
+              }
+            ]
+          },
+          "alert": "COPY-IN OVERHEAD: Đã cấp phát +24 B tạm tại 0x7F208000 và đọc rải rác 3 offsets khác nhau."
+        },
+        {
+          "step": 4,
+          "title": "Thực thi kernel trên bản sao tạm tmp",
+          "explanation": "Hàm scale_row nhân đôi dữ liệu trên vùng đệm tạm tmp thành [4.2, 4.4, 4.6] tại 0x7F208000..0x7F208010. Lúc này ma trận gốc A tại 0x7F201000 vẫn giữ giá trị cũ [2.1, 2.2, 2.3] cho tới khi copy-out chạy.",
+          "codeLine": "tmp = 2.0_dp * tmp  ! A(0,:) gốc chưa cập nhật!",
+          "descriptor": {
+            "name": "tmp(1:3) [executing]",
+            "structSize": 48,
+            "baseAddr": "0x7F208000",
+            "elemLen": 8,
+            "rank": 1,
+            "attribute": "temp contiguous copy",
+            "dim0": {
+              "lb": 1,
+              "ext": 3,
+              "sm": 8
+            },
+            "dim1": null,
+            "isContiguous": true,
+            "tempAllocBytes": 24,
+            "simdMode": "Chạy trên tmp (+24 B heap)",
+            "llvmIr": "fmul <2 x double> trên vùng đệm tạm"
+          },
+          "grid": [
+            [
+              {
+                "i": -1,
+                "j": 1,
+                "coord": "A(-1,1)",
+                "storageIdx": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F201000",
+                "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+                "value": 1.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 2,
+                "coord": "A(-1,2)",
+                "storageIdx": 3,
+                "offsetBytes": 24,
+                "offsetHex": "+0x18",
+                "addr": "0x7F201018",
+                "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+                "value": 1.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 3,
+                "coord": "A(-1,3)",
+                "storageIdx": 6,
+                "offsetBytes": 48,
+                "offsetHex": "+0x30",
+                "addr": "0x7F201030",
+                "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+                "value": 1.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 0,
+                "j": 1,
+                "coord": "A(0,1)",
+                "storageIdx": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F201008",
+                "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+                "value": 2.1,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 2,
+                "coord": "A(0,2)",
+                "storageIdx": 4,
+                "offsetBytes": 32,
+                "offsetHex": "+0x20",
+                "addr": "0x7F201020",
+                "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+                "value": 2.2,
+                "inSlice": true,
+                "mutated": false
+              },
+              {
+                "i": 0,
+                "j": 3,
+                "coord": "A(0,3)",
+                "storageIdx": 7,
+                "offsetBytes": 56,
+                "offsetHex": "+0x38",
+                "addr": "0x7F201038",
+                "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+                "value": 2.3,
+                "inSlice": true,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 1,
+                "j": 1,
+                "coord": "A(1,1)",
+                "storageIdx": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F201010",
+                "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+                "value": 3.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 2,
+                "coord": "A(1,2)",
+                "storageIdx": 5,
+                "offsetBytes": 40,
+                "offsetHex": "+0x28",
+                "addr": "0x7F201028",
+                "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+                "value": 3.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 3,
+                "coord": "A(1,3)",
+                "storageIdx": 8,
+                "offsetBytes": 64,
+                "offsetHex": "+0x40",
+                "addr": "0x7F201040",
+                "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+                "value": 3.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ]
+          ],
+          "ram": [
+            {
+              "index": 0,
+              "i": -1,
+              "j": 1,
+              "coord": "A(-1,1)",
+              "offsetBytes": 0,
+              "offsetHex": "+0x00",
+              "addr": "0x7F201000",
+              "value": 1.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 1,
+              "i": 0,
+              "j": 1,
+              "coord": "A(0,1)",
+              "offsetBytes": 8,
+              "offsetHex": "+0x08",
+              "addr": "0x7F201008",
+              "value": 2.1,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 2,
+              "i": 1,
+              "j": 1,
+              "coord": "A(1,1)",
+              "offsetBytes": 16,
+              "offsetHex": "+0x10",
+              "addr": "0x7F201010",
+              "value": 3.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 3,
+              "i": -1,
+              "j": 2,
+              "coord": "A(-1,2)",
+              "offsetBytes": 24,
+              "offsetHex": "+0x18",
+              "addr": "0x7F201018",
+              "value": 1.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 4,
+              "i": 0,
+              "j": 2,
+              "coord": "A(0,2)",
+              "offsetBytes": 32,
+              "offsetHex": "+0x20",
+              "addr": "0x7F201020",
+              "value": 2.2,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 5,
+              "i": 1,
+              "j": 2,
+              "coord": "A(1,2)",
+              "offsetBytes": 40,
+              "offsetHex": "+0x28",
+              "addr": "0x7F201028",
+              "value": 3.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 6,
+              "i": -1,
+              "j": 3,
+              "coord": "A(-1,3)",
+              "offsetBytes": 48,
+              "offsetHex": "+0x30",
+              "addr": "0x7F201030",
+              "value": 1.3,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 7,
+              "i": 0,
+              "j": 3,
+              "coord": "A(0,3)",
+              "offsetBytes": 56,
+              "offsetHex": "+0x38",
+              "addr": "0x7F201038",
+              "value": 2.3,
+              "mutated": false,
+              "selected": true
+            },
+            {
+              "index": 8,
+              "i": 1,
+              "j": 3,
+              "coord": "A(1,3)",
+              "offsetBytes": 64,
+              "offsetHex": "+0x40",
+              "addr": "0x7F201040",
+              "value": 3.3,
+              "mutated": false,
+              "selected": false
+            }
+          ],
+          "tempRam": {
+            "label": "Mảng tạm Copy-In/Out tmp(1:3)",
+            "baseAddr": "0x7F208000",
+            "totalBytes": 24,
+            "cells": [
+              {
+                "index": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F208000",
+                "value": 4.2,
+                "mutated": true
+              },
+              {
+                "index": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F208008",
+                "value": 4.4,
+                "mutated": true
+              },
+              {
+                "index": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F208010",
+                "value": 4.6,
+                "mutated": true
+              }
+            ]
+          },
+          "alert": "CẢNH BÁO STALE DATA: Trong thân hàm, A gốc chưa thay đổi vì kernel đang ghi vào bản sao tạm tmp!"
+        },
+        {
+          "step": 5,
+          "title": "Copy-Out rải ngược về A & giải phóng tmp",
+          "explanation": "Trước khi trả về caller, runtime chép ngược [4.2, 4.4, 4.6] từ tmp rải về +0x08, +0x20, +0x38 của A rồi gọi free(0x7F208000). Đặt lát cắt hàng trong vòng lặp nóng gây bão cấp phát tạm và sụt băng thông L1/L2.",
+          "codeLine": "A(0,1..3) = tmp(1..3); free(0x7F208000)",
+          "descriptor": {
+            "name": "A(-1:1, 1:3) [sau copy-out]",
+            "structSize": 72,
+            "baseAddr": "0x7F201000",
+            "elemLen": 8,
+            "rank": 2,
+            "attribute": "allocatable (0x01)",
+            "dim0": {
+              "lb": -1,
+              "ext": 3,
+              "sm": 8
+            },
+            "dim1": {
+              "lb": 1,
+              "ext": 3,
+              "sm": 24
+            },
+            "isContiguous": true,
+            "tempAllocBytes": 24,
+            "simdMode": "Copy-Out 24 B + free() (Chậm 5-20x nếu lặp)",
+            "llvmIr": "call void @free(ptr %tmp) ; 48B tổng lưu lượng copy"
+          },
+          "grid": [
+            [
+              {
+                "i": -1,
+                "j": 1,
+                "coord": "A(-1,1)",
+                "storageIdx": 0,
+                "offsetBytes": 0,
+                "offsetHex": "+0x00",
+                "addr": "0x7F201000",
+                "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+                "value": 1.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 2,
+                "coord": "A(-1,2)",
+                "storageIdx": 3,
+                "offsetBytes": 24,
+                "offsetHex": "+0x18",
+                "addr": "0x7F201018",
+                "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+                "value": 1.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": -1,
+                "j": 3,
+                "coord": "A(-1,3)",
+                "storageIdx": 6,
+                "offsetBytes": 48,
+                "offsetHex": "+0x30",
+                "addr": "0x7F201030",
+                "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+                "value": 1.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ],
+            [
+              {
+                "i": 0,
+                "j": 1,
+                "coord": "A(0,1)",
+                "storageIdx": 1,
+                "offsetBytes": 8,
+                "offsetHex": "+0x08",
+                "addr": "0x7F201008",
+                "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+                "value": 4.2,
+                "inSlice": false,
+                "mutated": true
+              },
+              {
+                "i": 0,
+                "j": 2,
+                "coord": "A(0,2)",
+                "storageIdx": 4,
+                "offsetBytes": 32,
+                "offsetHex": "+0x20",
+                "addr": "0x7F201020",
+                "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+                "value": 4.4,
+                "inSlice": false,
+                "mutated": true
+              },
+              {
+                "i": 0,
+                "j": 3,
+                "coord": "A(0,3)",
+                "storageIdx": 7,
+                "offsetBytes": 56,
+                "offsetHex": "+0x38",
+                "addr": "0x7F201038",
+                "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+                "value": 4.6,
+                "inSlice": false,
+                "mutated": true
+              }
+            ],
+            [
+              {
+                "i": 1,
+                "j": 1,
+                "coord": "A(1,1)",
+                "storageIdx": 2,
+                "offsetBytes": 16,
+                "offsetHex": "+0x10",
+                "addr": "0x7F201010",
+                "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+                "value": 3.1,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 2,
+                "coord": "A(1,2)",
+                "storageIdx": 5,
+                "offsetBytes": 40,
+                "offsetHex": "+0x28",
+                "addr": "0x7F201028",
+                "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+                "value": 3.2,
+                "inSlice": false,
+                "mutated": false
+              },
+              {
+                "i": 1,
+                "j": 3,
+                "coord": "A(1,3)",
+                "storageIdx": 8,
+                "offsetBytes": 64,
+                "offsetHex": "+0x40",
+                "addr": "0x7F201040",
+                "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+                "value": 3.3,
+                "inSlice": false,
+                "mutated": false
+              }
+            ]
+          ],
+          "ram": [
+            {
+              "index": 0,
+              "i": -1,
+              "j": 1,
+              "coord": "A(-1,1)",
+              "offsetBytes": 0,
+              "offsetHex": "+0x00",
+              "addr": "0x7F201000",
+              "value": 1.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 1,
+              "i": 0,
+              "j": 1,
+              "coord": "A(0,1)",
+              "offsetBytes": 8,
+              "offsetHex": "+0x08",
+              "addr": "0x7F201008",
+              "value": 4.2,
+              "mutated": true,
+              "selected": false
+            },
+            {
+              "index": 2,
+              "i": 1,
+              "j": 1,
+              "coord": "A(1,1)",
+              "offsetBytes": 16,
+              "offsetHex": "+0x10",
+              "addr": "0x7F201010",
+              "value": 3.1,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 3,
+              "i": -1,
+              "j": 2,
+              "coord": "A(-1,2)",
+              "offsetBytes": 24,
+              "offsetHex": "+0x18",
+              "addr": "0x7F201018",
+              "value": 1.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 4,
+              "i": 0,
+              "j": 2,
+              "coord": "A(0,2)",
+              "offsetBytes": 32,
+              "offsetHex": "+0x20",
+              "addr": "0x7F201020",
+              "value": 4.4,
+              "mutated": true,
+              "selected": false
+            },
+            {
+              "index": 5,
+              "i": 1,
+              "j": 2,
+              "coord": "A(1,2)",
+              "offsetBytes": 40,
+              "offsetHex": "+0x28",
+              "addr": "0x7F201028",
+              "value": 3.2,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 6,
+              "i": -1,
+              "j": 3,
+              "coord": "A(-1,3)",
+              "offsetBytes": 48,
+              "offsetHex": "+0x30",
+              "addr": "0x7F201030",
+              "value": 1.3,
+              "mutated": false,
+              "selected": false
+            },
+            {
+              "index": 7,
+              "i": 0,
+              "j": 3,
+              "coord": "A(0,3)",
+              "offsetBytes": 56,
+              "offsetHex": "+0x38",
+              "addr": "0x7F201038",
+              "value": 4.6,
+              "mutated": true,
+              "selected": false
+            },
+            {
+              "index": 8,
+              "i": 1,
+              "j": 3,
+              "coord": "A(1,3)",
+              "offsetBytes": 64,
+              "offsetHex": "+0x40",
+              "addr": "0x7F201040",
+              "value": 3.3,
+              "mutated": false,
+              "selected": false
+            }
+          ],
+          "tempRam": null,
+          "alert": "VÁCH ĐÁ HIỆU NĂNG: Tổng cộng 24B Copy-In + 24B Copy-Out + malloc/free cho 1 lát cắt hàng 3 phần tử!"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấp phát A(-1:1, 1:3) theo Column-Major",
+      "explanation": "Fortran lưu ma trận A(-1:1, 1:3) (9 phần tử real64 = 72 byte) liên tiếp theo từng cột tại 0x7F201000. Chỉ số đầu i biến thiên nhanh nhất với bước nhảy dim[0].sm = 8 byte, còn bước nhảy cột dim[1].sm = 24 byte.",
+      "codeLine": "real(dp) :: A(-1:1, 1:3)  ! 9 * 8 = 72 bytes (0x48 B)",
+      "descriptor": {
+        "name": "A",
+        "structSize": 72,
+        "baseAddr": "0x7F201000",
+        "elemLen": 8,
+        "rank": 2,
+        "attribute": "allocatable (0x01)",
+        "dim0": {
+          "lb": -1,
+          "ext": 3,
+          "sm": 8
+        },
+        "dim1": {
+          "lb": 1,
+          "ext": 3,
+          "sm": 24
+        },
+        "isContiguous": true,
+        "tempAllocBytes": 0,
+        "simdMode": "Chưa gọi kernel",
+        "llvmIr": "alloca [9 x double], align 8"
+      },
+      "grid": [
+        [
+          {
+            "i": -1,
+            "j": 1,
+            "coord": "A(-1,1)",
+            "storageIdx": 0,
+            "offsetBytes": 0,
+            "offsetHex": "+0x00",
+            "addr": "0x7F201000",
+            "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+            "value": 1.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": -1,
+            "j": 2,
+            "coord": "A(-1,2)",
+            "storageIdx": 3,
+            "offsetBytes": 24,
+            "offsetHex": "+0x18",
+            "addr": "0x7F201018",
+            "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+            "value": 1.2,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": -1,
+            "j": 3,
+            "coord": "A(-1,3)",
+            "storageIdx": 6,
+            "offsetBytes": 48,
+            "offsetHex": "+0x30",
+            "addr": "0x7F201030",
+            "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+            "value": 1.3,
+            "inSlice": false,
+            "mutated": false
+          }
+        ],
+        [
+          {
+            "i": 0,
+            "j": 1,
+            "coord": "A(0,1)",
+            "storageIdx": 1,
+            "offsetBytes": 8,
+            "offsetHex": "+0x08",
+            "addr": "0x7F201008",
+            "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+            "value": 2.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 0,
+            "j": 2,
+            "coord": "A(0,2)",
+            "storageIdx": 4,
+            "offsetBytes": 32,
+            "offsetHex": "+0x20",
+            "addr": "0x7F201020",
+            "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+            "value": 2.2,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 0,
+            "j": 3,
+            "coord": "A(0,3)",
+            "storageIdx": 7,
+            "offsetBytes": 56,
+            "offsetHex": "+0x38",
+            "addr": "0x7F201038",
+            "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+            "value": 2.3,
+            "inSlice": false,
+            "mutated": false
+          }
+        ],
+        [
+          {
+            "i": 1,
+            "j": 1,
+            "coord": "A(1,1)",
+            "storageIdx": 2,
+            "offsetBytes": 16,
+            "offsetHex": "+0x10",
+            "addr": "0x7F201010",
+            "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+            "value": 3.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 1,
+            "j": 2,
+            "coord": "A(1,2)",
+            "storageIdx": 5,
+            "offsetBytes": 40,
+            "offsetHex": "+0x28",
+            "addr": "0x7F201028",
+            "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+            "value": 3.2,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 1,
+            "j": 3,
+            "coord": "A(1,3)",
+            "storageIdx": 8,
+            "offsetBytes": 64,
+            "offsetHex": "+0x40",
+            "addr": "0x7F201040",
+            "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+            "value": 3.3,
+            "inSlice": false,
+            "mutated": false
+          }
+        ]
+      ],
+      "ram": [
+        {
+          "index": 0,
+          "i": -1,
+          "j": 1,
+          "coord": "A(-1,1)",
+          "offsetBytes": 0,
+          "offsetHex": "+0x00",
+          "addr": "0x7F201000",
+          "value": 1.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 1,
+          "i": 0,
+          "j": 1,
+          "coord": "A(0,1)",
+          "offsetBytes": 8,
+          "offsetHex": "+0x08",
+          "addr": "0x7F201008",
+          "value": 2.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 2,
+          "i": 1,
+          "j": 1,
+          "coord": "A(1,1)",
+          "offsetBytes": 16,
+          "offsetHex": "+0x10",
+          "addr": "0x7F201010",
+          "value": 3.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 3,
+          "i": -1,
+          "j": 2,
+          "coord": "A(-1,2)",
+          "offsetBytes": 24,
+          "offsetHex": "+0x18",
+          "addr": "0x7F201018",
+          "value": 1.2,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 4,
+          "i": 0,
+          "j": 2,
+          "coord": "A(0,2)",
+          "offsetBytes": 32,
+          "offsetHex": "+0x20",
+          "addr": "0x7F201020",
+          "value": 2.2,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 5,
+          "i": 1,
+          "j": 2,
+          "coord": "A(1,2)",
+          "offsetBytes": 40,
+          "offsetHex": "+0x28",
+          "addr": "0x7F201028",
+          "value": 3.2,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 6,
+          "i": -1,
+          "j": 3,
+          "coord": "A(-1,3)",
+          "offsetBytes": 48,
+          "offsetHex": "+0x30",
+          "addr": "0x7F201030",
+          "value": 1.3,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 7,
+          "i": 0,
+          "j": 3,
+          "coord": "A(0,3)",
+          "offsetBytes": 56,
+          "offsetHex": "+0x38",
+          "addr": "0x7F201038",
+          "value": 2.3,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 8,
+          "i": 1,
+          "j": 3,
+          "coord": "A(1,3)",
+          "offsetBytes": 64,
+          "offsetHex": "+0x40",
+          "addr": "0x7F201040",
+          "value": 3.3,
+          "mutated": false,
+          "selected": false
+        }
+      ],
+      "tempRam": null,
+      "alert": null
+    },
+    {
+      "step": 2,
+      "title": "Tạo Dope Vector cho lát cắt cột A(:, 2:3)",
+      "explanation": "Khi truyền A(:, 2:3) vào thủ tục nhận s(:,:), Fortran không sao chép dữ liệu mà truyền con trỏ tới struct CFI_cdesc_t (72 byte). Trường base_addr dịch đúng +0x18 sang 0x7F201018 (A(-1,2)) và lower_bound tự reset về 1.",
+      "codeLine": "call scale_col(A(:, 2:3))  ! base_addr += 3 * 8 = +0x18",
+      "descriptor": {
+        "name": "s(:,:) <- A(:,2:3)",
+        "structSize": 72,
+        "baseAddr": "0x7F201018",
+        "elemLen": 8,
+        "rank": 2,
+        "attribute": "assumed-shape (0x00)",
+        "dim0": {
+          "lb": 1,
+          "ext": 3,
+          "sm": 8
+        },
+        "dim1": {
+          "lb": 1,
+          "ext": 2,
+          "sm": 24
+        },
+        "isContiguous": true,
+        "tempAllocBytes": 0,
+        "simdMode": "Zero-Copy Descriptor",
+        "llvmIr": "ptr noalias %s (CFI_cdesc_t*)"
+      },
+      "grid": [
+        [
+          {
+            "i": -1,
+            "j": 1,
+            "coord": "A(-1,1)",
+            "storageIdx": 0,
+            "offsetBytes": 0,
+            "offsetHex": "+0x00",
+            "addr": "0x7F201000",
+            "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+            "value": 1.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": -1,
+            "j": 2,
+            "coord": "A(-1,2)",
+            "storageIdx": 3,
+            "offsetBytes": 24,
+            "offsetHex": "+0x18",
+            "addr": "0x7F201018",
+            "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+            "value": 1.2,
+            "inSlice": true,
+            "mutated": false
+          },
+          {
+            "i": -1,
+            "j": 3,
+            "coord": "A(-1,3)",
+            "storageIdx": 6,
+            "offsetBytes": 48,
+            "offsetHex": "+0x30",
+            "addr": "0x7F201030",
+            "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+            "value": 1.3,
+            "inSlice": true,
+            "mutated": false
+          }
+        ],
+        [
+          {
+            "i": 0,
+            "j": 1,
+            "coord": "A(0,1)",
+            "storageIdx": 1,
+            "offsetBytes": 8,
+            "offsetHex": "+0x08",
+            "addr": "0x7F201008",
+            "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+            "value": 2.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 0,
+            "j": 2,
+            "coord": "A(0,2)",
+            "storageIdx": 4,
+            "offsetBytes": 32,
+            "offsetHex": "+0x20",
+            "addr": "0x7F201020",
+            "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+            "value": 2.2,
+            "inSlice": true,
+            "mutated": false
+          },
+          {
+            "i": 0,
+            "j": 3,
+            "coord": "A(0,3)",
+            "storageIdx": 7,
+            "offsetBytes": 56,
+            "offsetHex": "+0x38",
+            "addr": "0x7F201038",
+            "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+            "value": 2.3,
+            "inSlice": true,
+            "mutated": false
+          }
+        ],
+        [
+          {
+            "i": 1,
+            "j": 1,
+            "coord": "A(1,1)",
+            "storageIdx": 2,
+            "offsetBytes": 16,
+            "offsetHex": "+0x10",
+            "addr": "0x7F201010",
+            "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+            "value": 3.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 1,
+            "j": 2,
+            "coord": "A(1,2)",
+            "storageIdx": 5,
+            "offsetBytes": 40,
+            "offsetHex": "+0x28",
+            "addr": "0x7F201028",
+            "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+            "value": 3.2,
+            "inSlice": true,
+            "mutated": false
+          },
+          {
+            "i": 1,
+            "j": 3,
+            "coord": "A(1,3)",
+            "storageIdx": 8,
+            "offsetBytes": 64,
+            "offsetHex": "+0x40",
+            "addr": "0x7F201040",
+            "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+            "value": 3.3,
+            "inSlice": true,
+            "mutated": false
+          }
+        ]
+      ],
+      "ram": [
+        {
+          "index": 0,
+          "i": -1,
+          "j": 1,
+          "coord": "A(-1,1)",
+          "offsetBytes": 0,
+          "offsetHex": "+0x00",
+          "addr": "0x7F201000",
+          "value": 1.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 1,
+          "i": 0,
+          "j": 1,
+          "coord": "A(0,1)",
+          "offsetBytes": 8,
+          "offsetHex": "+0x08",
+          "addr": "0x7F201008",
+          "value": 2.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 2,
+          "i": 1,
+          "j": 1,
+          "coord": "A(1,1)",
+          "offsetBytes": 16,
+          "offsetHex": "+0x10",
+          "addr": "0x7F201010",
+          "value": 3.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 3,
+          "i": -1,
+          "j": 2,
+          "coord": "A(-1,2)",
+          "offsetBytes": 24,
+          "offsetHex": "+0x18",
+          "addr": "0x7F201018",
+          "value": 1.2,
+          "mutated": false,
+          "selected": true
+        },
+        {
+          "index": 4,
+          "i": 0,
+          "j": 2,
+          "coord": "A(0,2)",
+          "offsetBytes": 32,
+          "offsetHex": "+0x20",
+          "addr": "0x7F201020",
+          "value": 2.2,
+          "mutated": false,
+          "selected": true
+        },
+        {
+          "index": 5,
+          "i": 1,
+          "j": 2,
+          "coord": "A(1,2)",
+          "offsetBytes": 40,
+          "offsetHex": "+0x28",
+          "addr": "0x7F201028",
+          "value": 3.2,
+          "mutated": false,
+          "selected": true
+        },
+        {
+          "index": 6,
+          "i": -1,
+          "j": 3,
+          "coord": "A(-1,3)",
+          "offsetBytes": 48,
+          "offsetHex": "+0x30",
+          "addr": "0x7F201030",
+          "value": 1.3,
+          "mutated": false,
+          "selected": true
+        },
+        {
+          "index": 7,
+          "i": 0,
+          "j": 3,
+          "coord": "A(0,3)",
+          "offsetBytes": 56,
+          "offsetHex": "+0x38",
+          "addr": "0x7F201038",
+          "value": 2.3,
+          "mutated": false,
+          "selected": true
+        },
+        {
+          "index": 8,
+          "i": 1,
+          "j": 3,
+          "coord": "A(1,3)",
+          "offsetBytes": 64,
+          "offsetHex": "+0x40",
+          "addr": "0x7F201040",
+          "value": 3.3,
+          "mutated": false,
+          "selected": true
+        }
+      ],
+      "tempRam": null,
+      "alert": null
+    },
+    {
+      "step": 3,
+      "title": "Xác minh điều kiện Contiguous không cấp phát",
+      "explanation": "Trình biên dịch kiểm tra dim[0].sm = 8 bằng elem_len và dim[1].sm = 24 bằng extent(3) × 8. Do toàn bộ 6 phần tử (48 byte) nằm khít nhau từ +0x18 đến +0x40, thuộc tính contiguous được thỏa mãn với 0 byte cấp phát tạm.",
+      "codeLine": "dim[0].sm == 8 && dim[1].sm == 24  =>  contiguous = TRUE",
+      "descriptor": {
+        "name": "s(:,:) [contiguous]",
+        "structSize": 72,
+        "baseAddr": "0x7F201018",
+        "elemLen": 8,
+        "rank": 2,
+        "attribute": "contiguous + noalias",
+        "dim0": {
+          "lb": 1,
+          "ext": 3,
+          "sm": 8
+        },
+        "dim1": {
+          "lb": 1,
+          "ext": 2,
+          "sm": 24
+        },
+        "isContiguous": true,
+        "tempAllocBytes": 0,
+        "simdMode": "Đủ điều kiện vmovupd/vmulpd",
+        "llvmIr": "define void @scale_col(ptr noalias %s)"
+      },
+      "grid": [
+        [
+          {
+            "i": -1,
+            "j": 1,
+            "coord": "A(-1,1)",
+            "storageIdx": 0,
+            "offsetBytes": 0,
+            "offsetHex": "+0x00",
+            "addr": "0x7F201000",
+            "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+            "value": 1.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": -1,
+            "j": 2,
+            "coord": "A(-1,2)",
+            "storageIdx": 3,
+            "offsetBytes": 24,
+            "offsetHex": "+0x18",
+            "addr": "0x7F201018",
+            "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+            "value": 1.2,
+            "inSlice": true,
+            "mutated": false
+          },
+          {
+            "i": -1,
+            "j": 3,
+            "coord": "A(-1,3)",
+            "storageIdx": 6,
+            "offsetBytes": 48,
+            "offsetHex": "+0x30",
+            "addr": "0x7F201030",
+            "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+            "value": 1.3,
+            "inSlice": true,
+            "mutated": false
+          }
+        ],
+        [
+          {
+            "i": 0,
+            "j": 1,
+            "coord": "A(0,1)",
+            "storageIdx": 1,
+            "offsetBytes": 8,
+            "offsetHex": "+0x08",
+            "addr": "0x7F201008",
+            "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+            "value": 2.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 0,
+            "j": 2,
+            "coord": "A(0,2)",
+            "storageIdx": 4,
+            "offsetBytes": 32,
+            "offsetHex": "+0x20",
+            "addr": "0x7F201020",
+            "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+            "value": 2.2,
+            "inSlice": true,
+            "mutated": false
+          },
+          {
+            "i": 0,
+            "j": 3,
+            "coord": "A(0,3)",
+            "storageIdx": 7,
+            "offsetBytes": 56,
+            "offsetHex": "+0x38",
+            "addr": "0x7F201038",
+            "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+            "value": 2.3,
+            "inSlice": true,
+            "mutated": false
+          }
+        ],
+        [
+          {
+            "i": 1,
+            "j": 1,
+            "coord": "A(1,1)",
+            "storageIdx": 2,
+            "offsetBytes": 16,
+            "offsetHex": "+0x10",
+            "addr": "0x7F201010",
+            "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+            "value": 3.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 1,
+            "j": 2,
+            "coord": "A(1,2)",
+            "storageIdx": 5,
+            "offsetBytes": 40,
+            "offsetHex": "+0x28",
+            "addr": "0x7F201028",
+            "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+            "value": 3.2,
+            "inSlice": true,
+            "mutated": false
+          },
+          {
+            "i": 1,
+            "j": 3,
+            "coord": "A(1,3)",
+            "storageIdx": 8,
+            "offsetBytes": 64,
+            "offsetHex": "+0x40",
+            "addr": "0x7F201040",
+            "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+            "value": 3.3,
+            "inSlice": true,
+            "mutated": false
+          }
+        ]
+      ],
+      "ram": [
+        {
+          "index": 0,
+          "i": -1,
+          "j": 1,
+          "coord": "A(-1,1)",
+          "offsetBytes": 0,
+          "offsetHex": "+0x00",
+          "addr": "0x7F201000",
+          "value": 1.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 1,
+          "i": 0,
+          "j": 1,
+          "coord": "A(0,1)",
+          "offsetBytes": 8,
+          "offsetHex": "+0x08",
+          "addr": "0x7F201008",
+          "value": 2.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 2,
+          "i": 1,
+          "j": 1,
+          "coord": "A(1,1)",
+          "offsetBytes": 16,
+          "offsetHex": "+0x10",
+          "addr": "0x7F201010",
+          "value": 3.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 3,
+          "i": -1,
+          "j": 2,
+          "coord": "A(-1,2)",
+          "offsetBytes": 24,
+          "offsetHex": "+0x18",
+          "addr": "0x7F201018",
+          "value": 1.2,
+          "mutated": false,
+          "selected": true
+        },
+        {
+          "index": 4,
+          "i": 0,
+          "j": 2,
+          "coord": "A(0,2)",
+          "offsetBytes": 32,
+          "offsetHex": "+0x20",
+          "addr": "0x7F201020",
+          "value": 2.2,
+          "mutated": false,
+          "selected": true
+        },
+        {
+          "index": 5,
+          "i": 1,
+          "j": 2,
+          "coord": "A(1,2)",
+          "offsetBytes": 40,
+          "offsetHex": "+0x28",
+          "addr": "0x7F201028",
+          "value": 3.2,
+          "mutated": false,
+          "selected": true
+        },
+        {
+          "index": 6,
+          "i": -1,
+          "j": 3,
+          "coord": "A(-1,3)",
+          "offsetBytes": 48,
+          "offsetHex": "+0x30",
+          "addr": "0x7F201030",
+          "value": 1.3,
+          "mutated": false,
+          "selected": true
+        },
+        {
+          "index": 7,
+          "i": 0,
+          "j": 3,
+          "coord": "A(0,3)",
+          "offsetBytes": 56,
+          "offsetHex": "+0x38",
+          "addr": "0x7F201038",
+          "value": 2.3,
+          "mutated": false,
+          "selected": true
+        },
+        {
+          "index": 8,
+          "i": 1,
+          "j": 3,
+          "coord": "A(1,3)",
+          "offsetBytes": 64,
+          "offsetHex": "+0x40",
+          "addr": "0x7F201040",
+          "value": 3.3,
+          "mutated": false,
+          "selected": true
+        }
+      ],
+      "tempRam": null,
+      "alert": null
+    },
+    {
+      "step": 4,
+      "title": "Thực thi SIMD AVX trực tiếp với noalias",
+      "explanation": "Nhờ luật Không Alias của ISO Fortran kết hợp unit-stride, LLVM Flang phát sinh lệnh nạp vector vmovupd thẳng từ 0x7F201018 mà không chèn nhánh kiểm tra chồng lấn. Cả 6 phần tử cột 2 và cột 3 được nhân 2.0 trực tiếp tại chỗ.",
+      "codeLine": "s = 2.0_dp * s  ! vmovupd + vmulpd (0x7F201018..0x7F201040)",
+      "descriptor": {
+        "name": "s(:,:) [executing]",
+        "structSize": 72,
+        "baseAddr": "0x7F201018",
+        "elemLen": 8,
+        "rank": 2,
+        "attribute": "contiguous + noalias",
+        "dim0": {
+          "lb": 1,
+          "ext": 3,
+          "sm": 8
+        },
+        "dim1": {
+          "lb": 1,
+          "ext": 2,
+          "sm": 24
+        },
+        "isContiguous": true,
+        "tempAllocBytes": 0,
+        "simdMode": "AVX vmulpd (Unit-Stride, No Alias Check)",
+        "llvmIr": "store <4 x double> %v, ptr %s, align 8"
+      },
+      "grid": [
+        [
+          {
+            "i": -1,
+            "j": 1,
+            "coord": "A(-1,1)",
+            "storageIdx": 0,
+            "offsetBytes": 0,
+            "offsetHex": "+0x00",
+            "addr": "0x7F201000",
+            "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+            "value": 1.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": -1,
+            "j": 2,
+            "coord": "A(-1,2)",
+            "storageIdx": 3,
+            "offsetBytes": 24,
+            "offsetHex": "+0x18",
+            "addr": "0x7F201018",
+            "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+            "value": 2.4,
+            "inSlice": true,
+            "mutated": true
+          },
+          {
+            "i": -1,
+            "j": 3,
+            "coord": "A(-1,3)",
+            "storageIdx": 6,
+            "offsetBytes": 48,
+            "offsetHex": "+0x30",
+            "addr": "0x7F201030",
+            "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+            "value": 2.6,
+            "inSlice": true,
+            "mutated": true
+          }
+        ],
+        [
+          {
+            "i": 0,
+            "j": 1,
+            "coord": "A(0,1)",
+            "storageIdx": 1,
+            "offsetBytes": 8,
+            "offsetHex": "+0x08",
+            "addr": "0x7F201008",
+            "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+            "value": 2.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 0,
+            "j": 2,
+            "coord": "A(0,2)",
+            "storageIdx": 4,
+            "offsetBytes": 32,
+            "offsetHex": "+0x20",
+            "addr": "0x7F201020",
+            "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+            "value": 4.4,
+            "inSlice": true,
+            "mutated": true
+          },
+          {
+            "i": 0,
+            "j": 3,
+            "coord": "A(0,3)",
+            "storageIdx": 7,
+            "offsetBytes": 56,
+            "offsetHex": "+0x38",
+            "addr": "0x7F201038",
+            "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+            "value": 4.6,
+            "inSlice": true,
+            "mutated": true
+          }
+        ],
+        [
+          {
+            "i": 1,
+            "j": 1,
+            "coord": "A(1,1)",
+            "storageIdx": 2,
+            "offsetBytes": 16,
+            "offsetHex": "+0x10",
+            "addr": "0x7F201010",
+            "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+            "value": 3.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 1,
+            "j": 2,
+            "coord": "A(1,2)",
+            "storageIdx": 5,
+            "offsetBytes": 40,
+            "offsetHex": "+0x28",
+            "addr": "0x7F201028",
+            "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+            "value": 6.4,
+            "inSlice": true,
+            "mutated": true
+          },
+          {
+            "i": 1,
+            "j": 3,
+            "coord": "A(1,3)",
+            "storageIdx": 8,
+            "offsetBytes": 64,
+            "offsetHex": "+0x40",
+            "addr": "0x7F201040",
+            "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+            "value": 6.6,
+            "inSlice": true,
+            "mutated": true
+          }
+        ]
+      ],
+      "ram": [
+        {
+          "index": 0,
+          "i": -1,
+          "j": 1,
+          "coord": "A(-1,1)",
+          "offsetBytes": 0,
+          "offsetHex": "+0x00",
+          "addr": "0x7F201000",
+          "value": 1.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 1,
+          "i": 0,
+          "j": 1,
+          "coord": "A(0,1)",
+          "offsetBytes": 8,
+          "offsetHex": "+0x08",
+          "addr": "0x7F201008",
+          "value": 2.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 2,
+          "i": 1,
+          "j": 1,
+          "coord": "A(1,1)",
+          "offsetBytes": 16,
+          "offsetHex": "+0x10",
+          "addr": "0x7F201010",
+          "value": 3.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 3,
+          "i": -1,
+          "j": 2,
+          "coord": "A(-1,2)",
+          "offsetBytes": 24,
+          "offsetHex": "+0x18",
+          "addr": "0x7F201018",
+          "value": 2.4,
+          "mutated": true,
+          "selected": true
+        },
+        {
+          "index": 4,
+          "i": 0,
+          "j": 2,
+          "coord": "A(0,2)",
+          "offsetBytes": 32,
+          "offsetHex": "+0x20",
+          "addr": "0x7F201020",
+          "value": 4.4,
+          "mutated": true,
+          "selected": true
+        },
+        {
+          "index": 5,
+          "i": 1,
+          "j": 2,
+          "coord": "A(1,2)",
+          "offsetBytes": 40,
+          "offsetHex": "+0x28",
+          "addr": "0x7F201028",
+          "value": 6.4,
+          "mutated": true,
+          "selected": true
+        },
+        {
+          "index": 6,
+          "i": -1,
+          "j": 3,
+          "coord": "A(-1,3)",
+          "offsetBytes": 48,
+          "offsetHex": "+0x30",
+          "addr": "0x7F201030",
+          "value": 2.6,
+          "mutated": true,
+          "selected": true
+        },
+        {
+          "index": 7,
+          "i": 0,
+          "j": 3,
+          "coord": "A(0,3)",
+          "offsetBytes": 56,
+          "offsetHex": "+0x38",
+          "addr": "0x7F201038",
+          "value": 4.6,
+          "mutated": true,
+          "selected": true
+        },
+        {
+          "index": 8,
+          "i": 1,
+          "j": 3,
+          "coord": "A(1,3)",
+          "offsetBytes": 64,
+          "offsetHex": "+0x40",
+          "addr": "0x7F201040",
+          "value": 6.6,
+          "mutated": true,
+          "selected": true
+        }
+      ],
+      "tempRam": null,
+      "alert": null
+    },
+    {
+      "step": 5,
+      "title": "Trả về Caller không cần Copy-Out",
+      "explanation": "Thủ tục kết thúc mà không tốn chi phí copy-out hay giải phóng bộ nhớ tạm. Dữ liệu cột 2–3 trong A đã cập nhật từ 1.2..3.3 lên 2.4..6.6, trong khi cột 1 vẫn nguyên vẹn và tổng heap tạm sử dụng bằng 0 byte.",
+      "codeLine": "end subroutine scale_col  ! 0 B copy-in, 0 B copy-out",
+      "descriptor": {
+        "name": "A(-1:1, 1:3) [sau trả về]",
+        "structSize": 72,
+        "baseAddr": "0x7F201000",
+        "elemLen": 8,
+        "rank": 2,
+        "attribute": "allocatable (0x01)",
+        "dim0": {
+          "lb": -1,
+          "ext": 3,
+          "sm": 8
+        },
+        "dim1": {
+          "lb": 1,
+          "ext": 3,
+          "sm": 24
+        },
+        "isContiguous": true,
+        "tempAllocBytes": 0,
+        "simdMode": "Hoàn tất (0 B overhead)",
+        "llvmIr": "ret void (zero temp alloc)"
+      },
+      "grid": [
+        [
+          {
+            "i": -1,
+            "j": 1,
+            "coord": "A(-1,1)",
+            "storageIdx": 0,
+            "offsetBytes": 0,
+            "offsetHex": "+0x00",
+            "addr": "0x7F201000",
+            "formula": "0x7F201000 + ((-1-(-1)) + (1-1)*3)*8 = 0x7F201000",
+            "value": 1.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": -1,
+            "j": 2,
+            "coord": "A(-1,2)",
+            "storageIdx": 3,
+            "offsetBytes": 24,
+            "offsetHex": "+0x18",
+            "addr": "0x7F201018",
+            "formula": "0x7F201000 + ((-1-(-1)) + (2-1)*3)*8 = 0x7F201018",
+            "value": 2.4,
+            "inSlice": false,
+            "mutated": true
+          },
+          {
+            "i": -1,
+            "j": 3,
+            "coord": "A(-1,3)",
+            "storageIdx": 6,
+            "offsetBytes": 48,
+            "offsetHex": "+0x30",
+            "addr": "0x7F201030",
+            "formula": "0x7F201000 + ((-1-(-1)) + (3-1)*3)*8 = 0x7F201030",
+            "value": 2.6,
+            "inSlice": false,
+            "mutated": true
+          }
+        ],
+        [
+          {
+            "i": 0,
+            "j": 1,
+            "coord": "A(0,1)",
+            "storageIdx": 1,
+            "offsetBytes": 8,
+            "offsetHex": "+0x08",
+            "addr": "0x7F201008",
+            "formula": "0x7F201000 + ((0-(-1)) + (1-1)*3)*8 = 0x7F201008",
+            "value": 2.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 0,
+            "j": 2,
+            "coord": "A(0,2)",
+            "storageIdx": 4,
+            "offsetBytes": 32,
+            "offsetHex": "+0x20",
+            "addr": "0x7F201020",
+            "formula": "0x7F201000 + ((0-(-1)) + (2-1)*3)*8 = 0x7F201020",
+            "value": 4.4,
+            "inSlice": false,
+            "mutated": true
+          },
+          {
+            "i": 0,
+            "j": 3,
+            "coord": "A(0,3)",
+            "storageIdx": 7,
+            "offsetBytes": 56,
+            "offsetHex": "+0x38",
+            "addr": "0x7F201038",
+            "formula": "0x7F201000 + ((0-(-1)) + (3-1)*3)*8 = 0x7F201038",
+            "value": 4.6,
+            "inSlice": false,
+            "mutated": true
+          }
+        ],
+        [
+          {
+            "i": 1,
+            "j": 1,
+            "coord": "A(1,1)",
+            "storageIdx": 2,
+            "offsetBytes": 16,
+            "offsetHex": "+0x10",
+            "addr": "0x7F201010",
+            "formula": "0x7F201000 + ((1-(-1)) + (1-1)*3)*8 = 0x7F201010",
+            "value": 3.1,
+            "inSlice": false,
+            "mutated": false
+          },
+          {
+            "i": 1,
+            "j": 2,
+            "coord": "A(1,2)",
+            "storageIdx": 5,
+            "offsetBytes": 40,
+            "offsetHex": "+0x28",
+            "addr": "0x7F201028",
+            "formula": "0x7F201000 + ((1-(-1)) + (2-1)*3)*8 = 0x7F201028",
+            "value": 6.4,
+            "inSlice": false,
+            "mutated": true
+          },
+          {
+            "i": 1,
+            "j": 3,
+            "coord": "A(1,3)",
+            "storageIdx": 8,
+            "offsetBytes": 64,
+            "offsetHex": "+0x40",
+            "addr": "0x7F201040",
+            "formula": "0x7F201000 + ((1-(-1)) + (3-1)*3)*8 = 0x7F201040",
+            "value": 6.6,
+            "inSlice": false,
+            "mutated": true
+          }
+        ]
+      ],
+      "ram": [
+        {
+          "index": 0,
+          "i": -1,
+          "j": 1,
+          "coord": "A(-1,1)",
+          "offsetBytes": 0,
+          "offsetHex": "+0x00",
+          "addr": "0x7F201000",
+          "value": 1.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 1,
+          "i": 0,
+          "j": 1,
+          "coord": "A(0,1)",
+          "offsetBytes": 8,
+          "offsetHex": "+0x08",
+          "addr": "0x7F201008",
+          "value": 2.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 2,
+          "i": 1,
+          "j": 1,
+          "coord": "A(1,1)",
+          "offsetBytes": 16,
+          "offsetHex": "+0x10",
+          "addr": "0x7F201010",
+          "value": 3.1,
+          "mutated": false,
+          "selected": false
+        },
+        {
+          "index": 3,
+          "i": -1,
+          "j": 2,
+          "coord": "A(-1,2)",
+          "offsetBytes": 24,
+          "offsetHex": "+0x18",
+          "addr": "0x7F201018",
+          "value": 2.4,
+          "mutated": true,
+          "selected": false
+        },
+        {
+          "index": 4,
+          "i": 0,
+          "j": 2,
+          "coord": "A(0,2)",
+          "offsetBytes": 32,
+          "offsetHex": "+0x20",
+          "addr": "0x7F201020",
+          "value": 4.4,
+          "mutated": true,
+          "selected": false
+        },
+        {
+          "index": 5,
+          "i": 1,
+          "j": 2,
+          "coord": "A(1,2)",
+          "offsetBytes": 40,
+          "offsetHex": "+0x28",
+          "addr": "0x7F201028",
+          "value": 6.4,
+          "mutated": true,
+          "selected": false
+        },
+        {
+          "index": 6,
+          "i": -1,
+          "j": 3,
+          "coord": "A(-1,3)",
+          "offsetBytes": 48,
+          "offsetHex": "+0x30",
+          "addr": "0x7F201030",
+          "value": 2.6,
+          "mutated": true,
+          "selected": false
+        },
+        {
+          "index": 7,
+          "i": 0,
+          "j": 3,
+          "coord": "A(0,3)",
+          "offsetBytes": 56,
+          "offsetHex": "+0x38",
+          "addr": "0x7F201038",
+          "value": 4.6,
+          "mutated": true,
+          "selected": false
+        },
+        {
+          "index": 8,
+          "i": 1,
+          "j": 3,
+          "coord": "A(1,3)",
+          "offsetBytes": 64,
+          "offsetHex": "+0x40",
+          "addr": "0x7F201040",
+          "value": 6.6,
+          "mutated": true,
+          "selected": false
+        }
+      ],
+      "tempRam": null,
+      "alert": null
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+  selectedIdx: 0,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-mode-idx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      state.selectedIdx = 0;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    state.selectedIdx = 0;
+    renderAll();
+  });
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+  renderStep(st);
+}
+
+function renderStep(st) {
+  const desc = st.descriptor;
+  const grid = st.grid;
+  const ram = st.ram;
+  const tempRam = st.tempRam;
+
+  // Flatten grid cells to pick default or user-clicked cell
+  const flatGrid = [];
+  for (let r = 0; r < grid.length; r++) {
+    for (let c = 0; c < grid[r].length; c++) {
+      flatGrid.push(grid[r][c]);
+    }
+  }
+  if (state.selectedIdx < 0 || state.selectedIdx >= flatGrid.length) {
+    state.selectedIdx = 4; // A(0, 2) default
+  }
+  const activeCell = flatGrid[state.selectedIdx] || flatGrid[0];
+
+  const svgH = tempRam ? 344 : 284;
+  const svgParts = [];
+  svgParts.push(`<defs>
+    <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--accent)"/>
+    </marker>
+    <marker id="arr-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--warn-fg)"/>
+    </marker>
+  </defs>`);
+
+  // Top code line
+  svgParts.push(`<rect x="10" y="8" width="400" height="28" rx="6" fill="var(--code-bg)"/>`);
+  svgParts.push(`<text x="210" y="26" text-anchor="middle" fill="var(--code-text)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="600">${esc(st.codeLine)}</text>`);
+
+  // Left card: 2D Matrix A(-1:1, 1:3)
+  svgParts.push(`<rect x="10" y="44" width="182" height="130" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="18" y="60" fill="var(--muted)" font-size="10" font-weight="700">MA TRẬN LOGIC A(-1:1, 1:3)</text>`);
+
+  const colLabels = ["j=1", "j=2", "j=3"];
+  const rowLabels = ["i=-1", "i=0", "i=1"];
+  const cw = 42, ch = 24, gap = 4, gx0 = 48, gy0 = 78;
+  for (let c = 0; c < 3; c++) {
+    svgParts.push(`<text x="${gx0 + c * (cw + gap) + cw / 2}" y="73" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="9">${colLabels[c]}</text>`);
+  }
+  for (let r = 0; r < 3; r++) {
+    svgParts.push(`<text x="42" y="${gy0 + r * (ch + gap) + 15}" text-anchor="end" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="9">${rowLabels[r]}</text>`);
+    for (let c = 0; c < 3; c++) {
+      const cell = grid[r][c];
+      const flatIdx = r * 3 + c;
+      const x = gx0 + c * (cw + gap);
+      const y = gy0 + r * (ch + gap);
+      const isSel = flatIdx === state.selectedIdx;
+      let fill = "var(--surface)";
+      let stroke = "var(--border)";
+      if (cell.mutated) {
+        fill = "var(--ok-bg)";
+        stroke = "var(--ok-fg)";
+      } else if (cell.inSlice) {
+        fill = desc.isContiguous ? "var(--info-bg)" : "var(--warn-bg)";
+        stroke = desc.isContiguous ? "var(--info-fg)" : "var(--warn-fg)";
+      }
+      if (isSel) {
+        fill = "var(--accent-soft)";
+        stroke = "var(--accent)";
+      }
+      svgParts.push(`<g class="gcell" data-fidx="${flatIdx}" style="cursor:pointer">`);
+      svgParts.push(`<rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 1.8 : 1}"/>`);
+      svgParts.push(`<text x="${x + cw / 2}" y="${y + 15}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10.5" font-weight="${isSel ? 700 : 600}">${esc(cell.value)}</text>`);
+      svgParts.push(`</g>`);
+    }
+  }
+  svgParts.push(`<text x="101" y="168" text-anchor="middle" fill="var(--muted)" font-size="8.5">↓ Column-Major: duyệt theo cột j trước</text>`);
+
+  // Right card: CFI_cdesc_t Dope Vector
+  svgParts.push(`<rect x="198" y="44" width="212" height="130" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="206" y="60" fill="var(--muted)" font-size="10" font-weight="700">CFI_cdesc_t (${desc.structSize} B, rank=${desc.rank})</text>`);
+  svgParts.push(`<text x="206" y="75" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5">+0x00 base: ${esc(desc.baseAddr)}</text>`);
+  svgParts.push(`<text x="206" y="89" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5">+0x08 elem: ${desc.elemLen} B | rank: ${desc.rank}</text>`);
+  svgParts.push(`<text x="206" y="105" fill="var(--accent)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">+0x18 dim[0]: lb=${desc.dim0.lb}, ext=${desc.dim0.ext}, sm=${desc.dim0.sm}B</text>`);
+  if (desc.dim1) {
+    svgParts.push(`<text x="206" y="120" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5">+0x30 dim[1]: lb=${desc.dim1.lb}, ext=${desc.dim1.ext}, sm=${desc.dim1.sm}B</text>`);
+  } else {
+    svgParts.push(`<text x="206" y="120" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="9.5">(Lát cắt 1D — không có dim[1])</text>`);
+  }
+  const badgeBg = desc.isContiguous ? "var(--ok-bg)" : "var(--warn-bg)";
+  const badgeFg = desc.isContiguous ? "var(--ok-fg)" : "var(--warn-fg)";
+  const badgeTxt = desc.isContiguous ? "CONTIGUOUS (sm0 = 8B)" : "STRIDE GAP (sm0 = 24B != 8B)";
+  svgParts.push(`<rect x="206" y="136" width="196" height="24" rx="5" fill="${badgeBg}" stroke="${badgeFg}"/>`);
+  svgParts.push(`<text x="304" y="152" text-anchor="middle" fill="${badgeFg}" font-size="9.5" font-weight="700">${badgeTxt}</text>`);
+
+  // Formula strip
+  svgParts.push(`<rect x="10" y="182" width="400" height="26" rx="6" fill="var(--surface)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="210" y="199" text-anchor="middle" fill="var(--accent)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">${esc(activeCell.coord)} → ${esc(activeCell.formula)}</text>`);
+
+  // Physical RAM strip (9 slots)
+  svgParts.push(`<rect x="10" y="216" width="400" height="60" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="18" y="230" fill="var(--muted)" font-size="9.5" font-weight="700">BỘ NHỚ VẬT LÝ COLUMN-MAJOR (0x7F201000..+0x40, 72 B)</text>`);
+  const slotW = 40, slotG = 3, rx0 = 18, ry0 = 236;
+  const ramCenters = [];
+  for (let i = 0; i < ram.length; i++) {
+    const c = ram[i];
+    const sx = rx0 + i * (slotW + slotG);
+    const isHit = i === activeCell.storageIdx;
+    let rFill = "var(--surface)";
+    let rStroke = "var(--border)";
+    if (c.mutated) { rFill = "var(--ok-bg)"; rStroke = "var(--ok-fg)"; }
+    else if (c.selected) { rFill = desc.isContiguous ? "var(--info-bg)" : "var(--warn-bg)"; rStroke = desc.isContiguous ? "var(--info-fg)" : "var(--warn-fg)"; }
+    if (isHit) { rFill = "var(--accent-soft)"; rStroke = "var(--accent)"; }
+    svgParts.push(`<g class="rcell" data-coord="${esc(c.coord)}" data-idx="${i}" style="cursor:pointer">`);
+    svgParts.push(`<rect x="${sx}" y="${ry0}" width="${slotW}" height="32" rx="4" fill="${rFill}" stroke="${rStroke}" stroke-width="${isHit ? 1.8 : 1}"/>`);
+    svgParts.push(`<text x="${sx + slotW / 2}" y="${ry0 + 11}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="7.5">${esc(c.offsetHex)}</text>`);
+    svgParts.push(`<text x="${sx + slotW / 2}" y="${ry0 + 25}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="700">${esc(c.value)}</text>`);
+    svgParts.push(`</g>`);
+    ramCenters.push({ x: sx + slotW / 2, y: ry0 + 32 });
+  }
+
+  // Optional Temp Copy-In/Out Buffer
+  if (tempRam) {
+    svgParts.push(`<rect x="10" y="284" width="400" height="52" rx="8" fill="var(--warn-bg)" stroke="var(--warn-fg)"/>`);
+    svgParts.push(`<text x="18" y="298" fill="var(--warn-fg)" font-size="9.5" font-weight="700">${esc(tempRam.label)} (${esc(tempRam.baseAddr)}, +${tempRam.totalBytes} B)</text>`);
+    const tW = 112, tG = 12, tx0 = 32, ty0 = 303;
+    const scatteredIdx = [1, 4, 7]; // A(0,1), A(0,2), A(0,3)
+    for (let k = 0; k < tempRam.cells.length; k++) {
+      const tc = tempRam.cells[k];
+      const tx = tx0 + k * (tW + tG);
+      svgParts.push(`<rect x="${tx}" y="${ty0}" width="${tW}" height="26" rx="4" fill="var(--card)" stroke="${tc.mutated ? "var(--accent)" : "var(--warn-fg)"}"/>`);
+      svgParts.push(`<text x="${tx + tW / 2}" y="${ty0 + 11}" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8">${esc(tc.addr)} (${esc(tc.offsetHex)})</text>`);
+      svgParts.push(`<text x="${tx + tW / 2}" y="${ty0 + 22}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="10" font-weight="700">${esc(tc.value)}</text>`);
+      const src = ramCenters[scatteredIdx[k]];
+      if (src) {
+        svgParts.push(`<path d="M ${src.x} ${src.y} L ${tx + tW / 2} ${ty0 - 2}" fill="none" stroke="var(--warn-fg)" stroke-width="1.3" stroke-dasharray="3 2" marker-end="url(#arr-warn)"/>`);
+      }
+    }
+  }
+
+  const svgEl = document.getElementById("lab-svg");
+  svgEl.setAttribute("viewBox", `0 0 420 ${svgH}`);
+  svgEl.innerHTML = svgParts.join("");
+
+  svgEl.querySelectorAll(".gcell").forEach((g) => {
+    g.addEventListener("click", () => {
+      state.selectedIdx = Number(g.dataset.fidx);
+      renderAll();
+    });
+  });
+  svgEl.querySelectorAll(".rcell").forEach((g) => {
+    g.addEventListener("click", () => {
+      const rIdx = Number(g.dataset.idx);
+      const found = flatGrid.findIndex((cell) => cell.storageIdx === rIdx);
+      if (found >= 0) {
+        state.selectedIdx = found;
+        renderAll();
+      }
+    });
+  });
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+  const errEl = document.getElementById("alert-banner");
+  if (st.alert) {
+    errEl.hidden = false;
+    errEl.textContent = st.alert;
+  } else {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
+
+  const dim1Str = desc.dim1 ? `lb=${desc.dim1.lb}, ext=${desc.dim1.ext}, sm=${desc.dim1.sm}B` : "N/A (Rank 1)";
+  const rows = [
+    ["Đối tượng & Struct", `${desc.name} (${desc.structSize} B CFI_cdesc_t)`],
+    ["Con trỏ base_addr", `${desc.baseAddr} | Thuộc tính: ${desc.attribute}`],
+    ["dim[0] / dim[1]", `dim[0]: lb=${desc.dim0.lb}, ext=${desc.dim0.ext}, sm=${desc.dim0.sm}B | dim[1]: ${dim1Str}`],
+    ["Cấp phát Heap tạm", `${desc.tempAllocBytes} Bytes | ${desc.simdMode}`],
+    ["LLVM IR phát sinh", desc.llvmIr],
+  ];
+  document.getElementById("state-tbody").innerHTML = rows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ada Ravenscar & Giao thức Trần Ưu tiên (ICPP) Chống Đảo ngược Ưu tiên</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+  --info-fg: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.12);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 322" role="img" aria-label="Ada Ravenscar & Giao thức Trần Ưu tiên (ICPP) Chống Đảo ngược Ưu tiên"></svg>
+      </div>
+      <p class="hint-note">Mẹo: Nhấn vào từng khối thực thi trên biểu đồ Gantt để soi mức ưu tiên và khoảng chặn cụ thể.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Ada Ravenscar & Giao thức Trần Ưu tiên (ICPP) Chống Đảo ngược Ưu tiên",
+  "subtitle": "So sánh Mutex thường (sự cố Mars Pathfinder) vs Protected Object nâng trần ưu tiên +20 không khóa",
+  "modes": [
+    {
+      "id": "icpp-ravenscar",
+      "label": "Ravenscar ICPP (Trần 20, Zero Mutex)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "t = 0 ms: T_Low vào Protected Object -> Nâng trần ICPP = 20",
+          "explanation": "T_Low (ưu tiên gốc 5) gọi Telemetry_Mailbox.Write ở t = 0 ms. Theo giao thức ICPP của Ravenscar, mức ưu tiên thực thi của T_Low nhảy vọt ngay lên Ceiling = 20 mà không cần bất kỳ lệnh khóa mutex hệ điều hành nào trên đơn lõi.",
+          "timeMs": 0,
+          "timeRange": "0 → 1 ms",
+          "runningTask": "T_Low",
+          "activePrio": 20,
+          "ceilingActive": true,
+          "mutexHolder": "T_Low (ICPP Trần 20)",
+          "tHighState": "Ngủ (chờ chu kỳ t=1ms)",
+          "tMedState": "Ngủ (chờ t=2ms)",
+          "tLowState": "RUNNING (Trong CS, Prio 5→20)",
+          "blockingHighMs": 0,
+          "rtaFormula": "B_max(High) = C_cs(Low) = 3 ms",
+          "timeline": [
+            {
+              "t0": 0,
+              "t1": 1,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 2,
+          "title": "t = 1 ms: T_High (Prio 15) thức dậy nhưng chưa cướp quyền",
+          "explanation": "Đúng t = 1 ms, Control_Loop_Task (T_High, ưu tiên 15, hạn chót t = 11 ms) sẵn sàng chạy. Vì T_Low đang giữ trần ưu tiên 20 > 15, T_High đợi trong hàng đợi Ready chỉ nốt phần còn lại của đoạn găng ngắn.",
+          "timeMs": 1,
+          "timeRange": "1 → 2 ms",
+          "runningTask": "T_Low",
+          "activePrio": 20,
+          "ceilingActive": true,
+          "mutexHolder": "T_Low (ICPP Trần 20)",
+          "tHighState": "READY/CHỜ (Prio 15 < 20)",
+          "tMedState": "Ngủ (chờ t=2ms)",
+          "tLowState": "RUNNING (Còn 2 ms CS)",
+          "blockingHighMs": 1,
+          "rtaFormula": "B_High hiện tại = 1 ms (trần 20 chặn 15)",
+          "timeline": [
+            {
+              "t0": 0,
+              "t1": 1,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            },
+            {
+              "t0": 1,
+              "t1": 2,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 3,
+          "title": "t = 2 ms: T_Med (Prio 12) tới — BỊ CHẶN hoàn toàn bởi trần 20",
+          "explanation": "Tại t = 2 ms, T_Med (ưu tiên 12) cố giành CPU dù không đụng tới Mailbox. Nhờ mức trần ICPP 20 > 12, T_Med bị chặn đứng hoàn toàn và không thể chen ngang vào giữa T_Low và T_High.",
+          "timeMs": 2,
+          "timeRange": "2 → 3 ms",
+          "runningTask": "T_Low",
+          "activePrio": 20,
+          "ceilingActive": true,
+          "mutexHolder": "T_Low (ICPP Trần 20)",
+          "tHighState": "READY/CHỜ (Prio 15 < 20)",
+          "tMedState": "READY/BỊ CHẶN (Prio 12 < 20)",
+          "tLowState": "RUNNING (Hoàn tất CS lúc t=3)",
+          "blockingHighMs": 2,
+          "rtaFormula": "T_Med (12) bị khóa bởi Ceiling=20 -> B_High chốt 2 ms!",
+          "timeline": [
+            {
+              "t0": 0,
+              "t1": 1,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            },
+            {
+              "t0": 1,
+              "t1": 2,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            },
+            {
+              "t0": 2,
+              "t1": 3,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 4,
+          "title": "t = 3 → 6 ms: T_Low hạ về 5, T_High chạy ngay & đạt Deadline!",
+          "explanation": "T_Low thoát Write ở t = 3 ms và lập tức hạ ưu tiên từ 20 xuống 5. Bộ lập lịch lập tức trao CPU cho T_High (Prio 15 > 12) để đọc Telemetry_Mailbox và hoàn tất luật điều khiển lúc t = 6 ms (sớm hơn hạn chót 5 ms).",
+          "timeMs": 6,
+          "timeRange": "3 → 6 ms",
+          "runningTask": "T_High",
+          "activePrio": 15,
+          "ceilingActive": false,
+          "mutexHolder": "Trống (đã giải phóng t=3ms)",
+          "tHighState": "HOÀN TẤT t=6ms (R=5ms <= 10ms)",
+          "tMedState": "READY (Chờ T_High xong)",
+          "tLowState": "READY (Prio về gốc 5)",
+          "blockingHighMs": 2,
+          "rtaFormula": "R_High = 6 - 1 = 5 ms <= Deadline 10 ms (PASS)",
+          "timeline": [
+            {
+              "t0": 0,
+              "t1": 1,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            },
+            {
+              "t0": 1,
+              "t1": 2,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            },
+            {
+              "t0": 2,
+              "t1": 3,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            },
+            {
+              "t0": 3,
+              "t1": 6,
+              "task": "T_High",
+              "prio": 15,
+              "kind": "high"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 5,
+          "title": "t = 6 → 13 ms: T_Med chạy kế tiếp — Chứng minh RTA 100%",
+          "explanation": "Sau khi T_High hoàn thành đúng hạn, T_Med (Prio 12) mới chạy đoạn t = 6..13 ms rồi tới phần nền của T_Low. Thời gian đáp ứng tệ nhất R_High = C_High + B_max = 3 + 3 = 6 ms <= 10 ms được chứng minh tất định và không bao giờ deadlock.",
+          "timeMs": 13,
+          "timeRange": "6 → 13 ms",
+          "runningTask": "T_Med",
+          "activePrio": 12,
+          "ceilingActive": false,
+          "mutexHolder": "Trống (Zero Deadlock)",
+          "tHighState": "HOÀN TẤT (R = 5 ms <= 10 ms)",
+          "tMedState": "HOÀN TẤT t=13ms (7 ms)",
+          "tLowState": "READY (chạy sau t=13ms)",
+          "blockingHighMs": 2,
+          "rtaFormula": "RTA Worst-Case: 3 + 3 = 6 ms <= D (10 ms) — Chứng minh cứng!",
+          "timeline": [
+            {
+              "t0": 0,
+              "t1": 1,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            },
+            {
+              "t0": 1,
+              "t1": 2,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            },
+            {
+              "t0": 2,
+              "t1": 3,
+              "task": "T_Low",
+              "prio": 20,
+              "kind": "icpp"
+            },
+            {
+              "t0": 3,
+              "t1": 6,
+              "task": "T_High",
+              "prio": 15,
+              "kind": "high"
+            },
+            {
+              "t0": 6,
+              "t1": 13,
+              "task": "T_Med",
+              "prio": 12,
+              "kind": "med"
+            }
+          ],
+          "alert": null
+        }
+      ]
+    },
+    {
+      "id": "mutex-inversion",
+      "label": "Mutex Thường (Đảo ngược Ưu tiên)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "t = 0 ms: T_Low khóa Mutex thường — Giữ nguyên Prio = 5",
+          "explanation": "Với mutex truyền thống không có trần ưu tiên, T_Low (ưu tiên 5) chiếm khóa tài nguyên ở t = 0 ms nhưng mức ưu tiên CPU vẫn nằm nguyên ở mức 5. Đây là mầm mống gây ra lỗi đảo ngược ưu tiên.",
+          "timeMs": 0,
+          "timeRange": "0 → 1 ms",
+          "runningTask": "T_Low",
+          "activePrio": 5,
+          "ceilingActive": false,
+          "mutexHolder": "T_Low (Mutex thường, Prio 5!)",
+          "tHighState": "Ngủ (chờ t=1ms)",
+          "tMedState": "Ngủ (chờ t=2ms)",
+          "tLowState": "RUNNING (Trong CS, Prio=5)",
+          "blockingHighMs": 0,
+          "rtaFormula": "Chưa có chèn ngang",
+          "timeline": [
+            {
+              "t0": 0,
+              "t1": 1,
+              "task": "T_Low",
+              "prio": 5,
+              "kind": "low"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 2,
+          "title": "t = 1 ms: T_High cướp quyền, đụng Mutex & bị BLOCKED",
+          "explanation": "T_High (Prio 15 > 5) thức dậy ở t = 1 ms, cướp CPU ngay lập tức rồi gọi lock(Mutex) và bị chặn ngủ vì T_Low đang giữ khóa. Hệ điều hành đành trả CPU lại cho T_Low (vẫn ở mức Prio 5) chạy nốt 2 ms đoạn găng.",
+          "timeMs": 2,
+          "timeRange": "1 → 2 ms",
+          "runningTask": "T_Low",
+          "activePrio": 5,
+          "ceilingActive": false,
+          "mutexHolder": "T_Low (Prio 5, còn 2 ms CS)",
+          "tHighState": "BLOCKED trên Mutex (Prio 15)",
+          "tMedState": "Ngủ (chờ t=2ms)",
+          "tLowState": "RUNNING (Prio=5, bị T_Med rình)",
+          "blockingHighMs": 1,
+          "rtaFormula": "T_High đang ngủ chờ T_Low nhả Mutex",
+          "timeline": [
+            {
+              "t0": 0,
+              "t1": 1,
+              "task": "T_Low",
+              "prio": 5,
+              "kind": "low"
+            },
+            {
+              "t0": 1,
+              "t1": 2,
+              "task": "T_Low",
+              "prio": 5,
+              "kind": "low"
+            }
+          ],
+          "alert": null
+        },
+        {
+          "step": 3,
+          "title": "t = 2 → 9 ms: T_Med (Prio 12) cướp quyền T_Low -> ĐẢO NGƯỢC ƯU TIÊN!",
+          "explanation": "Đúng t = 2 ms, T_Med (ưu tiên 12 > 5) xuất hiện và cướp CPU ngay khỏi tay T_Low suốt 7 ms! Dù có mức ưu tiên cao nhất (15), T_High bị đóng băng gián tiếp bởi tác vụ trung gian T_Med không hề dùng Mutex.",
+          "timeMs": 9,
+          "timeRange": "2 → 9 ms",
+          "runningTask": "T_Med",
+          "activePrio": 12,
+          "ceilingActive": false,
+          "mutexHolder": "T_Low (bị cướp quyền ở Prio 5!)",
+          "tHighState": "ĐÓNG BĂNG (Chờ gián tiếp 7ms!)",
+          "tMedState": "RUNNING (Đảo ngược ưu tiên!)",
+          "tLowState": "PREEMPTED (Không thể nhả Mutex)",
+          "blockingHighMs": 8,
+          "rtaFormula": "B_High tăng vọt lên 8 ms (không chặn trên!)",
+          "timeline": [
+            {
+              "t0": 0,
+              "t1": 1,
+              "task": "T_Low",
+              "prio": 5,
+              "kind": "low"
+            },
+            {
+              "t0": 1,
+              "t1": 2,
+              "task": "T_Low",
+              "prio": 5,
+              "kind": "low"
+            },
+            {
+              "t0": 2,
+              "t1": 9,
+              "task": "T_Med",
+              "prio": 12,
+              "kind": "inversion"
+            }
+          ],
+          "alert": "ĐẢO NGƯỢC ƯU TIÊN (MARS PATHFINDER): T_Med (Prio 12) đang chặn T_High (Prio 15) thông qua T_Low (Prio 5)!"
+        },
+        {
+          "step": 4,
+          "title": "t = 9 → 11 ms: T_Low mới nhả Mutex — Đúng lúc HẠN CHÓT (t=11ms)!",
+          "explanation": "Tới t = 9 ms khi T_Med chạy xong, T_Low mới được thực thi tiếp 2 ms cuối cùng của đoạn găng để mở khóa ở t = 11 ms. Tổng thời gian T_High bị chặn đạt 10 ms, làm trễ hạn chót đúng tại giây phút mở khóa.",
+          "timeMs": 11,
+          "timeRange": "9 → 11 ms",
+          "runningTask": "T_Low",
+          "activePrio": 5,
+          "ceilingActive": false,
+          "mutexHolder": "Mở khóa tại t=11ms (Quá muộn!)",
+          "tHighState": "Mở khóa lúc t=11ms (B = 10 ms)",
+          "tMedState": "Đã chạy xong ở t=9ms",
+          "tLowState": "Nhả Mutex ở t=11ms",
+          "blockingHighMs": 10,
+          "rtaFormula": "B_High = 10 ms == Toàn bộ Deadline!",
+          "timeline": [
+            {
+              "t0": 0,
+              "t1": 1,
+              "task": "T_Low",
+              "prio": 5,
+              "kind": "low"
+            },
+            {
+              "t0": 1,
+              "t1": 2,
+              "task": "T_Low",
+              "prio": 5,
+              "kind": "low"
+            },
+            {
+              "t0": 2,
+              "t1": 9,
+              "task": "T_Med",
+              "prio": 12,
+              "kind": "inversion"
+            },
+            {
+              "t0": 9,
+              "t1": 11,
+              "task": "T_Low",
+              "prio": 5,
+              "kind": "low"
+            }
+          ],
+          "alert": "TRỄ HẠN CHÓT: T_High mới được đánh thức ở t = 11 ms — đã chạm mốc Deadline 10 ms trước khi kịp chạy!"
+        },
+        {
+          "step": 5,
+          "title": "t = 11 → 14 ms: T_High quá hạn (13 ms > 10 ms) -> Watchdog Reset!",
+          "explanation": "T_High hoàn thành xử lý ở t = 14 ms với thời gian đáp ứng thực tế 13 ms, vượt hạn chót cứng 10 ms thêm 3 ms. Trên tàu Mars Pathfinder 1997, lỗi này làm Watchdog Timer kích hoạt reset toàn bộ máy tính bay.",
+          "timeMs": 14,
+          "timeRange": "11 → 14 ms",
+          "runningTask": "T_High",
+          "activePrio": 15,
+          "ceilingActive": false,
+          "mutexHolder": "Trống",
+          "tHighState": "VI PHẠM DEADLINE (R = 13 ms > 10 ms)",
+          "tMedState": "Hoàn tất",
+          "tLowState": "Hoàn tất CS",
+          "blockingHighMs": 10,
+          "rtaFormula": "R_High = 14 - 1 = 13 ms > D (10 ms) — SYSTEM RESET!",
+          "timeline": [
+            {
+              "t0": 0,
+              "t1": 1,
+              "task": "T_Low",
+              "prio": 5,
+              "kind": "low"
+            },
+            {
+              "t0": 1,
+              "t1": 2,
+              "task": "T_Low",
+              "prio": 5,
+              "kind": "low"
+            },
+            {
+              "t0": 2,
+              "t1": 9,
+              "task": "T_Med",
+              "prio": 12,
+              "kind": "inversion"
+            },
+            {
+              "t0": 9,
+              "t1": 11,
+              "task": "T_Low",
+              "prio": 5,
+              "kind": "low"
+            },
+            {
+              "t0": 11,
+              "t1": 14,
+              "task": "T_High",
+              "prio": 15,
+              "kind": "miss"
+            }
+          ],
+          "alert": "DEADLINE MISSED (13 ms > 10 ms): Lỗi đảo ngược ưu tiên không giới hạn làm Watchdog Timer reset hệ thống!"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "t = 0 ms: T_Low vào Protected Object -> Nâng trần ICPP = 20",
+      "explanation": "T_Low (ưu tiên gốc 5) gọi Telemetry_Mailbox.Write ở t = 0 ms. Theo giao thức ICPP của Ravenscar, mức ưu tiên thực thi của T_Low nhảy vọt ngay lên Ceiling = 20 mà không cần bất kỳ lệnh khóa mutex hệ điều hành nào trên đơn lõi.",
+      "timeMs": 0,
+      "timeRange": "0 → 1 ms",
+      "runningTask": "T_Low",
+      "activePrio": 20,
+      "ceilingActive": true,
+      "mutexHolder": "T_Low (ICPP Trần 20)",
+      "tHighState": "Ngủ (chờ chu kỳ t=1ms)",
+      "tMedState": "Ngủ (chờ t=2ms)",
+      "tLowState": "RUNNING (Trong CS, Prio 5→20)",
+      "blockingHighMs": 0,
+      "rtaFormula": "B_max(High) = C_cs(Low) = 3 ms",
+      "timeline": [
+        {
+          "t0": 0,
+          "t1": 1,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        }
+      ],
+      "alert": null
+    },
+    {
+      "step": 2,
+      "title": "t = 1 ms: T_High (Prio 15) thức dậy nhưng chưa cướp quyền",
+      "explanation": "Đúng t = 1 ms, Control_Loop_Task (T_High, ưu tiên 15, hạn chót t = 11 ms) sẵn sàng chạy. Vì T_Low đang giữ trần ưu tiên 20 > 15, T_High đợi trong hàng đợi Ready chỉ nốt phần còn lại của đoạn găng ngắn.",
+      "timeMs": 1,
+      "timeRange": "1 → 2 ms",
+      "runningTask": "T_Low",
+      "activePrio": 20,
+      "ceilingActive": true,
+      "mutexHolder": "T_Low (ICPP Trần 20)",
+      "tHighState": "READY/CHỜ (Prio 15 < 20)",
+      "tMedState": "Ngủ (chờ t=2ms)",
+      "tLowState": "RUNNING (Còn 2 ms CS)",
+      "blockingHighMs": 1,
+      "rtaFormula": "B_High hiện tại = 1 ms (trần 20 chặn 15)",
+      "timeline": [
+        {
+          "t0": 0,
+          "t1": 1,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        },
+        {
+          "t0": 1,
+          "t1": 2,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        }
+      ],
+      "alert": null
+    },
+    {
+      "step": 3,
+      "title": "t = 2 ms: T_Med (Prio 12) tới — BỊ CHẶN hoàn toàn bởi trần 20",
+      "explanation": "Tại t = 2 ms, T_Med (ưu tiên 12) cố giành CPU dù không đụng tới Mailbox. Nhờ mức trần ICPP 20 > 12, T_Med bị chặn đứng hoàn toàn và không thể chen ngang vào giữa T_Low và T_High.",
+      "timeMs": 2,
+      "timeRange": "2 → 3 ms",
+      "runningTask": "T_Low",
+      "activePrio": 20,
+      "ceilingActive": true,
+      "mutexHolder": "T_Low (ICPP Trần 20)",
+      "tHighState": "READY/CHỜ (Prio 15 < 20)",
+      "tMedState": "READY/BỊ CHẶN (Prio 12 < 20)",
+      "tLowState": "RUNNING (Hoàn tất CS lúc t=3)",
+      "blockingHighMs": 2,
+      "rtaFormula": "T_Med (12) bị khóa bởi Ceiling=20 -> B_High chốt 2 ms!",
+      "timeline": [
+        {
+          "t0": 0,
+          "t1": 1,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        },
+        {
+          "t0": 1,
+          "t1": 2,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        },
+        {
+          "t0": 2,
+          "t1": 3,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        }
+      ],
+      "alert": null
+    },
+    {
+      "step": 4,
+      "title": "t = 3 → 6 ms: T_Low hạ về 5, T_High chạy ngay & đạt Deadline!",
+      "explanation": "T_Low thoát Write ở t = 3 ms và lập tức hạ ưu tiên từ 20 xuống 5. Bộ lập lịch lập tức trao CPU cho T_High (Prio 15 > 12) để đọc Telemetry_Mailbox và hoàn tất luật điều khiển lúc t = 6 ms (sớm hơn hạn chót 5 ms).",
+      "timeMs": 6,
+      "timeRange": "3 → 6 ms",
+      "runningTask": "T_High",
+      "activePrio": 15,
+      "ceilingActive": false,
+      "mutexHolder": "Trống (đã giải phóng t=3ms)",
+      "tHighState": "HOÀN TẤT t=6ms (R=5ms <= 10ms)",
+      "tMedState": "READY (Chờ T_High xong)",
+      "tLowState": "READY (Prio về gốc 5)",
+      "blockingHighMs": 2,
+      "rtaFormula": "R_High = 6 - 1 = 5 ms <= Deadline 10 ms (PASS)",
+      "timeline": [
+        {
+          "t0": 0,
+          "t1": 1,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        },
+        {
+          "t0": 1,
+          "t1": 2,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        },
+        {
+          "t0": 2,
+          "t1": 3,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        },
+        {
+          "t0": 3,
+          "t1": 6,
+          "task": "T_High",
+          "prio": 15,
+          "kind": "high"
+        }
+      ],
+      "alert": null
+    },
+    {
+      "step": 5,
+      "title": "t = 6 → 13 ms: T_Med chạy kế tiếp — Chứng minh RTA 100%",
+      "explanation": "Sau khi T_High hoàn thành đúng hạn, T_Med (Prio 12) mới chạy đoạn t = 6..13 ms rồi tới phần nền của T_Low. Thời gian đáp ứng tệ nhất R_High = C_High + B_max = 3 + 3 = 6 ms <= 10 ms được chứng minh tất định và không bao giờ deadlock.",
+      "timeMs": 13,
+      "timeRange": "6 → 13 ms",
+      "runningTask": "T_Med",
+      "activePrio": 12,
+      "ceilingActive": false,
+      "mutexHolder": "Trống (Zero Deadlock)",
+      "tHighState": "HOÀN TẤT (R = 5 ms <= 10 ms)",
+      "tMedState": "HOÀN TẤT t=13ms (7 ms)",
+      "tLowState": "READY (chạy sau t=13ms)",
+      "blockingHighMs": 2,
+      "rtaFormula": "RTA Worst-Case: 3 + 3 = 6 ms <= D (10 ms) — Chứng minh cứng!",
+      "timeline": [
+        {
+          "t0": 0,
+          "t1": 1,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        },
+        {
+          "t0": 1,
+          "t1": 2,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        },
+        {
+          "t0": 2,
+          "t1": 3,
+          "task": "T_Low",
+          "prio": 20,
+          "kind": "icpp"
+        },
+        {
+          "t0": 3,
+          "t1": 6,
+          "task": "T_High",
+          "prio": 15,
+          "kind": "high"
+        },
+        {
+          "t0": 6,
+          "t1": 13,
+          "task": "T_Med",
+          "prio": 12,
+          "kind": "med"
+        }
+      ],
+      "alert": null
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+  selectedIdx: 0,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-mode-idx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      state.selectedIdx = 0;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    state.selectedIdx = 0;
+    renderAll();
+  });
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+  renderStep(st);
+}
+
+function renderStep(st) {
+  const tl = st.timeline || [];
+  if (state.selectedIdx < 0 || state.selectedIdx >= tl.length) {
+    state.selectedIdx = Math.max(0, tl.length - 1);
+  }
+  const activeSeg = tl[state.selectedIdx] || tl[tl.length - 1];
+
+  const svgParts = [];
+
+  // Top status pill
+  svgParts.push(`<rect x="10" y="8" width="400" height="28" rx="6" fill="var(--code-bg)"/>`);
+  const topLabel = `${st.timeRange} | Run: ${st.runningTask} (Prio ${st.activePrio}) | ${st.ceilingActive ? "ICPP Trần 20" : "Không Trần"}`;
+  svgParts.push(`<text x="210" y="26" text-anchor="middle" fill="var(--code-text)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="600">${esc(topLabel)}</text>`);
+
+  // Top Card: Priority Meter & Task State
+  svgParts.push(`<rect x="10" y="44" width="400" height="96" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="18" y="60" fill="var(--muted)" font-size="9.5" font-weight="700">TRẠNG THÁI TASK &amp; MỨC ƯU TIÊN CPU (0..22)</text>`);
+
+  const prios = [
+    { name: "Ceiling (Mailbox)", val: 20, col: st.ceilingActive ? "var(--ok-fg)" : "var(--muted)", active: st.ceilingActive },
+    { name: "T_High (Control)", val: 15, col: st.runningTask === "T_High" ? "var(--info-fg)" : "var(--muted)", active: st.runningTask === "T_High" },
+    { name: "T_Med (Compute)", val: 12, col: st.runningTask === "T_Med" ? "var(--warn-fg)" : "var(--muted)", active: st.runningTask === "T_Med" },
+    { name: "T_Low (Active)", val: st.activePrio, col: st.ceilingActive ? "var(--ok-fg)" : (st.runningTask === "T_Low" ? "var(--accent)" : "var(--muted)"), active: st.runningTask === "T_Low" },
+  ];
+  for (let i = 0; i < prios.length; i++) {
+    const p = prios[i];
+    const py = 68 + i * 17;
+    svgParts.push(`<text x="18" y="${py + 10}" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9" font-weight="${p.active ? 700 : 500}">${esc(p.name)}</text>`);
+    const barX = 132, maxW = 230;
+    svgParts.push(`<rect x="${barX}" y="${py}" width="${maxW}" height="12" rx="3" fill="var(--surface)" stroke="var(--border)"/>`);
+    const w = Math.round((p.val / 22) * maxW);
+    svgParts.push(`<rect x="${barX}" y="${py}" width="${w}" height="12" rx="3" fill="${p.col}" opacity="${p.active ? 0.85 : 0.35}"/>`);
+    svgParts.push(`<text x="${barX + maxW + 8}" y="${py + 10}" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">P${p.val}</text>`);
+  }
+
+  // Bottom Card: Gantt Timeline 0..14 ms
+  svgParts.push(`<rect x="10" y="148" width="400" height="170" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svgParts.push(`<text x="18" y="164" fill="var(--muted)" font-size="9.5" font-weight="700">BIỂU ĐỒ LẬP LỊCH CPU (t = 0 .. 14 ms) — DEADLINE T_High = 11 ms</text>`);
+
+  const gx = 74, gw = 322, maxT = 14;
+  const tx = (t) => gx + (t / maxT) * gw;
+  const lanes = [
+    { key: "T_High", label: "T_High(15)", y: 176 },
+    { key: "T_Med",  label: "T_Med(12)",  y: 212 },
+    { key: "T_Low",  label: "T_Low(5)",   y: 248 },
+  ];
+
+  // Grid lines & labels
+  for (let t = 0; t <= 14; t += 2) {
+    const lx = tx(t);
+    svgParts.push(`<line x1="${lx}" y1="172" x2="${lx}" y2="286" stroke="var(--border)" stroke-dasharray="2 2"/>`);
+    svgParts.push(`<text x="${lx}" y="298" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8.5">${t}</text>`);
+  }
+  svgParts.push(`<text x="40" y="298" text-anchor="middle" fill="var(--muted)" font-size="8.5">ms</text>`);
+
+  for (const ln of lanes) {
+    svgParts.push(`<text x="16" y="${ln.y + 17}" fill="var(--text)" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">${ln.label}</text>`);
+    svgParts.push(`<rect x="${gx}" y="${ln.y}" width="${gw}" height="26" rx="4" fill="var(--surface)" stroke="var(--border)"/>`);
+  }
+
+  // Deadline vertical marker at t = 11 ms (D=10ms from release t=1ms)
+  const dlX = tx(11);
+  svgParts.push(`<line x1="${dlX}" y1="170" x2="${dlX}" y2="286" stroke="var(--warn-fg)" stroke-width="1.6" stroke-dasharray="4 2"/>`);
+  svgParts.push(`<text x="${dlX}" y="311" text-anchor="middle" fill="var(--warn-fg)" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">Deadline t=11ms</text>`);
+
+  // Timeline segments
+  const kindColors = {
+    icpp:      { bg: "var(--ok-bg)",   bd: "var(--ok-fg)" },
+    high:      { bg: "var(--info-bg)", bd: "var(--info-fg)" },
+    med:       { bg: "var(--accent-soft)", bd: "var(--accent)" },
+    low:       { bg: "var(--accent-soft)", bd: "var(--accent)" },
+    inversion: { bg: "var(--warn-bg)", bd: "var(--warn-fg)" },
+    miss:      { bg: "var(--warn-bg)", bd: "var(--warn-fg)" },
+  };
+  for (let i = 0; i < tl.length; i++) {
+    const seg = tl[i];
+    const lane = lanes.find((l) => l.key === seg.task) || lanes[2];
+    const sx = tx(seg.t0);
+    const sw = Math.max(8, tx(seg.t1) - sx);
+    const col = kindColors[seg.kind] || kindColors.low;
+    const isSel = i === state.selectedIdx;
+    svgParts.push(`<g class="tseg" data-sidx="${i}" style="cursor:pointer">`);
+    svgParts.push(`<rect x="${sx}" y="${lane.y + 2}" width="${sw}" height="22" rx="3" fill="${col.bg}" stroke="${isSel ? "var(--text)" : col.bd}" stroke-width="${isSel ? 1.8 : 1.2}"/>`);
+    const tag = seg.kind === "icpp" ? `P20` : (seg.kind === "inversion" ? `INV` : (seg.kind === "miss" ? `MISS` : `P${seg.prio}`));
+    if (sw >= 20) {
+      svgParts.push(`<text x="${sx + sw / 2}" y="${lane.y + 16}" text-anchor="middle" fill="${col.bd}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">${tag}</text>`);
+    }
+    svgParts.push(`</g>`);
+  }
+
+  const svgEl = document.getElementById("lab-svg");
+  svgEl.setAttribute("viewBox", "0 0 420 322");
+  svgEl.innerHTML = svgParts.join("");
+
+  svgEl.querySelectorAll(".tseg").forEach((g) => {
+    g.addEventListener("click", () => {
+      state.selectedIdx = Number(g.dataset.sidx);
+      renderAll();
+    });
+  });
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+  const errEl = document.getElementById("alert-banner");
+  if (st.alert) {
+    errEl.hidden = false;
+    errEl.textContent = st.alert;
+  } else {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
+
+  const segDesc = activeSeg ? `${activeSeg.task} [${activeSeg.t0}..${activeSeg.t1} ms] @ Prio ${activeSeg.prio}` : "-";
+  const rows = [
+    ["Khoảng đang xem", `${st.timeRange} (Đoạn chọn: ${segDesc})`],
+    ["Tài nguyên Mailbox", st.mutexHolder],
+    ["T_High (Prio 15)", st.tHighState],
+    ["T_Med (Prio 12) / T_Low (5)", `${st.tMedState} | ${st.tLowState}`],
+    ["Phân tích RTA & Blocking", `${st.rtaFormula} (Chặn tích lũy: ${st.blockingHighMs} ms)`],
+  ];
+  document.getElementById("state-tbody").innerHTML = rows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

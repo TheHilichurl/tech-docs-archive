@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SBCL 64-bit Lowtag vs Clojure JVM Object Header</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 10px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">HỌ LISP INTERNALS · CHƯƠNG 04</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 320" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Địa chỉ</th><th>Phép tính / Bố cục</th><th>Giá trị / Kích thước</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "SBCL 64-bit Lowtag vs Clojure JVM Object Header",
+  "subtitle": "Giải phẫu từng bit lowtag 4-bit trong word 64-bit SBCL, phép cộng ADD không boxing, con trỏ Cons 16 B [rax-7] đối chiếu JVM Header 12 B & Cons 24 B.",
+  "modes": [
+    {
+      "id": "sbcl-lowtag",
+      "label": "SBCL x86-64 (Lowtag 4-bit, Cons 16 B)",
+      "note": "Địa chỉ heap căn chỉnh 16 byte để dành 4 bit thấp chứa tag: Fixnum bit 0 = 0 (unboxed), List = 0111 (Cons 16 B không header)."
+    },
+    {
+      "id": "jvm-clojure",
+      "label": "Clojure JVM (Header 12 B, Cons 24 B)",
+      "note": "HotSpot Compressed Oops đặt 12 B Object Header (8 B Mark + 4 B Klass*) lên mọi đối tượng heap; ^long + IFn$LL né boxing."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Kiến trúc Định danh Kiểu: 4-bit Lowtag vs 12 B Header",
+      "explanation": "Vì mọi biến Lisp mang kiểu động tại runtime, SBCL mã hóa kiểu ngay trong 4 bit thấp của word 64-bit trên thanh ghi còn JVM đặt Object Header 12 byte đầu mọi đối tượng heap. Nhờ căn chỉnh heap 16 byte trên SBCL, 4 bit địa chỉ thấp luôn bằng 0000 nên có thể gán lowtag trực tiếp không tốn bộ nhớ phụ.",
+      "byMode": {
+        "sbcl-lowtag": {
+          "title": "SBCL: Mã hóa 6 loại Lowtag ngay trong thanh ghi 64-bit",
+          "explanation": "Fixnum dùng 1 bit tag thấp bằng 0 kèm 63 bit giá trị có dấu, còn Character dùng 8 bit tag 01001001 (0x49) nên đều không chạm tới heap. Bốn loại con trỏ ghép 60 bit địa chỉ căn chỉnh 16 byte với lowtag 0111 (List), 0011 (Instance), 1011 (Function), 1111 (Other).",
+          "wordBits": "63..4 (60-bit addr / payload) | 3..0 (Lowtag)",
+          "descHex": "0x0000000000004149",
+          "tagBits": "01001001 (0x49)",
+          "tagKind": "Character 'A' immediate",
+          "heapBytes": 0,
+          "headerBytes": 0,
+          "asmOp": "MOV rax, 0x4149 ; immediate 'A'",
+          "layoutBoxes": [
+            {
+              "label": "Fixnum",
+              "bits": "[63b val | 0]",
+              "bytes": "0 B heap",
+              "kind": "ok"
+            },
+            {
+              "label": "List (Cons)",
+              "bits": "[60b addr | 0111]",
+              "bytes": "16 B (0B hdr)",
+              "kind": "accent"
+            },
+            {
+              "label": "Other (Vec/Big)",
+              "bits": "[60b addr | 1111]",
+              "bytes": "8 B hdr + data",
+              "kind": "warn"
+            }
+          ],
+          "statusBanner": "SBCL: Kiểu nằm trong thanh ghi (0 B header cho Fixnum/Cons)",
+          "statusKind": "ok",
+          "table": [
+            [
+              "Fixnum (tag 0b0)",
+              "[63-bit signed | 0]",
+              "Immediate trong thanh ghi (0 B heap)"
+            ],
+            [
+              "Char 'A' (0x49)",
+              "0x0000000000004149",
+              "56-bit Unicode | 01001001 (0 B heap)"
+            ],
+            [
+              "List Pointer (0x7)",
+              "[60-bit addr | 0111]",
+              "Trỏ Cons 16 B (0 B Object Header)"
+            ],
+            [
+              "Other / Inst / Fn",
+              "1111 / 0011 / 1011",
+              "Trỏ đối tượng có 8 B Header Word"
+            ]
+          ]
+        },
+        "jvm-clojure": {
+          "title": "Clojure JVM: Compressed Oops & 12-byte Object Header",
+          "explanation": "Với -XX:+UseCompressedOops (heap < 32 GB), mỗi tham chiếu đối tượng là oop 32-bit dịch trái 3 bit khi giải tham chiếu. Mọi đối tượng cấp phát trên TLAB đều mang 12 byte tiêu đề (8 B Mark Word + 4 B Compressed Klass*) và căn chỉnh 8 byte.",
+          "wordBits": "+00 Mark Word (8B) | +08 Klass* (4B) | +0C Fields...",
+          "descHex": "0x0000000710002400",
+          "tagBits": "Klass* (32-bit oop)",
+          "tagKind": "HotSpot Object Header 12 B",
+          "heapBytes": 12,
+          "headerBytes": 12,
+          "asmOp": "oop << 3 -> [obj + 0x08] Klass*",
+          "layoutBoxes": [
+            {
+              "label": "Mark Word",
+              "bits": "+0x00..0x07",
+              "bytes": "8 B (hash/GC)",
+              "kind": "accent"
+            },
+            {
+              "label": "Klass* Oop",
+              "bits": "+0x08..0x0B",
+              "bytes": "4 B (vtable)",
+              "kind": "warn"
+            },
+            {
+              "label": "Payload + Pad",
+              "bits": "+0x0C..",
+              "bytes": "Align 8 B",
+              "kind": "ok"
+            }
+          ],
+          "statusBanner": "JVM: Mọi đối tượng tham chiếu mang Object Header tối thiểu 12 B",
+          "statusKind": "warn",
+          "table": [
+            [
+              "Mark Word (+0x00)",
+              "8 byte (64-bit)",
+              "Lưu identity hash, lock thin/fat, tuổi GC"
+            ],
+            [
+              "Compressed Klass* (+0x08)",
+              "4 byte (32-bit)",
+              "Con trỏ nén trỏ tới Klass metadata/vtable"
+            ],
+            [
+              "Nén con trỏ (Oop)",
+              "oop << 3 (align 8B)",
+              "Địa chỉ hóa tới 32 GB heap bằng 32 bit"
+            ],
+            [
+              "Tiêu chuẩn căn chỉnh",
+              "(size + 7) & ~7",
+              "Mọi đối tượng heap là bội số của 8 byte"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Nạp Số nguyên a = 21, b = 22: Thanh ghi vs Heap Boxing",
+      "explanation": "Trong SBCL, hai số 21 và 22 được dịch trái 1 bit thành 0x2A và 0x2C ngay trong thanh ghi mà không tốn một byte heap nào. Trên JVM, kiểu Object mặc định buộc bọc thành đối tượng java.lang.Long trừ khi hàm khai báo type hint ^long để kích hoạt giao diện IFn$LL.",
+      "byMode": {
+        "sbcl-lowtag": {
+          "title": "Fixnum Unboxed: 21 → 0x2A, 22 → 0x2C (0 B heap)",
+          "explanation": "Giá trị 21 (0x15) dịch trái 1 bit thành 0x2A (bit cuối 0) nạp vào RAX, và 22 (0x16) thành 0x2C nạp vào RDX. Vì bit tag thấp bằng 0 chiếm đúng 1 bit, SBCL giữ nguyên vẹn 63 bit số nguyên có dấu trong thanh ghi CPU.",
+          "wordBits": "a = (21 << 1) = 0x2A | b = (22 << 1) = 0x2C",
+          "descHex": "0x000000000000002A",
+          "tagBits": "LSB = 0 (Fixnum)",
+          "tagKind": "RAX = 0x2A, RDX = 0x2C",
+          "heapBytes": 0,
+          "headerBytes": 0,
+          "asmOp": "MOV rax, 0x2A ; MOV rdx, 0x2C",
+          "layoutBoxes": [
+            {
+              "label": "RAX (a=21)",
+              "bits": "0x0000...002A (..0)",
+              "bytes": "0 B heap",
+              "kind": "ok"
+            },
+            {
+              "label": "RDX (b=22)",
+              "bits": "0x0000...002C (..0)",
+              "bytes": "0 B heap",
+              "kind": "ok"
+            },
+            {
+              "label": "Miền Fixnum",
+              "bits": "[-2^62 .. 2^62-1]",
+              "bytes": "63-bit signed",
+              "kind": "accent"
+            }
+          ],
+          "statusBanner": "SBCL: Nạp trực tiếp vào RAX/RDX — 0 cấp phát Heap!",
+          "statusKind": "ok",
+          "table": [
+            [
+              "a = 21 (0x15)",
+              "21 << 1 = 42",
+              "0x000000000000002A (tag=0)"
+            ],
+            [
+              "b = 22 (0x16)",
+              "22 << 1 = 44",
+              "0x000000000000002C (tag=0)"
+            ],
+            [
+              "Số lần cấp phát Heap",
+              "0 lần",
+              "0 byte (sống trên thanh ghi)"
+            ],
+            [
+              "Độ rộng Fixnum x86-64",
+              "63 bit có dấu",
+              "±4.61 × 10^18 không cần heap"
+            ]
+          ]
+        },
+        "jvm-clojure": {
+          "title": "JVM: Boxed java.lang.Long (16–24 B) vs ^long IFn$LL (0 B)",
+          "explanation": "Không có type hint, hàm nhận tham số Object buộc JVM bọc 21 và 22 thành hai thể hiện java.lang.Long (16 B trên header nén / 24 B với 12 B header + 8 B payload + 4 B đệm). Khi gắn ^long, Clojure sinh lớp kế thừa IFn$LL truyền thẳng 0x15 và 0x16 qua thanh ghi nguyên thủy.",
+          "wordBits": "Boxed: [12B hdr | 8B long | 4B pad] vs IFn$LL: RDI=21, RSI=22",
+          "descHex": "0x0000000000000015",
+          "tagBits": "IFn$LL (Primitive)",
+          "tagKind": "Boxed 24B/số vs ^long 0B",
+          "heapBytes": 48,
+          "headerBytes": 24,
+          "asmOp": "IFn$LL.invokePrim(long 21, long 22)",
+          "layoutBoxes": [
+            {
+              "label": "Long(21) Boxed",
+              "bits": "12B hdr + 8B + 4B",
+              "bytes": "24 B (16 B JEP450)",
+              "kind": "warn"
+            },
+            {
+              "label": "Long(22) Boxed",
+              "bits": "12B hdr + 8B + 4B",
+              "bytes": "24 B (16 B JEP450)",
+              "kind": "warn"
+            },
+            {
+              "label": "^long IFn$LL",
+              "bits": "RDI=0x15, RSI=0x16",
+              "bytes": "0 B heap",
+              "kind": "ok"
+            }
+          ],
+          "statusBanner": "JVM: Thiếu ^long tốn 2×(16–24 B) boxing; dùng IFn$LL đạt 0 B!",
+          "statusKind": "warn",
+          "table": [
+            [
+              "Long(21) chuẩn (12B hdr)",
+              "12B + 8B + 4B pad",
+              "24 B heap (16 B ở chế độ 8B hdr)"
+            ],
+            [
+              "Long(22) chuẩn (12B hdr)",
+              "12B + 8B + 4B pad",
+              "24 B heap (16 B ở chế độ 8B hdr)"
+            ],
+            [
+              "Hàm thường (IFn)",
+              "invoke(Object, Object)",
+              "Bắt buộc unbox qua Numbers.add"
+            ],
+            [
+              "Hàm ^long (IFn$LL)",
+              "invokePrim(long, long)",
+              "0 B heap — giữ nguyên trên CPU"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Phép cộng (+ a b): 1 Lệnh ADD rax, rdx vs Unboxing",
+      "explanation": "Vì tag fixnum là 0, tổng hai số đã dịch trái (21<<1) + (22<<1) tự động cho đúng (43<<1) = 0x56 mà không cần dịch bit trước hay gắn lại tag sau khi cộng. Trình biên dịch SBCL chỉ phát đúng một lệnh ADD rax, rdx, còn JVM cần ^long để dùng trực tiếp lệnh bytecode ladd.",
+      "byMode": {
+        "sbcl-lowtag": {
+          "title": "SBCL: ADD rax, rdx → 0x2A + 0x2C = 0x56 (Fixnum 43)",
+          "explanation": "CPU cộng thẳng 0x2A + 0x2C thành 0x56 (tức 86 = 43 × 2) với bit thấp nhất vẫn là 0 hợp lệ. Kết quả hoàn tất chỉ trong 1 chu kỳ ALU mà không hề đọc bộ nhớ hay giải nén tag.",
+          "wordBits": "0x2A + 0x2C = 0x56 -> (0x56 >> 1) = 43 | Tag = 0",
+          "descHex": "0x0000000000000056",
+          "tagBits": "LSB = 0 (Tag tự khớp!)",
+          "tagKind": "43 << 1 = 0x56",
+          "heapBytes": 0,
+          "headerBytes": 0,
+          "asmOp": "ADD rax, rdx ; 0x2A+0x2C=0x56 (43)",
+          "layoutBoxes": [
+            {
+              "label": "Đầu vào RAX",
+              "bits": "0x002A (21 << 1)",
+              "bytes": "tag = 0",
+              "kind": "accent"
+            },
+            {
+              "label": "Đầu vào RDX",
+              "bits": "0x002C (22 << 1)",
+              "bytes": "tag = 0",
+              "kind": "accent"
+            },
+            {
+              "label": "Tổng RAX",
+              "bits": "0x0056 (43 << 1)",
+              "bytes": "1 lệnh ADD!",
+              "kind": "ok"
+            }
+          ],
+          "statusBanner": "SBCL: 1 lệnh ADD rax, rdx -> 0x56 (Fixnum 43, 0 cấp phát)",
+          "statusKind": "ok",
+          "table": [
+            [
+              "Toán hạng RAX + RDX",
+              "0x2A + 0x2C",
+              "0x0000000000000056"
+            ],
+            [
+              "Giải mã kết quả",
+              "0x56 >> 1",
+              "43 (Fixnum hợp lệ, tag = 0)"
+            ],
+            [
+              "Lệnh hợp ngữ x86-64",
+              "ADD rax, rdx",
+              "1 lệnh duy nhất, không shift"
+            ],
+            [
+              "Chi phí bộ nhớ",
+              "0 B",
+              "Không sinh đối tượng tạm"
+            ]
+          ]
+        },
+        "jvm-clojure": {
+          "title": "JVM: Numbers.add(Obj, Obj) vs LADD nguyên thủy trên IFn$LL",
+          "explanation": "Đường dẫn đa hình mặc định gọi Numbers.add(Object, Object), giải bọc hai Long rồi cấp phát lại Long(43) mới trên TLAB. Khi biên dịch qua IFn$LL với ^long, HotSpot C2 JIT nội tuyến hóa lệnh ladd thành đúng một lệnh ADD thanh ghi.",
+          "wordBits": "Unhinted: unbox + ladd + box Long(43) | ^long: LADD -> 0x2B",
+          "descHex": "0x000000000000002B",
+          "tagBits": "ladd / Numbers.add",
+          "tagKind": "43 (0x2B) trên thanh ghi",
+          "heapBytes": 24,
+          "headerBytes": 12,
+          "asmOp": "ladd -> ADD rax, rdx (IFn$LL)",
+          "layoutBoxes": [
+            {
+              "label": "Numbers.add",
+              "bits": "unbox + box Long(43)",
+              "bytes": "+24 B TLAB",
+              "kind": "warn"
+            },
+            {
+              "label": "IFn$LL (^long)",
+              "bits": "bytecode ladd",
+              "bytes": "0 B heap",
+              "kind": "ok"
+            },
+            {
+              "label": "Kết quả RAX",
+              "bits": "0x2B (43)",
+              "bytes": "HotSpot C2 JIT",
+              "kind": "accent"
+            }
+          ],
+          "statusBanner": "JVM: IFn$LL chạy ladd không boxing; không hint tốn cấp phát Long(43)",
+          "statusKind": "ok",
+          "table": [
+            [
+              "Đường dẫn không hint",
+              "Numbers.add(Object, Object)",
+              "Cấp phát thêm Long(43) (16–24 B)"
+            ],
+            [
+              "Đường dẫn ^long",
+              "clojure.lang.Numbers/add(long,long)",
+              "Biên dịch thành lệnh JVM ladd"
+            ],
+            [
+              "HotSpot C2 JIT",
+              "Escape Analysis / Inlining",
+              "Tối ưu thành ADD 64-bit trực tiếp"
+            ],
+            [
+              "Độ phức tạp gọi hàm",
+              "IFn$LL.invokePrim",
+              "Tránh hoàn toàn Ephemeral GC"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Tràn số học: Lệnh JO → Heap Bignum (1111) vs BigInt",
+      "explanation": "Khi cộng vượt ngưỡng 63-bit có dấu (0x7FFFFFFFFFFFFFFE + 0x2 = 0x8000000000000000), cờ tràn CPU OF bật lên kích hoạt lệnh nhảy JO chuyển sang nhánh cấp phát Bignum. Bignum mới nằm tại địa chỉ căn chỉnh 16 byte trên heap với 8 B header và lowtag 1111 (other-pointer).",
+      "byMode": {
+        "sbcl-lowtag": {
+          "title": "JO Overflow → Bignum @ 0x7F0001001020, Descriptor 0x...102F",
+          "explanation": "Phép cộng max-fixnum (0x7FFFFFFFFFFFFFFE) với 1 (0x02) tràn bit dấu sang 0x8000000000000000 làm cờ OF = 1. Lệnh JO lập tức rẽ nhánh cấp phát 16 B trên heap (8 B header widtag + 8 B chữ số 2^62) và gắn lowtag 1111 thành 0x7F000100102F.",
+          "wordBits": "0x7F0001001020 | 0b1111 (0xF) = 0x7F000100102F",
+          "descHex": "0x00007F000100102F",
+          "tagBits": "1111 (Other Pointer)",
+          "tagKind": "Bignum 16 B trên Heap",
+          "heapBytes": 16,
+          "headerBytes": 8,
+          "asmOp": "JO alloc_bignum ; OR rax, 0xF",
+          "layoutBoxes": [
+            {
+              "label": "Header Word",
+              "bits": "+0x00 (widtag+len=1)",
+              "bytes": "8 B",
+              "kind": "warn"
+            },
+            {
+              "label": "Digit Word",
+              "bits": "+0x08 (0x4000...0000)",
+              "bytes": "8 B (2^62)",
+              "kind": "accent"
+            },
+            {
+              "label": "Descriptor",
+              "bits": "...1020 | 1111",
+              "bytes": "...102F",
+              "kind": "ok"
+            }
+          ],
+          "statusBanner": "OVERFLOW (OF=1): JO nhảy nhánh chậm -> Bignum 0x7F000100102F (1111)",
+          "statusKind": "warn",
+          "table": [
+            [
+              "Phép cộng gây tràn",
+              "0x7FFFFFFFFFFFFFFE + 0x2",
+              "0x8000000000000000 (OF = 1)"
+            ],
+            [
+              "Nhánh điều khiển",
+              "JO bignum_alloc",
+              "Tốn 0 nhánh phụ khi không tràn"
+            ],
+            [
+              "Bố cục Bignum (+00/+08)",
+              "8B Header + 8B Digit",
+              "16 B tại 0x7F0001001020"
+            ],
+            [
+              "Other-Pointer (1111)",
+              "0x7F0001001020 | 0xF",
+              "0x00007F000100102F"
+            ]
+          ]
+        },
+        "jvm-clojure": {
+          "title": "JVM: Toán tử + ném ArithmeticException; +' cấp phát BigInt",
+          "explanation": "Khác với tháp số học tự động của Common Lisp, toán tử + trong Clojure giữ nguyên tốc độ long và ném ArithmeticException khi tràn 64-bit. Muốn tự động nâng cấp khi tràn phải dùng +' để cấp phát đối tượng clojure.lang.BigInt kèm mảng int[] trên heap.",
+          "wordBits": "+ -> ArithmeticException | +' -> BigInt (12B hdr + BigInteger)",
+          "descHex": "0x0000000710002440",
+          "tagBits": "BigInt / ArithmeticEx",
+          "tagKind": "Thủ công bằng +' trên JVM",
+          "heapBytes": 56,
+          "headerBytes": 24,
+          "asmOp": "Math.addExact -> throw / Numbers.addP",
+          "layoutBoxes": [
+            {
+              "label": "Clojure (+)",
+              "bits": "Math.addExact(a, b)",
+              "bytes": "Ném ngoại lệ!",
+              "kind": "err"
+            },
+            {
+              "label": "Clojure (+')",
+              "bits": "Numbers.addP -> BigInt",
+              "bytes": "~56 B (2 obj)",
+              "kind": "warn"
+            },
+            {
+              "label": "unchecked-add",
+              "bits": "Wrap-around 64-bit",
+              "bytes": "0 B (không check)",
+              "kind": "accent"
+            }
+          ],
+          "statusBanner": "JVM: (+) ném ArithmeticException khi tràn; chỉ (+') nâng lên BigInt!",
+          "statusKind": "warn",
+          "table": [
+            [
+              "Toán tử chuẩn (+)",
+              "Math.addExact(long, long)",
+              "Ném ArithmeticException khi tràn 64-bit"
+            ],
+            [
+              "Toán tử tự nâng (+')",
+              "Numbers.addP",
+              "Cấp phát BigInt + BigInteger + int[]"
+            ],
+            [
+              "Toán tử (unchecked-add)",
+              "Cộng bù 2 trực tiếp",
+              "Tràn âm im lặng (không kiểm tra)"
+            ],
+            [
+              "Chi phí BigInt tối thiểu",
+              "BigInt(24B)+BigInteger(32B)",
+              ">= 56 B + mảng mag int[]"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Cặp (cons 21 22): 16 B [rax-7] vs Clojure Cons 24 B",
+      "explanation": "Trong SBCL, nhờ lowtag 0111 đã khẳng định bản thân con trỏ là danh sách, một Cons cell chỉ chiếm đúng 16 byte (8 B CAR + 8 B CDR) mà không tốn bất kỳ byte Object Header nào. Trên JVM, clojure.lang.Cons phải gánh 12 B Header kèm 3 trường tham chiếu nén nên tốn 24 byte (gấp 1,5 lần SBCL).",
+      "byMode": {
+        "sbcl-lowtag": {
+          "title": "SBCL Cons @ 0x7F0001001000: 16 B (0 B Header), [rax-7] / [rax+1]",
+          "explanation": "Cặp (cons 21 22) cấp phát 16 byte gồm +0x00 CAR = 0x2A và +0x08 CDR = 0x2C, trả về descriptor 0x7F0001001007 (gắn lowtag 0111). Khi gọi (car c) hay (cdr c), CPU chỉ dùng độ dời [rax - 7] và [rax + 1] trong đúng 1 lệnh MOV mà không cần câu lệnh xóa tag!",
+          "wordBits": "0x7F0001001000 | 0b0111 = 0x7F0001001007 -> [rax-7], [rax+1]",
+          "descHex": "0x00007F0001001007",
+          "tagBits": "0111 (List Pointer)",
+          "tagKind": "Cons 16 B (0 B Header)",
+          "heapBytes": 16,
+          "headerBytes": 0,
+          "asmOp": "MOV rcx,[rax-7] ; MOV rdx,[rax+1]",
+          "layoutBoxes": [
+            {
+              "label": "CAR (+0x00)",
+              "bits": "0x0000...002A (21)",
+              "bytes": "8 B | [rax-7]",
+              "kind": "ok"
+            },
+            {
+              "label": "CDR (+0x08)",
+              "bits": "0x0000...002C (22)",
+              "bytes": "8 B | [rax+1]",
+              "kind": "accent"
+            },
+            {
+              "label": "Object Header",
+              "bits": "Không có! (0 B)",
+              "bytes": "Tổng 16 B",
+              "kind": "ok"
+            }
+          ],
+          "statusBanner": "SBCL Cons: Đúng 16 B (0 B Header) — CAR/CDR giải tham chiếu bằng [rax-7]/[rax+1]",
+          "statusKind": "ok",
+          "table": [
+            [
+              "Địa chỉ nền trên Heap",
+              "0x00007F0001001000",
+              "Căn chỉnh 16 byte (4 bit cuối = 0000)"
+            ],
+            [
+              "Descriptor gắn lowtag",
+              "0x00007F0001001007",
+              "Lowtag 0111 (0x7) = List Pointer"
+            ],
+            [
+              "Truy cập (car c)",
+              "MOV rcx, [rax - 7]",
+              "0x...1007 - 7 = 0x...1000 (+0x00 = 0x2A)"
+            ],
+            [
+              "Truy cập (cdr c) / Tổng",
+              "MOV rdx, [rax + 1]",
+              "0x...1007 + 1 = 0x...1008 (+0x08 = 0x2C) | 16 B"
+            ]
+          ]
+        },
+        "jvm-clojure": {
+          "title": "Clojure Cons: 24 B (12 B Header + _first + _more + _meta)",
+          "explanation": "Lớp clojure.lang.Cons trên HotSpot Compressed Oops cần 12 B Object Header, cộng 4 B _first, 4 B _more và 4 B _meta (hỗ trợ metadata bất biến của Clojure), tổng cộng 24 byte (gấp 1,5 lần SBCL). Nếu phần tử là Long không gợi ý kiểu, mỗi nút còn kéo theo 16–24 B đối tượng Long đóng hộp.",
+          "wordBits": "[12B Header | 4B _first | 4B _more | 4B _meta] = 24 B",
+          "descHex": "0x0000000710002400",
+          "tagBits": "24 B Cons (1.5x SBCL)",
+          "tagKind": "12 B Header + 3 Oop (12 B)",
+          "heapBytes": 24,
+          "headerBytes": 12,
+          "asmOp": "MOV ecx, [rax + 0x0C] ; _first oop",
+          "layoutBoxes": [
+            {
+              "label": "Header (+00..+0B)",
+              "bits": "8B Mark + 4B Klass*",
+              "bytes": "12 B",
+              "kind": "warn"
+            },
+            {
+              "label": "_first / _more",
+              "bits": "+0x0C (4B) / +0x10 (4B)",
+              "bytes": "8 B (2 oops)",
+              "kind": "accent"
+            },
+            {
+              "label": "_meta (+0x14)",
+              "bits": "4 B oop (metadata)",
+              "bytes": "Tổng 24 B (1.5x)",
+              "kind": "err"
+            }
+          ],
+          "statusBanner": "JVM Clojure Cons: Tốn 24 B (gấp 1,5 lần Cons 16 B của SBCL!)",
+          "statusKind": "warn",
+          "table": [
+            [
+              "Object Header (+0x00..+0x0B)",
+              "8 B Mark + 4 B Klass*",
+              "12 B (chiếm 50% kích thước Cons!)"
+            ],
+            [
+              "Trường _first (+0x0C)",
+              "4 B Compressed Oop",
+              "Trỏ tới đối tượng Long(21) trên heap"
+            ],
+            [
+              "Trường _more (+0x10)",
+              "4 B Compressed Oop",
+              "Trỏ tới ISeq kế tiếp (hoặc PersistentList)"
+            ],
+            [
+              "Trường _meta (+0x14) / Tổng",
+              "4 B Oop | 12+4+4+4",
+              "24 B (gấp 1,5× SBCL 16 B)"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function renderSvg(svg, mode, step, st) {
+  const bClr = kindColors(st.statusKind);
+  const isSbcl = mode.id === "sbcl-lowtag";
+  const boxes = Array.isArray(st.layoutBoxes) ? st.layoutBoxes : [];
+
+  const cardsHtml = boxes.map((bx, i) => {
+    const x = 12 + i * 149;
+    const c = kindColors(bx.kind);
+    return `
+      <rect x="${x}" y="128" width="138" height="88" rx="7" fill="var(--surface)" stroke="${c.bd}" stroke-width="1.4"/>
+      <rect x="${x}" y="128" width="138" height="24" rx="7" fill="${c.bg}"/>
+      <text x="${x + 69}" y="144" font-size="10.2" font-weight="700" text-anchor="middle" fill="${c.fg}">${esc(bx.label)}</text>
+      <text x="${x + 69}" y="172" font-size="9" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${esc(bx.bits)}</text>
+      <rect x="${x + 12}" y="185" width="114" height="22" rx="5" fill="${c.bg}" stroke="${c.bd}" stroke-width="1"/>
+      <text x="${x + 69}" y="199" font-size="9.5" font-weight="700" text-anchor="middle" fill="${c.fg}">${esc(bx.bytes)}</text>
+    `;
+  }).join("");
+
+  const maxBytes = 56;
+  const heapW = Math.min(144, Math.round((Number(st.heapBytes || 0) / maxBytes) * 144));
+  const hdrW = Math.min(144, Math.round((Number(st.headerBytes || 0) / maxBytes) * 144));
+  const tagBoxW = isSbcl ? 124 : 148;
+  const payloadBoxW = 424 - tagBoxW - 6;
+
+  svg.innerHTML = `
+    <rect x="12" y="8" width="436" height="28" rx="6" fill="${bClr.bg}" stroke="${bClr.bd}" stroke-width="1"/>
+    <text x="22" y="25" font-size="9.6" font-weight="700" fill="${bClr.fg}">${esc(st.statusBanner)}</text>
+
+    <!-- 64-bit Word / Header Strip -->
+    <rect x="12" y="44" width="436" height="74" rx="7" fill="var(--surface)" stroke="var(--border)" stroke-width="1.4"/>
+    <text x="22" y="61" font-size="10.2" font-weight="700" fill="var(--text)">${isSbcl ? "Thanh ghi Descriptor 64-bit (bit 63..0)" : "Biểu diễn Đối tượng / Thanh ghi JVM"}: <tspan font-family="var(--font-mono)" fill="var(--accent)">${esc(st.descHex)}</tspan></text>
+
+    <rect x="20" y="69" width="${payloadBoxW}" height="28" rx="5" fill="var(--card)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="${20 + payloadBoxW / 2}" y="87" font-size="9.4" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${esc(st.tagKind)}</text>
+
+    <rect x="${20 + payloadBoxW + 6}" y="69" width="${tagBoxW}" height="28" rx="5" fill="${bClr.bg}" stroke="${bClr.bd}" stroke-width="1.5"/>
+    <text x="${20 + payloadBoxW + 6 + tagBoxW / 2}" y="87" font-size="9.2" font-family="var(--font-mono)" font-weight="700" text-anchor="middle" fill="${bClr.fg}">${esc(st.tagBits)}</text>
+    <text x="22" y="111" font-size="8.8" font-family="var(--font-mono)" fill="var(--muted)">${esc(st.wordBits)}</text>
+
+    <!-- 3 Memory Layout Cards -->
+    ${cardsHtml}
+
+    <!-- Bottom Left: Assembly / Bytecode -->
+    <rect x="12" y="226" width="268" height="84" rx="7" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1.3"/>
+    <text x="22" y="245" font-size="10.2" font-weight="700" fill="var(--code-fg)">${isSbcl ? "Mã máy SBCL (x86-64)" : "Bytecode / HotSpot C2 JIT"}</text>
+    <text x="22" y="267" font-size="9.5" font-family="var(--font-mono)" font-weight="700" fill="#F2AD6E">${esc(st.asmOp)}</text>
+    <text x="22" y="288" font-size="8.8" fill="#C6B9A1">${isSbcl ? "Tag kiểm tra bằng bitmask/lệch địa chỉ 1 lệnh" : "Compressed Oops: heap < 32 GB (oop << 3)"}</text>
+
+    <!-- Bottom Right: Heap & Header Cost -->
+    <rect x="288" y="226" width="160" height="84" rx="7" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+    <text x="296" y="244" font-size="10" font-weight="700" fill="var(--text)">Chi phí Heap &amp; Header</text>
+    <text x="296" y="260" font-size="9" font-family="var(--font-mono)" fill="var(--muted)">Heap: ${esc(st.heapBytes)} B</text>
+    <rect x="296" y="264" width="144" height="8" rx="4" fill="var(--card)" stroke="var(--border)" stroke-width="0.8"/>
+    <rect x="296" y="264" width="${Math.max(heapW, st.heapBytes > 0 ? 6 : 0)}" height="8" rx="4" fill="${st.heapBytes === 0 ? "var(--ok-fg)" : "var(--accent)"}"/>
+    <text x="296" y="287" font-size="9" font-family="var(--font-mono)" fill="var(--muted)">Header: ${esc(st.headerBytes)} B</text>
+    <rect x="296" y="291" width="144" height="8" rx="4" fill="var(--card)" stroke="var(--border)" stroke-width="0.8"/>
+    <rect x="296" y="291" width="${Math.max(hdrW, st.headerBytes > 0 ? 6 : 0)}" height="8" rx="4" fill="${st.headerBytes === 0 ? "var(--ok-fg)" : "var(--err-fg)"}"/>
+  `;
+}
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function kindColors(kind) {
+  if (kind === "ok") return { bg: "var(--ok-bg)", fg: "var(--ok-fg)", bd: "var(--ok-fg)" };
+  if (kind === "err") return { bg: "var(--err-bg)", fg: "var(--err-fg)", bd: "var(--err-fg)" };
+  if (kind === "accent") return { bg: "var(--accent-soft)", fg: "var(--accent)", bd: "var(--accent)" };
+  return { bg: "var(--warn-bg)", fg: "var(--warn-fg)", bd: "var(--accent)" };
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+
+  </script>
+</body>
+</html>

@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stackless Coroutine Frame (SyncTask<T>) & Vòng đời</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.asm-box {
+  margin: 0;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 44%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+.svg-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.svg-sans {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+
+  <section class="stage-card">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <span class="mode-badge" id="mode-badge"></span>
+    </div>
+
+    <svg class="diagram" id="diagram" viewBox="0 0 560 336" role="img" aria-label="Stackless Coroutine Frame (SyncTask<T>) & Vòng đời"></svg>
+
+    <div class="controls">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box"></div>
+    <div class="pills-grid" id="pills-grid"></div>
+    <pre class="asm-box" id="asm-box" style="display:none"></pre>
+    <table class="state-table" id="state-table"></table>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Stackless Coroutine Frame (SyncTask<T>) & Vòng đời",
+  "subtitle": "Mổ xẻ 32 byte Coroutine Frame, bước nhảy switch(suspend_index) và bẫy UAF ở final_suspend",
+  "frameAddress": "0x601000",
+  "stackAddress": "0x7ffe00",
+  "frameLayout": [
+    {
+      "offset": "+0x00",
+      "addr": "0x601000",
+      "size": 8,
+      "field": "void (*resume_fn)(frame*)"
+    },
+    {
+      "offset": "+0x08",
+      "addr": "0x601008",
+      "size": 8,
+      "field": "void (*destroy_fn)(frame*)"
+    },
+    {
+      "offset": "+0x10",
+      "addr": "0x601010",
+      "size": 4,
+      "field": "promise_type::value (int)"
+    },
+    {
+      "offset": "+0x14",
+      "addr": "0x601014",
+      "size": 2,
+      "field": "uint16_t suspend_index (+2B pad)"
+    },
+    {
+      "offset": "+0x18",
+      "addr": "0x601018",
+      "size": 4,
+      "field": "int seed (biến sống +4B pad)"
+    }
+  ],
+  "modes": [
+    {
+      "id": "safe_always",
+      "label": "final_suspend = suspend_always",
+      "badge": "An toàn (RAII chuẩn)",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Gọi compute_pipeline(21) & Cấp phát Frame 32B",
+          "explanation": "Khác với goroutine cấp phát ngăn xếp vài KB, trình biên dịch C++20 hạ bậc hàm coroutine thành một cấu trúc trạng thái 32 byte tại 0x601000. Frame lưu hai con trỏ hàm resume_fn/destroy_fn, tham số seed = 21 và chỉ số tạm dừng suspend_index = 0.",
+          "frameState": "ALLOCATED",
+          "handleState": "VALID (0x601000)",
+          "suspendIndex": "0",
+          "promiseValue": "0 (init)",
+          "seedVal": "21",
+          "callerOut": "chưa có",
+          "activeEdge": "alloc",
+          "highlightOffsets": [
+            "+0x00",
+            "+0x08",
+            "+0x14",
+            "+0x18"
+          ],
+          "stateRows": [
+            {
+              "k": "Địa chỉ Coroutine Frame",
+              "v": "0x601000 (sizeof = 32B)"
+            },
+            {
+              "k": "resume_fn / destroy_fn",
+              "v": "0x401200 / 0x401280"
+            },
+            {
+              "k": "suspend_index (+0x14)",
+              "v": "0 (chưa chạy thân hàm)"
+            },
+            {
+              "k": "seed (+0x18)",
+              "v": "21 (lưu trong frame)"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Dừng tại initial_suspend() (suspend_always)",
+          "explanation": "Trước khi chạy dòng co_return nào, promise.initial_suspend() trả về std::suspend_always nên coroutine tạm dừng ngay lập tức. Caller nhận đối tượng SyncTask{ h = 0x601000 } trên stack (0x7ffe00) với promise.value vẫn bằng 0.",
+          "frameState": "SUSPENDED_INIT",
+          "handleState": "VALID (0x601000)",
+          "suspendIndex": "0",
+          "promiseValue": "0",
+          "seedVal": "21",
+          "callerOut": "SyncTask{h}",
+          "activeEdge": "return_task",
+          "highlightOffsets": [
+            "+0x14"
+          ],
+          "stateRows": [
+            {
+              "k": "Điểm dừng hiện tại",
+              "v": "initial_suspend() -> suspend_always"
+            },
+            {
+              "k": "Stack SyncTask::h (0x7ffe00)",
+              "v": "0x601000"
+            },
+            {
+              "k": "promise.value (+0x10)",
+              "v": "0 (thân hàm chưa thực thi)"
+            },
+            {
+              "k": "Chuyển ngữ cảnh OS?",
+              "v": "Không (chỉ trả con trỏ frame)"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "task.run_to_completion() → h.resume()",
+          "explanation": "Lời gọi h.resume() đọc resume_fn (0x401200) tại +0x00 rồi nhảy thẳng bằng switch(frame->suspend_index) vào case 0. Hàm tính 21 * 2 + 1 = 43, ghi promise.value = 43 vào 0x601010 và cập nhật suspend_index = 1.",
+          "frameState": "RUNNING -> FINAL",
+          "handleState": "VALID (0x601000)",
+          "suspendIndex": "1",
+          "promiseValue": "43",
+          "seedVal": "21",
+          "callerOut": "đang chạy h.resume()",
+          "activeEdge": "resume_jump",
+          "highlightOffsets": [
+            "+0x00",
+            "+0x10",
+            "+0x14"
+          ],
+          "stateRows": [
+            {
+              "k": "Nhảy qua switch(index)",
+              "v": "case 0 -> compute(21) = 43"
+            },
+            {
+              "k": "promise.return_value(43)",
+              "v": "Ghi 43 vào 0x601010"
+            },
+            {
+              "k": "suspend_index (+0x14)",
+              "v": "0 -> 1 (tới final_suspend)"
+            },
+            {
+              "k": "Đổi Stack Pointer RSP?",
+              "v": "Không (dùng chung stack caller)"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "Dừng ở final_suspend() & Đọc value = 43",
+          "explanation": "Vì final_suspend() trả về std::suspend_always, coroutine tạm dừng tại điểm cuối thay vì tự hủy vùng nhớ 0x601000. Nhờ frame vẫn sống, h.promise().value đọc an toàn giá trị 43 tại 0x601010 trả về cho caller.",
+          "frameState": "SUSPENDED_FINAL",
+          "handleState": "VALID (0x601000)",
+          "suspendIndex": "1 (final)",
+          "promiseValue": "43 (HỢP LỆ)",
+          "seedVal": "21",
+          "callerOut": "43",
+          "activeEdge": "read_promise",
+          "highlightOffsets": [
+            "+0x10"
+          ],
+          "stateRows": [
+            {
+              "k": "final_suspend()",
+              "v": "std::suspend_always (GIỮ FRAME)"
+            },
+            {
+              "k": "Địa chỉ đọc h.promise().value",
+              "v": "0x601010 -> 43 (An toàn)"
+            },
+            {
+              "k": "h.done()",
+              "v": "true (đang treo tại final_suspend)"
+            },
+            {
+              "k": "Trạng thái bộ nhớ 0x601000",
+              "v": "Còn hiệu lực, chờ ~SyncTask()"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "~SyncTask() gọi h.destroy() thu hồi 32B",
+          "explanation": "Khi SyncTask rời khỏi scope, destructor kiểm tra if (h) và gọi destroy_fn (0x401280) tại +0x08 để giải phóng dứt điểm frame 0x601000. Chu trình sống của stackless coroutine khép lại theo đúng nguyên tắc RAII.",
+          "frameState": "FREED_CLEAN",
+          "handleState": "DESTROYED (RAII)",
+          "suspendIndex": "freed",
+          "promiseValue": "đã đọc (43)",
+          "seedVal": "—",
+          "callerOut": "43",
+          "activeEdge": "destroy_clean",
+          "highlightOffsets": [
+            "+0x08"
+          ],
+          "stateRows": [
+            {
+              "k": "Destructor ~SyncTask()",
+              "v": "Gọi frame->destroy_fn(0x601000)"
+            },
+            {
+              "k": "Số lần gọi destroy_fn",
+              "v": "Đúng 1 lần (An toàn)"
+            },
+            {
+              "k": "Kết quả nhận được",
+              "v": "43"
+            },
+            {
+              "k": "HALO Optimization",
+              "v": "Trình biên dịch có thể ép frame lên stack"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "uaf_never",
+      "label": "final_suspend = suspend_never",
+      "badge": "Bẫy UAF + Double Free!",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Gọi compute_pipeline(21) & Cấp phát Frame 32B",
+          "explanation": "Trình biên dịch cấp phát Coroutine Frame 32 byte tại 0x601000 với resume_fn, destroy_fn, seed = 21 và suspend_index = 0. Trong kịch bản lỗi này, promise_type bị cấu hình sai với final_suspend() trả về suspend_never.",
+          "frameState": "ALLOCATED",
+          "handleState": "VALID (0x601000)",
+          "suspendIndex": "0",
+          "promiseValue": "0 (init)",
+          "seedVal": "21",
+          "callerOut": "chưa có",
+          "activeEdge": "alloc",
+          "highlightOffsets": [
+            "+0x00",
+            "+0x08",
+            "+0x14",
+            "+0x18"
+          ],
+          "stateRows": [
+            {
+              "k": "Địa chỉ Coroutine Frame",
+              "v": "0x601000 (32B)"
+            },
+            {
+              "k": "Cấu hình final_suspend()",
+              "v": "std::suspend_never (NGUY HIỂM!)"
+            },
+            {
+              "k": "suspend_index (+0x14)",
+              "v": "0"
+            },
+            {
+              "k": "seed (+0x18)",
+              "v": "21"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "Dừng tại initial_suspend() & Trả SyncTask{h}",
+          "explanation": "Tương tự chế độ chuẩn, coroutine dừng ngay tại initial_suspend() và trả handle h = 0x601000 về stack caller. Lúc này vùng nhớ 0x601000 vẫn còn hợp lệ và nằm dưới quyền giữ của SyncTask.",
+          "frameState": "SUSPENDED_INIT",
+          "handleState": "VALID (0x601000)",
+          "suspendIndex": "0",
+          "promiseValue": "0",
+          "seedVal": "21",
+          "callerOut": "SyncTask{h}",
+          "activeEdge": "return_task",
+          "highlightOffsets": [
+            "+0x14"
+          ],
+          "stateRows": [
+            {
+              "k": "Stack SyncTask::h",
+              "v": "0x601000 (còn hợp lệ)"
+            },
+            {
+              "k": "Điểm dừng hiện tại",
+              "v": "initial_suspend()"
+            },
+            {
+              "k": "promise.value (+0x10)",
+              "v": "0"
+            },
+            {
+              "k": "Caller sắp gọi",
+              "v": "task.run_to_completion()"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "h.resume() tính 43 → Vượt qua final_suspend()",
+          "explanation": "h.resume() chạy case 0, tính seed * 2 + 1 = 43 và ghi vào promise.value tại 0x601010. Tuy nhiên khi tới final_suspend(), vì hàm trả về suspend_never nên coroutine KHÔNG dừng lại mà tự chạy tiếp vào bước hủy!",
+          "frameState": "AUTO_DESTROYING",
+          "handleState": "SẮP DANGLING!",
+          "suspendIndex": "1 (no pause)",
+          "promiseValue": "43 (sắp mất)",
+          "seedVal": "21",
+          "callerOut": "trong h.resume()",
+          "activeEdge": "resume_jump",
+          "highlightOffsets": [
+            "+0x08",
+            "+0x10"
+          ],
+          "stateRows": [
+            {
+              "k": "promise.return_value(43)",
+              "v": "Đã ghi 43 vào 0x601010"
+            },
+            {
+              "k": "final_suspend()",
+              "v": "suspend_never -> không tạm dừng!"
+            },
+            {
+              "k": "Hành động ngầm của C++",
+              "v": "Tự gọi destroy_fn(0x601000) cuối hàm"
+            },
+            {
+              "k": "Giá trị h trên stack",
+              "v": "Vẫn giữ 0x601000 (không bị null!)"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "LỖI UAF: Đọc h.promise().value trên Frame đã Free!",
+          "explanation": "Ngay trước khi h.resume() quay về, runtime đã giải phóng 0x601000, biến con trỏ h trên stack thành dangling pointer. Khi dòng tiếp theo chạy std::move(h.promise().value), chương trình đọc vào vùng nhớ 0x601010 đã bị thu hồi (Use-After-Free)!",
+          "frameState": "FREED_DANGLING",
+          "handleState": "DANGLING (UAF!)",
+          "suspendIndex": "FREED",
+          "promiseValue": "RÁC / UAF!",
+          "seedVal": "FREED",
+          "callerOut": "UB (Use-After-Free)",
+          "activeEdge": "uaf_read",
+          "highlightOffsets": [
+            "+0x10"
+          ],
+          "stateRows": [
+            {
+              "k": "Trạng thái 0x601000",
+              "v": "ĐÃ FREE (thuộc allocator)"
+            },
+            {
+              "k": "Truy cập h.promise().value",
+              "v": "Đọc 0x601010 -> Use-After-Free!"
+            },
+            {
+              "k": "Giá trị đọc được",
+              "v": "Undefined Behavior (dễ dính rác/SIGSEGV)"
+            },
+            {
+              "k": "Nguyên nhân gốc",
+              "v": "final_suspend() dùng suspend_never"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "SẬP NGUỒN: ~SyncTask() gây Double Free!",
+          "explanation": "Khi SyncTask rời khỏi scope, destructor kiểm tra if (h) thấy 0x601000 khác nullptr nên tiếp tục gọi h.destroy() lần thứ hai. Giải phóng đúp cùng một địa chỉ heap gây lỗi Double Free và làm allocator kết thúc tiến trình tức thì.",
+          "frameState": "DOUBLE_FREE",
+          "handleState": "DOUBLE FREE (ABORT)",
+          "suspendIndex": "CRASH",
+          "promiseValue": "CRASH",
+          "seedVal": "CRASH",
+          "callerOut": "SIGABRT (Double Free)",
+          "activeEdge": "double_free",
+          "highlightOffsets": [
+            "+0x08"
+          ],
+          "stateRows": [
+            {
+              "k": "~SyncTask() kiểm tra",
+              "v": "if (h) -> 0x601000 != nullptr (TRUE!)"
+            },
+            {
+              "k": "Hành động",
+              "v": "Gọi destroy_fn(0x601000) LẦN 2"
+            },
+            {
+              "k": "Hậu quả Heap",
+              "v": "Double Free -> SIGABRT / Heap Corruption"
+            },
+            {
+              "k": "Quy tắc vàng SyncTask",
+              "v": "final_suspend() BẮT BUỘC suspend_always"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Gọi compute_pipeline(21) & Cấp phát Frame 32B",
+      "explanation": "Khác với goroutine cấp phát ngăn xếp vài KB, trình biên dịch C++20 hạ bậc hàm coroutine thành một cấu trúc trạng thái 32 byte tại 0x601000. Frame lưu hai con trỏ hàm resume_fn/destroy_fn, tham số seed = 21 và chỉ số tạm dừng suspend_index = 0.",
+      "frameState": "ALLOCATED",
+      "handleState": "VALID (0x601000)",
+      "suspendIndex": "0",
+      "promiseValue": "0 (init)",
+      "seedVal": "21",
+      "callerOut": "chưa có",
+      "activeEdge": "alloc",
+      "highlightOffsets": [
+        "+0x00",
+        "+0x08",
+        "+0x14",
+        "+0x18"
+      ],
+      "stateRows": [
+        {
+          "k": "Địa chỉ Coroutine Frame",
+          "v": "0x601000 (sizeof = 32B)"
+        },
+        {
+          "k": "resume_fn / destroy_fn",
+          "v": "0x401200 / 0x401280"
+        },
+        {
+          "k": "suspend_index (+0x14)",
+          "v": "0 (chưa chạy thân hàm)"
+        },
+        {
+          "k": "seed (+0x18)",
+          "v": "21 (lưu trong frame)"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "Dừng tại initial_suspend() (suspend_always)",
+      "explanation": "Trước khi chạy dòng co_return nào, promise.initial_suspend() trả về std::suspend_always nên coroutine tạm dừng ngay lập tức. Caller nhận đối tượng SyncTask{ h = 0x601000 } trên stack (0x7ffe00) với promise.value vẫn bằng 0.",
+      "frameState": "SUSPENDED_INIT",
+      "handleState": "VALID (0x601000)",
+      "suspendIndex": "0",
+      "promiseValue": "0",
+      "seedVal": "21",
+      "callerOut": "SyncTask{h}",
+      "activeEdge": "return_task",
+      "highlightOffsets": [
+        "+0x14"
+      ],
+      "stateRows": [
+        {
+          "k": "Điểm dừng hiện tại",
+          "v": "initial_suspend() -> suspend_always"
+        },
+        {
+          "k": "Stack SyncTask::h (0x7ffe00)",
+          "v": "0x601000"
+        },
+        {
+          "k": "promise.value (+0x10)",
+          "v": "0 (thân hàm chưa thực thi)"
+        },
+        {
+          "k": "Chuyển ngữ cảnh OS?",
+          "v": "Không (chỉ trả con trỏ frame)"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "task.run_to_completion() → h.resume()",
+      "explanation": "Lời gọi h.resume() đọc resume_fn (0x401200) tại +0x00 rồi nhảy thẳng bằng switch(frame->suspend_index) vào case 0. Hàm tính 21 * 2 + 1 = 43, ghi promise.value = 43 vào 0x601010 và cập nhật suspend_index = 1.",
+      "frameState": "RUNNING -> FINAL",
+      "handleState": "VALID (0x601000)",
+      "suspendIndex": "1",
+      "promiseValue": "43",
+      "seedVal": "21",
+      "callerOut": "đang chạy h.resume()",
+      "activeEdge": "resume_jump",
+      "highlightOffsets": [
+        "+0x00",
+        "+0x10",
+        "+0x14"
+      ],
+      "stateRows": [
+        {
+          "k": "Nhảy qua switch(index)",
+          "v": "case 0 -> compute(21) = 43"
+        },
+        {
+          "k": "promise.return_value(43)",
+          "v": "Ghi 43 vào 0x601010"
+        },
+        {
+          "k": "suspend_index (+0x14)",
+          "v": "0 -> 1 (tới final_suspend)"
+        },
+        {
+          "k": "Đổi Stack Pointer RSP?",
+          "v": "Không (dùng chung stack caller)"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "Dừng ở final_suspend() & Đọc value = 43",
+      "explanation": "Vì final_suspend() trả về std::suspend_always, coroutine tạm dừng tại điểm cuối thay vì tự hủy vùng nhớ 0x601000. Nhờ frame vẫn sống, h.promise().value đọc an toàn giá trị 43 tại 0x601010 trả về cho caller.",
+      "frameState": "SUSPENDED_FINAL",
+      "handleState": "VALID (0x601000)",
+      "suspendIndex": "1 (final)",
+      "promiseValue": "43 (HỢP LỆ)",
+      "seedVal": "21",
+      "callerOut": "43",
+      "activeEdge": "read_promise",
+      "highlightOffsets": [
+        "+0x10"
+      ],
+      "stateRows": [
+        {
+          "k": "final_suspend()",
+          "v": "std::suspend_always (GIỮ FRAME)"
+        },
+        {
+          "k": "Địa chỉ đọc h.promise().value",
+          "v": "0x601010 -> 43 (An toàn)"
+        },
+        {
+          "k": "h.done()",
+          "v": "true (đang treo tại final_suspend)"
+        },
+        {
+          "k": "Trạng thái bộ nhớ 0x601000",
+          "v": "Còn hiệu lực, chờ ~SyncTask()"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "~SyncTask() gọi h.destroy() thu hồi 32B",
+      "explanation": "Khi SyncTask rời khỏi scope, destructor kiểm tra if (h) và gọi destroy_fn (0x401280) tại +0x08 để giải phóng dứt điểm frame 0x601000. Chu trình sống của stackless coroutine khép lại theo đúng nguyên tắc RAII.",
+      "frameState": "FREED_CLEAN",
+      "handleState": "DESTROYED (RAII)",
+      "suspendIndex": "freed",
+      "promiseValue": "đã đọc (43)",
+      "seedVal": "—",
+      "callerOut": "43",
+      "activeEdge": "destroy_clean",
+      "highlightOffsets": [
+        "+0x08"
+      ],
+      "stateRows": [
+        {
+          "k": "Destructor ~SyncTask()",
+          "v": "Gọi frame->destroy_fn(0x601000)"
+        },
+        {
+          "k": "Số lần gọi destroy_fn",
+          "v": "Đúng 1 lần (An toàn)"
+        },
+        {
+          "k": "Kết quả nhận được",
+          "v": "43"
+        },
+        {
+          "k": "HALO Optimization",
+          "v": "Trình biên dịch có thể ép frame lên stack"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  window.addEventListener("DOMContentLoaded", function () {
+    if (window.parent && window.parent.postMessage) {
+      window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+    }
+  });
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var SVG_NS = document.getElementById("diagram").namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) el.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function addDefs(svg) {
+    var defs = svgEl("defs", {});
+    function mk(id, color) {
+      var m = svgEl("marker", { id: id, viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse" });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mk("arr-ok", "var(--ok)"));
+    defs.appendChild(mk("arr-danger", "var(--danger)"));
+    defs.appendChild(mk("arr-blue", "var(--blue)"));
+    defs.appendChild(mk("arr-accent", "var(--accent)"));
+    svg.appendChild(defs);
+  }
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addDefs(svg);
+
+    var isCleanFreed = st.frameState === "FREED_CLEAN";
+    var isDanger = st.frameState === "FREED_DANGLING" || st.frameState === "DOUBLE_FREE";
+
+    svg.appendChild(svgEl("text", { x: 14, y: 20, fill: "var(--muted)", "font-size": 11, "font-weight": 700, class: "svg-sans" }, "CALLER STACK (0x7ffe00)"));
+    svg.appendChild(svgEl("text", { x: 292, y: 20, fill: "var(--muted)", "font-size": 11, "font-weight": 700, class: "svg-sans" }, "COROUTINE FRAME (0x601000, 32B)"));
+
+    svg.appendChild(svgEl("rect", {
+      x: 14, y: 32, width: 202, height: 96, rx: 8,
+      fill: isDanger ? "var(--danger-soft)" : "var(--surface)",
+      stroke: isDanger ? "var(--danger)" : "var(--blue)",
+      "stroke-width": 1.8
+    }));
+    svg.appendChild(svgEl("text", { x: 24, y: 52, fill: "var(--blue)", "font-size": 11, "font-weight": 700, class: "svg-mono" }, "SyncTask<int> task"));
+    svg.appendChild(svgEl("text", { x: 24, y: 74, fill: "var(--text)", "font-size": 10.5, "font-weight": 600, class: "svg-mono" }, "h = 0x601000"));
+    svg.appendChild(svgEl("text", { x: 24, y: 95, fill: isDanger ? "var(--danger)" : "var(--ok)", "font-size": 10, "font-weight": 700, class: "svg-mono" }, st.handleState));
+    svg.appendChild(svgEl("text", { x: 24, y: 114, fill: "var(--muted)", "font-size": 9.8, class: "svg-sans" }, "Chỉ giữ 1 con trỏ 8 byte"));
+
+    svg.appendChild(svgEl("rect", {
+      x: 14, y: 144, width: 202, height: 84, rx: 8,
+      fill: isDanger ? "var(--danger-soft)" : "var(--surface)",
+      stroke: isDanger ? "var(--danger)" : "var(--border)",
+      "stroke-width": 1.5
+    }));
+    svg.appendChild(svgEl("text", { x: 24, y: 165, fill: "var(--muted)", "font-size": 10.5, "font-weight": 700, class: "svg-mono" }, "run_to_completion()"));
+    svg.appendChild(svgEl("text", { x: 24, y: 188, fill: isDanger ? "var(--danger)" : "var(--text)", "font-size": 11, "font-weight": 700, class: "svg-mono" }, "Out: " + st.callerOut));
+    svg.appendChild(svgEl("text", { x: 24, y: 210, fill: "var(--muted)", "font-size": 9.8, class: "svg-sans" }, "Dùng chung stack caller"));
+
+    var fX = 292, fW = 254, fY = 32, rowH = 38, gap = 5;
+    var frameGone = isDanger || isCleanFreed;
+    svg.appendChild(svgEl("rect", {
+      x: fX - 4, y: fY - 4, width: fW + 8, height: 218, rx: 10,
+      fill: "none",
+      stroke: isDanger ? "var(--danger)" : (isCleanFreed ? "var(--muted)" : "var(--accent)"),
+      "stroke-dasharray": frameGone ? "5 4" : "none",
+      "stroke-width": 1.8
+    }));
+
+    LAB_DATA.frameLayout.forEach(function (f, idx) {
+      var y = fY + idx * (rowH + gap);
+      var hl = st.highlightOffsets && st.highlightOffsets.indexOf(f.offset) !== -1;
+      var fill = frameGone ? "var(--bg)" : "var(--surface)";
+      var stroke = "var(--border)";
+      if (hl) {
+        fill = isDanger ? "var(--danger-soft)" : "var(--accent-soft)";
+        stroke = isDanger ? "var(--danger)" : "var(--accent)";
+      }
+      svg.appendChild(svgEl("rect", { x: fX, y: y, width: fW, height: rowH, rx: 6, fill: fill, stroke: stroke, "stroke-width": hl ? 2 : 1.1 }));
+      var valText = "";
+      if (f.offset === "+0x00") valText = "resume_fn -> 0x401200";
+      else if (f.offset === "+0x08") valText = "destroy_fn -> 0x401280";
+      else if (f.offset === "+0x10") valText = "promise.value = " + st.promiseValue;
+      else if (f.offset === "+0x14") valText = "suspend_index = " + st.suspendIndex;
+      else valText = "int seed = " + st.seedVal;
+
+      svg.appendChild(svgEl("text", { x: fX + 8, y: y + 15, fill: "var(--muted)", "font-size": 9.8, "font-weight": 700, class: "svg-mono" }, f.offset + " (" + f.addr + ", " + f.size + "B)"));
+      svg.appendChild(svgEl("text", { x: fX + 8, y: y + 31, fill: isDanger && hl ? "var(--danger)" : "var(--text)", "font-size": 10.5, "font-weight": 700, class: "svg-mono" }, valText));
+    });
+
+    var arrColor = isDanger ? "var(--danger)" : (st.activeEdge === "destroy_clean" ? "var(--muted)" : "var(--accent)");
+    var arrMark = isDanger ? "url(#arr-danger)" : "url(#arr-accent)";
+    svg.appendChild(svgEl("line", {
+      x1: 218, y1: 80, x2: 286, y2: 80,
+      stroke: arrColor, "stroke-width": 2.4,
+      "stroke-dasharray": isDanger ? "4 3" : "none",
+      "marker-end": arrMark
+    }));
+    var edgeTxt = "h -> frame";
+    if (st.activeEdge === "alloc") edgeTxt = "alloc 32B";
+    else if (st.activeEdge === "return_task") edgeTxt = "return h";
+    else if (st.activeEdge === "resume_jump") edgeTxt = "h.resume()";
+    else if (st.activeEdge === "read_promise") edgeTxt = "đọc value";
+    else if (st.activeEdge === "destroy_clean") edgeTxt = "h.destroy()";
+    else if (st.activeEdge === "uaf_read") edgeTxt = "UAF READ!";
+    else if (st.activeEdge === "double_free") edgeTxt = "2x FREE!";
+    svg.appendChild(svgEl("text", { x: 252, y: 70, "text-anchor": "middle", fill: arrColor, "font-size": 10.2, "font-weight": 700, class: "svg-mono" }, edgeTxt));
+
+    svg.appendChild(svgEl("text", { x: 14, y: 268, fill: "var(--muted)", "font-size": 11, "font-weight": 700, class: "svg-sans" }, "MÁY TRẠNG THÁI switch(frame->suspend_index):"));
+    var phases = [
+      { id: 1, label: "1. Alloc & idx=0" },
+      { id: 2, label: "2. init_suspend" },
+      { id: 3, label: "3. case 0: 43" },
+      { id: 4, label: "4. final_suspend" },
+      { id: 5, label: "5. destroy_fn()" }
+    ];
+    phases.forEach(function (ph, i) {
+      var px = 14 + i * 108;
+      var active = st.step === ph.id;
+      var pFill = active ? (isDanger ? "var(--danger-soft)" : "var(--accent-soft)") : "var(--surface)";
+      var pStroke = active ? (isDanger ? "var(--danger)" : "var(--accent)") : "var(--border)";
+      svg.appendChild(svgEl("rect", { x: px, y: 278, width: 100, height: 42, rx: 6, fill: pFill, stroke: pStroke, "stroke-width": active ? 2 : 1 }));
+      svg.appendChild(svgEl("text", { x: px + 50, y: 303, "text-anchor": "middle", fill: active ? "var(--text)" : "var(--muted)", "font-size": 9.8, "font-weight": active ? 700 : 600, class: "svg-sans" }, ph.label));
+    });
+  }
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = mode.steps;
+    var st = steps[state.stepIdx];
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("step-heading").textContent = "Bước " + st.step + ": " + st.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        state.stepIdx = 0;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    [
+      { k: "Frame (0x601000)", v: st.frameState },
+      { k: "Handle h", v: st.handleState },
+      { k: "suspend_index", v: st.suspendIndex },
+      { k: "promise.value", v: st.promiseValue }
+    ].forEach(function (item) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = item.k;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = item.v;
+      p.appendChild(pk); p.appendChild(pv);
+      pills.appendChild(p);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    st.stateRows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    var steps = LAB_DATA.modes[state.modeIdx].steps;
+    if (state.stepIdx < steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

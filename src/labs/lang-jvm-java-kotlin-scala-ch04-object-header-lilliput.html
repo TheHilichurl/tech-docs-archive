@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Object Header 64-bit, CompressedOops &amp; Project Lilliput</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.badge.accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+.mode-summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <section class="mode-bar" id="modeBar" aria-label="Chế độ tương tác"></section>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 460 320" role="img" aria-label="Minh họa trực quan JVM"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <div class="step-counter" id="stepCounter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Thông số</th>
+              <th>Giá trị / Hex</th>
+              <th>Ý nghĩa Kỹ thuật</th>
+            </tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Object Header 64-bit, CompressedOops & Project Lilliput",
+  "subtitle": "Theo dõi từng byte Mark Word, Klass Pointer, dịch bit (oop << 3) và nén Header 8 byte trên record Point(int x, int y)",
+  "modes": [
+    {
+      "id": "legacy",
+      "label": "HotSpot Truyền thống (<32G)",
+      "badge": "Header 12B • Point = 24B",
+      "tone": "info",
+      "summary": "CompressedOops=ON (con trỏ 4B, oop << 3). Header 12B + 8B dữ liệu = 20B, bị ép thêm 4B padding thành 24B."
+    },
+    {
+      "id": "lilliput",
+      "label": "Project Lilliput (Java 25)",
+      "badge": "Compact 8B • Point = 16B (-33%)",
+      "tone": "ok",
+      "summary": "JEP 519 gộp Mark bits + 22-bit Klass vào đúng 8B header. record Point(x,y) vừa khít 16B với 0B padding."
+    },
+    {
+      "id": "gt32g",
+      "label": "Vượt 32 GiB (-Xmx33g)",
+      "badge": "CompressedOops OFF • Ref 8B",
+      "tone": "err",
+      "summary": "Heap vượt 2^32 × 8 = 32 GiB nên tắt CompressedOops. Mọi tham chiếu trong mảng Point[] phình gấp đôi lên 8B."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấp phát TLAB & Khởi tạo Mark Word",
+      "explanation": "Luồng cộng con trỏ TLAB (bump-the-pointer) để dành vùng nhớ 8-byte aligned trên Eden. Bit trạng thái khóa được đặt là 01 (Unlocked), tuổi GC bằng 0 và hash chưa tính.",
+      "byMode": {
+        "legacy": {
+          "explanation": "TLAB tăng con trỏ top += 24 byte tại 0x0000000600001000 mà không cần khóa. Mark Word 8 byte đầu ghi bits [1:0] = 01 (Unlocked), age = 0, hash = 0.",
+          "statusBadge": "TLAB +24 B (Unlocked)",
+          "statusTone": "info",
+          "codeLine": "Point p = new Point(10, 20); // TLAB top: 0x...1000 -> 0x...1018",
+          "tlabOp": "top += 24 B (lock-free)",
+          "totalBytes": 24,
+          "padBytes": 4,
+          "refBytes": 4,
+          "cells": [
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Mark Word",
+              "val": "0x0000000000000001",
+              "tone": "accent"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "Klass Ptr",
+              "val": "(chờ ghi)",
+              "tone": "meta"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4 B",
+              "name": "x (int)",
+              "val": "0x00000000",
+              "tone": "meta"
+            },
+            {
+              "off": "+0x10",
+              "sz": "4 B",
+              "name": "y (int)",
+              "val": "0x00000000",
+              "tone": "meta"
+            },
+            {
+              "off": "+0x14",
+              "sz": "4 B",
+              "name": "Padding",
+              "val": "4 B đệm",
+              "tone": "warn"
+            }
+          ],
+          "ptrExpr": "TLAB_top = 0x0000000600001000 + 24",
+          "table": [
+            {
+              "k": "Địa chỉ đối tượng",
+              "v": "0x0000000600001000",
+              "note": "3 bit thấp = 000 (chia hết cho 8)"
+            },
+            {
+              "k": "Mark Word (+0x00)",
+              "v": "0x0000000000000001",
+              "note": "lock=01 (Unlocked), age=0, hash=0"
+            },
+            {
+              "k": "Kích thước cấp phát",
+              "v": "24 bytes",
+              "note": "Đã tính căn chỉnh 8 byte"
+            }
+          ]
+        },
+        "lilliput": {
+          "explanation": "Với -XX:+UseCompactObjectHeaders, TLAB chỉ cần cộng top += 16 byte tại 0x0000000600001000. Compact Header 8 byte gộp sẵn chỗ cho 22-bit Klass và Mark bits.",
+          "statusBadge": "TLAB +16 B (Compact)",
+          "statusTone": "ok",
+          "codeLine": "// -XX:+UseCompactObjectHeaders (JEP 519): TLAB top += 16 B",
+          "tlabOp": "top += 16 B (tiết kiệm 8 B)",
+          "totalBytes": 16,
+          "padBytes": 0,
+          "refBytes": 4,
+          "cells": [
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Compact Header",
+              "val": "nKlass22 | age=0 | 01",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "x (int)",
+              "val": "0x00000000",
+              "tone": "meta"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4 B",
+              "name": "y (int)",
+              "val": "0x00000000",
+              "tone": "meta"
+            }
+          ],
+          "ptrExpr": "TLAB_top = 0x0000000600001000 + 16",
+          "table": [
+            {
+              "k": "Địa chỉ đối tượng",
+              "v": "0x0000000600001000",
+              "note": "3 bit thấp = 000 (căn chỉnh 8B)"
+            },
+            {
+              "k": "Compact Header (+0x00)",
+              "v": "0x1042000000000001",
+              "note": "22-bit nKlass + age=0 + lock=01 trong 64 bit"
+            },
+            {
+              "k": "Kích thước cấp phát",
+              "v": "16 bytes",
+              "note": "Giảm 33.3% so với 24 byte truyền thống"
+            }
+          ]
+        },
+        "gt32g": {
+          "explanation": "Với -Xmx33g, TLAB vẫn cấp phát 24 byte cho Point nhưng địa chỉ nền nằm ở vùng 33 GiB (0x0000000840001000). Vượt mốc 32 GiB khiến HotSpot phải tắt CompressedOops.",
+          "statusBadge": "TLAB +24 B (>32 GiB)",
+          "statusTone": "err",
+          "codeLine": "// -Xmx33g: CompressedOops = OFF (vượt trần 2^32 * 8 = 32 GiB)",
+          "tlabOp": "top += 24 B (64-bit oop)",
+          "totalBytes": 24,
+          "padBytes": 4,
+          "refBytes": 8,
+          "cells": [
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Mark Word",
+              "val": "0x0000000000000001",
+              "tone": "accent"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "Klass Ptr",
+              "val": "(chờ ghi)",
+              "tone": "meta"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4 B",
+              "name": "x (int)",
+              "val": "0x00000000",
+              "tone": "meta"
+            },
+            {
+              "off": "+0x10",
+              "sz": "4 B",
+              "name": "y (int)",
+              "val": "0x00000000",
+              "tone": "meta"
+            },
+            {
+              "off": "+0x14",
+              "sz": "4 B",
+              "name": "Padding",
+              "val": "4 B đệm",
+              "tone": "err"
+            }
+          ],
+          "ptrExpr": "64-bit raw addr = 0x0000000840001000",
+          "table": [
+            {
+              "k": "Địa chỉ đối tượng",
+              "v": "0x0000000840001000",
+              "note": "Vượt 32 GiB (0x8_0000_0000)"
+            },
+            {
+              "k": "CompressedOops",
+              "v": "OFF (tắt)",
+              "note": "Mọi biến tham chiếu phình từ 4 B -> 8 B"
+            },
+            {
+              "k": "Kích thước Point",
+              "v": "24 bytes",
+              "note": "8B Mark + 4B Klass + 8B int + 4B pad"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Ghi Klass Pointer, Trường x/y & Alignment Padding",
+      "explanation": "JVM nạp con trỏ siêu dữ liệu lớp Point và ghi giá trị x=10, y=20 vào các offset kế tiếp. Phần đuôi chưa tròn bội số 8 byte sẽ bị chèn padding chết.",
+      "byMode": {
+        "legacy": {
+          "explanation": "Klass Pointer chiếm 4B (+0x08), hai trường int x=10 và y=20 nằm tại +0x0C và +0x10 kết thúc ở byte thứ 20. HotSpot phải chèn 4B padding (+0x14..+0x17) để tròn 24B.",
+          "statusBadge": "20 B dữ liệu + 4 B Padding",
+          "statusTone": "warn",
+          "codeLine": "Point: 8B(Mark) + 4B(Klass) + 4B(x=10) + 4B(y=20) + 4B(pad) = 24B",
+          "tlabOp": "20 B dùng + 4 B padding",
+          "totalBytes": 24,
+          "padBytes": 4,
+          "refBytes": 4,
+          "cells": [
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Mark Word",
+              "val": "0x0000000000000001",
+              "tone": "info"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "Klass Ptr",
+              "val": "0x00104200",
+              "tone": "accent"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4 B",
+              "name": "x = 10",
+              "val": "0x0000000A",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x10",
+              "sz": "4 B",
+              "name": "y = 20",
+              "val": "0x00000014",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x14",
+              "sz": "4 B",
+              "name": "Padding (lãng phí)",
+              "val": "0x00000000",
+              "tone": "warn"
+            }
+          ],
+          "ptrExpr": "Klass(Point) = Metaspace + (0x00104200 << 3)",
+          "table": [
+            {
+              "k": "Klass Pointer (+0x08)",
+              "v": "0x00104200",
+              "note": "Trỏ tới Klass trong Metaspace (vtable/fields)"
+            },
+            {
+              "k": "Trường x, y (+0x0C..+0x13)",
+              "v": "10 (0x0A), 20 (0x14)",
+              "note": "8 byte payload thực tế"
+            },
+            {
+              "k": "Tail Padding (+0x14)",
+              "v": "4 bytes (16.7%)",
+              "note": "alignUp(20, 8) = 24 -> 4 byte chết"
+            }
+          ]
+        },
+        "lilliput": {
+          "explanation": "22-bit Klass ID (0x041080) được đóng gói vào bits [63:42] ngay trong 8 byte Compact Header. Hai trường x=10 và y=20 nằm tại +0x08 và +0x0C, chạm đúng 16 byte không dư 1 bit.",
+          "statusBadge": "16 B khít • 0 B Padding",
+          "statusTone": "ok",
+          "codeLine": "Point: 8B(Compact Header) + 4B(x=10) + 4B(y=20) = 16B (0B pad)",
+          "tlabOp": "16 B dùng • 0 B padding",
+          "totalBytes": 16,
+          "padBytes": 0,
+          "refBytes": 4,
+          "cells": [
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Compact Header",
+              "val": "0x1042000000000001",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "x = 10",
+              "val": "0x0000000A",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4 B",
+              "name": "y = 20",
+              "val": "0x00000014",
+              "tone": "ok"
+            }
+          ],
+          "ptrExpr": "bits[63:42] = 0x041080 (22-bit narrowKlass)",
+          "table": [
+            {
+              "k": "Compact Header (+0x00)",
+              "v": "0x1042000000000001",
+              "note": "nKlass nằm tại 22 bit cao [63:42]"
+            },
+            {
+              "k": "Trường x, y (+0x08..+0x0F)",
+              "v": "10 (0x0A), 20 (0x14)",
+              "note": "Nằm sát ngay sau byte thứ 8"
+            },
+            {
+              "k": "Tail Padding",
+              "v": "0 bytes (0%)",
+              "note": "alignUp(16, 8) = 16 -> Triệt tiêu hoàn toàn padding"
+            }
+          ]
+        },
+        "gt32g": {
+          "explanation": "Metaspace tách riêng nên Klass Pointer vẫn có thể nén 4B (+0x08), khiến bản thân Point là 24B với 4B padding. Tuy nhiên mọi trường tham chiếu đối tượng bên ngoài đều mất nén.",
+          "statusBadge": "20 B + 4 B Pad • Ref 8 B",
+          "statusTone": "warn",
+          "codeLine": "Point = 24B, nhưng Wrapper(Point p, Point q) phình 24B -> 32B!",
+          "tlabOp": "Point 24B • Con trỏ 8B",
+          "totalBytes": 24,
+          "padBytes": 4,
+          "refBytes": 8,
+          "cells": [
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Mark Word",
+              "val": "0x0000000000000001",
+              "tone": "info"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "Klass Ptr",
+              "val": "0x00104200",
+              "tone": "accent"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4 B",
+              "name": "x = 10",
+              "val": "0x0000000A",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x10",
+              "sz": "4 B",
+              "name": "y = 20",
+              "val": "0x00000014",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x14",
+              "sz": "4 B",
+              "name": "Padding",
+              "val": "0x00000000",
+              "tone": "err"
+            }
+          ],
+          "ptrExpr": "Không có narrowOop -> lưu trực tiếp 64-bit pointer",
+          "table": [
+            {
+              "k": "Klass Pointer (+0x08)",
+              "v": "0x00104200",
+              "note": "Metaspace < 4 GiB nên nKlass độc lập -Xmx"
+            },
+            {
+              "k": "Trường x, y",
+              "v": "10 (0x0A), 20 (0x14)",
+              "note": "Giữ nguyên 8 byte"
+            },
+            {
+              "k": "Tail Padding (+0x14)",
+              "v": "4 bytes",
+              "note": "Tổng Point = 24 bytes"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Lưu Tham chiếu vào Point[] & Giải mã Con trỏ (oop << 3)",
+      "explanation": "Khi gán arr[0] = p, HotSpot quyết định kích thước mỗi phần tử con trỏ trong mảng là 4 byte hay 8 byte. Với Heap < 32 GiB, con trỏ 32-bit được dịch trái 3 bit (oop << 3) khi giải tham chiếu.",
+      "byMode": {
+        "legacy": {
+          "explanation": "arr[0] chỉ ghi 4 byte narrowOop = 0xC0000200 thay vì 8 byte. Lúc đọc, CPU chỉ cần chạy 1 lệnh dịch bit (0xC0000200 << 3) để ra địa chỉ thật 0x0000000600001000.",
+          "statusBadge": "arr[0] = 4 B (oop << 3)",
+          "statusTone": "info",
+          "codeLine": "arr[0] = 0xC0000200; // addr = (uint64)0xC0000200 << 3 = 0x600001000",
+          "tlabOp": "Ref slot = 4 B (Compressed)",
+          "totalBytes": 24,
+          "padBytes": 4,
+          "refBytes": 4,
+          "cells": [
+            {
+              "off": "arr[0]",
+              "sz": "4 B",
+              "name": "narrowOop",
+              "val": "0xC0000200",
+              "tone": "info"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Mark Word",
+              "val": "0x0000000000000001",
+              "tone": "info"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "Klass Ptr",
+              "val": "0x00104200",
+              "tone": "accent"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "8 B",
+              "name": "x=10, y=20",
+              "val": "0x0A | 0x14",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x14",
+              "sz": "4 B",
+              "name": "Padding",
+              "val": "4 B đệm",
+              "tone": "warn"
+            }
+          ],
+          "ptrExpr": "0xC0000200 << 3 = 0x0000000600001000",
+          "table": [
+            {
+              "k": "Giá trị trong arr[0]",
+              "v": "0xC0000200 (4 B)",
+              "note": "Tốn đúng một nửa băng thông cache so với 8 B"
+            },
+            {
+              "k": "Phép giải mã (Decode)",
+              "v": "0xC0000200 << 3",
+              "note": "Tận dụng 3 bit thấp luôn = 000"
+            },
+            {
+              "k": "Địa chỉ thực Heap",
+              "v": "0x0000000600001000",
+              "note": "Trần định địa chỉ: 2^32 × 8 = 32 GiB"
+            }
+          ]
+        },
+        "lilliput": {
+          "explanation": "Lilliput giữ nguyên CompressedOops 4 byte (0xC0000200 << 3) trong arr[0], đồng thời thu gọn bản thân đối tượng Point đích xuống 16 byte. Hai mảnh dữ liệu vừa khít 1/4 cache line 64 byte.",
+          "statusBadge": "arr[0]=4 B + Point=16 B",
+          "statusTone": "ok",
+          "codeLine": "arr[0] = 0xC0000200 (4B) --> Point(16B) tại 0x0000000600001000",
+          "tlabOp": "Ref 4 B + Obj 16 B",
+          "totalBytes": 16,
+          "padBytes": 0,
+          "refBytes": 4,
+          "cells": [
+            {
+              "off": "arr[0]",
+              "sz": "4 B",
+              "name": "narrowOop",
+              "val": "0xC0000200",
+              "tone": "info"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Compact Header",
+              "val": "0x1042000000000001",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "x = 10",
+              "val": "0x0000000A",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4 B",
+              "name": "y = 20",
+              "val": "0x00000014",
+              "tone": "ok"
+            }
+          ],
+          "ptrExpr": "0xC0000200 << 3 = 0x0000000600001000",
+          "table": [
+            {
+              "k": "Giá trị trong arr[0]",
+              "v": "0xC0000200 (4 B)",
+              "note": "CompressedOops giữ nguyên tốc độ L1/L2 cache"
+            },
+            {
+              "k": "Phép giải mã (Decode)",
+              "v": "0xC0000200 << 3",
+              "note": "Ra địa chỉ 0x0000000600001000"
+            },
+            {
+              "k": "Mật độ Cache Line (64B)",
+              "v": "4 Point / cache line",
+              "note": "Legacy chỉ chứa được 2.66 Point / 64B"
+            }
+          ]
+        },
+        "gt32g": {
+          "explanation": "Do -Xmx33g vượt 2^32 × 8 = 32 GiB, arr[0] bắt buộc phải lưu đủ con trỏ 64-bit (8 byte: 0x0000000840001000). Chỉ riêng mảng tham chiếu đã phình gấp đôi dung lượng.",
+          "statusBadge": "Ngưỡng gãy: arr[0] = 8 B!",
+          "statusTone": "err",
+          "codeLine": "arr[0] = 0x0000000840001000; // 8 byte raw pointer (2x dung lượng!)",
+          "tlabOp": "Ref slot = 8 B (Tắt nén!)",
+          "totalBytes": 24,
+          "padBytes": 4,
+          "refBytes": 8,
+          "cells": [
+            {
+              "off": "arr[0]",
+              "sz": "8 B",
+              "name": "Raw 64-bit Oop",
+              "val": "0x0000000840001000",
+              "tone": "err"
+            },
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Mark Word",
+              "val": "0x0000000000000001",
+              "tone": "info"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "Klass Ptr",
+              "val": "0x00104200",
+              "tone": "accent"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "8 B",
+              "name": "x=10, y=20",
+              "val": "0x0A | 0x14",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x14",
+              "sz": "4 B",
+              "name": "Padding",
+              "val": "4 B đệm",
+              "tone": "err"
+            }
+          ],
+          "ptrExpr": "Raw 64-bit oop = 0x0000000840001000 (không dịch bit)",
+          "table": [
+            {
+              "k": "Giá trị trong arr[0]",
+              "v": "0x0000000840001000 (8 B)",
+              "note": "Gấp đôi so với 4 B — mất 50% sức chứa L1/L2"
+            },
+            {
+              "k": "Ngưỡng 32 GiB",
+              "v": "33 GiB > 32 GiB",
+              "note": "Heap hữu dụng thực tế rớt xuống tương đương ~26 GiB"
+            },
+            {
+              "k": "Giải pháp vận hành",
+              "v": "Đẩy >= 48g hoặc Align=16",
+              "note": "Hoặc dùng -XX:ObjectAlignmentInBytes=16 lên trần 64 GiB"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Tính Identity HashCode & Tăng Tuổi GC (Bit-Packing)",
+      "explanation": "Gọi System.identityHashCode(p) ghi mã băm 31-bit ngay vào các bit cao của Header mà không cấp phát thêm bộ nhớ. Sống sót qua 1 chu kỳ Young GC làm trường 4-bit age tăng từ 0 lên 1.",
+      "byMode": {
+        "legacy": {
+          "explanation": "Mark Word chuyển từ 0x01 thành 0x0000002B91F04D09: bits [38:8] giữ hash 0x2B91F04D, bits [6:3] giữ age=1 (0x08). Toàn bộ 4B Klass Ptr và 4B Padding không bị xê dịch.",
+          "statusBadge": "Hash 31-bit + Age=1",
+          "statusTone": "accent",
+          "codeLine": "int h = System.identityHashCode(p); // Mark Word |= (0x2B91F04D << 8) | (1 << 3)",
+          "tlabOp": "Bit-pack Mark Word (0 B mới)",
+          "totalBytes": 24,
+          "padBytes": 4,
+          "refBytes": 4,
+          "cells": [
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Mark (Hash+Age=1)",
+              "val": "0x0000002B91F04D09",
+              "tone": "accent"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "Klass Ptr",
+              "val": "0x00104200",
+              "tone": "info"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4 B",
+              "name": "x = 10",
+              "val": "0x0000000A",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x10",
+              "sz": "4 B",
+              "name": "y = 20",
+              "val": "0x00000014",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x14",
+              "sz": "4 B",
+              "name": "Padding",
+              "val": "4 B đệm",
+              "tone": "warn"
+            }
+          ],
+          "ptrExpr": "Mark = 0x0000002B91F04D09 (hash=0x2B91F04D, age=1)",
+          "table": [
+            {
+              "k": "Mark Word mới",
+              "v": "0x0000002B91F04D09",
+              "note": "bits[38:8]=0x2B91F04D, bits[6:3]=1, bits[1:0]=01"
+            },
+            {
+              "k": "Dung lượng Point",
+              "v": "24 bytes (không đổi)",
+              "note": "Không tốn thêm RAM khi lưu hash hoặc tuổi GC"
+            },
+            {
+              "k": "Nếu phình ObjectMonitor",
+              "v": "Đẩy Mark ra Monitor",
+              "note": "Chỉ khi tranh chấp khóa nặng mới tạo monitor ngoài"
+            }
+          ]
+        },
+        "lilliput": {
+          "explanation": "Dù chỉ còn 8 byte Compact Header, Lilliput vẫn chứa vừa cả 22-bit Klass [63:42], 31-bit hash [41:11] và 4-bit GC age [6:3] thành 0x1042015C8F826809. Không hề phải phình lại thành 12B!",
+          "statusBadge": "64-bit Đủ nKlass + Hash + Age",
+          "statusTone": "ok",
+          "codeLine": "// Lilliput 64-bit: [63:42] nKlass | [41:11] hash31 | [6:3] age | [1:0] lock",
+          "tlabOp": "Packed 64-bit (vẫn 16 B!)",
+          "totalBytes": 16,
+          "padBytes": 0,
+          "refBytes": 4,
+          "cells": [
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Compact (Klass+Hash+Age)",
+              "val": "0x1042015C8F826809",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "x = 10",
+              "val": "0x0000000A",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4 B",
+              "name": "y = 20",
+              "val": "0x00000014",
+              "tone": "ok"
+            }
+          ],
+          "ptrExpr": "22b Klass + 31b Hash + 4b Age + 2b Lock = 59/64 bit",
+          "table": [
+            {
+              "k": "Compact Header mới",
+              "v": "0x1042015C8F826809",
+              "note": "nKlass=0x041080, hash=0x2B91F04D, age=1"
+            },
+            {
+              "k": "Độ chặt bit",
+              "v": "22 + 31 + 4 + 2 = 59 bit",
+              "note": "Vừa vặn trong đúng 64 bit mà không tràn"
+            },
+            {
+              "k": "Dung lượng Point",
+              "v": "16 bytes (không đổi)",
+              "note": "Giữ nguyên tiết kiệm 33.3% RAM suốt vòng đời"
+            }
+          ]
+        },
+        "gt32g": {
+          "explanation": "Mark Word cập nhật giống hệt Legacy thành 0x0000002B91F04D09, nhưng mọi khung tham chiếu trên Heap và trong mảng đều chịu áp lực quét con trỏ 8-byte khi GC di chuyển đối tượng.",
+          "statusBadge": "Hash + Age=1 (Ref 8 B)",
+          "statusTone": "err",
+          "codeLine": "Mark Word = 0x0000002B91F04D09; // GC phải quét con trỏ 64-bit rộng gấp đôi",
+          "tlabOp": "Bit-pack Mark (Ref 8 B)",
+          "totalBytes": 24,
+          "padBytes": 4,
+          "refBytes": 8,
+          "cells": [
+            {
+              "off": "+0x00",
+              "sz": "8 B",
+              "name": "Mark (Hash+Age=1)",
+              "val": "0x0000002B91F04D09",
+              "tone": "accent"
+            },
+            {
+              "off": "+0x08",
+              "sz": "4 B",
+              "name": "Klass Ptr",
+              "val": "0x00104200",
+              "tone": "info"
+            },
+            {
+              "off": "+0x0C",
+              "sz": "4 B",
+              "name": "x = 10",
+              "val": "0x0000000A",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x10",
+              "sz": "4 B",
+              "name": "y = 20",
+              "val": "0x00000014",
+              "tone": "ok"
+            },
+            {
+              "off": "+0x14",
+              "sz": "4 B",
+              "name": "Padding",
+              "val": "4 B đệm",
+              "tone": "err"
+            }
+          ],
+          "ptrExpr": "Mark = 0x0000002B91F04D09 • Heap Ptr = 8 B",
+          "table": [
+            {
+              "k": "Mark Word mới",
+              "v": "0x0000002B91F04D09",
+              "note": "hash=0x2B91F04D, age=1, lock=01"
+            },
+            {
+              "k": "Gánh nặng GC Card/OopMap",
+              "v": "2x băng thông con trỏ",
+              "note": "CPU nạp ít đối tượng hơn trên mỗi cache line"
+            },
+            {
+              "k": "Dung lượng Point",
+              "v": "24 bytes",
+              "note": "Cộng 8B mỗi ô tham chiếu bên ngoài"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Tổng kết 1.000.000 Đối tượng Point[] trên Heap",
+      "explanation": "Nhân mô hình lên 1.000.000 phần tử cho thấy tác động khổng lồ của Header và CompressedOops. Lilliput thu gọn tổng RAM từ 28,00 MB xuống 20,00 MB, còn vượt ngưỡng 32 GiB đẩy lên 32,00 MB.",
+      "byMode": {
+        "legacy": {
+          "explanation": "Mảng 1M con trỏ tốn 4.000.016 B cộng 1M Point × 24 B = 28.000.016 B (~26,70 MiB). Trong đó riêng Header + Padding chiếm tới 16.000.012 B (57,1% tổng bộ nhớ)!",
+          "statusBadge": "28.000.016 B (57% là Header/Pad)",
+          "statusTone": "warn",
+          "codeLine": "Point[1_000_000]: 4,000,016 B (arr) + 24,000,000 B (objs) = 28,000,016 B",
+          "tlabOp": "28,000,016 B (~26.70 MiB)",
+          "totalBytes": 24,
+          "padBytes": 4,
+          "refBytes": 4,
+          "cells": [
+            {
+              "off": "Point[]",
+              "sz": "4.00 MB",
+              "name": "1M × 4B narrowOop",
+              "val": "4,000,016 B",
+              "tone": "info"
+            },
+            {
+              "off": "Headers",
+              "sz": "12.00 MB",
+              "name": "1M × 12B Header",
+              "val": "12,000,000 B",
+              "tone": "accent"
+            },
+            {
+              "off": "Data",
+              "sz": "8.00 MB",
+              "name": "1M × 8B (x, y)",
+              "val": "8,000,000 B",
+              "tone": "ok"
+            },
+            {
+              "off": "Padding",
+              "sz": "4.00 MB",
+              "name": "1M × 4B Padding",
+              "val": "4,000,000 B",
+              "tone": "warn"
+            }
+          ],
+          "ptrExpr": "Payload thực = 8 MB / 28 MB (chỉ đạt 28.6% mật độ!)",
+          "table": [
+            {
+              "k": "Mảng con trỏ Point[]",
+              "v": "4,000,016 B",
+              "note": "16 B header mảng + 1M × 4 B narrowOop"
+            },
+            {
+              "k": "1.000.000 đối tượng Point",
+              "v": "24,000,000 B",
+              "note": "12 MB Header + 8 MB (x,y) + 4 MB Padding"
+            },
+            {
+              "k": "Tổng RAM / Mật độ dữ liệu",
+              "v": "28,000,016 B (28.6%)",
+              "note": "Project Valhalla sẽ làm phẳng mảng còn 8 MB"
+            }
+          ]
+        },
+        "lilliput": {
+          "explanation": "Lilliput xóa sạch 4 MB padding và 4 MB Header thừa, đưa tổng RAM xuống 20.000.016 B (~19,07 MiB). So với Legacy, hệ thống tiết kiệm ngay 8.000.000 B (-28,6% tổng RAM) mà không sửa 1 dòng code Java!",
+          "statusBadge": "20.000.016 B (-8 MB miễn phí!)",
+          "statusTone": "ok",
+          "codeLine": "Point[1_000_000]: 4,000,016 B (arr) + 16,000,000 B (objs) = 20,000,016 B",
+          "tlabOp": "20,000,016 B (-28.6% tổng RAM)",
+          "totalBytes": 16,
+          "padBytes": 0,
+          "refBytes": 4,
+          "cells": [
+            {
+              "off": "Point[]",
+              "sz": "4.00 MB",
+              "name": "1M × 4B narrowOop",
+              "val": "4,000,016 B",
+              "tone": "info"
+            },
+            {
+              "off": "Compact",
+              "sz": "8.00 MB",
+              "name": "1M × 8B CompactHdr",
+              "val": "8,000,000 B",
+              "tone": "accent"
+            },
+            {
+              "off": "Data",
+              "sz": "8.00 MB",
+              "name": "1M × 8B (x, y)",
+              "val": "8,000,000 B",
+              "tone": "ok"
+            },
+            {
+              "off": "Padding",
+              "sz": "0 B",
+              "name": "Đã xóa 4 MB pad",
+              "val": "Tiết kiệm 8 MB!",
+              "tone": "ok"
+            }
+          ],
+          "ptrExpr": "Tiết kiệm 8,000,000 B (-33.3% mỗi Point, -28.6% tổng)",
+          "table": [
+            {
+              "k": "Mảng con trỏ Point[]",
+              "v": "4,000,016 B",
+              "note": "CompressedOops 4 B"
+            },
+            {
+              "k": "1.000.000 đối tượng Point",
+              "v": "16,000,000 B",
+              "note": "8 MB Compact Header + 8 MB (x,y) + 0 B Pad"
+            },
+            {
+              "k": "Tổng RAM / Tiết kiệm",
+              "v": "20,000,016 B (-28.6%)",
+              "note": "Bật bằng -XX:+UseCompactObjectHeaders (Java 25)"
+            }
+          ]
+        },
+        "gt32g": {
+          "explanation": "Tắt CompressedOops khiến mảng 1M con trỏ phình từ 4 MB lên 8.000.016 B, đẩy tổng RAM lên 32.000.016 B (~30,52 MiB). Nếu là Node(Point, next) có 2 con trỏ, chi phí còn tăng mạnh từ 24B lên 32B (+33%) mỗi nút!",
+          "statusBadge": "32.000.016 B (Ngưỡng gãy >32G)",
+          "statusTone": "err",
+          "codeLine": "Point[1_000_000]: 8,000,016 B (arr 8B!) + 24,000,000 B = 32,000,016 B",
+          "tlabOp": "32,000,016 B (+4 MB chỉ cho Ptr)",
+          "totalBytes": 24,
+          "padBytes": 4,
+          "refBytes": 8,
+          "cells": [
+            {
+              "off": "Point[]",
+              "sz": "8.00 MB",
+              "name": "1M × 8B Raw Ptr",
+              "val": "8,000,016 B (2x!)",
+              "tone": "err"
+            },
+            {
+              "off": "Headers",
+              "sz": "12.00 MB",
+              "name": "1M × 12B Header",
+              "val": "12,000,000 B",
+              "tone": "accent"
+            },
+            {
+              "off": "Data",
+              "sz": "8.00 MB",
+              "name": "1M × 8B (x, y)",
+              "val": "8,000,000 B",
+              "tone": "ok"
+            },
+            {
+              "off": "Padding",
+              "sz": "4.00 MB",
+              "name": "1M × 4B Padding",
+              "val": "4,000,000 B",
+              "tone": "err"
+            }
+          ],
+          "ptrExpr": "Chỉ riêng mảng tham chiếu phình 4 MB -> 8 MB (+100%)!",
+          "table": [
+            {
+              "k": "Mảng con trỏ Point[]",
+              "v": "8,000,016 B",
+              "note": "Tăng gấp đôi từ 4 MB do con trỏ 64-bit"
+            },
+            {
+              "k": "1.000.000 đối tượng Point",
+              "v": "24,000,000 B",
+              "note": "Với Node(a,b) nhiều con trỏ: tăng từ 24 MB -> 32 MB"
+            },
+            {
+              "k": "Tổng RAM / Chi phí ngưỡng",
+              "v": "32,000,016 B (+60% vs Lilliput)",
+              "note": "Nên giữ -Xmx31g hoặc nhảy >= 48g"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  switch (tone) {
+    case "ok": return { fill: "var(--ok-bg)", stroke: "var(--ok)", text: "var(--ok)" };
+    case "warn": return { fill: "var(--warn-bg)", stroke: "var(--warn)", text: "var(--warn)" };
+    case "err": return { fill: "var(--err-bg)", stroke: "var(--err)", text: "var(--err)" };
+    case "info": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "accent": return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+    case "meta": return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+    default: return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--text)" };
+  }
+}
+
+function clipText(s, maxLen) {
+  const str = String(s || "");
+  return str.length > maxLen ? str.slice(0, maxLen - 1) + "…" : str;
+}
+
+const state = { modeIdx: 0, stepIdx: 0 };
+
+function renderShell() {
+  const mode = LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+  const steps = LAB_DATA.steps;
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const stepObj = steps[state.stepIdx];
+  const mData = stepObj.byMode[mode.id];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.tone || "info");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = mData.statusBadge;
+  stBadge.className = "badge " + (mData.statusTone || "info");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = stepObj.title;
+  document.getElementById("stepExplain").textContent = mData.explanation || stepObj.explanation;
+  document.getElementById("stepCode").textContent = mData.codeLine || "";
+
+  renderDiagram(mode, stepObj, mData);
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = (mData.table || []).map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.k)}</strong></td><td class="mono">${escHtml(r.v)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+
+function renderDiagram(mode, stepObj, m) {
+  const svg = document.getElementById("diagram");
+  const out = [];
+
+  out.push(`<rect x="8" y="8" width="444" height="34" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="29" font-size="11.5" font-weight="700" fill="var(--text)">BỐ CỤC BYTE record Point(int x, int y)</text>`);
+  out.push(`<text x="442" y="29" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--accent)">${escHtml(clipText(m.tlabOp, 26))}</text>`);
+
+  out.push(`<rect x="8" y="48" width="444" height="202" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  const cells = m.cells || [];
+  const gap = 5;
+  const maxAvail = 186;
+  const rowH = Math.min(48, Math.floor((maxAvail - gap * (cells.length - 1)) / Math.max(1, cells.length)));
+  let cy = 56;
+
+  cells.forEach((c) => {
+    const tc = toneColors(c.tone);
+    const midY = Math.round(cy + rowH / 2 + 4);
+    out.push(`<rect x="16" y="${cy}" width="428" height="${rowH}" rx="7" fill="${tc.fill}" stroke="${tc.stroke}" stroke-width="1.3"/>`);
+    out.push(`<rect x="22" y="${cy + Math.round((rowH - 20) / 2)}" width="58" height="20" rx="4" fill="var(--bg)" stroke="var(--border)"/>`);
+    out.push(`<text x="51" y="${midY - 1}" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${escHtml(clipText(c.off, 8))}</text>`);
+    out.push(`<rect x="86" y="${cy + Math.round((rowH - 20) / 2)}" width="56" height="20" rx="4" fill="var(--surface-alt)" stroke="${tc.stroke}" stroke-width="0.9"/>`);
+    out.push(`<text x="114" y="${midY - 1}" font-size="10" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${tc.text}">${escHtml(clipText(c.sz, 8))}</text>`);
+    out.push(`<text x="150" y="${midY}" font-size="11" font-weight="700" fill="var(--text)">${escHtml(clipText(c.name, 22))}</text>`);
+    out.push(`<text x="436" y="${midY}" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${tc.text}">${escHtml(clipText(c.val, 22))}</text>`);
+    cy += rowH + gap;
+  });
+
+  const padColor = m.padBytes === 0 ? "var(--ok)" : (m.refBytes > 4 ? "var(--err)" : "var(--warn)");
+  out.push(`<rect x="8" y="256" width="168" height="56" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="275" font-size="9.5" font-weight="700" fill="var(--muted)">POINT / PADDING / REF</text>`);
+  out.push(`<text x="18" y="298" font-size="11.5" font-weight="800" font-family="var(--font-mono)" fill="${padColor}">${m.totalBytes} B (${m.padBytes} B pad) • ${m.refBytes} B</text>`);
+
+  out.push(`<rect x="184" y="256" width="268" height="56" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="194" y="275" font-size="9.5" font-weight="700" fill="var(--muted)">GIẢI MÃ CON TRỎ / QUY MÔ</text>`);
+  out.push(`<text x="194" y="298" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--text)">${escHtml(clipText(m.ptrExpr, 40))}</text>`);
+
+  svg.innerHTML = out.join("");
+}
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

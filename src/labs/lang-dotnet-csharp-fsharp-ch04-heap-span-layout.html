@@ -1,0 +1,2128 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bố cục Heap 64-bit, Mảng Value Type &amp; Span&lt;T&gt; khi GC Nén</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+
+.mode-summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 480 350" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thành phần</th><th>Giá trị</th><th>Ý nghĩa kỹ thuật CLR</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Bố cục Heap 64-bit, Mảng Value Type & Span<T> khi GC Nén",
+  "subtitle": "Theo dõi từng byte SyncBlockIndex, MethodTable*, mảng PointVal[] vs PointRef[] và cập nhật Interior Pointer trong Span<T>",
+  "modes": [
+    {
+      "id": "val-span",
+      "label": "PointVal[] + Span<T> (GC Nén)",
+      "badge": "48B LIÊN TỤC • 1 CACHE LINE",
+      "tone": "ok",
+      "summary": "PointVal[3] tốn 48B liên tục (1 header) và Span<PointVal> giữ con trỏ nội bộ 16B tự cập nhật khi GC dồn -3072B."
+    },
+    {
+      "id": "ref-array",
+      "label": "PointRef[] (Class & Pointer Chasing)",
+      "badge": "120B RỜI RẠC • 4 HEADER",
+      "tone": "warn",
+      "summary": "PointRef[3] tốn 120B (gấp 2.5x): mảng chỉ chứa 3 con trỏ 8B trỏ tới +0x00 MethodTable* của 3 object 24B."
+    },
+    {
+      "id": "stackalloc-span",
+      "label": "Span<PointVal> trên stackalloc (0B Heap)",
+      "badge": "0B HEAP • NGOÀI PHẠM VI GC",
+      "tone": "info",
+      "summary": "stackalloc PointVal[3] đặt 24B thô ngay trên Stack (0x7FFF001000A0); không có Header 16B và GC bỏ qua hoàn toàn."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Cấp phát bộ đệm ban đầu (Gen0 Heap vs Stack)",
+      "explanation": "Trên CLR 64-bit, mọi đối tượng heap đều bắt đầu bằng 16 byte Header (-0x08 SyncBlockIndex và +0x00 MethodTable*) và tham chiếu luôn trỏ vào +0x00. Mảng PointVal[3] gộp cả 3 struct khít nhau chỉ tốn 48 byte.",
+      "byMode": {
+        "val-span": {
+          "explanation": "CLR cấp phát mảng PointVal[3] trên Gen0 với tổng kích thước 48 byte: 16 byte Header + 8 byte Length/Pad + 24 byte cho 3 struct liên tiếp. Biến tham chiếu arr trên Stack trỏ thẳng tới +0x00 MethodTable* tại 0x02401000, không phải SyncBlock tại -0x08.",
+          "statusBadge": "Heap: 48B (1 object)",
+          "statusTone": "ok",
+          "codeLine": "PointVal[] arr = new PointVal[3]; // 48B trên Gen0 @ 0x02401000",
+          "stackPtr": "0x02401000",
+          "spanPtr": "Chưa tạo",
+          "spanLen": "-",
+          "heapBytes": 48,
+          "cacheLines": 1,
+          "gcAction": "Đang chờ",
+          "stackSlots": [
+            {
+              "label": "arr (ref)",
+              "addr": "0x7FFF001000E0",
+              "val": "0x02401000",
+              "sub": "Trỏ tới +0x00 MT*",
+              "tone": "info"
+            },
+            {
+              "label": "Span._reference",
+              "addr": "0x7FFF001000D0",
+              "val": "0x000000000000",
+              "sub": "ByReference<PointVal> (8B)",
+              "tone": "muted"
+            },
+            {
+              "label": "Span._length+pad",
+              "addr": "0x7FFF001000D8",
+              "val": "len=0 | pad(4B)",
+              "sub": "4B + 4B padding",
+              "tone": "muted"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "-0x08",
+              "addr": "0x02400FF8",
+              "label": "SyncBlockIndex (8B)",
+              "val": "0x00000000",
+              "size": "8B",
+              "tone": "hdr"
+            },
+            {
+              "offset": "+0x00",
+              "addr": "0x02401000",
+              "label": "MethodTable* (PointVal[])",
+              "val": "0x7FF912004800",
+              "size": "8B",
+              "tone": "mt",
+              "ptr": "arr"
+            },
+            {
+              "offset": "+0x08",
+              "addr": "0x02401008",
+              "label": "Length=3 (4B) + Pad (4B)",
+              "val": "3 | 0x00000000",
+              "size": "8B",
+              "tone": "meta"
+            },
+            {
+              "offset": "+0x10",
+              "addr": "0x02401010",
+              "label": "arr[0]: PointVal (X,Y)",
+              "val": "{10, 20}",
+              "size": "8B",
+              "tone": "elem"
+            },
+            {
+              "offset": "+0x18",
+              "addr": "0x02401018",
+              "label": "arr[1]: PointVal (X,Y)",
+              "val": "{30, 40}",
+              "size": "8B",
+              "tone": "elem"
+            },
+            {
+              "offset": "+0x20",
+              "addr": "0x02401020",
+              "label": "arr[2]: PointVal (X,Y)",
+              "val": "{50, 60}",
+              "size": "8B",
+              "tone": "elem"
+            }
+          ],
+          "table": [
+            {
+              "k": "arr (Local Ref)",
+              "v": "0x02401000",
+              "note": "Trỏ vào MethodTable* (+0x00), SyncBlock ở 0x02400FF8 (-0x08)"
+            },
+            {
+              "k": "Kích thước Mảng",
+              "v": "48 bytes",
+              "note": "16B Header + 8B Length/Pad + 3 × 8B struct"
+            },
+            {
+              "k": "Số Header Heap",
+              "v": "1 header (16B)",
+              "note": "Không tốn header cho từng phần tử struct"
+            },
+            {
+              "k": "CPU Cache Line",
+              "v": "1 line (64B)",
+              "note": "Toàn bộ mảng nằm gọn trong một đường cache 64B"
+            }
+          ]
+        },
+        "ref-array": {
+          "explanation": "Mảng PointRef[3] chỉ chứa 3 con trỏ tham chiếu 8 byte (tổng 48 byte), còn bản thân 3 đối tượng PointRef phải cấp phát rời rạc mỗi cái 24 byte trên Gen0. Tổng tiêu thụ vọt lên 120 byte với 4 cặp Header 16 byte.",
+          "statusBadge": "Heap: 120B (4 objects)",
+          "statusTone": "warn",
+          "codeLine": "PointRef[] arr = { new(10,20), new(30,40), new(50,60) }; // 120B",
+          "stackPtr": "0x02401000",
+          "spanPtr": "3 con trỏ gián tiếp",
+          "spanLen": "3 refs",
+          "heapBytes": 120,
+          "cacheLines": 3,
+          "gcAction": "Đang chờ",
+          "stackSlots": [
+            {
+              "label": "arr (ref)",
+              "addr": "0x7FFF001000E0",
+              "val": "0x02401000",
+              "sub": "Trỏ tới +0x00 MT* mảng",
+              "tone": "info"
+            },
+            {
+              "label": "Truy cập arr[1].X",
+              "addr": "CPU Load #1 -> #2",
+              "val": "*(*(arr+0x18)+0x08)",
+              "sub": "2 lần nhảy con trỏ!",
+              "tone": "warn"
+            },
+            {
+              "label": "Tổng bộ nhớ Heap",
+              "addr": "48B + 3 × 24B",
+              "val": "120 bytes",
+              "sub": "Gấp 2.5x so với PointVal[]",
+              "tone": "warn"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "-0x08..+0x08",
+              "addr": "0x02401000",
+              "label": "Header Mảng (16B) + Len=3 (8B)",
+              "val": "MT*=PointRef[]",
+              "size": "24B",
+              "tone": "mt",
+              "ptr": "arr"
+            },
+            {
+              "offset": "+0x10..+0x20",
+              "addr": "0x02401010",
+              "label": "Mảng 3 Con trỏ [ref0, ref1, ref2]",
+              "val": "->0x02401030, ...",
+              "size": "24B",
+              "tone": "elem"
+            },
+            {
+              "offset": "-0x08/+0x00",
+              "addr": "0x02401030",
+              "label": "Obj[0]: Sync(8)+MT*(8)+{10,20}",
+              "val": "PointRef #0",
+              "size": "24B",
+              "tone": "warn"
+            },
+            {
+              "offset": "-0x08/+0x00",
+              "addr": "0x02401048",
+              "label": "Obj[1]: Sync(8)+MT*(8)+{30,40}",
+              "val": "PointRef #1",
+              "size": "24B",
+              "tone": "warn"
+            },
+            {
+              "offset": "-0x08/+0x00",
+              "addr": "0x02401060",
+              "label": "Obj[2]: Sync(8)+MT*(8)+{50,60}",
+              "val": "PointRef #2",
+              "size": "24B",
+              "tone": "warn"
+            }
+          ],
+          "table": [
+            {
+              "k": "arr (Local Ref)",
+              "v": "0x02401000",
+              "note": "Trỏ tới MethodTable* (+0x00) của mảng con trỏ"
+            },
+            {
+              "k": "arr[0]..arr[2]",
+              "v": "0x02401030 / 48 / 60",
+              "note": "Mỗi con trỏ trỏ tới +0x00 MT* của từng PointRef (24B/obj)"
+            },
+            {
+              "k": "Tổng Heap",
+              "v": "120 bytes",
+              "note": "48B mảng + 72B cho 3 object (48B chỉ riêng Header)"
+            },
+            {
+              "k": "Độ cục bộ Cache",
+              "v": "Kém (2-hop)",
+              "note": "Đọc arr[i].X phải giải tham chiếu kép, dễ Cache Miss"
+            }
+          ]
+        },
+        "stackalloc-span": {
+          "explanation": "Lệnh stackalloc dành thẳng 24 byte thô trên Stack frame tại 0x7FFF001000A0 mà không tạo SyncBlockIndex hay MethodTable*. Chi phí cấp phát Heap là 0 byte và chỉ tốn một phép trừ thanh ghi RSP.",
+          "statusBadge": "Heap: 0B (24B Stack)",
+          "statusTone": "ok",
+          "codeLine": "Span<PointVal> buf = stackalloc PointVal[3]; // 0B Heap",
+          "stackPtr": "0x7FFF001000A0",
+          "spanPtr": "0x7FFF001000A0",
+          "spanLen": "3",
+          "heapBytes": 0,
+          "cacheLines": 1,
+          "gcAction": "Không liên quan",
+          "stackSlots": [
+            {
+              "label": "buf._reference",
+              "addr": "0x7FFF001000D0",
+              "val": "0x7FFF001000A0",
+              "sub": "Trỏ xuống vùng Stack!",
+              "tone": "ok"
+            },
+            {
+              "label": "buf._length+pad",
+              "addr": "0x7FFF001000D8",
+              "val": "len=3 | pad(4B)",
+              "sub": "Span<T> = 16 bytes",
+              "tone": "info"
+            },
+            {
+              "label": "stackalloc [0..2]",
+              "addr": "0x7FFF001000A0",
+              "val": "{10,20} {30,40} {50,60}",
+              "sub": "24B thô, 0B Header!",
+              "tone": "ok"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "Gen0 Heap",
+              "addr": "0x02401000",
+              "label": "Managed Heap trống cho bộ đệm này",
+              "val": "0 bytes cấp phát",
+              "size": "0B",
+              "tone": "muted"
+            },
+            {
+              "offset": "Stack +0x00",
+              "addr": "0x7FFF001000A0",
+              "label": "buf[0] trên Stack (không có Header)",
+              "val": "{10, 20}",
+              "size": "8B",
+              "tone": "ok"
+            },
+            {
+              "offset": "Stack +0x08",
+              "addr": "0x7FFF001000A8",
+              "label": "buf[1] trên Stack",
+              "val": "{30, 40}",
+              "size": "8B",
+              "tone": "ok"
+            },
+            {
+              "offset": "Stack +0x10",
+              "addr": "0x7FFF001000B0",
+              "label": "buf[2] trên Stack",
+              "val": "{50, 60}",
+              "size": "8B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "Vùng stackalloc",
+              "v": "0x7FFF001000A0",
+              "note": "Nằm trên Thread Stack, không mang 16B Object Header"
+            },
+            {
+              "k": "Span._reference",
+              "v": "0x7FFF001000A0",
+              "note": "ByReference<T> trỏ thẳng vào Stack frame hiện tại"
+            },
+            {
+              "k": "Heap Allocation",
+              "v": "0 bytes",
+              "note": "Không gây bất kỳ áp lực nào lên Gen0 GC"
+            },
+            {
+              "k": "Ràng buộc Roslyn",
+              "v": "ref struct",
+              "note": "Cấm thoát khỏi hàm (ref-safe-context) tránh dangling pointer"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "2. Cắt lát Span<T> (Interior Managed Pointer)",
+      "explanation": "Khi gọi arr.AsSpan(1, 2), Span<PointVal> trên Stack không sao chép dữ liệu và cũng không giữ địa chỉ gốc 0x02401000. Trường _reference (ByReference<T>) trỏ thẳng vào giữa bụng mảng tại 0x02401018.",
+      "byMode": {
+        "val-span": {
+          "explanation": "Lệnh arr.AsSpan(1, 2) ghi địa chỉ nội bộ 0x02401018 (tức arr + 0x18, trỏ thẳng tới phần tử arr[1]) vào ByReference<PointVal> trên Stack và đặt _length = 2. Toàn bộ Span<PointVal> chỉ chiếm đúng 16 byte trên Stack.",
+          "statusBadge": "Interior Ptr: 0x02401018",
+          "statusTone": "info",
+          "codeLine": "Span<PointVal> s = arr.AsSpan(start: 1, length: 2);",
+          "stackPtr": "0x02401000",
+          "spanPtr": "0x02401018",
+          "spanLen": "2",
+          "heapBytes": 48,
+          "cacheLines": 1,
+          "gcAction": "Đang chờ",
+          "stackSlots": [
+            {
+              "label": "arr (ref)",
+              "addr": "0x7FFF001000E0",
+              "val": "0x02401000",
+              "sub": "Trỏ vào +0x00 MT*",
+              "tone": "info"
+            },
+            {
+              "label": "s._reference",
+              "addr": "0x7FFF001000D0",
+              "val": "0x02401018",
+              "sub": "Interior ptr = arr + 0x18!",
+              "tone": "accent"
+            },
+            {
+              "label": "s._length+pad",
+              "addr": "0x7FFF001000D8",
+              "val": "len=2 | pad(4B)",
+              "sub": "16B struct trên Stack",
+              "tone": "ok"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "-0x08",
+              "addr": "0x02400FF8",
+              "label": "SyncBlockIndex (8B)",
+              "val": "0x00000000",
+              "size": "8B",
+              "tone": "hdr"
+            },
+            {
+              "offset": "+0x00",
+              "addr": "0x02401000",
+              "label": "MethodTable* (PointVal[])",
+              "val": "0x7FF912004800",
+              "size": "8B",
+              "tone": "mt",
+              "ptr": "arr"
+            },
+            {
+              "offset": "+0x08",
+              "addr": "0x02401008",
+              "label": "Length=3 (4B) + Pad (4B)",
+              "val": "3 | 0x00000000",
+              "size": "8B",
+              "tone": "meta"
+            },
+            {
+              "offset": "+0x10",
+              "addr": "0x02401010",
+              "label": "arr[0] (Ngoài lát cắt)",
+              "val": "{10, 20}",
+              "size": "8B",
+              "tone": "muted"
+            },
+            {
+              "offset": "+0x18",
+              "addr": "0x02401018",
+              "label": "arr[1] <- s[0] (Bắt đầu Span)",
+              "val": "{30, 40}",
+              "size": "8B",
+              "tone": "accent",
+              "ptr": "s._reference"
+            },
+            {
+              "offset": "+0x20",
+              "addr": "0x02401020",
+              "label": "arr[2] <- s[1]",
+              "val": "{50, 60}",
+              "size": "8B",
+              "tone": "accent"
+            }
+          ],
+          "table": [
+            {
+              "k": "s._reference",
+              "v": "0x02401018",
+              "note": "Con trỏ nội bộ trỏ thẳng giữa mảng (0x02401000 + 0x18)"
+            },
+            {
+              "k": "s._length",
+              "v": "2 (4B + 4B pad)",
+              "note": "Tổng Span<PointVal> = 16 bytes (x64/ARM64)"
+            },
+            {
+              "k": "Khác biệt Memory<T>",
+              "v": "Không giữ object ref",
+              "note": "Span không lưu cặp (object, offset) mà lưu 1 interior pointer duy nhất"
+            },
+            {
+              "k": "Copy Heap",
+              "v": "0 bytes",
+              "note": "Cắt lát hoàn toàn zero-copy"
+            }
+          ]
+        },
+        "ref-array": {
+          "explanation": "Lát cắt Span<PointRef> chỉ trỏ tới dãy ô con trỏ 8 byte ở +0x18 của mảng chứ không chứa trực tiếp dữ liệu {X, Y}. Muốn đọc s[0].X, CPU vẫn phải đi thêm một bước giải tham chiếu tới 0x02401048.",
+          "statusBadge": "Span -> ô ptr @ 0x02401018",
+          "statusTone": "warn",
+          "codeLine": "Span<PointRef> s = arr.AsSpan(1, 2); int x = s[0].X;",
+          "stackPtr": "0x02401000",
+          "spanPtr": "0x02401018",
+          "spanLen": "2",
+          "heapBytes": 120,
+          "cacheLines": 3,
+          "gcAction": "Đang chờ",
+          "stackSlots": [
+            {
+              "label": "arr (ref)",
+              "addr": "0x7FFF001000E0",
+              "val": "0x02401000",
+              "sub": "Trỏ tới +0x00 MT*",
+              "tone": "info"
+            },
+            {
+              "label": "s._reference",
+              "addr": "0x7FFF001000D0",
+              "val": "0x02401018",
+              "sub": "Trỏ vào slot ref[1] (+0x18)",
+              "tone": "accent"
+            },
+            {
+              "label": "s[0] đọc được",
+              "addr": "*(s._reference)",
+              "val": "0x02401048",
+              "sub": "Vẫn phải nhảy tới Obj[1]!",
+              "tone": "warn"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "-0x08..+0x08",
+              "addr": "0x02401000",
+              "label": "Header Mảng + Len=3",
+              "val": "MT*=PointRef[]",
+              "size": "24B",
+              "tone": "mt",
+              "ptr": "arr"
+            },
+            {
+              "offset": "+0x10",
+              "addr": "0x02401010",
+              "label": "ref[0] -> Obj[0]",
+              "val": "0x02401030",
+              "size": "8B",
+              "tone": "muted"
+            },
+            {
+              "offset": "+0x18",
+              "addr": "0x02401018",
+              "label": "ref[1] <- s._reference",
+              "val": "0x02401048",
+              "size": "8B",
+              "tone": "accent",
+              "ptr": "s._reference"
+            },
+            {
+              "offset": "+0x20",
+              "addr": "0x02401020",
+              "label": "ref[2] -> Obj[2]",
+              "val": "0x02401060",
+              "size": "8B",
+              "tone": "accent"
+            },
+            {
+              "offset": "Heap rời",
+              "addr": "0x02401048",
+              "label": "Obj[1] thực tế nằm tách biệt",
+              "val": "{30, 40}",
+              "size": "24B",
+              "tone": "warn"
+            }
+          ],
+          "table": [
+            {
+              "k": "s._reference",
+              "v": "0x02401018",
+              "note": "Trỏ vào phần tử ref[1] trên mảng (kiểu ref PointRef)"
+            },
+            {
+              "k": "Giải tham chiếu s[0].X",
+              "v": "*(0x02401048+0x08)",
+              "note": "Tốn 2 lần đọc RAM nối tiếp qua con trỏ"
+            },
+            {
+              "k": "Tổng đối tượng sống",
+              "v": "4 objects (120B)",
+              "note": "GC phải quét và theo dõi cả 4 địa chỉ"
+            },
+            {
+              "k": "Rủi ro Cache Miss",
+              "v": "Cao",
+              "note": "Các PointRef có thể nằm rải rác ở các page khác nhau"
+            }
+          ]
+        },
+        "stackalloc-span": {
+          "explanation": "Phép cắt buf.Slice(1, 2) tạo Span<PointVal> s mới chỉ bằng một phép cộng con trỏ 0x7FFF001000A0 + 8 = 0x7FFF001000A8. Hai biến buf và s cùng nằm trên Stack và chia sẻ trực tiếp cùng vùng nhớ.",
+          "statusBadge": "Stack Slice: 0x7FFF001000A8",
+          "statusTone": "ok",
+          "codeLine": "Span<PointVal> s = buf.Slice(1, 2); // _ref += 8 bytes",
+          "stackPtr": "0x7FFF001000A0",
+          "spanPtr": "0x7FFF001000A8",
+          "spanLen": "2",
+          "heapBytes": 0,
+          "cacheLines": 1,
+          "gcAction": "Không liên quan",
+          "stackSlots": [
+            {
+              "label": "s._reference",
+              "addr": "0x7FFF001000D0",
+              "val": "0x7FFF001000A8",
+              "sub": "Stack addr + 8B",
+              "tone": "ok"
+            },
+            {
+              "label": "s._length+pad",
+              "addr": "0x7FFF001000D8",
+              "val": "len=2 | pad(4B)",
+              "sub": "Kiểm tra biên 0 <= i < 2",
+              "tone": "info"
+            },
+            {
+              "label": "buf[1..2]",
+              "addr": "0x7FFF001000A8",
+              "val": "{30,40}, {50,60}",
+              "sub": "Nằm trên cùng Stack page",
+              "tone": "ok"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "Gen0 Heap",
+              "addr": "0x02401000",
+              "label": "Managed Heap (không sử dụng)",
+              "val": "0 bytes",
+              "size": "0B",
+              "tone": "muted"
+            },
+            {
+              "offset": "Stack +0x00",
+              "addr": "0x7FFF001000A0",
+              "label": "buf[0] (ngoài lát cắt s)",
+              "val": "{10, 20}",
+              "size": "8B",
+              "tone": "muted"
+            },
+            {
+              "offset": "Stack +0x08",
+              "addr": "0x7FFF001000A8",
+              "label": "buf[1] <- s._reference",
+              "val": "{30, 40}",
+              "size": "8B",
+              "tone": "ok",
+              "ptr": "s._reference"
+            },
+            {
+              "offset": "Stack +0x10",
+              "addr": "0x7FFF001000B0",
+              "label": "buf[2] <- s[1]",
+              "val": "{50, 60}",
+              "size": "8B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "s._reference",
+              "v": "0x7FFF001000A8",
+              "note": "Tăng đúng 8 byte từ 0x7FFF001000A0 sang phần tử [1]"
+            },
+            {
+              "k": "s._length",
+              "v": "2",
+              "note": "Bounds check bảo vệ chống tràn stack"
+            },
+            {
+              "k": "Heap Allocation",
+              "v": "0 bytes",
+              "note": "Toàn bộ chuỗi thao tác xảy ra trên L1 Cache của Stack"
+            },
+            {
+              "k": "An toàn GC",
+              "v": "Nằm ngoài Heap",
+              "note": "Địa chỉ 0x7FFF... không nằm trong đoạn Gen0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "3. Kích hoạt Gen0 GC (Mark & Tra bảng GCInfo)",
+      "explanation": "Vùng Gen0 đầy khiến GC tạm dừng luồng (STW) và đọc bảng GCInfo của khung Stack để tìm mọi GC Root còn sống. Riêng ByReference<T> trong Span được đánh dấu là Interior Pointer thay vì con trỏ thường.",
+      "byMode": {
+        "val-span": {
+          "explanation": "GC đọc GCInfo của frame hiện tại và thấy hai gốc: arr (con trỏ đối tượng thường trỏ tới +0x00) và s._reference (cờ Interior Pointer trỏ vào 0x02401018). GC ánh xạ ngược 0x02401018 về đầu khối mảng 0x02401000 thông qua brick table.",
+          "statusBadge": "GC Mark: Phát hiện Interior Ptr",
+          "statusTone": "warn",
+          "codeLine": "// GC.Collect(0): GCInfo đánh dấu arr & s._reference (Interior)",
+          "stackPtr": "0x02401000",
+          "spanPtr": "0x02401018",
+          "spanLen": "2",
+          "heapBytes": 48,
+          "cacheLines": 1,
+          "gcAction": "MARK + BRICK LOOKUP",
+          "stackSlots": [
+            {
+              "label": "arr (GC Root)",
+              "addr": "GCInfo: Normal",
+              "val": "0x02401000",
+              "sub": "Đánh dấu sống PointVal[]",
+              "tone": "info"
+            },
+            {
+              "label": "s._reference",
+              "addr": "GCInfo: INTERIOR",
+              "val": "0x02401018",
+              "sub": "Ánh xạ về mảng 0x02401000",
+              "tone": "warn"
+            },
+            {
+              "label": "s._length",
+              "addr": "GCInfo: Untracked",
+              "val": "2 (int32)",
+              "sub": "GC bỏ qua số nguyên",
+              "tone": "muted"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "-0x08",
+              "addr": "0x02400FF8",
+              "label": "SyncBlockIndex (8B)",
+              "val": "0x00000000",
+              "size": "8B",
+              "tone": "hdr"
+            },
+            {
+              "offset": "+0x00",
+              "addr": "0x02401000",
+              "label": "MethodTable* [MARKED LIVE]",
+              "val": "Bit mark = 1",
+              "size": "8B",
+              "tone": "warn",
+              "ptr": "arr"
+            },
+            {
+              "offset": "+0x08",
+              "addr": "0x02401008",
+              "label": "Length=3 (4B) + Pad (4B)",
+              "val": "3 | 0x00000000",
+              "size": "8B",
+              "tone": "meta"
+            },
+            {
+              "offset": "+0x10",
+              "addr": "0x02401010",
+              "label": "arr[0]",
+              "val": "{10, 20}",
+              "size": "8B",
+              "tone": "elem"
+            },
+            {
+              "offset": "+0x18",
+              "addr": "0x02401018",
+              "label": "arr[1] <- Interior Target",
+              "val": "Brick -> 0x02401000",
+              "size": "8B",
+              "tone": "warn",
+              "ptr": "s._reference"
+            },
+            {
+              "offset": "+0x20",
+              "addr": "0x02401020",
+              "label": "arr[2]",
+              "val": "{50, 60}",
+              "size": "8B",
+              "tone": "elem"
+            }
+          ],
+          "table": [
+            {
+              "k": "GCInfo (s._reference)",
+              "v": "Flag: GC_SLOT_INTERIOR",
+              "note": "JIT báo cho GC biết ô Stack này có thể trỏ vào giữa object"
+            },
+            {
+              "k": "Brick Table Lookup",
+              "v": "0x02401018 -> 0x02401000",
+              "note": "Tìm đầu mảng cha để đánh dấu sống và tính độ dời"
+            },
+            {
+              "k": "Khoảng trống rác trước đó",
+              "v": "0x02400400..0x02400FF7",
+              "note": "3072 bytes (0x0C00) đối tượng chết chuẩn bị bị dồn"
+            },
+            {
+              "k": "Chi phí Mark",
+              "v": "1 object (48B)",
+              "note": "Chỉ duyệt đúng 1 mảng duy nhất"
+            }
+          ]
+        },
+        "ref-array": {
+          "explanation": "GC không chỉ đánh dấu mảng PointRef[] mà phải lần theo cả 3 con trỏ tham chiếu bên trong mảng để đánh dấu 3 đối tượng PointRef riêng lẻ. Số lượng con trỏ cần theo dõi tăng gấp 4 lần so với mảng struct.",
+          "statusBadge": "GC Mark: Duyệt 4 Objects",
+          "statusTone": "warn",
+          "codeLine": "// GC.Collect(0): Quét arr -> ref[0] -> ref[1] -> ref[2]",
+          "stackPtr": "0x02401000",
+          "spanPtr": "0x02401018",
+          "spanLen": "2",
+          "heapBytes": 120,
+          "cacheLines": 3,
+          "gcAction": "MARK GRAPH (4 NODES)",
+          "stackSlots": [
+            {
+              "label": "arr (GC Root)",
+              "addr": "GCInfo: Normal",
+              "val": "0x02401000",
+              "sub": "Node #1: Mảng 48B",
+              "tone": "warn"
+            },
+            {
+              "label": "s._reference",
+              "addr": "GCInfo: INTERIOR",
+              "val": "0x02401018",
+              "sub": "Trỏ vào slot mảng +0x18",
+              "tone": "warn"
+            },
+            {
+              "label": "Đồ thị tham chiếu",
+              "addr": "4 nodes, 4 edges",
+              "val": "arr -> Obj[0..2]",
+              "sub": "Cần quét thẻ MethodTable* 4 lần",
+              "tone": "warn"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "Node #1",
+              "addr": "0x02401000",
+              "label": "PointRef[] [MARKED]",
+              "val": "48B + 3 ptrs",
+              "size": "48B",
+              "tone": "warn",
+              "ptr": "arr"
+            },
+            {
+              "offset": "Node #2",
+              "addr": "0x02401030",
+              "label": "Obj[0] [MARKED]",
+              "val": "{10, 20}",
+              "size": "24B",
+              "tone": "warn"
+            },
+            {
+              "offset": "Node #3",
+              "addr": "0x02401048",
+              "label": "Obj[1] [MARKED]",
+              "val": "{30, 40}",
+              "size": "24B",
+              "tone": "warn"
+            },
+            {
+              "offset": "Node #4",
+              "addr": "0x02401060",
+              "label": "Obj[2] [MARKED]",
+              "val": "{50, 60}",
+              "size": "24B",
+              "tone": "warn"
+            }
+          ],
+          "table": [
+            {
+              "k": "Số Node cần Mark",
+              "v": "4 objects (120B)",
+              "note": "Tốn 4 lần ghi mark bit và kiểm tra GCDesc của mảng"
+            },
+            {
+              "k": "Khoảng trống rác trước đó",
+              "v": "0x02400400..0x02400FF7",
+              "note": "3072 bytes (0x0C00) chuẩn bị nén"
+            },
+            {
+              "k": "GCInfo (s._reference)",
+              "v": "Flag: GC_SLOT_INTERIOR",
+              "note": "Vẫn cần theo dõi khi mảng PointRef[] dịch chuyển"
+            },
+            {
+              "k": "Ghi chú hiệu năng",
+              "v": "4x Mark Overhead",
+              "note": "Lý do mảng class lớn làm chậm pha Mark của GC"
+            }
+          ]
+        },
+        "stackalloc-span": {
+          "explanation": "Dù Gen0 GC kích hoạt và quét bảng GCInfo của khung Stack, bộ thu gom thấy địa chỉ 0x7FFF001000A8 nằm ngoài dải phân vùng Managed Heap [0x02400000..0x02404000). Vì thế GC bỏ qua con trỏ này hoàn toàn.",
+          "statusBadge": "GC Mark: Bỏ qua địa chỉ Stack",
+          "statusTone": "ok",
+          "codeLine": "// GC.Collect(0): 0x7FFF001000A8 outside Managed Heap -> SKIP",
+          "stackPtr": "0x7FFF001000A0",
+          "spanPtr": "0x7FFF001000A8",
+          "spanLen": "2",
+          "heapBytes": 0,
+          "cacheLines": 1,
+          "gcAction": "BOUNDS SKIP (0 WORK)",
+          "stackSlots": [
+            {
+              "label": "s._reference",
+              "addr": "GCInfo: INTERIOR",
+              "val": "0x7FFF001000A8",
+              "sub": "Ngoài [0x02400000..0x02404000)",
+              "tone": "ok"
+            },
+            {
+              "label": "Kiểm tra miền Heap",
+              "addr": "IsInHeap(ptr)",
+              "val": "FALSE (Thread Stack)",
+              "sub": "Không tra Brick Table",
+              "tone": "ok"
+            },
+            {
+              "label": "Vùng stackalloc",
+              "addr": "0x7FFF001000A0",
+              "val": "Bất biến tại chỗ",
+              "sub": "GC không bao giờ di dời Stack",
+              "tone": "info"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "Gen0 Heap",
+              "addr": "0x02400400..0x02401000",
+              "label": "GC tự dọn các object khác trên Heap",
+              "val": "Không đụng tới Stack",
+              "size": "0B",
+              "tone": "muted"
+            },
+            {
+              "offset": "Stack +0x00",
+              "addr": "0x7FFF001000A0",
+              "label": "buf[0] trên Stack",
+              "val": "{10, 20}",
+              "size": "8B",
+              "tone": "muted"
+            },
+            {
+              "offset": "Stack +0x08",
+              "addr": "0x7FFF001000A8",
+              "label": "buf[1] <- s._reference (Cố định)",
+              "val": "{30, 40}",
+              "size": "8B",
+              "tone": "ok",
+              "ptr": "s._reference"
+            },
+            {
+              "offset": "Stack +0x10",
+              "addr": "0x7FFF001000B0",
+              "label": "buf[2]",
+              "val": "{50, 60}",
+              "size": "8B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "Dải Managed Heap",
+              "v": "0x02400000..0x02404000",
+              "note": "GC chỉ xử lý con trỏ rơi vào phạm vi vùng Heap"
+            },
+            {
+              "k": "s._reference",
+              "v": "0x7FFF001000A8",
+              "note": "Nằm ở dải Stack 0x7FFF..., bị GC bỏ qua tức thì"
+            },
+            {
+              "k": "Chi phí GC cho bộ đệm",
+              "v": "0 chu kỳ Mark/Relocate",
+              "note": "Không tốn công mark hay vá con trỏ"
+            },
+            {
+              "k": "Giải phóng",
+              "v": "Tự động khi RET",
+              "note": "Thu hồi cùng Stack frame khi hàm kết thúc"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "4. Pha Dồn bộ nhớ (Compact) & Dịch chuyển khối",
+      "explanation": "Compacting GC lấp khoảng trống 0x0C00 byte bằng cách chép khối dữ liệu sống trượt xuống vùng địa chỉ thấp 0x02400400. Ngay lúc này các con trỏ cũ 0x02401000 và 0x02401018 tạm thời trỏ vào vùng rác chưa vá.",
+      "byMode": {
+        "val-span": {
+          "explanation": "GC thực hiện một lệnh memcpy duy nhất dời trọn khối 48 byte (từ 0x02400FF8..0x02401027) xuống 0x024003F8..0x02400427 với độ dời Δ = -0x0C00 (-3072 byte). Cả Header lẫn 3 phần tử PointVal cùng trượt đồng loạt xuống địa chỉ mới.",
+          "statusBadge": "Compact: Δ = -0x0C00 (-3072B)",
+          "statusTone": "warn",
+          "codeLine": "// GC Relocate: memcpy(0x024003F8, 0x02400FF8, 48B) -> Δ = -0x0C00",
+          "stackPtr": "0x02401000 (cũ)",
+          "spanPtr": "0x02401018 (chờ vá)",
+          "spanLen": "2",
+          "heapBytes": 48,
+          "cacheLines": 1,
+          "gcAction": "MEMCPY 48B (Δ = -0x0C00)",
+          "stackSlots": [
+            {
+              "label": "arr (chưa vá)",
+              "addr": "0x7FFF001000E0",
+              "val": "0x02401000",
+              "sub": "Sắp cộng Δ = -0x0C00",
+              "tone": "warn"
+            },
+            {
+              "label": "s._reference (chưa vá)",
+              "addr": "0x7FFF001000D0",
+              "val": "0x02401018",
+              "sub": "Sắp cộng Δ = -0x0C00",
+              "tone": "warn"
+            },
+            {
+              "label": "Độ dời (Reloc Δ)",
+              "addr": "Relocation Plug",
+              "val": "-0x0C00 (-3072 B)",
+              "sub": "Khớp toàn bộ khối 48B",
+              "tone": "info"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "-0x08 (mới)",
+              "addr": "0x024003F8",
+              "label": "SyncBlockIndex (8B)",
+              "val": "0x00000000",
+              "size": "8B",
+              "tone": "hdr"
+            },
+            {
+              "offset": "+0x00 (mới)",
+              "addr": "0x02400400",
+              "label": "MethodTable* (Đã dời!)",
+              "val": "0x7FF912004800",
+              "size": "8B",
+              "tone": "mt"
+            },
+            {
+              "offset": "+0x08 (mới)",
+              "addr": "0x02400408",
+              "label": "Length=3 (4B) + Pad (4B)",
+              "val": "3 | 0x00000000",
+              "size": "8B",
+              "tone": "meta"
+            },
+            {
+              "offset": "+0x10 (mới)",
+              "addr": "0x02400410",
+              "label": "arr[0] (Đã dời)",
+              "val": "{10, 20}",
+              "size": "8B",
+              "tone": "ok"
+            },
+            {
+              "offset": "+0x18 (mới)",
+              "addr": "0x02400418",
+              "label": "arr[1] (Vị trí mới!)",
+              "val": "{30, 40}",
+              "size": "8B",
+              "tone": "ok"
+            },
+            {
+              "offset": "+0x20 (mới)",
+              "addr": "0x02400420",
+              "label": "arr[2] (Đã dời)",
+              "val": "{50, 60}",
+              "size": "8B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "Địa chỉ mới arr",
+              "v": "0x02400400",
+              "note": "0x02401000 - 0x0C00 = 0x02400400"
+            },
+            {
+              "k": "Địa chỉ mới arr[1]",
+              "v": "0x02400418",
+              "note": "0x02401018 - 0x0C00 = 0x02400418"
+            },
+            {
+              "k": "Lượng byte chép",
+              "v": "48 bytes (1 khối)",
+              "note": "Không tốn công vá con trỏ bên trong mảng"
+            },
+            {
+              "k": "Cơ chế an toàn",
+              "v": "STW Thread Suspend",
+              "note": "C# user code chưa chạy cho tới khi pha vá con trỏ hoàn tất"
+            }
+          ]
+        },
+        "ref-array": {
+          "explanation": "GC chép cả 120 byte (mảng 48B + 3 object 72B) xuống vùng 0x02400400..0x02400470 với độ dời -0x0C00. Lúc này 3 ô con trỏ bên trong mảng tại +0x10..+0x20 vẫn đang giữ các địa chỉ cũ 0x02401030..60 và cần được vá lại.",
+          "statusBadge": "Compact: Dời 120B (4 khối)",
+          "statusTone": "warn",
+          "codeLine": "// GC Relocate: Dời 48B mảng + 3×24B PointRef (Δ = -0x0C00)",
+          "stackPtr": "0x02401000 (cũ)",
+          "spanPtr": "0x02401018 (chờ vá)",
+          "spanLen": "2",
+          "heapBytes": 120,
+          "cacheLines": 3,
+          "gcAction": "MEMCPY 120B (4 OBJECTS)",
+          "stackSlots": [
+            {
+              "label": "arr (chưa vá)",
+              "addr": "0x7FFF001000E0",
+              "val": "0x02401000",
+              "sub": "Chờ vá -> 0x02400400",
+              "tone": "warn"
+            },
+            {
+              "label": "s._reference (chưa vá)",
+              "addr": "0x7FFF001000D0",
+              "val": "0x02401018",
+              "sub": "Chờ vá -> 0x02400418",
+              "tone": "warn"
+            },
+            {
+              "label": "3 ptr trong mảng",
+              "addr": "0x02400410..20",
+              "val": "Trỏ 0x02401030..",
+              "sub": "Đang trỏ địa chỉ CŨ!",
+              "tone": "err"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "Mảng mới",
+              "addr": "0x02400400",
+              "label": "PointRef[] @ 0x02400400",
+              "val": "Header + Len=3",
+              "size": "24B",
+              "tone": "mt"
+            },
+            {
+              "offset": "Slots (chưa vá)",
+              "addr": "0x02400410",
+              "label": "3 ptrs vẫn giữ địa chỉ 0x024010..",
+              "val": "Cần vá 3 ô!",
+              "size": "24B",
+              "tone": "err"
+            },
+            {
+              "offset": "Obj[0] mới",
+              "addr": "0x02400430",
+              "label": "PointRef #0 @ +Δ",
+              "val": "{10, 20}",
+              "size": "24B",
+              "tone": "ok"
+            },
+            {
+              "offset": "Obj[1] mới",
+              "addr": "0x02400448",
+              "label": "PointRef #1 @ +Δ",
+              "val": "{30, 40}",
+              "size": "24B",
+              "tone": "ok"
+            },
+            {
+              "offset": "Obj[2] mới",
+              "addr": "0x02400460",
+              "label": "PointRef #2 @ +Δ",
+              "val": "{50, 60}",
+              "size": "24B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "Lượng byte chép",
+              "v": "120 bytes",
+              "note": "Gấp 2.5x băng thông bộ nhớ khi GC dồn heap"
+            },
+            {
+              "k": "Số con trỏ cần vá",
+              "v": "5 con trỏ",
+              "note": "arr + s._reference + 3 ô ref[0..2] trong mảng"
+            },
+            {
+              "k": "Độ dời mảng",
+              "v": "-0x0C00",
+              "note": "0x02401000 -> 0x02400400"
+            },
+            {
+              "k": "Độ dời Obj[1]",
+              "v": "-0x0C00",
+              "note": "0x02401048 -> 0x02400448"
+            }
+          ]
+        },
+        "stackalloc-span": {
+          "explanation": "Trên Managed Heap, các đối tượng khác tự dồn xuống vùng thấp trong khi khung Stack vẫn đứng yên tại 0x7FFF001000A0. Không có bất kỳ phép memcpy hay tính độ dời nào xảy ra cho bộ đệm stackalloc.",
+          "statusBadge": "Compact: 0B di dời cho Span",
+          "statusTone": "ok",
+          "codeLine": "// GC dồn Heap khác; Stack 0x7FFF001000A0 giữ nguyên tuyệt đối",
+          "stackPtr": "0x7FFF001000A0",
+          "spanPtr": "0x7FFF001000A8",
+          "spanLen": "2",
+          "heapBytes": 0,
+          "cacheLines": 1,
+          "gcAction": "0B RELOCATED",
+          "stackSlots": [
+            {
+              "label": "s._reference",
+              "addr": "0x7FFF001000D0",
+              "val": "0x7FFF001000A8",
+              "sub": "Không cần cộng Δ",
+              "tone": "ok"
+            },
+            {
+              "label": "s._length",
+              "addr": "0x7FFF001000D8",
+              "val": "len=2",
+              "sub": "Vẫn nguyên vẹn",
+              "tone": "info"
+            },
+            {
+              "label": "buf[0..2]",
+              "addr": "0x7FFF001000A0",
+              "val": "{10,20} {30,40} {50,60}",
+              "sub": "Không bị dịch chuyển",
+              "tone": "ok"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "Gen0 Heap",
+              "addr": "0x02400400",
+              "label": "Heap tự dọn phần còn lại",
+              "val": "0B từ stackalloc",
+              "size": "0B",
+              "tone": "muted"
+            },
+            {
+              "offset": "Stack +0x00",
+              "addr": "0x7FFF001000A0",
+              "label": "buf[0] (địa chỉ bất biến)",
+              "val": "{10, 20}",
+              "size": "8B",
+              "tone": "muted"
+            },
+            {
+              "offset": "Stack +0x08",
+              "addr": "0x7FFF001000A8",
+              "label": "buf[1] <- s._reference",
+              "val": "{30, 40}",
+              "size": "8B",
+              "tone": "ok",
+              "ptr": "s._reference"
+            },
+            {
+              "offset": "Stack +0x10",
+              "addr": "0x7FFF001000B0",
+              "label": "buf[2]",
+              "val": "{50, 60}",
+              "size": "8B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "Lượng byte chép",
+              "v": "0 bytes",
+              "note": "Vùng Stack không thuộc quản lý di dời của GC"
+            },
+            {
+              "k": "Số con trỏ cần vá",
+              "v": "0 con trỏ",
+              "note": "s._reference giữ nguyên 0x7FFF001000A8"
+            },
+            {
+              "k": "Rủi ro giới hạn",
+              "v": "StackOverflow nếu >1KB",
+              "note": "Chỉ dùng stackalloc cho buffer nhỏ (<= 512–1024B)"
+            },
+            {
+              "k": "Hiệu năng",
+              "v": "Tối đa",
+              "note": "0B heap, 0 chu kỳ GC relocate"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "5. Vá con trỏ hoàn tất & Tiếp tục thực thi an toàn",
+      "explanation": "Trước khi trả lại luồng ứng dụng, GC cộng đồng loạt độ dời -0x0C00 vào cả arr và con trỏ nội bộ s._reference (0x02401018 -> 0x02400418). Nhờ vậy Span<T> luôn trỏ trúng arr[1] dù không hề pin bộ nhớ.",
+      "byMode": {
+        "val-span": {
+          "explanation": "GC cập nhật arr thành 0x02400400 và vá luôn con trỏ nội bộ s._reference từ 0x02401018 sang 0x02400418 (vẫn giữ nguyên độ lệch +0x18 tới arr[1]). Đọc s[0].X trả về đúng 30 từ một đường cache line 64B duy nhất.",
+          "statusBadge": "Vá xong: s._ref = 0x02400418",
+          "statusTone": "ok",
+          "codeLine": "int x = s[0].X; // Đọc tại *(0x02400418) -> 30 (An toàn tuyệt đối)",
+          "stackPtr": "0x02400400",
+          "spanPtr": "0x02400418",
+          "spanLen": "2",
+          "heapBytes": 48,
+          "cacheLines": 1,
+          "gcAction": "RELOCATE DONE (2 PTRS)",
+          "stackSlots": [
+            {
+              "label": "arr (đã vá)",
+              "addr": "0x7FFF001000E0",
+              "val": "0x02400400",
+              "sub": "0x02401000 -> 0x02400400",
+              "tone": "ok"
+            },
+            {
+              "label": "s._reference (đã vá)",
+              "addr": "0x7FFF001000D0",
+              "val": "0x02400418",
+              "sub": "0x02401018 -> 0x02400418!",
+              "tone": "ok"
+            },
+            {
+              "label": "s[0].X",
+              "addr": "Đọc *(0x02400418)",
+              "val": "30 (1 lần đọc RAM)",
+              "sub": "Trúng L1 Cache Line 64B",
+              "tone": "ok"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "-0x08",
+              "addr": "0x024003F8",
+              "label": "SyncBlockIndex (8B)",
+              "val": "0x00000000",
+              "size": "8B",
+              "tone": "hdr"
+            },
+            {
+              "offset": "+0x00",
+              "addr": "0x02400400",
+              "label": "MethodTable* (PointVal[])",
+              "val": "0x7FF912004800",
+              "size": "8B",
+              "tone": "mt",
+              "ptr": "arr"
+            },
+            {
+              "offset": "+0x08",
+              "addr": "0x02400408",
+              "label": "Length=3 (4B) + Pad (4B)",
+              "val": "3 | 0x00000000",
+              "size": "8B",
+              "tone": "meta"
+            },
+            {
+              "offset": "+0x10",
+              "addr": "0x02400410",
+              "label": "arr[0]",
+              "val": "{10, 20}",
+              "size": "8B",
+              "tone": "muted"
+            },
+            {
+              "offset": "+0x18",
+              "addr": "0x02400418",
+              "label": "arr[1] <- s._reference",
+              "val": "{30, 40}",
+              "size": "8B",
+              "tone": "ok",
+              "ptr": "s._reference"
+            },
+            {
+              "offset": "+0x20",
+              "addr": "0x02400420",
+              "label": "arr[2] <- s[1]",
+              "val": "{50, 60}",
+              "size": "8B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "arr sau GC",
+              "v": "0x02400400",
+              "note": "Khớp +0x00 MethodTable* tại vị trí mới"
+            },
+            {
+              "k": "s._reference sau GC",
+              "v": "0x02400418",
+              "note": "Chênh lệch vẫn đúng +0x18 (= arr[1])"
+            },
+            {
+              "k": "Khác biệt con trỏ C/C++",
+              "v": "Không bị Dangling",
+              "note": "Con trỏ thô T* không được GC vá (trừ khi fixed/pin)"
+            },
+            {
+              "k": "Tổng kết tài nguyên",
+              "v": "48B Heap / 1 Cache Line",
+              "note": "Tối ưu cho parser nhị phân và hot loop"
+            }
+          ]
+        },
+        "ref-array": {
+          "explanation": "GC phải vá tổng cộng 5 con trỏ: 2 con trỏ trên Stack (arr và s._reference) cộng thêm 3 ô tham chiếu bên trong mảng để trỏ tới 0x02400430, 0x02400448 và 0x02400460. Dù chạy đúng sau GC, truy cập s[0].X vẫn tốn 2 bước nhảy con trỏ.",
+          "statusBadge": "Vá xong 5 con trỏ (120B)",
+          "statusTone": "warn",
+          "codeLine": "int x = s[0].X; // *(*(0x02400418)+8) -> *(0x02400448+8) = 30",
+          "stackPtr": "0x02400400",
+          "spanPtr": "0x02400418",
+          "spanLen": "2",
+          "heapBytes": 120,
+          "cacheLines": 3,
+          "gcAction": "RELOCATE DONE (5 PTRS)",
+          "stackSlots": [
+            {
+              "label": "arr (đã vá)",
+              "addr": "0x7FFF001000E0",
+              "val": "0x02400400",
+              "sub": "0x02401000 -> 0x02400400",
+              "tone": "ok"
+            },
+            {
+              "label": "s._reference (đã vá)",
+              "addr": "0x7FFF001000D0",
+              "val": "0x02400418",
+              "sub": "0x02401018 -> 0x02400418",
+              "tone": "ok"
+            },
+            {
+              "label": "s[0].X",
+              "addr": "2-hop pointer chase",
+              "val": "30 (qua 0x02400448)",
+              "sub": "Tốn thêm 1 lần đọc phụ thuộc",
+              "tone": "warn"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "+0x00..+0x08",
+              "addr": "0x02400400",
+              "label": "PointRef[] Header + Len=3",
+              "val": "MT*=PointRef[]",
+              "size": "24B",
+              "tone": "mt",
+              "ptr": "arr"
+            },
+            {
+              "offset": "+0x10..+0x20",
+              "addr": "0x02400410",
+              "label": "3 ptrs (đã vá +Δ) <- s._ref",
+              "val": "->0x02400448",
+              "size": "24B",
+              "tone": "ok",
+              "ptr": "s._reference"
+            },
+            {
+              "offset": "Obj[0] mới",
+              "addr": "0x02400430",
+              "label": "PointRef #0 (24B)",
+              "val": "{10, 20}",
+              "size": "24B",
+              "tone": "muted"
+            },
+            {
+              "offset": "Obj[1] mới",
+              "addr": "0x02400448",
+              "label": "PointRef #1 (24B)",
+              "val": "{30, 40}",
+              "size": "24B",
+              "tone": "warn"
+            },
+            {
+              "offset": "Obj[2] mới",
+              "addr": "0x02400460",
+              "label": "PointRef #2 (24B)",
+              "val": "{50, 60}",
+              "size": "24B",
+              "tone": "muted"
+            }
+          ],
+          "table": [
+            {
+              "k": "arr / s._reference",
+              "v": "0x02400400 / 0x02400418",
+              "note": "Đã dịch chuyển -0x0C00 thành công"
+            },
+            {
+              "k": "ref[0..2] đã vá",
+              "v": "0x02400430, 448, 460",
+              "note": "Mỗi phần tử trỏ tới +0x00 MethodTable* của PointRef"
+            },
+            {
+              "k": "So sánh với PointVal[]",
+              "v": "120B vs 48B",
+              "note": "Tốn gấp 2.5x RAM và gấp 4x số Header đối tượng"
+            },
+            {
+              "k": "Kết luận kiến trúc",
+              "v": "Nên dùng struct[]",
+              "note": "Với dữ liệu nhỏ nóng (Point, Money, Vector), struct[] thắng tuyệt đối"
+            }
+          ]
+        },
+        "stackalloc-span": {
+          "explanation": "Hàm tiếp tục đọc s[0].X = 30 trực tiếp từ địa chỉ Stack 0x7FFF001000A8 với độ trễ L1 Cache (~1 ns) và 0 byte rác cho GC thu dọn. Khi hàm return, toàn bộ Span và bộ đệm biến mất theo thanh ghi RSP.",
+          "statusBadge": "Hoàn tất: 0B Heap • 0 GC",
+          "statusTone": "ok",
+          "codeLine": "int x = s[0].X; // 30 từ Stack L1 Cache, tự hủy khi RET",
+          "stackPtr": "0x7FFF001000A0",
+          "spanPtr": "0x7FFF001000A8",
+          "spanLen": "2",
+          "heapBytes": 0,
+          "cacheLines": 1,
+          "gcAction": "HOÀN TẤT (0B RÁC)",
+          "stackSlots": [
+            {
+              "label": "s._reference",
+              "addr": "0x7FFF001000D0",
+              "val": "0x7FFF001000A8",
+              "sub": "Cố định trong suốt vòng đời hàm",
+              "tone": "ok"
+            },
+            {
+              "label": "s[0].X",
+              "addr": "Đọc *(0x7FFF001000A8)",
+              "val": "30 (L1 Cache hit)",
+              "sub": "Không có con trỏ trung gian",
+              "tone": "ok"
+            },
+            {
+              "label": "Khi hàm RET",
+              "addr": "ADD RSP, 0x40",
+              "val": "Thu hồi tức thì",
+              "sub": "0 chu kỳ GC",
+              "tone": "info"
+            }
+          ],
+          "heapBlocks": [
+            {
+              "offset": "Gen0 Heap",
+              "addr": "0x02400400",
+              "label": "Không bị ô nhiễm bởi buffer tạm",
+              "val": "0 bytes rác",
+              "size": "0B",
+              "tone": "ok"
+            },
+            {
+              "offset": "Stack +0x00",
+              "addr": "0x7FFF001000A0",
+              "label": "buf[0] trên Stack",
+              "val": "{10, 20}",
+              "size": "8B",
+              "tone": "muted"
+            },
+            {
+              "offset": "Stack +0x08",
+              "addr": "0x7FFF001000A8",
+              "label": "buf[1] <- s._reference",
+              "val": "{30, 40}",
+              "size": "8B",
+              "tone": "ok",
+              "ptr": "s._reference"
+            },
+            {
+              "offset": "Stack +0x10",
+              "addr": "0x7FFF001000B0",
+              "label": "buf[2]",
+              "val": "{50, 60}",
+              "size": "8B",
+              "tone": "ok"
+            }
+          ],
+          "table": [
+            {
+              "k": "Địa chỉ s._reference",
+              "v": "0x7FFF001000A8",
+              "note": "Không đổi trước, trong và sau khi GC chạy"
+            },
+            {
+              "k": "Tổng Heap Allocation",
+              "v": "0 bytes",
+              "note": "Lý tưởng cho buffer tạm < 512–1024B kết hợp ArrayPool"
+            },
+            {
+              "k": "Chi phí GC",
+              "v": "0 lần quét/dồn",
+              "note": "Không tạo áp lực phân mảnh hay Stop-The-World"
+            },
+            {
+              "k": "Kỷ luật ref struct",
+              "v": "Cấm async / closure",
+              "note": "Roslyn chặn biên dịch nếu cố lưu s lên Heap"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  switch (tone) {
+    case "ok": return { fill: "var(--ok-bg)", stroke: "var(--ok)", text: "var(--ok)" };
+    case "warn": return { fill: "var(--warn-bg)", stroke: "var(--warn)", text: "var(--warn)" };
+    case "err": return { fill: "var(--err-bg)", stroke: "var(--err)", text: "var(--err)" };
+    case "info": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "accent": return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+    case "hdr": return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+    case "mt": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "meta": return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--muted)" };
+    case "elem": return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--text)" };
+    default: return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+  }
+}
+
+function clipText(s, maxLen) {
+  const str = String(s || "");
+  return str.length > maxLen ? str.slice(0, maxLen - 1) + "…" : str;
+}
+
+const state = { modeIdx: 0, stepIdx: 0 };
+
+function renderShell() {
+  const mode = LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+  const steps = LAB_DATA.steps;
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const stepObj = steps[state.stepIdx];
+  const mData = stepObj.byMode[mode.id];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.tone || "info");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = mData.statusBadge;
+  stBadge.className = "badge " + (mData.statusTone || "info");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = stepObj.title;
+  document.getElementById("stepExplain").textContent = mData.explanation || stepObj.explanation;
+  document.getElementById("stepCode").textContent = mData.codeLine || "";
+
+  renderDiagram(mode, stepObj, mData);
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = (mData.table || []).map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.k)}</strong></td><td class="mono">${escHtml(r.v)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+function renderDiagram(mode, stepObj, m) {
+  const svg = document.getElementById("diagram");
+  const out = [];
+
+  // Top Header Strip
+  out.push(`<rect x="8" y="8" width="464" height="34" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="29" font-size="11.5" font-weight="700" fill="var(--text)">THREAD STACK (x64)</text>`);
+  out.push(`<text x="218" y="29" font-size="11.5" font-weight="700" fill="var(--text)">MANAGED HEAP / VÙNG ĐỆM</text>`);
+  out.push(`<text x="462" y="29" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--accent)">${escHtml(m.gcAction)}</text>`);
+
+  // Left Stack Container
+  out.push(`<rect x="8" y="50" width="184" height="292" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  const stackPositions = [];
+  let sy = 60;
+  m.stackSlots.forEach((slot, idx) => {
+    const tc = toneColors(slot.tone);
+    const sh = 68;
+    stackPositions.push({ label: slot.label, yMid: sy + sh / 2, xRight: 184, color: tc.stroke });
+    out.push(`<rect x="15" y="${sy}" width="170" height="${sh}" rx="7" fill="${tc.fill}" stroke="${tc.stroke}" stroke-width="1.4"/>`);
+    out.push(`<text x="22" y="${sy + 16}" font-size="10.5" font-weight="700" fill="var(--text)">${escHtml(clipText(slot.label, 18))}</text>`);
+    out.push(`<text x="178" y="${sy + 16}" font-size="9" font-family="var(--font-mono)" text-anchor="end" fill="var(--muted)">${escHtml(clipText(slot.addr, 15))}</text>`);
+    out.push(`<text x="22" y="${sy + 37}" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="${tc.text}">${escHtml(clipText(slot.val, 22))}</text>`);
+    out.push(`<text x="22" y="${sy + 55}" font-size="9.5" fill="var(--muted)">${escHtml(clipText(slot.sub, 27))}</text>`);
+    sy += sh + 10;
+  });
+
+  // Stack Summary Box at bottom left
+  const heapBadgeColor = m.heapBytes === 0 ? "var(--ok)" : (m.heapBytes > 64 ? "var(--warn)" : "var(--info)");
+  out.push(`<rect x="15" y="294" width="170" height="40" rx="7" fill="var(--surface-alt)" stroke="var(--border)"/>`);
+  out.push(`<text x="23" y="311" font-size="9.5" font-weight="700" fill="var(--muted)">TỔNG HEAP / CACHE LINE</text>`);
+  out.push(`<text x="23" y="327" font-size="11" font-weight="800" font-family="var(--font-mono)" fill="${heapBadgeColor}">${m.heapBytes} B • ${m.cacheLines} cache line</text>`);
+
+  // Right Heap Container
+  out.push(`<rect x="214" y="50" width="258" height="292" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  const blocks = m.heapBlocks || [];
+  const availH = 276;
+  const gap = 6;
+  const bh = Math.min(54, Math.floor((availH - gap * (blocks.length - 1)) / Math.max(1, blocks.length)));
+  let hy = 58;
+  const heapTargets = {};
+
+  blocks.forEach((blk) => {
+    const tc = toneColors(blk.tone);
+    const midY = hy + bh / 2;
+    if (blk.ptr) {
+      heapTargets[blk.ptr] = { x: 220, y: midY, color: tc.stroke };
+    }
+    out.push(`<rect x="220" y="${hy}" width="246" height="${bh}" rx="6" fill="${tc.fill}" stroke="${tc.stroke}" stroke-width="1.3"/>`);
+    // Offset pill
+    out.push(`<rect x="225" y="${hy + 5}" width="54" height="16" rx="4" fill="var(--bg)" stroke="var(--border)"/>`);
+    out.push(`<text x="252" y="${hy + 16}" font-size="9" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="var(--text)">${escHtml(clipText(blk.offset, 10))}</text>`);
+    // Label and size
+    out.push(`<text x="285" y="${hy + 16}" font-size="10" font-weight="700" fill="var(--text)">${escHtml(clipText(blk.label, 25))}</text>`);
+    out.push(`<text x="460" y="${hy + 16}" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${tc.text}">${escHtml(blk.size)}</text>`);
+    // Address + Value bottom line
+    out.push(`<text x="226" y="${hy + bh - 8}" font-size="9.5" font-family="var(--font-mono)" fill="var(--muted)">${escHtml(blk.addr)}</text>`);
+    out.push(`<text x="460" y="${hy + bh - 8}" font-size="9.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--text)">${escHtml(clipText(blk.val, 22))}</text>`);
+    hy += bh + gap;
+  });
+
+  // Pointer Arrows between Stack and Heap
+  if (heapTargets["arr"] && stackPositions[0]) {
+    const s0 = stackPositions[0];
+    const t0 = heapTargets["arr"];
+    out.push(`<path d="M ${s0.xRight} ${s0.yMid} C 199 ${s0.yMid}, 201 ${t0.y}, ${t0.x - 5} ${t0.y}" fill="none" stroke="var(--info)" stroke-width="2.2"/>`);
+    out.push(`<polygon points="${t0.x - 6},${t0.y - 4} ${t0.x},${t0.y} ${t0.x - 6},${t0.y + 4}" fill="var(--info)"/>`);
+  }
+  const spanSlot = stackPositions.find((s) => s.label.includes("s._reference") || s.label.includes("buf._reference"));
+  if (heapTargets["s._reference"] && spanSlot) {
+    const t1 = heapTargets["s._reference"];
+    const c = t1.color || "var(--accent)";
+    out.push(`<path d="M ${spanSlot.xRight} ${spanSlot.yMid} C 199 ${spanSlot.yMid}, 201 ${t1.y}, ${t1.x - 5} ${t1.y}" fill="none" stroke="${c}" stroke-width="2.3"/>`);
+    out.push(`<polygon points="${t1.x - 6},${t1.y - 4} ${t1.x},${t1.y} ${t1.x - 6},${t1.y + 4}" fill="${c}"/>`);
+  }
+
+  svg.innerHTML = out.join("");
+}
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

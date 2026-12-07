@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clojure STM MVCC (dosync): Chuỗi TVal &amp; Hàng đợi Agent</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 10px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">HỌ LISP CONCURRENCY · CHƯƠNG 05</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 340" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần STM / Agent</th><th>Trạng thái / Phiên bản</th><th>Kết quả / Bất biến</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Clojure STM MVCC (dosync): Chuỗi TVal & Hàng đợi Agent",
+  "subtitle": "Theo dõi chuyển khoản transfer! (ledger-a -> ledger-b 200) với chuỗi lịch sử TVal đa phiên bản, Retry khi xung đột và cơ chế hoãn send-off vào LockingTransaction.actions.",
+  "modes": [
+    {
+      "id": "stm-agent",
+      "label": "Chuẩn: dosync + Agent (LockingTransaction.actions)",
+      "note": "Lệnh send-off bên trong dosync bị giữ trong bộ đệm actions của giao dịch: bị vứt bỏ sạch khi Retry và chỉ phát sang Agent đúng 1 lần khi Commit."
+    },
+    {
+      "id": "raw-io-trap",
+      "label": "Bẫy: Side-Effect I/O trực tiếp trong dosync",
+      "note": "Thay send-off bằng ghi tệp / gọi API trực tiếp bên trong dosync làm side-effect chạy lặp lại mỗi lần STM Retry → dữ liệu bị nhân đôi!"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bắt đầu T1 (readPoint = 10): Chụp Snapshot & Đệm hành động",
+      "explanation": "Giao dịch T1 mở (dosync ...) với đồng hồ readPoint = 10, đọc chuỗi phiên bản TVal của ledger-a (1000) và ledger-b (500) mà không khóa bất kỳ luồng đọc nào. Khi chạy alter và lệnh ghi log, T1 ghi bản nháp vào bản đồ cục bộ tx.vals thay vì sửa thẳng Ref.",
+      "byMode": {
+        "stm-agent": {
+          "title": "T1 (readPoint=10): Bản nháp tx.vals + send-off nằm trong actions",
+          "explanation": "T1 lưu nháp {:a 800, :b 700} vào tx.vals và đưa tác vụ {:amount 200} vào bộ đệm LockingTransaction.actions của riêng luồng T1. Hàng đợi FIFO của Agent audit-log bên ngoài vẫn hoàn toàn trống (0 phần tử)!",
+          "t1State": "RUNNING (attempt #1, rp=10)",
+          "t2State": "IDLE (chưa chạy)",
+          "ledgerA": [
+            {
+              "ver": 10,
+              "bal": 1000,
+              "tx": 0,
+              "tag": "COMMITTED"
+            }
+          ],
+          "ledgerB": [
+            {
+              "ver": 10,
+              "bal": 500,
+              "tx": 0,
+              "tag": "COMMITTED"
+            }
+          ],
+          "txVals": "ledger-a -> 800 | ledger-b -> 700",
+          "txActions": "1 item: [conj {:amount 200}]",
+          "agentQueue": "0 items (Trống)",
+          "externalLogCount": 0,
+          "statusBanner": "T1 (rp=10): Draft trong tx.vals; send-off giữ lại trong actions (Agent=0)",
+          "statusKind": "ok",
+          "table": [
+            [
+              "ledger-a (TVal@v10)",
+              "{:balance 1000 :tx 0}",
+              "Luồng đọc @ledger-a không bị khóa"
+            ],
+            [
+              "T1 tx.vals (Nháp cục bộ)",
+              "a: 800, b: 700",
+              "Cô lập riêng luồng T1, chưa commit"
+            ],
+            [
+              "LockingTransaction.actions",
+              "1 tác vụ chờ commit",
+              "send-off audit-log chưa gửi đi!"
+            ],
+            [
+              "Agent audit-log / Log ngoài",
+              "[] (0 phần tử)",
+              "Tổng hệ thống vẫn = 1500"
+            ]
+          ]
+        },
+        "raw-io-trap": {
+          "title": "T1 (rp=10): Ghi I/O trực tiếp thoát ngay ra ngoài khi đang chạy nháp!",
+          "explanation": "T1 vẫn giữ nháp {:a 800, :b 700} trong tx.vals như bình thường, nhưng thay vì dùng Agent lại gọi thẳng (spit \"audit.log\" \"transfer 200\") giữa thân dosync. Dữ liệu I/O lập tức ghi xuống đĩa (1 dòng) dù giao dịch bộ nhớ vẫn chưa hề commit!",
+          "t1State": "RUNNING (attempt #1, rp=10)",
+          "t2State": "IDLE (chưa chạy)",
+          "ledgerA": [
+            {
+              "ver": 10,
+              "bal": 1000,
+              "tx": 0,
+              "tag": "COMMITTED"
+            }
+          ],
+          "ledgerB": [
+            {
+              "ver": 10,
+              "bal": 500,
+              "tx": 0,
+              "tag": "COMMITTED"
+            }
+          ],
+          "txVals": "ledger-a -> 800 | ledger-b -> 700",
+          "txActions": "Không dùng (gọi spit trực tiếp)",
+          "agentQueue": "Đĩa: 1 dòng (CHƯA COMMIT!)",
+          "externalLogCount": 1,
+          "statusBanner": "CẢNH BÁO: (spit ...) đã ghi ra đĩa 1 lần dù T1 chưa commit!",
+          "statusKind": "warn",
+          "table": [
+            [
+              "ledger-a (TVal@v10)",
+              "{:balance 1000 :tx 0}",
+              "Bộ nhớ chính chưa thay đổi"
+            ],
+            [
+              "T1 tx.vals (Nháp cục bộ)",
+              "a: 800, b: 700",
+              "Có thể bị hủy bất kỳ lúc nào"
+            ],
+            [
+              "Thao tác Side-Effect I/O",
+              "(spit \"audit.log\" ...)",
+              "Thực thi ngay không thể hoàn tác"
+            ],
+            [
+              "Số dòng đã ghi ra đĩa",
+              "1 dòng (NGUY HIỂM)",
+              "Rò rỉ trạng thái chưa commit!"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Luồng T2 Commit trước (commitPoint = 11): Tạo nút TVal mới",
+      "explanation": "Trước khi T1 kịp commit, luồng T2 chạy một giao dịch chuyển 100 từ ledger-a sang ledger-b và commit thành công ở commitPoint = 11. Runtime gắn một nút TVal mới (point = 11, balance = 900) vào đầu chuỗi lịch sử MVCC của ledger-a và ledger-b (600).",
+      "byMode": {
+        "stm-agent": {
+          "title": "T2 commit tại point=11: ledger-a thêm TVal(v11, 900)",
+          "explanation": "Chuỗi TVal của ledger-a lúc này chứa đồng thời v10 (1000) cho snapshot cũ và v11 (900) cho giao dịch mới. T1 (đang giữ readPoint = 10) ngay lập tức rơi vào trạng thái xung đột ghi trên ledger-a vì v11 > 10!",
+          "t1State": "BLOCKED/CONFLICT (rp=10 < v11)",
+          "t2State": "COMMITTED (cp=11, -100)",
+          "ledgerA": [
+            {
+              "ver": 10,
+              "bal": 1000,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 900,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "ledgerB": [
+            {
+              "ver": 10,
+              "bal": 500,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 600,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "txVals": "T1 nháp cũ: a=800, b=700 (LỖI THỜI)",
+          "txActions": "1 item (đang giữ trong T1)",
+          "agentQueue": "0 items (T1 chưa gửi!)",
+          "externalLogCount": 0,
+          "statusBanner": "T2 COMMIT @ v11 (a=900, b=600) -> T1 (rp=10) xung đột ghi!",
+          "statusKind": "warn",
+          "table": [
+            [
+              "Chuỗi TVal ledger-a",
+              "v10(1000) -> v11(900, tx=1)",
+              "T2 đã nối thêm phiên bản mới v11"
+            ],
+            [
+              "Chuỗi TVal ledger-b",
+              "v10(500) -> v11(600, tx=1)",
+              "Tổng thật = 900 + 600 = 1500"
+            ],
+            [
+              "So sánh phiên bản T1",
+              "v11 (11) > T1.readPoint (10)",
+              "Phát hiện xung đột ghi (Write Conflict)"
+            ],
+            [
+              "Agent audit-log",
+              "0 phần tử",
+              "Vẫn sạch sẽ do T1 chưa commit"
+            ]
+          ]
+        },
+        "raw-io-trap": {
+          "title": "T2 commit tại point=11 → T1 xung đột, nhưng đĩa đã lỡ ghi dòng #1!",
+          "explanation": "Tương tự, T2 đẩy chuỗi TVal lên v11 (a=900, b=600) khiến T1 bị xung đột ghi tại readPoint = 10. Tuy nhiên, file audit.log trên đĩa không biết khái niệm MVCC nên vẫn đang mang 1 dòng ghi nhận từ lượt chạy lỗi thời của T1.",
+          "t1State": "CONFLICT (rp=10 < v11)",
+          "t2State": "COMMITTED (cp=11, -100)",
+          "ledgerA": [
+            {
+              "ver": 10,
+              "bal": 1000,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 900,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "ledgerB": [
+            {
+              "ver": 10,
+              "bal": 500,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 600,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "txVals": "T1 nháp cũ: a=800, b=700 (LỖI THỜI)",
+          "txActions": "Không có (I/O không rollback)",
+          "agentQueue": "Đĩa: 1 dòng từ lần thử hỏng!",
+          "externalLogCount": 1,
+          "statusBanner": "XUNG ĐỘT: T1 sắp phải hủy & chạy lại, nhưng dòng I/O #1 đã nằm trên đĩa!",
+          "statusKind": "err",
+          "table": [
+            [
+              "Chuỗi TVal ledger-a",
+              "v10(1000) -> v11(900, tx=1)",
+              "T2 đã commit trước tại v11"
+            ],
+            [
+              "Xung đột của T1",
+              "v11 > T1.readPoint (10)",
+              "T1 buộc phải hủy tx.vals"
+            ],
+            [
+              "Tác dụng phụ ngoài I/O",
+              "audit.log đã có 1 dòng",
+              "Không thể rollback tệp trên đĩa"
+            ],
+            [
+              "Rủi ro nhất quán",
+              "Đĩa != Bộ nhớ",
+              "Sẽ bị ghi đúp ở lượt retry"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Barging & Rollback: Hủy tx.vals và Vứt bỏ sạch actions",
+      "explanation": "Khi phát hiện xung đột ghi (hoặc thuật toán barging ưu tiên giao dịch già hơn), STM ném ngoại lệ nội bộ RetryEx để hủy lượt chạy hiện tại của T1. Toàn bộ bản đồ tx.vals bị xóa trắng trước khi vòng lặp giao dịch khởi động lại từ đầu.",
+      "byMode": {
+        "stm-agent": {
+          "title": "Rollback nguyên tử: Hủy tx.vals VÀ xóa sạch LockingTransaction.actions",
+          "explanation": "Nhờ Agent là thực thể nhận biết giao dịch, lời gọi send-off chỉ nằm trong danh sách chờ LockingTransaction.actions nên bị vứt bỏ hoàn toàn cùng với tx.vals. Do đó, lần chạy hỏng không để lại bất kỳ dấu vết nào trên hàng đợi của audit-log!",
+          "t1State": "ABORTED -> RETRYING",
+          "t2State": "DONE (cp=11)",
+          "ledgerA": [
+            {
+              "ver": 10,
+              "bal": 1000,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 900,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "ledgerB": [
+            {
+              "ver": 10,
+              "bal": 500,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 600,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "txVals": "ĐÃ XÓA SẠCH (null)",
+          "txActions": "ĐÃ VỨT BỎ SẠCH (0 items!)",
+          "agentQueue": "0 items (Bảo toàn sạch sẽ!)",
+          "externalLogCount": 0,
+          "statusBanner": "ROLLBACK THÀNH CÔNG: tx.vals & actions bị hủy sạch — Agent vẫn = 0!",
+          "statusKind": "ok",
+          "table": [
+            [
+              "Ngoại lệ nội bộ STM",
+              "LockingTransaction.RetryEx",
+              "Tháo gỡ giao dịch T1 để chạy lại"
+            ],
+            [
+              "Trạng thái tx.vals",
+              "vals.clear()",
+              "Nháp sai (800/700) bị loại bỏ"
+            ],
+            [
+              "Trạng thái actions",
+              "actions.clear()",
+              "send-off nháp bị vứt bỏ sạch sẽ!"
+            ],
+            [
+              "Agent audit-log",
+              "0 phần tử",
+              "Không bị thực thi nhầm khi retry"
+            ]
+          ]
+        },
+        "raw-io-trap": {
+          "title": "Rollback nửa vời: Bộ nhớ tx.vals được xóa nhưng File trên đĩa còn nguyên!",
+          "explanation": "STM xóa sạch tx.vals để bảo vệ ledger-a và ledger-b trong RAM khỏi sai lệch, rồi quay lại đầu thân dosync. Thế nhưng dòng nhật ký I/O do lượt chạy #1 ghi ra đĩa vẫn nằm lì trong tệp và không thể thu hồi.",
+          "t1State": "ABORTED -> RETRYING",
+          "t2State": "DONE (cp=11)",
+          "ledgerA": [
+            {
+              "ver": 10,
+              "bal": 1000,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 900,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "ledgerB": [
+            {
+              "ver": 10,
+              "bal": 500,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 600,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "txVals": "ĐÃ XÓA SẠCH (null)",
+          "txActions": "Không kiểm soát được I/O",
+          "agentQueue": "Đĩa: Vẫn còn 1 dòng rác!",
+          "externalLogCount": 1,
+          "statusBanner": "BẤT ĐỒNG BỘ: RAM đã rollback sạch, nhưng đĩa vẫn giữ 1 dòng từ lần hỏng!",
+          "statusKind": "err",
+          "table": [
+            [
+              "Trạng thái tx.vals",
+              "vals.clear()",
+              "RAM được bảo vệ hoàn toàn"
+            ],
+            [
+              "Tác vụ I/O đã chạy",
+              "spit() lần #1 đã flush OS",
+              "STM không thể hoàn tác Side-Effect"
+            ],
+            [
+              "Trạng thái file audit.log",
+              "Đã có 1 bản ghi",
+              "Bị sót lại từ lần chạy thất bại"
+            ],
+            [
+              "Hệ quả bước sau",
+              "T1 chuẩn bị chạy lại thân dosync",
+              "Sắp gọi spit() thêm lần nữa!"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "T1 Chạy lại (readPoint = 12): Đọc TVal@v11 & Tính nháp mới",
+      "explanation": "Ở lượt thử thứ hai, T1 nhận đồng hồ readPoint = 12 nên đọc đúng phiên bản mới nhất v11 (ledger-a = 900, ledger-b = 600). Thân hàm transfer! tính toán cặp nháp mới (700 và 800) rồi đi qua lại biểu thức ghi log một lần nữa.",
+      "byMode": {
+        "stm-agent": {
+          "title": "Attempt #2 (rp=12): Nháp mới (700/800) + nạp lại 1 send-off vào actions",
+          "explanation": "Lượt #2 tính đúng số dư mới 900 - 200 = 700 và 600 + 200 = 800 trong tx.vals. Lệnh send-off lần thứ hai được xếp vào LockingTransaction.actions (tổng cộng vẫn chỉ 1 tác vụ chờ, hàng đợi Agent bên ngoài vẫn bằng 0).",
+          "t1State": "RUNNING (attempt #2, rp=12)",
+          "t2State": "DONE (cp=11)",
+          "ledgerA": [
+            {
+              "ver": 10,
+              "bal": 1000,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 900,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "ledgerB": [
+            {
+              "ver": 10,
+              "bal": 500,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 600,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "txVals": "ledger-a -> 700 | ledger-b -> 800",
+          "txActions": "1 item: [conj {:amount 200}]",
+          "agentQueue": "0 items (Chờ khoảnh khắc commit)",
+          "externalLogCount": 0,
+          "statusBanner": "LƯỢT #2 (rp=12): Nháp mới (700 / 800) + 1 action chờ trong bộ đệm",
+          "statusKind": "ok",
+          "table": [
+            [
+              "Snapshot mới (rp=12)",
+              "Đọc TVal@v11 (900 / 600)",
+              "Khớp trạng thái sau T2"
+            ],
+            [
+              "Nháp tx.vals lượt #2",
+              "a: 700 (tx=2), b: 800 (tx=2)",
+              "Tổng 700 + 800 = 1500"
+            ],
+            [
+              "LockingTransaction.actions",
+              "Đúng 1 tác vụ chờ",
+              "Lần trước đã bị hủy sạch"
+            ],
+            [
+              "Agent audit-log",
+              "0 phần tử",
+              "Chưa chạy cho tới khi commit"
+            ]
+          ]
+        },
+        "raw-io-trap": {
+          "title": "Attempt #2 (rp=12): Thân dosync chạy lại → Ghi đúp dòng thứ 2 ra đĩa!",
+          "explanation": "Bộ nhớ RAM tính đúng 700 và 800 trên phiên bản v11, nhưng vì vòng retry chạy lại toàn bộ thân dosync nên lệnh (spit \"audit.log\" ...) bị gọi LẦN THỨ HAI! Lúc này chỉ có 1 giao dịch chuyển khoản hợp lệ nhưng đĩa đã ghi tới 2 bản ghi trùng nhau.",
+          "t1State": "RUNNING (attempt #2, rp=12)",
+          "t2State": "DONE (cp=11)",
+          "ledgerA": [
+            {
+              "ver": 10,
+              "bal": 1000,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 900,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "ledgerB": [
+            {
+              "ver": 10,
+              "bal": 500,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 600,
+              "tx": 1,
+              "tag": "LATEST"
+            }
+          ],
+          "txVals": "ledger-a -> 700 | ledger-b -> 800",
+          "txActions": "Không có (spit chạy lần 2!)",
+          "agentQueue": "Đĩa: 2 DÒNG TRÙNG LẶP!",
+          "externalLogCount": 2,
+          "statusBanner": "LỖI GHI ĐÚP: Chỉ 1 lần transfer! nhưng I/O đã chạy 2 lần (2 dòng)!",
+          "statusKind": "err",
+          "table": [
+            [
+              "Snapshot mới (rp=12)",
+              "Đọc TVal@v11 (900 / 600)",
+              "RAM tính đúng 700 / 800"
+            ],
+            [
+              "Gọi lại (spit ...)",
+              "Chạy lần thứ 2 trong retry",
+              "Không thể ngăn cản ở tầng I/O"
+            ],
+            [
+              "Tổng số dòng trên đĩa",
+              "2 dòng {:amount 200}",
+              "SAI LỆCH DỮ LIỆU (2x)!"
+            ],
+            [
+              "Nguyên tắc vàng STM",
+              "Cấm Side-effect trong dosync",
+              "Phải ủy thác qua Agent / sau dosync"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Commit Nguyên tử (point = 13) & Xử lý Cuối cùng",
+      "explanation": "Tại bước commit, T1 gắn đồng thời nút TVal(point=13) cho cả ledger-a (700) và ledger-b (800) để mọi luồng đọc sau đó nhìn thấy trạng thái nhất quán 700 + 800 = 1500. Đúng khoảnh khắc commit thành công, bộ đệm actions mới được giải phóng.",
+      "byMode": {
+        "stm-agent": {
+          "title": "Commit @ v13 (700/800) → Dispatch Agent ĐÚNG 1 LẦN (Exactly-Once)",
+          "explanation": "Ngay khi hai nút TVal@v13 được chốt nguyên tử, STM đồng loạt đẩy danh sách actions vào hàng đợi FIFO của audit-log để luồng nền thực thi bất đồng bộ. Kết quả: bộ nhớ nhất quán (700 + 800 = 1500) và Agent chỉ nhận đúng 1 sự kiện duy nhất!",
+          "t1State": "COMMITTED (cp=13, 1 retry)",
+          "t2State": "DONE (cp=11)",
+          "ledgerA": [
+            {
+              "ver": 10,
+              "bal": 1000,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 900,
+              "tx": 1,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 13,
+              "bal": 700,
+              "tx": 2,
+              "tag": "LATEST"
+            }
+          ],
+          "ledgerB": [
+            {
+              "ver": 10,
+              "bal": 500,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 600,
+              "tx": 1,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 13,
+              "bal": 800,
+              "tx": 2,
+              "tag": "LATEST"
+            }
+          ],
+          "txVals": "Committed -> TVal@v13",
+          "txActions": "Flushed -> Agent FIFO",
+          "agentQueue": "1 item: [{:amount 200}] (CHÍNH XÁC!)",
+          "externalLogCount": 1,
+          "statusBanner": "HOÀN HẢO (EXACTLY-ONCE): TVal@v13 (700+800=1500) & Agent = 1 bản ghi!",
+          "statusKind": "ok",
+          "table": [
+            [
+              "ledger-a (TVal@v13)",
+              "{:balance 700 :tx 2}",
+              "Cập nhật nguyên tử cùng ledger-b"
+            ],
+            [
+              "ledger-b (TVal@v13)",
+              "{:balance 800 :tx 2}",
+              "Bất biến tổng = 1500 bảo toàn"
+            ],
+            [
+              "Dispatch Agent FIFO",
+              "actions -> audit-log.q",
+              "Chỉ phát 1 lần đúng lúc commit"
+            ],
+            [
+              "Số bản ghi audit-log",
+              "1 bản ghi {:amount 200}",
+              "Ngữ nghĩa Exactly-Once trọn vẹn"
+            ]
+          ]
+        },
+        "raw-io-trap": {
+          "title": "Commit @ v13: RAM đúng (700/800) nhưng Side-Effect đã hỏng (2 bản ghi)",
+          "explanation": "Sau lượt #2, giao dịch STM vẫn commit thành công nút TVal@v13 (700 và 800) ở bộ nhớ trong, nhưng tệp nhật ký bên ngoài đã ghi thừa thành 400 (2 × 200) do lần retry. Đây là lý do tuyệt đối không đặt I/O trực tiếp trong dosync mà phải đẩy vào Agent hoặc chạy sau khi dosync trả về!",
+          "t1State": "COMMITTED (cp=13, 1 retry)",
+          "t2State": "DONE (cp=11)",
+          "ledgerA": [
+            {
+              "ver": 10,
+              "bal": 1000,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 900,
+              "tx": 1,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 13,
+              "bal": 700,
+              "tx": 2,
+              "tag": "LATEST"
+            }
+          ],
+          "ledgerB": [
+            {
+              "ver": 10,
+              "bal": 500,
+              "tx": 0,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 11,
+              "bal": 600,
+              "tx": 1,
+              "tag": "HISTORY"
+            },
+            {
+              "ver": 13,
+              "bal": 800,
+              "tx": 2,
+              "tag": "LATEST"
+            }
+          ],
+          "txVals": "Committed -> TVal@v13",
+          "txActions": "Đã rò rỉ 2x I/O ra đĩa",
+          "agentQueue": "Đĩa: 2 DÒNG (Tổng log = 400 != 200!)",
+          "externalLogCount": 2,
+          "statusBanner": "SAI LỆCH BÊN NGOÀI: RAM 700+800=1500 đúng, nhưng I/O ghi 2 lần = 400!",
+          "statusKind": "err",
+          "table": [
+            [
+              "RAM (TVal@v13)",
+              "a=700, b=800 (Tổng=1500)",
+              "STM bảo toàn bộ nhớ hoàn hảo"
+            ],
+            [
+              "File audit.log ngoài",
+              "2 dòng {:amount 200}",
+              "Tổng ghi log = 400 (lệch +200!)"
+            ],
+            [
+              "Nếu 3 giao dịch xung đột",
+              "Chạy lại N lần",
+              "Side-effect nhân bản N lần"
+            ],
+            [
+              "Cách sửa chuẩn Clojure",
+              "Dùng (send-off agent ...)",
+              "Hoặc trả giá trị ra ngoài dosync rồi I/O"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function renderSvg(svg, mode, step, st) {
+  const bClr = kindColors(st.statusKind);
+  const isAgentMode = mode.id === "stm-agent";
+
+  function renderChain(label, items, yBase) {
+    const arr = Array.isArray(items) ? items : [];
+    const nodes = arr.map((it, idx) => {
+      const x = 18 + idx * 69;
+      const isLatest = it.tag === "LATEST" || it.tag === "COMMITTED";
+      const fill = isLatest ? "var(--ok-bg)" : "var(--card)";
+      const stroke = isLatest ? "var(--ok-fg)" : "var(--border)";
+      const arrow = idx < arr.length - 1
+        ? `<line x1="${x + 62}" y1="${yBase + 38}" x2="${x + 69}" y2="${yBase + 38}" stroke="var(--muted)" stroke-width="1.5"/>`
+        : "";
+      return `
+        <rect x="${x}" y="${yBase + 18}" width="62" height="42" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${isLatest ? "1.6" : "1.1"}"/>
+        <text x="${x + 31}" y="${yBase + 31}" font-size="8.4" font-family="var(--font-mono)" font-weight="700" text-anchor="middle" fill="${isLatest ? "var(--ok-fg)" : "var(--muted)"}">TVal@v${esc(it.ver)}</text>
+        <text x="${x + 31}" y="${yBase + 43}" font-size="9.2" font-family="var(--font-mono)" font-weight="700" text-anchor="middle" fill="var(--text)">bal=${esc(it.bal)}</text>
+        <text x="${x + 31}" y="${yBase + 54}" font-size="7.8" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">tx=${esc(it.tx)}</text>
+        ${arrow}
+      `;
+    }).join("");
+    return `
+      <rect x="12" y="${yBase}" width="218" height="68" rx="7" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+      <text x="20" y="${yBase + 13}" font-size="9.4" font-weight="700" fill="var(--text)">${esc(label)}</text>
+      ${nodes}
+    `;
+  }
+
+  const aChain = renderChain("Ref: ledger-a (Chuỗi MVCC TVal)", st.ledgerA, 42);
+  const bChain = renderChain("Ref: ledger-b (Chuỗi MVCC TVal)", st.ledgerB, 118);
+
+  // Side-effect box
+  const extCount = Number(st.externalLogCount || 0);
+  const extKind = isAgentMode ? "ok" : (extCount > 0 ? "err" : "warn");
+  const extClr = kindColors(extKind);
+  const actKind = isAgentMode ? "ok" : "err";
+  const actClr = kindColors(actKind);
+
+  svg.innerHTML = `
+    <rect x="12" y="8" width="436" height="26" rx="6" fill="${bClr.bg}" stroke="${bClr.bd}" stroke-width="1"/>
+    <text x="20" y="25" font-size="9.6" font-weight="700" fill="${bClr.fg}">${esc(st.statusBanner)}</text>
+
+    <!-- Left: Ref TVal Chains -->
+    ${aChain}
+    ${bChain}
+
+    <!-- Left Bottom: Invariant -->
+    <rect x="12" y="194" width="218" height="36" rx="6" fill="var(--card)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="20" y="210" font-size="8.8" font-weight="700" fill="var(--accent)">Bất biến Tổng số dư (Snapshot)</text>
+    <text x="20" y="223" font-size="8.3" font-family="var(--font-mono)" fill="var(--text)">ledger-a + ledger-b = 1500 (Luôn đúng)</text>
+
+    <!-- Right: Thread T1 LockingTransaction State -->
+    <rect x="238" y="42" width="210" height="188" rx="7" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1.4"/>
+    <text x="248" y="60" font-size="10" font-weight="700" fill="var(--code-fg)">LockingTransaction (T1 / T2)</text>
+
+    <text x="248" y="79" font-size="8.2" fill="#C6B9A1">Luồng T1 (transfer! 200):</text>
+    <text x="248" y="92" font-size="8.4" font-family="var(--font-mono)" font-weight="700" fill="#F2AD6E">${esc(st.t1State)}</text>
+
+    <text x="248" y="111" font-size="8.2" fill="#C6B9A1">Luồng T2 (chen ngang 100):</text>
+    <text x="248" y="124" font-size="8.4" font-family="var(--font-mono)" font-weight="700" fill="#F5EDE2">${esc(st.t2State)}</text>
+
+    <text x="248" y="143" font-size="8.2" fill="#C6B9A1">Bản đồ nháp tx.vals (ThreadLocal):</text>
+    <text x="248" y="156" font-size="7.8" font-family="var(--font-mono)" fill="#F5EDE2">${esc(st.txVals)}</text>
+
+    <rect x="246" y="168" width="194" height="52" rx="5" fill="#2D2620" stroke="${isAgentMode ? "#6CD49E" : "#F28B82"}" stroke-width="1.2"/>
+    <text x="253" y="182" font-size="8.2" font-weight="700" fill="${isAgentMode ? "#6CD49E" : "#F28B82"}">LockingTransaction.actions:</text>
+    <text x="253" y="196" font-size="8.1" font-family="var(--font-mono)" fill="#F5EDE2">${esc(st.txActions)}</text>
+    <text x="253" y="211" font-size="7.6" fill="#C6B9A1">${isAgentMode ? "Hủy khi Retry, phát 1 lần khi Commit" : "I/O chạy thẳng -> STM không giữ được!"}</text>
+
+    <!-- Bottom: Agent Queue / Disk Output -->
+    <rect x="12" y="238" width="436" height="92" rx="7" fill="var(--surface)" stroke="${extClr.bd}" stroke-width="1.5"/>
+    <text x="22" y="257" font-size="10.2" font-weight="700" fill="var(--text)">${isAgentMode ? "Đích Side-Effect: Agent audit-log (Hàng đợi FIFO)" : "Đích Side-Effect: File audit.log trực tiếp trên Đĩa"}</text>
+
+    <rect x="22" y="267" width="302" height="34" rx="5" fill="${extClr.bg}" stroke="${extClr.bd}" stroke-width="1.2"/>
+    <text x="32" y="288" font-size="9.5" font-family="var(--font-mono)" font-weight="700" fill="${extClr.fg}">${esc(st.agentQueue)}</text>
+
+    <rect x="334" y="267" width="104" height="34" rx="5" fill="${actClr.bg}" stroke="${actClr.bd}" stroke-width="1.4"/>
+    <text x="386" y="282" font-size="8.4" text-anchor="middle" fill="${actClr.fg}">Số lần ghi</text>
+    <text x="386" y="295" font-size="10.5" font-family="var(--font-mono)" font-weight="700" text-anchor="middle" fill="${actClr.fg}">${extCount} bản ghi</text>
+
+    <text x="22" y="319" font-size="8.8" fill="var(--muted)">${isAgentMode ? "STM MVCC: Reader @ref đọc không khóa; Agent nhận đúng 1 sự kiện bất đồng bộ khi Commit." : "Lỗi kinh điển: Retry chạy lại dosync khiến hàm ghi I/O thực thi nhiều lần gây trùng lặp dữ liệu!"}</text>
+  `;
+}
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function kindColors(kind) {
+  if (kind === "ok") return { bg: "var(--ok-bg)", fg: "var(--ok-fg)", bd: "var(--ok-fg)" };
+  if (kind === "err") return { bg: "var(--err-bg)", fg: "var(--err-fg)", bd: "var(--err-fg)" };
+  if (kind === "accent") return { bg: "var(--accent-soft)", fg: "var(--accent)", bd: "var(--accent)" };
+  return { bg: "var(--warn-bg)", fg: "var(--warn-fg)", bd: "var(--accent)" };
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+
+  </script>
+</body>
+</html>

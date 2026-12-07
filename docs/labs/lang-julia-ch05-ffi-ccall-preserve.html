@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Julia FFI: @ccall, Ref{T} ABI, libblastrampoline & GC.@preserve</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-soft: rgba(185, 28, 28, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #171411;
+  --surface: #211C17;
+  --surface-alt: #2B241E;
+  --text: #F2ECE1;
+  --muted: #C2B6A3;
+  --accent: #D98254;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --border: #473D32;
+  --code-bg: #120F0C;
+  --code-text: #F2ECE1;
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.16);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  margin: 0 0 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-btn:hover { border-color: var(--accent); }
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-soft); color: var(--err); border-color: var(--err); }
+
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ctrl-btn:hover:not(:disabled) { border-color: var(--accent); }
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child td,
+.state-table tr:last-child th { border-bottom: none; }
+
+.state-table th {
+  width: 42%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar { grid-template-columns: 1fr 1fr; }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 38px;
+  }
+  .state-table th,
+  .state-table td {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">Julia Native FFI · Ch.05 · Block 16</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <div class="stage-meta">
+        <span class="badge" id="stage-badge"></span>
+        <span class="badge" id="mode-meta-pill"></span>
+      </div>
+      <div class="svg-wrap">
+        <svg id="lab-svg" viewBox="0 0 540 388" role="img" aria-label="Julia FFI: @ccall, Ref{T} ABI, libblastrampoline & GC.@preserve"></svg>
+      </div>
+      <div class="controls-bar">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-pill" id="step-pill">Bước 1/5</span>
+        <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+        <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+      </div>
+    </section>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <div class="table-scroll">
+        <table class="state-table">
+          <tbody id="state-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Zero-Overhead FFI: @ccall, Ref{T} Fortran ABI, libblastrampoline & GC.@preserve",
+  "subtitle": "Theo dõi giao thức cconvert → unsafe_convert → System V ABI, định tuyến BLAS và neo bộ nhớ an toàn trước GC.",
+  "modes": [
+    {
+      "id": "fortran_blas",
+      "label": "Fortran BLAS (daxpy_64_)",
+      "summary": "Gọi daxpy_64_ qua libblastrampoline: mọi biến vô hướng (n, α, inc) PHẢI truyền qua con trỏ Ref{T} theo Fortran ABI; mảng Vector{Float64} truyền trực tiếp không sao chép.",
+      "statusTag": "ZERO-COPY FFI",
+      "snapshots": {
+        "step1": {
+          "badge": "CCONVERT: ĐÓNG GÓI REF{T} FORTRAN ABI",
+          "badgeKind": "ok",
+          "code": "n::Ref{BlasInt}=3; α::Ref{Float64}=2.0  # Base.cconvert(Ref{T}, val) tạo hộp Ref trên stack!",
+          "regs": [
+            {
+              "reg": "Stack Ref{n}",
+              "val": "0x7ffd1000a010 → 3",
+              "kind": "ok"
+            },
+            {
+              "reg": "Stack Ref{α}",
+              "val": "0x7ffd1000a018 → 2.0",
+              "kind": "ok"
+            },
+            {
+              "reg": "x::Vector",
+              "val": "0x7f8804001020 (Ptr)",
+              "kind": "ok"
+            },
+            {
+              "reg": "y::Vector",
+              "val": "0x7f8804001060 (Ptr)",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "Auto-Rooted (cconvert giữ quyền sống trong @ccall)",
+          "gcSafe": true,
+          "memSlots": [
+            {
+              "addr": "y[1] (+0x00)",
+              "val": "10.0",
+              "hex": "0x4024000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "y[2] (+0x08)",
+              "val": "20.0",
+              "hex": "0x4034000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "y[3] (+0x10)",
+              "val": "30.0",
+              "hex": "0x403e000000000000",
+              "kind": "base"
+            }
+          ],
+          "targetCall": "libblastrampoline.so -> daxpy_64_",
+          "tableRows": [
+            [
+              "Quy tắc Fortran BLAS ABI",
+              "Mọi tham số vô hướng (n, α, incx, incy) truyền bằng con trỏ"
+            ],
+            [
+              "Base.cconvert(Ref{Float64}, 2.0)",
+              "Tạo RefValue{Float64}(2.0) (escape analysis đưa lên stack)"
+            ],
+            [
+              "Base.cconvert(Ptr{Float64}, x)",
+              "Giữ nguyên đối tượng Vector x làm gốc neo GC"
+            ],
+            [
+              "Số byte sao chép mảng",
+              "0 B (truyền thẳng bộ đệm Memory{Float64} nội tại)"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "UNSAFE_CONVERT → TRÍCH CON TRỎ THÔ",
+          "badgeKind": "ok",
+          "code": "// Base.unsafe_convert trích xuất Ptr{T} thô; GC giữ root toàn bộ đầu ra của cconvert!",
+          "regs": [
+            {
+              "reg": "ptr(&n)",
+              "val": "0x7ffd1000a010",
+              "kind": "ok"
+            },
+            {
+              "reg": "ptr(&α)",
+              "val": "0x7ffd1000a018",
+              "kind": "ok"
+            },
+            {
+              "reg": "ptr(x)",
+              "val": "0x7f8804001020",
+              "kind": "ok"
+            },
+            {
+              "reg": "ptr(y)",
+              "val": "0x7f8804001060",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "jl_gcframe_t ghim [x, y, Refs] suốt lời gọi @ccall",
+          "gcSafe": true,
+          "memSlots": [
+            {
+              "addr": "y[1] (+0x00)",
+              "val": "10.0",
+              "hex": "0x4024000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "y[2] (+0x08)",
+              "val": "20.0",
+              "hex": "0x4034000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "y[3] (+0x10)",
+              "val": "30.0",
+              "hex": "0x403e000000000000",
+              "kind": "base"
+            }
+          ],
+          "targetCall": "libblastrampoline.so -> daxpy_64_",
+          "tableRows": [
+            [
+              "Base.unsafe_convert(Ref{BlasInt}, r)",
+              "Trả về địa chỉ 0x7ffd1000a010 chứa 3 (64-bit BlasInt)"
+            ],
+            [
+              "Base.unsafe_convert(Ptr{Float64}, y)",
+              "Trả về con trỏ dữ liệu 0x7f8804001060 (+0x10 sau Memory)"
+            ],
+            [
+              "Bảo vệ GC tự động",
+              "Trình biên dịch tự chèn rễ GC bao quanh khối call"
+            ],
+            [
+              "Lớp vỏ CFFI/JNI trung gian",
+              "Không tồn tại (LLVM phát lệnh call trực tiếp)"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "SYSTEM V AMD64 ABI & LIBBLASTRAMPOLINE",
+          "badgeKind": "ok",
+          "code": "call qword ptr [rip + LBT_daxpy_64_@GOT]  ; Nạp 6 con trỏ vào RDI..R9 và nhảy trực tiếp!",
+          "regs": [
+            {
+              "reg": "RDI (&n) / RSI (&α)",
+              "val": "0x..a010 | 0x..a018",
+              "kind": "ok"
+            },
+            {
+              "reg": "RDX (x) / RCX (&incx)",
+              "val": "0x..1020 | 0x..a020",
+              "kind": "ok"
+            },
+            {
+              "reg": "R8 (y) / R9 (&incy)",
+              "val": "0x..1060 | 0x..a028",
+              "kind": "ok"
+            },
+            {
+              "reg": "LBT Trampoline",
+              "val": "→ OpenBLAS_daxpy_64_",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "Pinned (0 B marshalling overhead)",
+          "gcSafe": true,
+          "memSlots": [
+            {
+              "addr": "y[1] (+0x00)",
+              "val": "10.0",
+              "hex": "0x4024000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "y[2] (+0x08)",
+              "val": "20.0",
+              "hex": "0x4034000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "y[3] (+0x10)",
+              "val": "30.0",
+              "hex": "0x403e000000000000",
+              "kind": "base"
+            }
+          ],
+          "targetCall": "OpenBLAS_daxpy_64_ @ 0x7f8820411200",
+          "tableRows": [
+            [
+              "RDI, RSI, RDX",
+              "&n (3), &α (2.0), ptr(x) ([1.0, 3.0, 5.0])"
+            ],
+            [
+              "RCX, R8, R9",
+              "&incx (1), ptr(y) ([10.0, 20.0, 30.0]), &incy (1)"
+            ],
+            [
+              "Vai trò libblastrampoline",
+              "Bảng nhảy gián tiếp chuyển tới OpenBLAS / MKL / Accelerate"
+            ],
+            [
+              "Chi phí chuyển đổi ABI",
+              "0 chu kỳ sao chép; 1 lệnh nhảy gián tiếp jmp [slot]"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "THỰC THI TRỰC TIẾP TRÊN VÙNG NHỚ JULIA",
+          "badgeKind": "ok",
+          "code": "// OpenBLAS đọc x và ghi đè trực tiếp y[i] = 2.0 * x[i] + y[i] ngay trên Memory{Float64}!",
+          "regs": [
+            {
+              "reg": "x[1..3] (R/O)",
+              "val": "[1.0, 3.0, 5.0]",
+              "kind": "ok"
+            },
+            {
+              "reg": "α (*RSI)",
+              "val": "2.0 (FMA scalar)",
+              "kind": "ok"
+            },
+            {
+              "reg": "y[1..3] (In-Place)",
+              "val": "[12.0, 26.0, 40.0]",
+              "kind": "ok"
+            },
+            {
+              "reg": "GC Status",
+              "val": "An toàn (immovable)",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "Non-compacting GC: địa chỉ 0x7f8804001060 bất biến",
+          "gcSafe": true,
+          "memSlots": [
+            {
+              "addr": "y[1] (+0x00)",
+              "val": "12.0 (2*1+10)",
+              "hex": "0x4028000000000000",
+              "kind": "hit"
+            },
+            {
+              "addr": "y[2] (+0x08)",
+              "val": "26.0 (2*3+20)",
+              "hex": "0x403a000000000000",
+              "kind": "hit"
+            },
+            {
+              "addr": "y[3] (+0x10)",
+              "val": "40.0 (2*5+30)",
+              "hex": "0x4044000000000000",
+              "kind": "hit"
+            }
+          ],
+          "targetCall": "OpenBLAS AVX2 kernel ghi thẳng Memory{Float64}",
+          "tableRows": [
+            [
+              "y[1] = 2.0×1.0 + 10.0",
+              "12.0 (0x4028000000000000)"
+            ],
+            [
+              "y[2] = 2.0×3.0 + 20.0",
+              "26.0 (0x403a000000000000)"
+            ],
+            [
+              "y[3] = 2.0×5.0 + 30.0",
+              "40.0 (0x4044000000000000)"
+            ],
+            [
+              "Vì sao không cần ghim di chuyển?",
+              "Julia GC là non-compacting nên địa chỉ heap không tự dịch"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "TRẢ VỀ Y = [12.0, 26.0, 40.0] (0 ALLOC)",
+          "badgeKind": "ok",
+          "code": "return y  # => [12.0, 26.0, 40.0]; @allocated == 0 B; hoàn tất tương tác C/Fortran!",
+          "regs": [
+            {
+              "reg": "y[1]",
+              "val": "12.0 (0x4028000000000000)",
+              "kind": "ok"
+            },
+            {
+              "reg": "y[2]",
+              "val": "26.0 (0x403a000000000000)",
+              "kind": "ok"
+            },
+            {
+              "reg": "y[3]",
+              "val": "40.0 (0x4044000000000000)",
+              "kind": "ok"
+            },
+            {
+              "reg": "Heap Alloc",
+              "val": "0 B (Zero-Overhead)",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "Giải phóng stack frame Ref{T} sau khi @ccall trả về",
+          "gcSafe": true,
+          "memSlots": [
+            {
+              "addr": "y[1] (+0x00)",
+              "val": "12.0",
+              "hex": "0x4028000000000000",
+              "kind": "ok"
+            },
+            {
+              "addr": "y[2] (+0x08)",
+              "val": "26.0",
+              "hex": "0x403a000000000000",
+              "kind": "ok"
+            },
+            {
+              "addr": "y[3] (+0x10)",
+              "val": "40.0",
+              "hex": "0x4044000000000000",
+              "kind": "ok"
+            }
+          ],
+          "targetCall": "Hoàn tất @ccall -> trở lại Julia",
+          "tableRows": [
+            [
+              "Kết quả mảng y",
+              "[12.0, 26.0, 40.0] cập nhật tại chỗ"
+            ],
+            [
+              "Tổng byte cấp phát heap",
+              "0 B (toàn bộ Ref{T} nằm trên stack hoặc tối ưu hóa)"
+            ],
+            [
+              "Chi phí so với C thuần",
+              "Tương đương gọi hàm C qua con trỏ hàm PLT/GOT"
+            ],
+            [
+              "Bẫy cần tránh",
+              "Quên bọc Ref{T} cho n/α sẽ khiến Fortran đọc địa chỉ 0x3 -> SIGSEGV"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "qsort_safe",
+      "label": "qsort + @cfunction (GC.@preserve)",
+      "summary": "Khi tự lấy pointer(v) truyền vào C qsort, khối GC.@preserve v neo chặt Memory{Float64} vào jl_gcframe_t để ngăn GC thu hồi trong khi callback @cfunction chạy.",
+      "statusTag": "GC.@PRESERVE ON",
+      "snapshots": {
+        "step1": {
+          "badge": "@CFUNCTION BIÊN DỊCH CON TRỎ HÀM C ABI",
+          "badgeKind": "ok",
+          "code": "c_cmp = @cfunction(cmp_desc, Cint, (Ptr{Float64}, Ptr{Float64}))  # -> 0x7f8810402100",
+          "regs": [
+            {
+              "reg": "c_cmp (Ptr{Cvoid})",
+              "val": "0x7f8810402100",
+              "kind": "ok"
+            },
+            {
+              "reg": "v::Vector{Float64}",
+              "val": "0x7f8804002010 (mem)",
+              "kind": "ok"
+            },
+            {
+              "reg": "pointer(v)",
+              "val": "0x7f8804002020 (data)",
+              "kind": "ok"
+            },
+            {
+              "reg": "len / sizeof",
+              "val": "4 phần tử / 8 byte",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "Chuẩn bị vào khối GC.@preserve v",
+          "gcSafe": true,
+          "memSlots": [
+            {
+              "addr": "v[1] (+0x00)",
+              "val": "3.5",
+              "hex": "0x400c000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "v[2] (+0x08)",
+              "val": "1.2",
+              "hex": "0x3ff3333333333333",
+              "kind": "base"
+            },
+            {
+              "addr": "v[3] (+0x10)",
+              "val": "8.0",
+              "hex": "0x4020000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "v[4] (+0x18)",
+              "val": "2.4",
+              "hex": "0x4003333333333333",
+              "kind": "base"
+            }
+          ],
+          "targetCall": "libc qsort(..., c_cmp)",
+          "tableRows": [
+            [
+              "Hàm callback cmp_desc",
+              "Được LLVM JIT biên dịch thành mã máy chuẩn C ABI"
+            ],
+            [
+              "Địa chỉ trampoline c_cmp",
+              "0x7f8810402100 (Ptr{Cvoid}, nhận RDI=a, RSI=b)"
+            ],
+            [
+              "Vì sao phải dùng GC.@preserve?",
+              "Vì người dùng tự gọi pointer(v) ngoài giao thức cconvert"
+            ],
+            [
+              "Dữ liệu ban đầu v",
+              "[3.5, 1.2, 8.0, 2.4] tại 0x7f8804002020"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "GC.@PRESERVE GHI ROOT VÀO JL_GCFRAME_T",
+          "badgeKind": "ok",
+          "code": "GC.@preserve v begin @ccall qsort(pointer(v)::Ptr{Float64}, 4::Csize_t, 8::Csize_t, c_cmp::Ptr{Cvoid})::Cvoid end",
+          "regs": [
+            {
+              "reg": "gcframe[0]",
+              "val": "0x7f8804002010 (PINNED)",
+              "kind": "ok"
+            },
+            {
+              "reg": "RDI (base)",
+              "val": "0x7f8804002020",
+              "kind": "ok"
+            },
+            {
+              "reg": "RSI (nmemb)",
+              "val": "4",
+              "kind": "ok"
+            },
+            {
+              "reg": "RDX / RCX",
+              "val": "8 | 0x7f8810402100",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "PINNED: gcframe[0] giữ v sống suốt thân GC.@preserve",
+          "gcSafe": true,
+          "memSlots": [
+            {
+              "addr": "v[1] (+0x00)",
+              "val": "3.5",
+              "hex": "0x400c000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "v[2] (+0x08)",
+              "val": "1.2",
+              "hex": "0x3ff3333333333333",
+              "kind": "base"
+            },
+            {
+              "addr": "v[3] (+0x10)",
+              "val": "8.0",
+              "hex": "0x4020000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "v[4] (+0x18)",
+              "val": "2.4",
+              "hex": "0x4003333333333333",
+              "kind": "base"
+            }
+          ],
+          "targetCall": "llvm.julia.gc_preserve_begin(v)",
+          "tableRows": [
+            [
+              "Lệnh nội tại LLVM",
+              "call token @llvm.julia.gc_preserve_begin(ptr %v)"
+            ],
+            [
+              "Khung rễ GC (jl_gcframe_t)",
+              "Lưu tham chiếu v vào slot stack được GC quét mỗi chu kỳ"
+            ],
+            [
+              "Thanh ghi System V ABI",
+              "RDI=0x7f8804002020, RSI=4, RDX=8, RCX=c_cmp"
+            ],
+            [
+              "Trạng thái vùng nhớ v",
+              "Được bảo vệ tuyệt đối (gc_bits luôn đánh dấu sống)"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "QSORT GỌI NGƯỢC @CFUNCTION CMP_DESC",
+          "badgeKind": "ok",
+          "code": "// libc qsort gọi lại cmp_desc(0x..2020, 0x..2028) -> unsafe_load đọc 3.5 vs 1.2 -> trả về Cint(-1)",
+          "regs": [
+            {
+              "reg": "RDI (a)",
+              "val": "0x7f8804002020 (3.5)",
+              "kind": "ok"
+            },
+            {
+              "reg": "RSI (b)",
+              "val": "0x7f8804002028 (1.2)",
+              "kind": "ok"
+            },
+            {
+              "reg": "EAX (ret)",
+              "val": "-1 (va > vb, giảm dần)",
+              "kind": "ok"
+            },
+            {
+              "reg": "gcframe[0]",
+              "val": "Vẫn ghim v (Safe)",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "PINNED: Callback chạy trong vùng bảo vệ GC.@preserve",
+          "gcSafe": true,
+          "memSlots": [
+            {
+              "addr": "v[1] (+0x00)",
+              "val": "3.5 (va)",
+              "hex": "0x400c000000000000",
+              "kind": "hit"
+            },
+            {
+              "addr": "v[2] (+0x08)",
+              "val": "1.2 (vb)",
+              "hex": "0x3ff3333333333333",
+              "kind": "hit"
+            },
+            {
+              "addr": "v[3] (+0x10)",
+              "val": "8.0",
+              "hex": "0x4020000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "v[4] (+0x18)",
+              "val": "2.4",
+              "hex": "0x4003333333333333",
+              "kind": "base"
+            }
+          ],
+          "targetCall": "libc qsort ↔ @cfunction cmp_desc",
+          "tableRows": [
+            [
+              "Đối số C truyền ngược về",
+              "a = 0x7f8804002020 (3.5), b = 0x7f8804002028 (1.2)"
+            ],
+            [
+              "unsafe_load(a), unsafe_load(b)",
+              "Đọc trực tiếp Float64 từ bộ đệm Memory{Float64}"
+            ],
+            [
+              "Giá trị trả về (EAX: Cint)",
+              "-1 (vì 3.5 > 1.2 nên xếp 3.5 trước trong thứ tự giảm)"
+            ],
+            [
+              "Chi phí boxing callback",
+              "0 B (chạy thẳng native code Julia đã biên dịch)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "GC SAFEPOINT TRONG CALLBACK → VẪN AN TOÀN!",
+          "badgeKind": "ok",
+          "code": "// Giả sử GC chạy ngay lúc qsort đang gọi cmp_desc: GC thấy gcframe[0]=v -> đặt gc_bits=01, KHÔNG SWEEP!",
+          "regs": [
+            {
+              "reg": "gcframe[0]",
+              "val": "0x7f8804002010 -> MARK",
+              "kind": "ok"
+            },
+            {
+              "reg": "Tag -0x08",
+              "val": "gc_bits = 01 (Alive)",
+              "kind": "ok"
+            },
+            {
+              "reg": "0x7f8804002020",
+              "val": "Hợp lệ 100%",
+              "kind": "ok"
+            },
+            {
+              "reg": "qsort swap",
+              "val": "[8.0, 3.5, 2.4, 1.2]",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "GC Mark quét jl_gcframe_t -> Bảo toàn 0x7f8804002020!",
+          "gcSafe": true,
+          "memSlots": [
+            {
+              "addr": "v[1] (+0x00)",
+              "val": "8.0",
+              "hex": "0x4020000000000000",
+              "kind": "hit"
+            },
+            {
+              "addr": "v[2] (+0x08)",
+              "val": "3.5",
+              "hex": "0x400c000000000000",
+              "kind": "hit"
+            },
+            {
+              "addr": "v[3] (+0x10)",
+              "val": "2.4",
+              "hex": "0x4003333333333333",
+              "kind": "hit"
+            },
+            {
+              "addr": "v[4] (+0x18)",
+              "val": "1.2",
+              "hex": "0x3ff3333333333333",
+              "kind": "hit"
+            }
+          ],
+          "targetCall": "GC Mark-Sweep hoàn tất, qsort tiếp tục an toàn",
+          "tableRows": [
+            [
+              "Trạng thái GC Mark Phase",
+              "Tìm thấy v trong gcframe[0] -> giữ nguyên Memory{Float64}"
+            ],
+            [
+              "Địa chỉ 0x7f8804002020",
+              "Vẫn hợp lệ tuyệt đối khi qsort hoán đổi byte"
+            ],
+            [
+              "Thứ tự sau qsort",
+              "[8.0, 3.5, 2.4, 1.2]"
+            ],
+            [
+              "Khác biệt với Python/Java",
+              "Không cần khóa GIL hay copy qua GetPrimitiveArrayCritical"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "KẾT THÚC GC.@PRESERVE → V = [8.0, 3.5, 2.4, 1.2]",
+          "badgeKind": "ok",
+          "code": "end  # llvm.julia.gc_preserve_end(token); trả về v = [8.0, 3.5, 2.4, 1.2] toàn vẹn!",
+          "regs": [
+            {
+              "reg": "v[1], v[2]",
+              "val": "8.0 | 3.5",
+              "kind": "ok"
+            },
+            {
+              "reg": "v[3], v[4]",
+              "val": "2.4 | 1.2",
+              "kind": "ok"
+            },
+            {
+              "reg": "gc_preserve_end",
+              "val": "Nhả rễ an toàn",
+              "kind": "ok"
+            },
+            {
+              "reg": "Tính toàn vẹn",
+              "val": "100% An toàn bộ nhớ",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "Token gc_preserve_end nhả rễ sau khi qsort đã xong",
+          "gcSafe": true,
+          "memSlots": [
+            {
+              "addr": "v[1] (+0x00)",
+              "val": "8.0",
+              "hex": "0x4020000000000000",
+              "kind": "ok"
+            },
+            {
+              "addr": "v[2] (+0x08)",
+              "val": "3.5",
+              "hex": "0x400c000000000000",
+              "kind": "ok"
+            },
+            {
+              "addr": "v[3] (+0x10)",
+              "val": "2.4",
+              "hex": "0x4003333333333333",
+              "kind": "ok"
+            },
+            {
+              "addr": "v[4] (+0x18)",
+              "val": "1.2",
+              "hex": "0x3ff3333333333333",
+              "kind": "ok"
+            }
+          ],
+          "targetCall": "Hoàn tất qsort -> trả về v",
+          "tableRows": [
+            [
+              "Mảng kết quả v",
+              "[8.0, 3.5, 2.4, 1.2]"
+            ],
+            [
+              "Lệnh kết thúc neo",
+              "call void @llvm.julia.gc_preserve_end(token)"
+            ],
+            [
+              "Quy tắc vàng FFI",
+              "Mọi pointer(arr) truyền cho C BẮT BUỘC nằm trong GC.@preserve"
+            ],
+            [
+              "Lưu ý thêm",
+              "Nếu truyền thẳng arr::Ptr{Float64} vào @ccall, cconvert tự neo hộ"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "qsort_unsafe",
+      "label": "Thiếu GC.@preserve (Rủi ro Sweep)",
+      "summary": "Nếu gọi ptr = pointer(v) rồi truyền ptr vào @ccall mà thiếu GC.@preserve v, LLVM thấy v không còn dùng và cho phép GC thu hồi bộ nhớ ngay giữa qsort!",
+      "statusTag": "DANGLING PTR",
+      "snapshots": {
+        "step1": {
+          "badge": "TRÍCH XUẤT POINTER(V) TỰ DO",
+          "badgeKind": "warn",
+          "code": "ptr = pointer(v)  # ❌ Lấy Ptr{Float64} thô tách rời khỏi biến v; KHÔNG bọc GC.@preserve v!",
+          "regs": [
+            {
+              "reg": "ptr (Ptr{Float64})",
+              "val": "0x7f8804002020",
+              "kind": "warn"
+            },
+            {
+              "reg": "v (SSA Live?)",
+              "val": "Hết tham chiếu sau dòng này!",
+              "kind": "err"
+            },
+            {
+              "reg": "c_cmp",
+              "val": "0x7f8810402100",
+              "kind": "ok"
+            },
+            {
+              "reg": "Rủi ro",
+              "val": "ptr không phải GC root!",
+              "kind": "err"
+            }
+          ],
+          "gcFrameState": "CẢNH BÁO: Ptr{T} là số nguyên thô, GC không theo dõi",
+          "gcSafe": false,
+          "memSlots": [
+            {
+              "addr": "v[1] (+0x00)",
+              "val": "3.5",
+              "hex": "0x400c000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "v[2] (+0x08)",
+              "val": "1.2",
+              "hex": "0x3ff3333333333333",
+              "kind": "base"
+            },
+            {
+              "addr": "v[3] (+0x10)",
+              "val": "8.0",
+              "hex": "0x4020000000000000",
+              "kind": "base"
+            },
+            {
+              "addr": "v[4] (+0x18)",
+              "val": "2.4",
+              "hex": "0x4003333333333333",
+              "kind": "base"
+            }
+          ],
+          "targetCall": "Chuẩn bị @ccall qsort(ptr, ...)",
+          "tableRows": [
+            [
+              "Kiểu của biến ptr",
+              "Ptr{Float64} (isbits giống UInt64 — GC hoàn toàn mù!)"
+            ],
+            [
+              "Lần dùng cuối của biến v",
+              "Ngay tại pointer(v); sau đó không ai dùng v nữa"
+            ],
+            [
+              "Tối ưu Dead-Variable của LLVM",
+              "Cho phép loại bỏ v khỏi danh sách sống trong gcframe"
+            ],
+            [
+              "Nếu không dùng lại v sau qsort",
+              "GC coi Memory{Float64} là rác không người giữ"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "KHÔNG CÓ RỄ V TRONG JL_GCFRAME_T",
+          "badgeKind": "err",
+          "code": "@ccall qsort(ptr::Ptr{Float64}, 4::Csize_t, 8::Csize_t, c_cmp::Ptr{Cvoid})::Cvoid  # ❌ gcframe trống!",
+          "regs": [
+            {
+              "reg": "gcframe[0]",
+              "val": "KHÔNG CHỨA v!",
+              "kind": "err"
+            },
+            {
+              "reg": "RDI (ptr)",
+              "val": "0x7f8804002020 (Unpinned)",
+              "kind": "err"
+            },
+            {
+              "reg": "RSI / RDX",
+              "val": "4 | 8",
+              "kind": "ok"
+            },
+            {
+              "reg": "RCX (c_cmp)",
+              "val": "0x7f8810402100",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "NGUY HIỂM: cconvert(Ptr, ptr) chỉ giữ số nguyên ptr, KHÔNG giữ v!",
+          "gcSafe": false,
+          "memSlots": [
+            {
+              "addr": "v[1] (+0x00)",
+              "val": "3.5",
+              "hex": "0x400c000000000000",
+              "kind": "warn"
+            },
+            {
+              "addr": "v[2] (+0x08)",
+              "val": "1.2",
+              "hex": "0x3ff3333333333333",
+              "kind": "warn"
+            },
+            {
+              "addr": "v[3] (+0x10)",
+              "val": "8.0",
+              "hex": "0x4020000000000000",
+              "kind": "warn"
+            },
+            {
+              "addr": "v[4] (+0x18)",
+              "val": "2.4",
+              "hex": "0x4003333333333333",
+              "kind": "warn"
+            }
+          ],
+          "targetCall": "libc qsort(..., 0x7f8804002020)",
+          "tableRows": [
+            [
+              "Base.cconvert(Ptr{Float64}, ptr)",
+              "Trả lại chính ptr (chỉ là địa chỉ 64-bit, không giữ mảng)"
+            ],
+            [
+              "Trạng thái jl_gcframe_t",
+              "Trống rỗng — không có con trỏ nào trỏ vào 0x7f8804002010"
+            ],
+            [
+              "RDI (con trỏ tới bộ nhớ)",
+              "0x7f8804002020 đang treo lơ lửng (unpinned)"
+            ],
+            [
+              "Điều kiện kích hoạt lỗi",
+              "Chỉ cần 1 chu kỳ GC xen vào là vùng nhớ bị thu hồi"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "CALLBACK GỌI LẠI & KÍCH HOẠT GC",
+          "badgeKind": "err",
+          "code": "// Giữa qsort, một luồng khác hoặc phép cấp phát trong callback làm GC quét qua Heap!",
+          "regs": [
+            {
+              "reg": "RDI (a)",
+              "val": "0x7f8804002020",
+              "kind": "warn"
+            },
+            {
+              "reg": "GC Safepoint",
+              "val": "Đang quét Heap...",
+              "kind": "err"
+            },
+            {
+              "reg": "Tag -0x08",
+              "val": "gc_bits = 00 (UNMARKED!)",
+              "kind": "err"
+            },
+            {
+              "reg": "Hành động GC",
+              "val": "SWEEP -> Đưa vào Freelist",
+              "kind": "err"
+            }
+          ],
+          "gcFrameState": "SWEEPING: GC không thấy v trong root -> giải phóng 0x7f8804002010!",
+          "gcSafe": false,
+          "memSlots": [
+            {
+              "addr": "v[1] (+0x00)",
+              "val": "FREELIST NEXT",
+              "hex": "0x00007f8804002800",
+              "kind": "err"
+            },
+            {
+              "addr": "v[2] (+0x08)",
+              "val": "POISON/REUSED",
+              "hex": "0xdeadbeefcafebabe",
+              "kind": "err"
+            },
+            {
+              "addr": "v[3] (+0x10)",
+              "val": "Ghi đè object mới",
+              "hex": "0x7f8800104a000001",
+              "kind": "err"
+            },
+            {
+              "addr": "v[4] (+0x18)",
+              "val": "Hỏng dữ liệu",
+              "hex": "0x000000000000002a",
+              "kind": "err"
+            }
+          ],
+          "targetCall": "GC Sweep thu hồi 0x7f8804002010 ngay giữa qsort!",
+          "tableRows": [
+            [
+              "Kết quả GC Mark Phase",
+              "Không tìm thấy rễ v -> giữ nguyên cờ gc_bits = 00"
+            ],
+            [
+              "Kết quả GC Sweep Phase",
+              "Thu hồi khối 0x7f8804002010 vào danh sách tự do (freelist)"
+            ],
+            [
+              "Nội dung tại 0x7f8804002020",
+              "Bị ghi đè bởi con trỏ freelist hoặc đối tượng mới cấp phát"
+            ],
+            [
+              "Trạng thái bên trong C qsort",
+              "C hoàn toàn không biết bộ nhớ đã bị Julia giải phóng!"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "USE-AFTER-FREE TRONG C QSORT!",
+          "badgeKind": "err",
+          "code": "// qsort tiếp tục gọi cmp_desc & hoán đổi byte trên vùng nhớ đã thuộc về đối tượng khác!",
+          "regs": [
+            {
+              "reg": "RDI (Dangling)",
+              "val": "0x7f8804002020 (FREED)",
+              "kind": "err"
+            },
+            {
+              "reg": "unsafe_load(a)",
+              "val": "Đọc nhầm con trỏ rác!",
+              "kind": "err"
+            },
+            {
+              "reg": "qsort swap",
+              "val": "Phá hỏng heap object mới",
+              "kind": "err"
+            },
+            {
+              "reg": "Triệu chứng",
+              "val": "Heap Corruption / SIGSEGV",
+              "kind": "err"
+            }
+          ],
+          "gcFrameState": "LỖI NGHIÊM TRỌNG: Use-After-Free xuyên biên giới C/Julia",
+          "gcSafe": false,
+          "memSlots": [
+            {
+              "addr": "0x..2020",
+              "val": "CORRUPTED",
+              "hex": "0xdeadbeefcafebabe",
+              "kind": "err"
+            },
+            {
+              "addr": "0x..2028",
+              "val": "CORRUPTED",
+              "hex": "0x00007f8804002800",
+              "kind": "err"
+            },
+            {
+              "addr": "0x..2030",
+              "val": "CORRUPTED",
+              "hex": "0x7f8800104a000001",
+              "kind": "err"
+            },
+            {
+              "addr": "0x..2038",
+              "val": "CORRUPTED",
+              "hex": "0x000000000000002a",
+              "kind": "err"
+            }
+          ],
+          "targetCall": "SIGSEGV hoặc hỏng dữ liệu âm thầm (Heisenbug)",
+          "tableRows": [
+            [
+              "Hành vi khi qsort hoán đổi",
+              "Ghi đè các byte Float64 lên object mới hoặc header -0x08"
+            ],
+            [
+              "Tính chất lỗi",
+              "Heisenbug: 99% lần chạy thử qua lọt, sập ngẫu nhiên khi tải cao"
+            ],
+            [
+              "Vì sao test nhỏ hay lọt?",
+              "Nếu GC chưa kịp chạy trong lúc qsort thì địa chỉ vẫn còn dữ liệu cũ"
+            ],
+            [
+              "Nguyên nhân gốc rễ",
+              "Tách pointer(v) ra khỏi @ccall mà không bọc GC.@preserve v"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "KHẮC PHỤC CHUẨN: GC.@PRESERVE HOẶC PTR TRỰC TIẾP",
+          "badgeKind": "warn",
+          "code": "✅ Cách 1: GC.@preserve v begin @ccall ... end  |  ✅ Cách 2: truyền thẳng v::Ptr{Float64} vào @ccall",
+          "regs": [
+            {
+              "reg": "Cách 1",
+              "val": "GC.@preserve v begin ... end",
+              "kind": "ok"
+            },
+            {
+              "reg": "Cách 2",
+              "val": "v::Ptr{Float64} (cconvert)",
+              "kind": "ok"
+            },
+            {
+              "reg": "Tuyệt đối cấm",
+              "val": "Lưu pointer(v) vượt ngoài block",
+              "kind": "err"
+            },
+            {
+              "reg": "An toàn bộ nhớ",
+              "val": "Khôi phục 100%",
+              "kind": "ok"
+            }
+          ],
+          "gcFrameState": "Luôn dùng GC.@preserve bao quanh mọi con trỏ thô pointer(arr)",
+          "gcSafe": false,
+          "memSlots": [
+            {
+              "addr": "Sai",
+              "val": "p = pointer(v); @ccall f(p)",
+              "hex": "UNPINNED -> UAF",
+              "kind": "err"
+            },
+            {
+              "addr": "Đúng #1",
+              "val": "@ccall f(v::Ptr{Float64})",
+              "hex": "cconvert tự neo v",
+              "kind": "ok"
+            },
+            {
+              "addr": "Đúng #2",
+              "val": "GC.@preserve v @ccall f(ptr)",
+              "hex": "gcframe neo v",
+              "kind": "ok"
+            }
+          ],
+          "targetCall": "Kỷ luật FFI bất biến trong Julia",
+          "tableRows": [
+            [
+              "Khi truyền trực tiếp v::Ptr{T}",
+              "Macro @ccall tự gọi Base.cconvert & ghim v an toàn"
+            ],
+            [
+              "Khi dùng pointer(v) thủ công",
+              "BẮT BUỘC đặt toàn bộ lời gọi C vào bên trong GC.@preserve v"
+            ],
+            [
+              "Lưu pointer(v) vào struct C?",
+              "Phải giữ v trong một mảng/IdDict toàn cục hoặc refcount"
+            ],
+            [
+              "Kiểm tra tĩnh",
+              "Dùng JET.jl / kiểm tra kỹ mọi lời gọi pointer() trong mã nguồn"
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1 Giao thức: Base.cconvert & Chuẩn bị Con trỏ",
+      "explanation": "Trước khi gọi C hay Fortran, Julia kích hoạt Base.cconvert để tạo đối tượng trung gian giữ quyền sở hữu bộ nhớ, chẳng hạn đóng gói số vô hướng vào Ref{T} theo Fortran ABI. Ngược lại, nếu tự gọi pointer(v) tách rời khỏi mảng v, con trỏ thô thu được sẽ không tự động giữ v sống trước GC.",
+      "snapshotKey": "step1"
+    },
+    {
+      "step": 2,
+      "title": "Bước 2 Giao thức: Base.unsafe_convert & Khung Neo jl_gcframe_t",
+      "explanation": "Base.unsafe_convert rút con trỏ Ptr{T} thô ngay sát lệnh gọi, trong khi @ccall hoặc khối GC.@preserve ghi đối tượng gốc vào khung jl_gcframe_t trên ngăn xếp. Nếu bỏ quên GC.@preserve khi dùng pointer(v) thủ công, khung rễ GC sẽ không chứa mảng v.",
+      "snapshotKey": "step2"
+    },
+    {
+      "step": 3,
+      "title": "Nạp Thanh ghi System V ABI & Nhảy Native (Trampoline)",
+      "explanation": "Trình biên dịch LLVM ánh xạ trực tiếp các con trỏ Ptr/Ref vào thanh ghi System V AMD64 ABI (RDI, RSI, RDX, RCX, R8, R9) mà không qua cầu trung gian nào. Lời gọi BLAS đi qua một bước nhảy PLT/GOT nhẹ trong libblastrampoline, còn callback truyền qua @cfunction dùng con trỏ hàm C tĩnh.",
+      "snapshotKey": "step3"
+    },
+    {
+      "step": 4,
+      "title": "Thực thi Ngoại lai & Tương tác với GC Safepoint",
+      "explanation": "Vì GC của Julia là non-compacting, địa chỉ bộ đệm Memory{Float64} không bị dịch chuyển nên thư viện OpenBLAS hay qsort có thể đọc ghi trực tiếp tại chỗ. Tuy nhiên, nếu một chu kỳ GC chạy khi mảng chưa được ghim bởi GC.@preserve, GC sẽ quét mất bộ nhớ gây lỗi Use-After-Free.",
+      "snapshotKey": "step4"
+    },
+    {
+      "step": 5,
+      "title": "Hoàn tất Thao tác Tại chỗ & Giải phóng Rễ GC.@preserve",
+      "explanation": "Sau khi hàm native trả về, mảng kết quả đã được cập nhật ngay trong vùng nhớ Julia với đúng 0 byte sao chép trung gian. Kết thúc khối GC.@preserve mới phát lệnh gc_preserve_end để nhả tham chiếu gốc, hoàn tất giao tiếp C/Fortran ở tốc độ native thuần.",
+      "snapshotKey": "step5"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+const state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+function renderDiagram(mode, step, snap) {
+  const svg = document.getElementById("lab-svg");
+  const gcBg = snap.gcSafe ? "var(--ok-soft)" : "var(--err-soft)";
+  const gcBd = snap.gcSafe ? "var(--ok)" : "var(--err)";
+  const gcTx = snap.gcSafe ? "var(--ok)" : "var(--err)";
+
+  const top = `
+    <rect x="12" y="10" width="516" height="58" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="27" font-size="10.8" font-weight="700" fill="var(--text)">Trạng thái Khung Neo GC (jl_gcframe_t)</text>
+    <text x="518" y="27" text-anchor="end" font-size="9.8" font-weight="700" fill="${gcTx}" font-family="var(--font-mono)">${esc(mode.statusTag)}</text>
+    <rect x="20" y="34" width="500" height="26" rx="5" fill="${gcBg}" stroke="${gcBd}" stroke-width="1.2"/>
+    <text x="270" y="51" text-anchor="middle" font-size="10" font-weight="700" fill="${gcTx}" font-family="var(--font-mono)">${esc(snap.gcFrameState)}</text>
+  `;
+
+  const kindPal = {
+    ok: { bg: "var(--ok-soft)", bd: "var(--ok)", tx: "var(--ok)" },
+    warn: { bg: "var(--warn-soft)", bd: "var(--warn)", tx: "var(--warn)" },
+    err: { bg: "var(--err-soft)", bd: "var(--err)", tx: "var(--err)" },
+    base: { bg: "var(--surface-alt)", bd: "var(--border)", tx: "var(--text)" },
+    hit: { bg: "var(--ok)", bd: "var(--ok)", tx: "#FFFFFF" },
+  };
+
+  let left = `
+    <rect x="12" y="76" width="276" height="242" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="95" font-size="10.8" font-weight="700" fill="var(--text)">Thanh ghi System V ABI &amp; Stack</text>
+  `;
+
+  snap.regs.forEach((r, idx) => {
+    const ry = 104 + idx * 51;
+    const st = kindPal[r.kind] || kindPal.base;
+    left += `
+      <rect x="20" y="${ry}" width="260" height="44" rx="5" fill="${st.bg}" stroke="${st.bd}" stroke-width="1.2"/>
+      <text x="28" y="${ry + 17}" font-size="9.8" font-weight="700" fill="var(--text)">${esc(r.reg)}</text>
+      <text x="28" y="${ry + 34}" font-size="9.8" font-weight="700" fill="${st.tx}" font-family="var(--font-mono)">${esc(r.val)}</text>
+    `;
+  });
+
+  const arrow = `
+    <path d="M 290 197 L 310 197" stroke="var(--accent)" stroke-width="2" fill="none"/>
+    <polygon points="306,192 314,197 306,202" fill="var(--accent)"/>
+  `;
+
+  let right = `
+    <rect x="316" y="76" width="212" height="242" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="326" y="95" font-size="10.8" font-weight="700" fill="var(--text)">Vùng nhớ Memory{Float64}</text>
+  `;
+
+  snap.memSlots.forEach((m, idx) => {
+    const ry = 104 + idx * 51;
+    const st = kindPal[m.kind] || kindPal.base;
+    const isHit = m.kind === "hit";
+    right += `
+      <rect x="324" y="${ry}" width="196" height="44" rx="5" fill="${st.bg}" stroke="${st.bd}" stroke-width="${isHit ? 1.8 : 1.1}"/>
+      <text x="331" y="${ry + 16}" font-size="9.2" font-weight="700" fill="${isHit ? "#FFFFFF" : "var(--muted)"}" font-family="var(--font-mono)">${esc(m.addr)}</text>
+      <text x="513" y="${ry + 16}" text-anchor="end" font-size="9.5" font-weight="700" fill="${isHit ? "#FFFFFF" : st.tx}">${esc(m.val)}</text>
+      <text x="331" y="${ry + 34}" font-size="9" fill="${isHit ? "#FFFFFF" : "var(--text)"}" font-family="var(--font-mono)">${esc(m.hex)}</text>
+    `;
+  });
+
+  const bot = `
+    <rect x="12" y="326" width="516" height="52" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="344" font-size="10" font-weight="700" fill="var(--muted)">Đích thực thi Native / Runtime:</text>
+    <text x="22" y="365" font-size="10.8" font-weight="700" fill="${snap.gcSafe ? "var(--accent)" : "var(--err)"}" font-family="var(--font-mono)">${esc(snap.targetCall)}</text>
+  `;
+
+  svg.innerHTML = top + left + arrow + right + bot;
+}
+
+function renderCommon() {
+  const mode = getMode();
+  const step = getStep();
+  const snap = mode.snapshots[step.snapshotKey];
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.setAttribute("aria-pressed", idx === state.modeIdx ? "true" : "false");
+  });
+  document.getElementById("mode-note").textContent = mode.summary;
+
+  const b1 = document.getElementById("stage-badge");
+  b1.textContent = snap.badge;
+  b1.className = "badge " + (snap.badgeKind || "");
+
+  document.getElementById("mode-meta-pill").textContent = mode.label;
+  document.getElementById("step-pill").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-heading").textContent = `${step.step}. ${step.title}`;
+  document.getElementById("step-text").textContent = step.explanation;
+  document.getElementById("code-strip").textContent = snap.code;
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+
+  document.getElementById("state-tbody").innerHTML = snap.tableRows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, step, snap);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" aria-pressed="${i === 0 ? "true" : "false"}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".mode-btn");
+    if (!btn) return;
+    state.modeIdx = Number(btn.dataset.idx);
+    renderCommon();
+  });
+
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderCommon(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; renderCommon(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderCommon();
+  });
+
+  renderCommon();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+  </script>
+</body>
+</html>

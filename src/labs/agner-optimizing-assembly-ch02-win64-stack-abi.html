@@ -1,0 +1,2092 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Khung Ngăn xếp ABI x86-64</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+
+.mode-summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.asm-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 480 340" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="asm-pill" id="stepAsm"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thanh ghi</th><th>Giá trị</th><th>Vai trò &amp; Ghi chú ABI</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Khung Ngăn xếp ABI x86-64: Shadow Space & Căn chỉnh 16-Byte",
+  "subtitle": "Theo dõi từng byte RSP, khe tham số và bẫy #GP trên Windows x64 vs System V AMD64 (sinxpnx)",
+  "modes": [
+    {
+      "id": "win64-ok",
+      "label": "Windows x64 (Đúng chuẩn)",
+      "badge": "AN TOÀN • RSP % 16 == 0",
+      "abiSummary": "Slot #1: XMM0=1.0 | Slot #2: EDX=3 (RCX trống) | Shadow 32B + XMM6 callee-saved",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Vào hàm sau CALL",
+          "explanation": "Lệnh CALL tự động đẩy địa chỉ trả về 8 byte xuống 0x7FFF001000F8 khiến RSP % 16 = 8. Tham số x vào XMM0 (slot #1) và n vào EDX (slot #2), ngay trên vùng shadow space 32 byte của caller.",
+          "asm": "sinxpnx: ; x=XMM0(1.0), n=EDX(3), RCX=unused",
+          "rsp": "0x7FFF001000F8",
+          "rspMod16": 8,
+          "status": "OK_ENTRY",
+          "statusLabel": "Vào hàm: RSP % 16 == 8",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000F8",
+              "note": "mod 16 = 8 (lệch 8B do CALL)"
+            },
+            {
+              "name": "XMM0",
+              "val": "1.000000",
+              "note": "Slot #1: tham số x"
+            },
+            {
+              "name": "EDX",
+              "val": "0x00000003",
+              "note": "Slot #2: tham số n (RCX trống)"
+            },
+            {
+              "name": "RBX",
+              "val": "0x0000CAFEBABE",
+              "note": "Callee-saved (cần bảo toàn)"
+            },
+            {
+              "name": "XMM6",
+              "val": "9.500000",
+              "note": "Callee-saved trên Win64"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100118",
+              "offset": "+0x20",
+              "label": "Shadow #4 (R9)",
+              "value": "<rác caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100110",
+              "offset": "+0x18",
+              "label": "Shadow #3 (R8)",
+              "value": "<rác caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100108",
+              "offset": "+0x10",
+              "label": "Shadow #2 (RDX)",
+              "value": "<rác caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x08",
+              "label": "Shadow #1 (RCX)",
+              "value": "<rác caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x00",
+              "label": "RetAddr (CALL)",
+              "value": "0x7FF61000123A",
+              "kind": "ret"
+            }
+          ],
+          "rspIndex": 4
+        },
+        {
+          "step": 2,
+          "title": "2. Push RBX & cất XMM6 vào Shadow Space",
+          "explanation": "Lệnh push rbx hạ RSP thêm 8 byte về 0x7FFF001000F0 để đạt RSP % 16 = 0. Nhờ vậy [rsp+16] trỏ đúng 0x7FFF00100100 (chia hết cho 16) bên trong shadow space để MOVAPS lưu XMM6 an toàn.",
+          "asm": "push rbx / movaps [rsp+16], xmm6",
+          "rsp": "0x7FFF001000F0",
+          "rspMod16": 0,
+          "status": "OK_ALIGNED",
+          "statusLabel": "Căn chỉnh 16B: MOVAPS hợp lệ",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000F0",
+              "note": "mod 16 = 0 (đã căn 16B)"
+            },
+            {
+              "name": "XMM0",
+              "val": "1.000000",
+              "note": "Giữ x chờ chép sang XMM6"
+            },
+            {
+              "name": "EDX",
+              "val": "0x00000003",
+              "note": "Giữ n = 3"
+            },
+            {
+              "name": "RBX",
+              "val": "0x0000CAFEBABE",
+              "note": "Đã lưu tại 0x7FFF001000F0"
+            },
+            {
+              "name": "XMM6",
+              "val": "9.500000",
+              "note": "Đã lưu tại [0x...100..0x...10F]"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100118",
+              "offset": "+0x28",
+              "label": "Shadow #4 (R9)",
+              "value": "<trống>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100110",
+              "offset": "+0x20",
+              "label": "Shadow #3 (R8)",
+              "value": "<trống>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x10",
+              "label": "Saved XMM6 (16B)",
+              "value": "9.5 (0x4023...)",
+              "kind": "saved"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x08",
+              "label": "RetAddr (CALL)",
+              "value": "0x7FF61000123A",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000F0",
+              "offset": "+0x00",
+              "label": "Saved RBX (8B)",
+              "value": "0x0000CAFEBABE",
+              "kind": "saved"
+            }
+          ],
+          "rspIndex": 4
+        },
+        {
+          "step": 3,
+          "title": "3. Cấp 32B Shadow Space & nạp biến",
+          "explanation": "Lệnh sub rsp, 32 hạ RSP xuống 0x7FFF001000D0 để cấp vùng shadow space 32 byte cho hàm sin sắp gọi. Sau đó n = 3 chuyển vào EBX và x = 1.0 vào XMM6 vì cả hai được bảo toàn qua CALL.",
+          "asm": "sub rsp, 32 / mov ebx, edx / movsd xmm6, xmm0",
+          "rsp": "0x7FFF001000D0",
+          "rspMod16": 0,
+          "status": "OK_ALIGNED",
+          "statusLabel": "Sẵn sàng CALL sin (RSP % 16 == 0)",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000D0",
+              "note": "mod 16 = 0 (chuẩn trước CALL)"
+            },
+            {
+              "name": "XMM0",
+              "val": "1.000000",
+              "note": "Tham số x gửi vào sin(x)"
+            },
+            {
+              "name": "EBX",
+              "val": "0x00000003",
+              "note": "Lưu n = 3 an toàn qua CALL"
+            },
+            {
+              "name": "XMM6",
+              "val": "1.000000",
+              "note": "Lưu x = 1.0 an toàn qua CALL"
+            },
+            {
+              "name": "EDX",
+              "val": "0x00000003",
+              "note": "Volatile (sin có thể ghi đè)"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x30",
+              "label": "Saved XMM6 (16B)",
+              "value": "9.5 (tại shadow)",
+              "kind": "saved"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x28",
+              "label": "RetAddr (sinxpnx)",
+              "value": "0x7FF61000123A",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000F0",
+              "offset": "+0x20",
+              "label": "Saved RBX (8B)",
+              "value": "0x0000CAFEBABE",
+              "kind": "saved"
+            },
+            {
+              "addr": "0x7FFF001000E0",
+              "offset": "+0x10",
+              "label": "sin Shadow #3..4",
+              "value": "<16B cho sin>",
+              "kind": "alloc"
+            },
+            {
+              "addr": "0x7FFF001000D0",
+              "offset": "+0x00",
+              "label": "sin Shadow #1..2",
+              "value": "<16B cho sin>",
+              "kind": "alloc"
+            }
+          ],
+          "rspIndex": 4
+        },
+        {
+          "step": 4,
+          "title": "4. Gọi sin(x) & cộng n * x",
+          "explanation": "Trong lúc call sin chạy, RSP tụt tạm về 0x7FFF001000C8 (mod 16 = 8 đúng hợp đồng ABI) rồi trả sin(1.0) = 0.841471 vào XMM0. Các lệnh cvtsi2sd, mulsd và addsd cộng 3 * 1.0 cho kết quả 3.841471 ở XMM0.",
+          "asm": "call sin / cvtsi2sd xmm1, ebx / mulsd / addsd",
+          "rsp": "0x7FFF001000D0",
+          "rspMod16": 0,
+          "status": "OK_COMPUTE",
+          "statusLabel": "sin(1.0) + 3*1.0 = 3.841471",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000D0",
+              "note": "Trong sin: ...C8; sau ret: ...D0"
+            },
+            {
+              "name": "XMM0",
+              "val": "3.841471",
+              "note": "0.841471 + 3.000000"
+            },
+            {
+              "name": "XMM1",
+              "val": "3.000000",
+              "note": "double(3) * 1.0"
+            },
+            {
+              "name": "EBX",
+              "val": "0x00000003",
+              "note": "Bảo toàn bởi sin"
+            },
+            {
+              "name": "XMM6",
+              "val": "1.000000",
+              "note": "Bảo toàn bởi sin"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x30",
+              "label": "Saved XMM6 (16B)",
+              "value": "9.5 (gốc caller)",
+              "kind": "saved"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x28",
+              "label": "RetAddr (sinxpnx)",
+              "value": "0x7FF61000123A",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000F0",
+              "offset": "+0x20",
+              "label": "Saved RBX (8B)",
+              "value": "0x0000CAFEBABE",
+              "kind": "saved"
+            },
+            {
+              "addr": "0x7FFF001000E0",
+              "offset": "+0x10",
+              "label": "sin Shadow #3..4",
+              "value": "<sin có thể ghi>",
+              "kind": "alloc"
+            },
+            {
+              "addr": "0x7FFF001000D0",
+              "offset": "+0x00",
+              "label": "sin Shadow #1..2",
+              "value": "<sin có thể ghi>",
+              "kind": "alloc"
+            }
+          ],
+          "rspIndex": 4
+        },
+        {
+          "step": 5,
+          "title": "5. Khôi phục thanh ghi & RET",
+          "explanation": "Lệnh add rsp, 32 thu hồi shadow space để [rsp+16] trỏ lại 0x7FFF00100100 và khôi phục XMM6 lẫn RBX nguyên trạng. Cuối cùng ret bật địa chỉ trả về 8 byte, đưa RSP về đúng 0x7FFF00100100 của caller.",
+          "asm": "add rsp, 32 / movaps xmm6, [rsp+16] / pop rbx / ret",
+          "rsp": "0x7FFF00100100",
+          "rspMod16": 0,
+          "status": "OK_RETURN",
+          "statusLabel": "Trả về XMM0 = 3.841471 (Sạch sẽ)",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF00100100",
+              "note": "Khớp tuyệt đối trước CALL"
+            },
+            {
+              "name": "XMM0",
+              "val": "3.841471",
+              "note": "Giá trị trả về hàm sinxpnx"
+            },
+            {
+              "name": "RBX",
+              "val": "0x0000CAFEBABE",
+              "note": "Đã khôi phục nguyên trạng"
+            },
+            {
+              "name": "XMM6",
+              "val": "9.500000",
+              "note": "Đã khôi phục nguyên trạng"
+            },
+            {
+              "name": "RIP",
+              "val": "0x7FF61000123A",
+              "note": "Quay về lệnh kế của caller"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100118",
+              "offset": "+0x18",
+              "label": "Shadow #4 (R9)",
+              "value": "<caller thu hồi>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100110",
+              "offset": "+0x10",
+              "label": "Shadow #3 (R8)",
+              "value": "<caller thu hồi>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100108",
+              "offset": "+0x08",
+              "label": "Shadow #2 (RDX)",
+              "value": "<caller thu hồi>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x00",
+              "label": "Shadow #1 (RCX)",
+              "value": "<RSP sau RET>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "-0x08",
+              "label": "RetAddr (đã pop)",
+              "value": "0x7FF61000123A",
+              "kind": "freed"
+            }
+          ],
+          "rspIndex": 3
+        }
+      ]
+    },
+    {
+      "id": "win64-gp",
+      "label": "Lỗi lệch 8B (#GP Crash)",
+      "badge": "NGUY HIỂM • RSP % 16 == 8",
+      "abiSummary": "Quên push/sub 8B: RSP lệch 8 byte xuyên qua CALL sin -> MOVAPS trong sin nổ #GP!",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Vào hàm với RSP % 16 == 8",
+          "explanation": "Cũng như bình thường, CALL đẩy địa chỉ trả về 8 byte khiến RSP = 0x7FFF001000F8 (chia 16 dư 8). Người mới thường nhầm rằng RSP đã căn chỉnh sẵn 16 byte ngay lúc vừa bước vào hàm.",
+          "asm": "sinxpnx: ; Lập trình viên tưởng RSP đã chia hết 16!",
+          "rsp": "0x7FFF001000F8",
+          "rspMod16": 8,
+          "status": "OK_ENTRY",
+          "statusLabel": "Vào hàm: RSP % 16 == 8",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000F8",
+              "note": "mod 16 = 8 (cần trừ thêm lẻ 8B)"
+            },
+            {
+              "name": "XMM0",
+              "val": "1.000000",
+              "note": "Tham số x"
+            },
+            {
+              "name": "EDX",
+              "val": "0x00000003",
+              "note": "Tham số n"
+            },
+            {
+              "name": "RBX",
+              "val": "0x0000CAFEBABE",
+              "note": "Không push để tiết kiệm?"
+            },
+            {
+              "name": "XMM6",
+              "val": "9.500000",
+              "note": "Chưa động tới"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100118",
+              "offset": "+0x20",
+              "label": "Shadow #4 (R9)",
+              "value": "<rác caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100110",
+              "offset": "+0x18",
+              "label": "Shadow #3 (R8)",
+              "value": "<rác caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100108",
+              "offset": "+0x10",
+              "label": "Shadow #2 (RDX)",
+              "value": "<rác caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x08",
+              "label": "Shadow #1 (RCX)",
+              "value": "<rác caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x00",
+              "label": "RetAddr (CALL)",
+              "value": "0x7FF61000123A",
+              "kind": "ret"
+            }
+          ],
+          "rspIndex": 4
+        },
+        {
+          "step": 2,
+          "title": "2. Sai lầm: Chỉ trừ chẵn 32 byte (sub rsp, 32)",
+          "explanation": "Vì bỏ qua push rbx và chỉ chạy sub rsp, 32 (bội số của 16), RSP tụt xuống 0x7FFF001000D8 nên vẫn mang phần dư mod 16 = 8. Nếu dùng movsd [rsp+8], xmm0 thì chưa nổ lỗi ngay ở bước này.",
+          "asm": "sub rsp, 32 ; SAI! RSP = ...D8 (mod 16 vẫn == 8)",
+          "rsp": "0x7FFF001000D8",
+          "rspMod16": 8,
+          "status": "WARN_MISALIGNED",
+          "statusLabel": "Bẫy ẩn: RSP % 16 vẫn bằng 8!",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000D8",
+              "note": "LỆCH! (0xD8 & 0xF == 8)"
+            },
+            {
+              "name": "XMM0",
+              "val": "1.000000",
+              "note": "Lưu bằng movsd (không kiểm 16B)"
+            },
+            {
+              "name": "EDX",
+              "val": "0x00000003",
+              "note": "n = 3"
+            },
+            {
+              "name": "R10",
+              "val": "0x00000000",
+              "note": "Ví dụ dùng sai thanh ghi"
+            },
+            {
+              "name": "XMM6",
+              "val": "9.500000",
+              "note": "Chưa nổ lỗi ở đây"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x28",
+              "label": "Shadow #1 (RCX)",
+              "value": "<caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x20",
+              "label": "RetAddr (sinxpnx)",
+              "value": "0x7FF61000123A",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000F0",
+              "offset": "+0x18",
+              "label": "sin Shadow #4",
+              "value": "<lệch 8B>",
+              "kind": "warn"
+            },
+            {
+              "addr": "0x7FFF001000E0",
+              "offset": "+0x08",
+              "label": "sin Shadow #2..3",
+              "value": "<lệch 8B>",
+              "kind": "warn"
+            },
+            {
+              "addr": "0x7FFF001000D8",
+              "offset": "+0x00",
+              "label": "sin Shadow #1",
+              "value": "0x...D8 & 0xF = 8!",
+              "kind": "warn"
+            }
+          ],
+          "rspIndex": 4
+        },
+        {
+          "step": 3,
+          "title": "3. Lệnh CALL sin phá vỡ hợp đồng ABI",
+          "explanation": "Khi call sin thực thi, CPU đẩy tiếp 8 byte địa chỉ trả về khiến RSP bên trong hàm sin thành 0x7FFF001000D0 (chia hết cho 16). Điều này vi phạm hợp đồng ABI vốn cam kết RSP đầu hàm luôn phải chia 16 dư 8.",
+          "asm": "call sin ; Vào sin với RSP = 0x7FFF001000D0 (% 16 == 0!)",
+          "rsp": "0x7FFF001000D0",
+          "rspMod16": 0,
+          "status": "WARN_MISALIGNED",
+          "statusLabel": "Vi phạm ABI bên trong hàm sin!",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000D0",
+              "note": "mod 16 = 0 (đáng lẽ phải là 8!)"
+            },
+            {
+              "name": "XMM0",
+              "val": "1.000000",
+              "note": "Đầu vào sin(x)"
+            },
+            {
+              "name": "RIP",
+              "val": "sin+0x00",
+              "note": "Bắt đầu chạy prolog thư viện C"
+            },
+            {
+              "name": "ABI",
+              "val": "VI PHẠM",
+              "note": "Trình biên dịch tin RSP % 16 == 8"
+            },
+            {
+              "name": "FAULT",
+              "val": "Chưa nổ",
+              "note": "Sẽ nổ ở lệnh SSE tiếp theo"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x28",
+              "label": "RetAddr (sinxpnx)",
+              "value": "0x7FF61000123A",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000E8",
+              "offset": "+0x18",
+              "label": "sin Shadow #3..4",
+              "value": "<chờ sin dùng>",
+              "kind": "warn"
+            },
+            {
+              "addr": "0x7FFF001000D8",
+              "offset": "+0x08",
+              "label": "sin Shadow #1..2",
+              "value": "<chờ sin dùng>",
+              "kind": "warn"
+            },
+            {
+              "addr": "0x7FFF001000D0",
+              "offset": "+0x00",
+              "label": "RetAddr (vào sin)",
+              "value": "0x7FF812340050",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000B8",
+              "offset": "-0x18",
+              "label": "Vùng sắp sub 24",
+              "value": "<chưa cấp>",
+              "kind": "shadow"
+            }
+          ],
+          "rspIndex": 3
+        },
+        {
+          "step": 4,
+          "title": "4. Nổ ngoại lệ phần cứng #GP trong hàm thư viện!",
+          "explanation": "Trình biên dịch C trong sin tự tin chạy sub rsp, 24 để đưa RSP về ...B8 với kỳ vọng nó chia hết cho 16, nhưng thực tế 0x7FFF001000B8 & 0xF = 8. Lệnh movaps [rsp], xmm0 lập tức ném #GP (0xC0000005 / SIGSEGV) đánh sập tiến trình!",
+          "asm": "[bên trong sin]: sub rsp, 24 / movaps [rsp], xmm0 -> #GP!",
+          "rsp": "0x7FFF001000B8",
+          "rspMod16": 8,
+          "status": "FAULT_GP",
+          "statusLabel": "CRASH: #GP (0xC0000005 / SIGSEGV)!",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000B8",
+              "note": "0x...B8 & 0xF == 8 (LỆCH 8B!)"
+            },
+            {
+              "name": "MOVAPS",
+              "val": "TRAP #GP",
+              "note": "Yêu cầu addr % 16 == 0"
+            },
+            {
+              "name": "Win64",
+              "val": "0xC0000005",
+              "note": "STATUS_ACCESS_VIOLATION"
+            },
+            {
+              "name": "Linux",
+              "val": "SIGSEGV",
+              "note": "General Protection Fault"
+            },
+            {
+              "name": "RIP",
+              "val": "sin+0x04",
+              "note": "Chết ngay trong thư viện C!"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x40",
+              "label": "RetAddr (sinxpnx)",
+              "value": "0x7FF61000123A",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000D8",
+              "offset": "+0x20",
+              "label": "sin Shadow (lệch)",
+              "value": "<địa chỉ đuôi 8>",
+              "kind": "warn"
+            },
+            {
+              "addr": "0x7FFF001000D0",
+              "offset": "+0x18",
+              "label": "RetAddr (vào sin)",
+              "value": "0x7FF812340050",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000C0",
+              "offset": "+0x08",
+              "label": "Khung cục bộ sin",
+              "value": "<lệch 8B>",
+              "kind": "fault"
+            },
+            {
+              "addr": "0x7FFF001000B8",
+              "offset": "+0x00",
+              "label": "MOVAPS [rsp], xmm0",
+              "value": "#GP FAULT!",
+              "kind": "fault"
+            }
+          ],
+          "rspIndex": 4
+        },
+        {
+          "step": 5,
+          "title": "5. Cách khắc phục chuẩn xác",
+          "explanation": "Mọi hàm không phải hàm lá (có CALL) bắt buộc cân bằng tổng số byte đã đẩy/trừ sao cho (push_bytes + sub_bytes) % 16 == 8. Ví dụ push rbx (8 byte) cộng sub rsp, 32 (32 byte) tổng 40 byte sẽ khóa cứng RSP chia hết cho 16.",
+          "asm": "Sửa: push rbx (-8) + sub rsp, 32 (-32) => Tổng -40B (mod 16 == 8)",
+          "rsp": "0x7FFF001000D0",
+          "rspMod16": 0,
+          "status": "OK_ALIGNED",
+          "statusLabel": "Khắc phục: (-8) + (-32) = -40B => RSP % 16 == 0",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000D0",
+              "note": "Trước CALL sin: mod 16 = 0"
+            },
+            {
+              "name": "Tổng cấp",
+              "val": "40 bytes",
+              "note": "8B (push) + 32B (shadow)"
+            },
+            {
+              "name": "Trong sin",
+              "val": "0x...C8",
+              "note": "Đầu sin: mod 16 = 8 chuẩn ABI"
+            },
+            {
+              "name": "MOVAPS",
+              "val": "0x...B0",
+              "note": "0x...B0 & 0xF == 0 (AN TOÀN)"
+            },
+            {
+              "name": "Unwind",
+              "val": ".pdata/.xdata",
+              "note": "Khai báo .seh_* để hỗ trợ C++"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x30",
+              "label": "Saved XMM6 (16B)",
+              "value": "Tại [rsp+16] gốc",
+              "kind": "saved"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x28",
+              "label": "RetAddr (sinxpnx)",
+              "value": "0x7FF61000123A",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000F0",
+              "offset": "+0x20",
+              "label": "Saved RBX (8B)",
+              "value": "Cân bằng 8B lẻ",
+              "kind": "saved"
+            },
+            {
+              "addr": "0x7FFF001000E0",
+              "offset": "+0x10",
+              "label": "sin Shadow #3..4",
+              "value": "An toàn cho sin",
+              "kind": "alloc"
+            },
+            {
+              "addr": "0x7FFF001000D0",
+              "offset": "+0x00",
+              "label": "sin Shadow #1..2",
+              "value": "0x...D0 & 0xF == 0",
+              "kind": "alloc"
+            }
+          ],
+          "rspIndex": 4
+        }
+      ]
+    },
+    {
+      "id": "sysv-amd64",
+      "label": "Linux System V AMD64",
+      "badge": "SYSV • KHÔNG SHADOW SPACE",
+      "abiSummary": "Float #1: XMM0=1.0 | Int #1: EDI=3 (độc lập!) | Không Shadow Space | Mọi XMM volatile",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Vào hàm System V (Không có Shadow Space)",
+          "explanation": "Khác Windows x64, System V không cấp 32 byte shadow space và tách riêng hàng đợi tham số: x = 1.0 vào XMM0 (float #1), n = 3 vào EDI (int #1). RSP ngay sau CALL vẫn là 0x7FFF001000F8 (mod 16 = 8).",
+          "asm": "sinxpnx: ; x=XMM0(1.0), n=EDI(3), NO shadow space",
+          "rsp": "0x7FFF001000F8",
+          "rspMod16": 8,
+          "status": "OK_ENTRY",
+          "statusLabel": "Vào hàm SysV: RSP % 16 == 8",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000F8",
+              "note": "mod 16 = 8 (Red Zone cấm dùng khi CALL)"
+            },
+            {
+              "name": "XMM0",
+              "val": "1.000000",
+              "note": "Float #1: tham số x"
+            },
+            {
+              "name": "EDI",
+              "val": "0x00000003",
+              "note": "Int #1: tham số n (độc lập XMM!)"
+            },
+            {
+              "name": "RBX",
+              "val": "0x0000CAFEBABE",
+              "note": "Callee-saved"
+            },
+            {
+              "name": "XMM6",
+              "val": "VOLATILE",
+              "note": "SysV: mọi XMM0-15 bị CALL ghi đè!"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100110",
+              "offset": "+0x18",
+              "label": "Khung Caller",
+              "value": "<dữ liệu caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100108",
+              "offset": "+0x10",
+              "label": "Khung Caller",
+              "value": "<dữ liệu caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x08",
+              "label": "Khung Caller",
+              "value": "<không có shadow>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x00",
+              "label": "RetAddr (CALL)",
+              "value": "0x00005555123A",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000F0",
+              "offset": "-0x08",
+              "label": "Red Zone (cấm)",
+              "value": "<sẽ bị CALL ghi đè>",
+              "kind": "freed"
+            }
+          ],
+          "rspIndex": 3
+        },
+        {
+          "step": 2,
+          "title": "2. Căn chỉnh & tự cấp 16B lưu XMM0 ra Stack",
+          "explanation": "Vì mọi XMM0–XMM15 đều là volatile trên Linux, ta không thể cất x vào XMM6 như Windows mà phải tự cấp 16 byte trên stack. Sau push rbx và sub rsp, 16, RSP về 0x7FFF001000E0 (mod 16 = 0) để lưu x an toàn.",
+          "asm": "push rbx / sub rsp, 16 / movaps [rsp], xmm0 / mov ebx, edi",
+          "rsp": "0x7FFF001000E0",
+          "rspMod16": 0,
+          "status": "OK_ALIGNED",
+          "statusLabel": "Lưu x tại [0x7FFF001000E0] (16B aligned)",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000E0",
+              "note": "mod 16 = 0 (chia hết 16)"
+            },
+            {
+              "name": "XMM0",
+              "val": "1.000000",
+              "note": "Đã sao lưu tại [rsp]"
+            },
+            {
+              "name": "EBX",
+              "val": "0x00000003",
+              "note": "Cất n từ EDI sang EBX (callee-saved)"
+            },
+            {
+              "name": "RBX",
+              "val": "0x0000CAFEBABE",
+              "note": "Đã lưu tại 0x7FFF001000F0"
+            },
+            {
+              "name": "XMM6",
+              "val": "VOLATILE",
+              "note": "Không dùng được qua CALL"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x20",
+              "label": "Khung Caller",
+              "value": "<trên retaddr>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x18",
+              "label": "RetAddr (sinxpnx)",
+              "value": "0x00005555123A",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000F0",
+              "offset": "+0x10",
+              "label": "Saved RBX (8B)",
+              "value": "0x0000CAFEBABE",
+              "kind": "saved"
+            },
+            {
+              "addr": "0x7FFF001000E8",
+              "offset": "+0x08",
+              "label": "Padding (8B)",
+              "value": "<căn đủ 16B>",
+              "kind": "alloc"
+            },
+            {
+              "addr": "0x7FFF001000E0",
+              "offset": "+0x00",
+              "label": "Local x (8B/16B)",
+              "value": "1.0 (tại [rsp])",
+              "kind": "saved"
+            }
+          ],
+          "rspIndex": 4
+        },
+        {
+          "step": 3,
+          "title": "3. Gọi sin qua PLT (Không cần Shadow Space)",
+          "explanation": "Vì System V không đòi hỏi 32 byte shadow space, hàm có thể gọi ngay call sin wrt ..plt mà không cần sub rsp, 32 thừa thãi. Hậu tố wrt ..plt giúp gọi hàm thư viện dùng chung .so chuẩn PIC/ASLR qua Procedure Linkage Table.",
+          "asm": "call sin wrt ..plt ; Gọi qua PLT cho ELF64 PIC",
+          "rsp": "0x7FFF001000E0",
+          "rspMod16": 0,
+          "status": "OK_COMPUTE",
+          "statusLabel": "sin(1.0) = 0.841471 trong XMM0",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000E0",
+              "note": "Trong sin: ...D8 (mod 16 = 8)"
+            },
+            {
+              "name": "XMM0",
+              "val": "0.841471",
+              "note": "Kết quả sin(1.0)"
+            },
+            {
+              "name": "EBX",
+              "val": "0x00000003",
+              "note": "An toàn qua CALL"
+            },
+            {
+              "name": "[RSP]",
+              "val": "1.000000",
+              "note": "x nằm an toàn trên stack"
+            },
+            {
+              "name": "XMM6",
+              "val": "BỊ PHÁ?",
+              "note": "sin có quyền ghi đè XMM1..15"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x20",
+              "label": "Khung Caller",
+              "value": "<không bị chạm>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x18",
+              "label": "RetAddr (sinxpnx)",
+              "value": "0x00005555123A",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000F0",
+              "offset": "+0x10",
+              "label": "Saved RBX (8B)",
+              "value": "0x0000CAFEBABE",
+              "kind": "saved"
+            },
+            {
+              "addr": "0x7FFF001000E8",
+              "offset": "+0x08",
+              "label": "Padding (8B)",
+              "value": "<giữ 16B>",
+              "kind": "alloc"
+            },
+            {
+              "addr": "0x7FFF001000E0",
+              "offset": "+0x00",
+              "label": "Local x (1.0)",
+              "value": "Đọc trực tiếp từ RAM/L1",
+              "kind": "saved"
+            }
+          ],
+          "rspIndex": 4
+        },
+        {
+          "step": 4,
+          "title": "4. Nhân trực tiếp toán hạng bộ nhớ [rsp]",
+          "explanation": "Lệnh cvtsi2sd xmm1, ebx chuyển n = 3 sang double rồi mulsd xmm1, [rsp] gộp cả thao tác nạp x từ stack và nhân trong một lệnh duy nhất. Cuối cùng addsd xmm0, xmm1 tạo ra kết quả 3.841471.",
+          "asm": "cvtsi2sd xmm1, ebx / mulsd xmm1, [rsp] / addsd xmm0, xmm1",
+          "rsp": "0x7FFF001000E0",
+          "rspMod16": 0,
+          "status": "OK_COMPUTE",
+          "statusLabel": "Kết quả XMM0 = 3.841471",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF001000E0",
+              "note": "mod 16 = 0"
+            },
+            {
+              "name": "XMM0",
+              "val": "3.841471",
+              "note": "0.841471 + 3.000000"
+            },
+            {
+              "name": "XMM1",
+              "val": "3.000000",
+              "note": "3 * [rsp]"
+            },
+            {
+              "name": "EBX",
+              "val": "0x00000003",
+              "note": "n = 3"
+            },
+            {
+              "name": "[RSP]",
+              "val": "1.000000",
+              "note": "Đọc từ L1d Cache (~4 cy)"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x20",
+              "label": "Khung Caller",
+              "value": "<trống>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "+0x18",
+              "label": "RetAddr (sinxpnx)",
+              "value": "0x00005555123A",
+              "kind": "ret"
+            },
+            {
+              "addr": "0x7FFF001000F0",
+              "offset": "+0x10",
+              "label": "Saved RBX (8B)",
+              "value": "0x0000CAFEBABE",
+              "kind": "saved"
+            },
+            {
+              "addr": "0x7FFF001000E8",
+              "offset": "+0x08",
+              "label": "Padding (8B)",
+              "value": "<giữ 16B>",
+              "kind": "alloc"
+            },
+            {
+              "addr": "0x7FFF001000E0",
+              "offset": "+0x00",
+              "label": "Local x (1.0)",
+              "value": "mulsd đọc tại đây",
+              "kind": "saved"
+            }
+          ],
+          "rspIndex": 4
+        },
+        {
+          "step": 5,
+          "title": "5. Giải phóng 16B cục bộ & RET",
+          "explanation": "Lệnh add rsp, 16 giải phóng 16 byte biến cục bộ và pop rbx trả thanh ghi callee-saved về cho caller. Lệnh ret lấy địa chỉ 0x00005555123A và khôi phục RSP về 0x7FFF00100100 gọn nhẹ hơn Windows x64.",
+          "asm": "add rsp, 16 / pop rbx / ret",
+          "rsp": "0x7FFF00100100",
+          "rspMod16": 0,
+          "status": "OK_RETURN",
+          "statusLabel": "Trả về XMM0 = 3.841471 (Khung 24B)",
+          "regs": [
+            {
+              "name": "RSP",
+              "val": "0x7FFF00100100",
+              "note": "Khớp tuyệt đối trước CALL"
+            },
+            {
+              "name": "XMM0",
+              "val": "3.841471",
+              "note": "Kết quả trả về"
+            },
+            {
+              "name": "RBX",
+              "val": "0x0000CAFEBABE",
+              "note": "Đã khôi phục"
+            },
+            {
+              "name": "RIP",
+              "val": "0x00005555123A",
+              "note": "Quay về caller"
+            },
+            {
+              "name": "Unwind",
+              "val": ".eh_frame",
+              "note": "DWARF CFI thay RBP"
+            }
+          ],
+          "stack": [
+            {
+              "addr": "0x7FFF00100110",
+              "offset": "+0x10",
+              "label": "Khung Caller",
+              "value": "<dữ liệu caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100108",
+              "offset": "+0x08",
+              "label": "Khung Caller",
+              "value": "<dữ liệu caller>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF00100100",
+              "offset": "+0x00",
+              "label": "Khung Caller",
+              "value": "<RSP sau RET>",
+              "kind": "shadow"
+            },
+            {
+              "addr": "0x7FFF001000F8",
+              "offset": "-0x08",
+              "label": "RetAddr (đã pop)",
+              "value": "0x00005555123A",
+              "kind": "freed"
+            },
+            {
+              "addr": "0x7FFF001000E0",
+              "offset": "-0x20",
+              "label": "Local 16B (đã hủy)",
+              "value": "<giải phóng>",
+              "kind": "freed"
+            }
+          ],
+          "rspIndex": 2
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Vào hàm sau CALL",
+      "explanation": "Lệnh CALL tự động đẩy địa chỉ trả về 8 byte xuống 0x7FFF001000F8 khiến RSP % 16 = 8. Tham số x vào XMM0 (slot #1) và n vào EDX (slot #2), ngay trên vùng shadow space 32 byte của caller.",
+      "asm": "sinxpnx: ; x=XMM0(1.0), n=EDX(3), RCX=unused",
+      "rsp": "0x7FFF001000F8",
+      "rspMod16": 8,
+      "status": "OK_ENTRY",
+      "statusLabel": "Vào hàm: RSP % 16 == 8",
+      "regs": [
+        {
+          "name": "RSP",
+          "val": "0x7FFF001000F8",
+          "note": "mod 16 = 8 (lệch 8B do CALL)"
+        },
+        {
+          "name": "XMM0",
+          "val": "1.000000",
+          "note": "Slot #1: tham số x"
+        },
+        {
+          "name": "EDX",
+          "val": "0x00000003",
+          "note": "Slot #2: tham số n (RCX trống)"
+        },
+        {
+          "name": "RBX",
+          "val": "0x0000CAFEBABE",
+          "note": "Callee-saved (cần bảo toàn)"
+        },
+        {
+          "name": "XMM6",
+          "val": "9.500000",
+          "note": "Callee-saved trên Win64"
+        }
+      ],
+      "stack": [
+        {
+          "addr": "0x7FFF00100118",
+          "offset": "+0x20",
+          "label": "Shadow #4 (R9)",
+          "value": "<rác caller>",
+          "kind": "shadow"
+        },
+        {
+          "addr": "0x7FFF00100110",
+          "offset": "+0x18",
+          "label": "Shadow #3 (R8)",
+          "value": "<rác caller>",
+          "kind": "shadow"
+        },
+        {
+          "addr": "0x7FFF00100108",
+          "offset": "+0x10",
+          "label": "Shadow #2 (RDX)",
+          "value": "<rác caller>",
+          "kind": "shadow"
+        },
+        {
+          "addr": "0x7FFF00100100",
+          "offset": "+0x08",
+          "label": "Shadow #1 (RCX)",
+          "value": "<rác caller>",
+          "kind": "shadow"
+        },
+        {
+          "addr": "0x7FFF001000F8",
+          "offset": "+0x00",
+          "label": "RetAddr (CALL)",
+          "value": "0x7FF61000123A",
+          "kind": "ret"
+        }
+      ],
+      "rspIndex": 4
+    },
+    {
+      "step": 2,
+      "title": "2. Push RBX & cất XMM6 vào Shadow Space",
+      "explanation": "Lệnh push rbx hạ RSP thêm 8 byte về 0x7FFF001000F0 để đạt RSP % 16 = 0. Nhờ vậy [rsp+16] trỏ đúng 0x7FFF00100100 (chia hết cho 16) bên trong shadow space để MOVAPS lưu XMM6 an toàn.",
+      "asm": "push rbx / movaps [rsp+16], xmm6",
+      "rsp": "0x7FFF001000F0",
+      "rspMod16": 0,
+      "status": "OK_ALIGNED",
+      "statusLabel": "Căn chỉnh 16B: MOVAPS hợp lệ",
+      "regs": [
+        {
+          "name": "RSP",
+          "val": "0x7FFF001000F0",
+          "note": "mod 16 = 0 (đã căn 16B)"
+        },
+        {
+          "name": "XMM0",
+          "val": "1.000000",
+          "note": "Giữ x chờ chép sang XMM6"
+        },
+        {
+          "name": "EDX",
+          "val": "0x00000003",
+          "note": "Giữ n = 3"
+        },
+        {
+          "name": "RBX",
+          "val": "0x0000CAFEBABE",
+          "note": "Đã lưu tại 0x7FFF001000F0"
+        },
+        {
+          "name": "XMM6",
+          "val": "9.500000",
+          "note": "Đã lưu tại [0x...100..0x...10F]"
+        }
+      ],
+      "stack": [
+        {
+          "addr": "0x7FFF00100118",
+          "offset": "+0x28",
+          "label": "Shadow #4 (R9)",
+          "value": "<trống>",
+          "kind": "shadow"
+        },
+        {
+          "addr": "0x7FFF00100110",
+          "offset": "+0x20",
+          "label": "Shadow #3 (R8)",
+          "value": "<trống>",
+          "kind": "shadow"
+        },
+        {
+          "addr": "0x7FFF00100100",
+          "offset": "+0x10",
+          "label": "Saved XMM6 (16B)",
+          "value": "9.5 (0x4023...)",
+          "kind": "saved"
+        },
+        {
+          "addr": "0x7FFF001000F8",
+          "offset": "+0x08",
+          "label": "RetAddr (CALL)",
+          "value": "0x7FF61000123A",
+          "kind": "ret"
+        },
+        {
+          "addr": "0x7FFF001000F0",
+          "offset": "+0x00",
+          "label": "Saved RBX (8B)",
+          "value": "0x0000CAFEBABE",
+          "kind": "saved"
+        }
+      ],
+      "rspIndex": 4
+    },
+    {
+      "step": 3,
+      "title": "3. Cấp 32B Shadow Space & nạp biến",
+      "explanation": "Lệnh sub rsp, 32 hạ RSP xuống 0x7FFF001000D0 để cấp vùng shadow space 32 byte cho hàm sin sắp gọi. Sau đó n = 3 chuyển vào EBX và x = 1.0 vào XMM6 vì cả hai được bảo toàn qua CALL.",
+      "asm": "sub rsp, 32 / mov ebx, edx / movsd xmm6, xmm0",
+      "rsp": "0x7FFF001000D0",
+      "rspMod16": 0,
+      "status": "OK_ALIGNED",
+      "statusLabel": "Sẵn sàng CALL sin (RSP % 16 == 0)",
+      "regs": [
+        {
+          "name": "RSP",
+          "val": "0x7FFF001000D0",
+          "note": "mod 16 = 0 (chuẩn trước CALL)"
+        },
+        {
+          "name": "XMM0",
+          "val": "1.000000",
+          "note": "Tham số x gửi vào sin(x)"
+        },
+        {
+          "name": "EBX",
+          "val": "0x00000003",
+          "note": "Lưu n = 3 an toàn qua CALL"
+        },
+        {
+          "name": "XMM6",
+          "val": "1.000000",
+          "note": "Lưu x = 1.0 an toàn qua CALL"
+        },
+        {
+          "name": "EDX",
+          "val": "0x00000003",
+          "note": "Volatile (sin có thể ghi đè)"
+        }
+      ],
+      "stack": [
+        {
+          "addr": "0x7FFF00100100",
+          "offset": "+0x30",
+          "label": "Saved XMM6 (16B)",
+          "value": "9.5 (tại shadow)",
+          "kind": "saved"
+        },
+        {
+          "addr": "0x7FFF001000F8",
+          "offset": "+0x28",
+          "label": "RetAddr (sinxpnx)",
+          "value": "0x7FF61000123A",
+          "kind": "ret"
+        },
+        {
+          "addr": "0x7FFF001000F0",
+          "offset": "+0x20",
+          "label": "Saved RBX (8B)",
+          "value": "0x0000CAFEBABE",
+          "kind": "saved"
+        },
+        {
+          "addr": "0x7FFF001000E0",
+          "offset": "+0x10",
+          "label": "sin Shadow #3..4",
+          "value": "<16B cho sin>",
+          "kind": "alloc"
+        },
+        {
+          "addr": "0x7FFF001000D0",
+          "offset": "+0x00",
+          "label": "sin Shadow #1..2",
+          "value": "<16B cho sin>",
+          "kind": "alloc"
+        }
+      ],
+      "rspIndex": 4
+    },
+    {
+      "step": 4,
+      "title": "4. Gọi sin(x) & cộng n * x",
+      "explanation": "Trong lúc call sin chạy, RSP tụt tạm về 0x7FFF001000C8 (mod 16 = 8 đúng hợp đồng ABI) rồi trả sin(1.0) = 0.841471 vào XMM0. Các lệnh cvtsi2sd, mulsd và addsd cộng 3 * 1.0 cho kết quả 3.841471 ở XMM0.",
+      "asm": "call sin / cvtsi2sd xmm1, ebx / mulsd / addsd",
+      "rsp": "0x7FFF001000D0",
+      "rspMod16": 0,
+      "status": "OK_COMPUTE",
+      "statusLabel": "sin(1.0) + 3*1.0 = 3.841471",
+      "regs": [
+        {
+          "name": "RSP",
+          "val": "0x7FFF001000D0",
+          "note": "Trong sin: ...C8; sau ret: ...D0"
+        },
+        {
+          "name": "XMM0",
+          "val": "3.841471",
+          "note": "0.841471 + 3.000000"
+        },
+        {
+          "name": "XMM1",
+          "val": "3.000000",
+          "note": "double(3) * 1.0"
+        },
+        {
+          "name": "EBX",
+          "val": "0x00000003",
+          "note": "Bảo toàn bởi sin"
+        },
+        {
+          "name": "XMM6",
+          "val": "1.000000",
+          "note": "Bảo toàn bởi sin"
+        }
+      ],
+      "stack": [
+        {
+          "addr": "0x7FFF00100100",
+          "offset": "+0x30",
+          "label": "Saved XMM6 (16B)",
+          "value": "9.5 (gốc caller)",
+          "kind": "saved"
+        },
+        {
+          "addr": "0x7FFF001000F8",
+          "offset": "+0x28",
+          "label": "RetAddr (sinxpnx)",
+          "value": "0x7FF61000123A",
+          "kind": "ret"
+        },
+        {
+          "addr": "0x7FFF001000F0",
+          "offset": "+0x20",
+          "label": "Saved RBX (8B)",
+          "value": "0x0000CAFEBABE",
+          "kind": "saved"
+        },
+        {
+          "addr": "0x7FFF001000E0",
+          "offset": "+0x10",
+          "label": "sin Shadow #3..4",
+          "value": "<sin có thể ghi>",
+          "kind": "alloc"
+        },
+        {
+          "addr": "0x7FFF001000D0",
+          "offset": "+0x00",
+          "label": "sin Shadow #1..2",
+          "value": "<sin có thể ghi>",
+          "kind": "alloc"
+        }
+      ],
+      "rspIndex": 4
+    },
+    {
+      "step": 5,
+      "title": "5. Khôi phục thanh ghi & RET",
+      "explanation": "Lệnh add rsp, 32 thu hồi shadow space để [rsp+16] trỏ lại 0x7FFF00100100 và khôi phục XMM6 lẫn RBX nguyên trạng. Cuối cùng ret bật địa chỉ trả về 8 byte, đưa RSP về đúng 0x7FFF00100100 của caller.",
+      "asm": "add rsp, 32 / movaps xmm6, [rsp+16] / pop rbx / ret",
+      "rsp": "0x7FFF00100100",
+      "rspMod16": 0,
+      "status": "OK_RETURN",
+      "statusLabel": "Trả về XMM0 = 3.841471 (Sạch sẽ)",
+      "regs": [
+        {
+          "name": "RSP",
+          "val": "0x7FFF00100100",
+          "note": "Khớp tuyệt đối trước CALL"
+        },
+        {
+          "name": "XMM0",
+          "val": "3.841471",
+          "note": "Giá trị trả về hàm sinxpnx"
+        },
+        {
+          "name": "RBX",
+          "val": "0x0000CAFEBABE",
+          "note": "Đã khôi phục nguyên trạng"
+        },
+        {
+          "name": "XMM6",
+          "val": "9.500000",
+          "note": "Đã khôi phục nguyên trạng"
+        },
+        {
+          "name": "RIP",
+          "val": "0x7FF61000123A",
+          "note": "Quay về lệnh kế của caller"
+        }
+      ],
+      "stack": [
+        {
+          "addr": "0x7FFF00100118",
+          "offset": "+0x18",
+          "label": "Shadow #4 (R9)",
+          "value": "<caller thu hồi>",
+          "kind": "shadow"
+        },
+        {
+          "addr": "0x7FFF00100110",
+          "offset": "+0x10",
+          "label": "Shadow #3 (R8)",
+          "value": "<caller thu hồi>",
+          "kind": "shadow"
+        },
+        {
+          "addr": "0x7FFF00100108",
+          "offset": "+0x08",
+          "label": "Shadow #2 (RDX)",
+          "value": "<caller thu hồi>",
+          "kind": "shadow"
+        },
+        {
+          "addr": "0x7FFF00100100",
+          "offset": "+0x00",
+          "label": "Shadow #1 (RCX)",
+          "value": "<RSP sau RET>",
+          "kind": "shadow"
+        },
+        {
+          "addr": "0x7FFF001000F8",
+          "offset": "-0x08",
+          "label": "RetAddr (đã pop)",
+          "value": "0x7FF61000123A",
+          "kind": "freed"
+        }
+      ],
+      "rspIndex": 3
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+
+function renderLabSpecific(mode, st) {
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.id === "win64-gp" ? "err" : (mode.id === "sysv-amd64" ? "warn" : "ok"));
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = st.statusLabel;
+  const stCls = st.status === "FAULT_GP" ? "err" : (st.status === "WARN_MISALIGNED" ? "warn" : "ok");
+  stBadge.className = "badge " + stCls;
+
+  document.getElementById("modeSummary").textContent = mode.abiSummary;
+
+  const svg = document.getElementById("diagram");
+  const isFault = st.status === "FAULT_GP";
+  const isWarn = st.status === "WARN_MISALIGNED";
+  const parityColor = st.rspMod16 === 0 && !isFault && !isWarn ? "var(--ok)" : (isFault ? "var(--err)" : "var(--warn)");
+
+  const kindStyles = {
+    shadow: { fill: "var(--surface)", stroke: "var(--border)", dash: "4 3", tag: "var(--muted)" },
+    ret:    { fill: "var(--warn-bg)", stroke: "var(--warn)", dash: "", tag: "var(--warn)" },
+    saved:  { fill: "var(--ok-bg)", stroke: "var(--ok)", dash: "", tag: "var(--ok)" },
+    alloc:  { fill: "var(--info-bg)", stroke: "var(--info)", dash: "", tag: "var(--info)" },
+    warn:   { fill: "var(--warn-bg)", stroke: "var(--warn)", dash: "4 2", tag: "var(--warn)" },
+    fault:  { fill: "var(--err-bg)", stroke: "var(--err)", dash: "", tag: "var(--err)" },
+    freed:  { fill: "var(--surface-alt)", stroke: "var(--border)", dash: "3 3", tag: "var(--muted)" }
+  };
+
+  let out = "";
+  // Top header bar inside SVG
+  out += `<rect x="10" y="10" width="460" height="36" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="20" y="32" font-size="11.5" font-weight="700" fill="var(--text)">NGĂN XẾP (Cao → Thấp)</text>`;
+  out += `<text x="308" y="32" font-size="11.5" font-weight="700" font-family="var(--font-mono)" fill="${parityColor}">RSP = ${escHtml(st.rsp)}</text>`;
+
+  // Stack slots (5 rows)
+  const startY = 58;
+  const rowH = 48;
+  const gap = 8;
+  st.stack.forEach((cell, idx) => {
+    const y = startY + idx * (rowH + gap);
+    const ks = kindStyles[cell.kind] || kindStyles.shadow;
+    const isRsp = idx === st.rspIndex;
+
+    if (isRsp) {
+      out += `<path d="M 10 ${y + 24} L 42 ${y + 24}" stroke="${parityColor}" stroke-width="2.5"/>`;
+      out += `<polygon points="42,${y + 19} 51,${y + 24} 42,${y + 29}" fill="${parityColor}"/>`;
+      out += `<text x="10" y="${y + 16}" font-size="10.5" font-weight="800" font-family="var(--font-mono)" fill="${parityColor}">RSP</text>`;
+    }
+
+    out += `<rect x="56" y="${y}" width="268" height="${rowH}" rx="7" fill="${ks.fill}" stroke="${isRsp ? parityColor : ks.stroke}" stroke-width="${isRsp ? 2.2 : 1.2}" ${ks.dash ? `stroke-dasharray="${ks.dash}"` : ""}/>`;
+    out += `<text x="64" y="${y + 17}" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--muted)">${escHtml(cell.addr)} (${escHtml(cell.offset)})</text>`;
+    out += `<text x="64" y="${y + 36}" font-size="11.5" font-weight="700" fill="var(--text)">${escHtml(cell.label)}</text>`;
+    out += `<text x="316" y="${y + 36}" font-size="10.5" font-weight="600" font-family="var(--font-mono)" text-anchor="end" fill="${ks.tag}">${escHtml(cell.value)}</text>`;
+  });
+
+  // Right side: Parity Gauge + ABI Rule card
+  out += `<rect x="334" y="58" width="136" height="120" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="402" y="78" font-size="11" font-weight="700" text-anchor="middle" fill="var(--muted)">KIỂM TRA 16-BYTE</text>`;
+  out += `<text x="402" y="108" font-size="22" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="${parityColor}">% 16 = ${st.rspMod16}</text>`;
+  const modMsg = isFault ? "LỆCH 8B -> #GP!" : (st.rspMod16 === 0 ? "CHIA HẾT 16 (CHUẨN)" : "ĐẦU HÀM / LỆCH 8B");
+  out += `<text x="402" y="128" font-size="10" font-weight="700" text-anchor="middle" fill="${parityColor}">${modMsg}</text>`;
+
+  // 16B alignment ruler bar
+  out += `<rect x="348" y="142" width="108" height="10" rx="4" fill="var(--surface-alt)" stroke="var(--border)"/>`;
+  const markerX = st.rspMod16 === 0 ? 348 : 402;
+  out += `<rect x="${markerX}" y="139" width="10" height="16" rx="3" fill="${parityColor}"/>`;
+  out += `<text x="348" y="168" font-size="9.5" font-family="var(--font-mono)" fill="var(--muted)">+0</text>`;
+  out += `<text x="402" y="168" font-size="9.5" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">+8</text>`;
+  out += `<text x="456" y="168" font-size="9.5" font-family="var(--font-mono)" text-anchor="end" fill="var(--muted)">+16</text>`;
+
+  // Bottom right card: ABI contract comparison
+  out += `<rect x="334" y="188" width="136" height="142" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="402" y="208" font-size="11" font-weight="700" text-anchor="middle" fill="var(--muted)">QUY ƯỚC THAM SỐ</text>`;
+  const isSysV = mode.id === "sysv-amd64";
+  const slot1 = "Slot #1: XMM0 (x)";
+  const slot2 = isSysV ? "Int #1: EDI (n)" : "Slot #2: EDX (n)";
+  const shadowLine = isSysV ? "Shadow: 0 byte" : "Shadow: 32 byte";
+  const xmmRule = isSysV ? "XMM6: Volatile" : "XMM6: Callee-saved";
+  out += `<text x="344" y="232" font-size="10.5" font-family="var(--font-mono)" fill="var(--text)">${slot1}</text>`;
+  out += `<text x="344" y="254" font-size="10.5" font-family="var(--font-mono)" fill="var(--accent)">${slot2}</text>`;
+  out += `<text x="344" y="276" font-size="10.5" font-family="var(--font-mono)" fill="var(--text)">${shadowLine}</text>`;
+  out += `<text x="344" y="298" font-size="10.5" font-family="var(--font-mono)" fill="var(--muted)">${xmmRule}</text>`;
+  out += `<text x="344" y="318" font-size="10" font-weight="700" fill="${isFault ? "var(--err)" : "var(--ok)"}">${isFault ? "MOVAPS -> CRASH!" : "CALL/MOVAPS OK"}</text>`;
+
+  svg.innerHTML = out;
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = st.regs.map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.name)}</strong></td><td class="mono">${escHtml(r.val)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+
+function renderShell() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const st = steps[state.stepIdx];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepExplain").textContent = st.explanation;
+  document.getElementById("stepAsm").textContent = st.asm || "";
+
+  renderLabSpecific(mode, st, steps);
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  const steps = currentSteps();
+  if (state.stepIdx < steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < currentSteps().length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

@@ -733,7 +733,7 @@ def copy_frontend_sources():
     shutil.copytree(os.path.join(SRC_DIR, "js"), os.path.join(DOCS_DIR, "js"))
     src_labs = os.path.join(SRC_DIR, "labs")
     if os.path.isdir(src_labs):
-        shutil.copytree(src_labs, os.path.join(DOCS_DIR, "labs"))
+        shutil.copytree(src_labs, os.path.join(DOCS_DIR, "labs"), ignore=shutil.ignore_patterns("entries", ".tmp-*"))
 
 
 def main():

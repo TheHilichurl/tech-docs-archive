@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bố cục malloc_chunk, Lỗi Off-by-Null &amp; Hợp nhất Ngược</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 10px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">CTF WIKI · INTERACTIVE ANATOMY LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 320" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Cấu trúc / Địa chỉ</th><th>Phép tính / Điều kiện</th><th>Giá trị / Kết quả</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Bố cục malloc_chunk, Lỗi Off-by-Null & Hợp nhất Ngược",
+  "subtitle": "Giải phẫu 1 byte 0x00 làm lệch cờ PREV_INUSE của chunk kế tiếp và cơ chế kiểm tra bất biến từ glibc 2.29.",
+  "modes": [
+    {
+      "id": "legacy",
+      "label": "glibc < 2.29 (Không kiểm tra prev_size)",
+      "note": "_int_free() tin tưởng mchunk_prev_size mà không đối chiếu với chunksize(p), dẫn tới chồng lấn vùng nhớ."
+    },
+    {
+      "id": "hardened",
+      "label": "glibc >= 2.29 (Kiểm tra chunksize == prev_size)",
+      "note": "Bổ sung hàng rào if (chunksize(p) != prevsize) chặn đứng hợp nhất sai lệch trước khi gọi unlink_chunk()."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bố cục Heap ban đầu & Mượn trường B->prev_size",
+      "explanation": "Với req = 0x108, công thức request2size(0x108) cấp chunk A kích thước 0x110 (8 byte tiêu đề và 0x100 byte thân nội tại). 8 byte cuối cùng buf[0x100..0x107] tái sử dụng trực tiếp trường B->prev_size tại 0x5555555593b0.",
+      "byMode": {
+        "legacy": {
+          "title": "Bố cục liền kề P0 (Free 0x110) -> A (Alloc 0x110) -> B (Alloc 0x510)",
+          "explanation": "Chunk P0 (0x110) nằm tự do trong unsorted bin, theo sau bởi chunk A (0x111) và chunk B (0x511) đang được cấp phát. Vì A đang hoạt động, 8 byte cuối buf[0x100..0x107] của A chiếm giữ hợp pháp ô B->prev_size ở 0x5555555593b0.",
+          "p0State": "free",
+          "aState": "alloc",
+          "bState": "alloc",
+          "bPrevSize": "0x0000000000000000",
+          "bSizeHex": "0x0000000000000511",
+          "bLsb": "0x11 (P=1)",
+          "statusBanner": "TRẠNG THÁI HỢP LỆ: P=1, B->size = 0x511",
+          "statusKind": "ok",
+          "arrowLabel": "buf[0x100..0x107] dùng chung B->prev_size",
+          "table": [
+            [
+              "request2size(0x108)",
+              "((0x108+8+15)&~15)",
+              "0x110 (272 B)"
+            ],
+            [
+              "Chunk P0 (0x555555559190)",
+              "FREE (unsorted bin)",
+              "mchunk_size = 0x111"
+            ],
+            [
+              "Chunk A (0x5555555592a0)",
+              "ALLOCATED (buf[0..0x107])",
+              "mchunk_size = 0x111 (P=1)"
+            ],
+            [
+              "Chunk B (0x5555555593b0)",
+              "ALLOCATED (0x510)",
+              "mchunk_size = 0x511 (LSB=0x11, P=1)"
+            ]
+          ]
+        },
+        "hardened": {
+          "title": "Bố cục liền kề P0 (Free 0x110) -> A (Alloc 0x110) -> B (Alloc 0x510)",
+          "explanation": "Về mặt bố cục bộ nhớ, glibc >= 2.29 vẫn dùng chung thiết kế Boundary Tag nên buf[0x100..0x107] của A vẫn mượn ô B->prev_size tại 0x5555555593b0. Chunk P0 (0x110) đang rỗi trong unsorted bin, còn A (0x110) và B (0x510) đều đang hoạt động với P = 1.",
+          "p0State": "free",
+          "aState": "alloc",
+          "bState": "alloc",
+          "bPrevSize": "0x0000000000000000",
+          "bSizeHex": "0x0000000000000511",
+          "bLsb": "0x11 (P=1)",
+          "statusBanner": "TRẠNG THÁI HỢP LỆ: P=1, B->size = 0x511",
+          "statusKind": "ok",
+          "arrowLabel": "buf[0x100..0x107] dùng chung B->prev_size",
+          "table": [
+            [
+              "request2size(0x108)",
+              "((0x108+8+15)&~15)",
+              "0x110 (272 B)"
+            ],
+            [
+              "Chunk P0 (0x555555559190)",
+              "FREE (unsorted bin)",
+              "mchunk_size = 0x111"
+            ],
+            [
+              "Chunk A (0x5555555592a0)",
+              "ALLOCATED (buf[0..0x107])",
+              "mchunk_size = 0x111 (P=1)"
+            ],
+            [
+              "Chunk B (0x5555555593b0)",
+              "ALLOCATED (0x510)",
+              "mchunk_size = 0x511 (LSB=0x11, P=1)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Ghi tràn 1 byte 0x00 tại buf[0x108] (Off-by-Null)",
+      "explanation": "Khi A ghi giá trị 0x220 vào buf[0x100..0x107] và tràn đúng 1 byte '\\0' sang buf[0x108] (0x5555555593b8), byte thấp nhất của B->mchunk_size bị biến từ 0x11 thành 0x00. Thao tác này đồng thời xóa cờ P = 0 và co kích thước B từ 0x510 xuống 0x500.",
+      "byMode": {
+        "legacy": {
+          "title": "Little-Endian: 1 byte 0x00 đổi B->size từ 0x511 thành 0x500",
+          "explanation": "Do x86-64 lưu Little-Endian, byte đầu tiên tại 0x5555555593b8 là byte có trọng số thấp nhất (LSB) của B->mchunk_size. Giá trị 0x511 bị sửa thành 0x500 (P = 0), đánh lừa allocator rằng vùng nhớ kích thước 0x220 phía trước B đang tự do.",
+          "p0State": "free",
+          "aState": "alloc",
+          "bState": "corrupt",
+          "bPrevSize": "0x0000000000000220",
+          "bSizeHex": "0x0000000000000500",
+          "bLsb": "0x00 (P=0 !!!)",
+          "statusBanner": "TRÀN 1 BYTE: B->size: 0x511 -> 0x500 (Mất P!)",
+          "statusKind": "warn",
+          "arrowLabel": "buf[0x108] = 0x00 ghi đè LSB của B->size",
+          "table": [
+            [
+              "B->prev_size (0x5555555593b0)",
+              "Do buf[0x100..0x107] ghi",
+              "0x0000000000000220"
+            ],
+            [
+              "B->size trước lỗi (0x5555555593b8)",
+              "0x...0511",
+              "LSB = 0x11 (size=0x510, P=1)"
+            ],
+            [
+              "B->size sau 0x00 (0x5555555593b8)",
+              "0x...0500",
+              "LSB = 0x00 (size=0x500, P=0)"
+            ],
+            [
+              "Hệ quả ranh giới",
+              "next_chunk(B) bị lệch",
+              "0x...98c0 -> 0x...98b0 (-0x10 B)"
+            ]
+          ]
+        },
+        "hardened": {
+          "title": "Little-Endian: 1 byte 0x00 đổi B->size từ 0x511 thành 0x500",
+          "explanation": "Vẫn trên kiến trúc Little-Endian, byte 0x00 tại buf[0x108] ghi đè byte thấp của 0x511 thành 0x500 và đặt P = 0. Dữ liệu giả mạo B->prev_size = 0x220 đã sẵn sàng, nhưng glibc >= 2.29 sẽ xác minh bất biến khi free(B) được gọi.",
+          "p0State": "free",
+          "aState": "alloc",
+          "bState": "corrupt",
+          "bPrevSize": "0x0000000000000220",
+          "bSizeHex": "0x0000000000000500",
+          "bLsb": "0x00 (P=0 !!!)",
+          "statusBanner": "TRÀN 1 BYTE: B->size: 0x511 -> 0x500 (Mất P!)",
+          "statusKind": "warn",
+          "arrowLabel": "buf[0x108] = 0x00 ghi đè LSB của B->size",
+          "table": [
+            [
+              "B->prev_size (0x5555555593b0)",
+              "Do buf[0x100..0x107] ghi",
+              "0x0000000000000220"
+            ],
+            [
+              "B->size trước lỗi (0x5555555593b8)",
+              "0x...0511",
+              "LSB = 0x11 (size=0x510, P=1)"
+            ],
+            [
+              "B->size sau 0x00 (0x5555555593b8)",
+              "0x...0500",
+              "LSB = 0x00 (size=0x500, P=0)"
+            ],
+            [
+              "Hàng rào chờ kích hoạt",
+              "Chờ free(B)",
+              "_int_free() sẽ đối chiếu prev_size"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Gọi free(B) & Tính bước lùi hợp nhất ngược",
+      "explanation": "Khi free(B) chạy vào đường dẫn giải phóng thường trong _int_free(), trình cấp phát thấy bit !prev_inuse(B) đúng. Nó đọc prevsize = 0x220 và lùi con trỏ tới p = 0x5555555593b0 - 0x220 = 0x555555559190 (P0).",
+      "byMode": {
+        "legacy": {
+          "title": "_int_free(B) đọc prevsize = 0x220 và nhảy lùi về P0",
+          "explanation": "Vì kích thước 0x500 vượt ngưỡng tcache/fastbin, _int_free() kiểm tra !prev_inuse(B) rồi thực hiện p = chunk_at_offset(B, -0x220). Con trỏ p dừng đúng tại đầu chunk P0 (0x555555559190), nhảy vọt qua toàn bộ chunk A đang cấp phát.",
+          "p0State": "target",
+          "aState": "alloc",
+          "bState": "freeing",
+          "bPrevSize": "0x0000000000000220",
+          "bSizeHex": "0x0000000000000500",
+          "bLsb": "0x00 (P=0)",
+          "statusBanner": "_int_free(B): p = 0x...93b0 - 0x220 = 0x...9190 (P0)",
+          "statusKind": "warn",
+          "arrowLabel": "Bước lùi: -prevsize (-0x220) vượt qua Chunk A",
+          "table": [
+            [
+              "Điều kiện nhánh",
+              "!prev_inuse(B)",
+              "Đúng (bit 0 của 0x500 == 0)"
+            ],
+            [
+              "Đọc B->prev_size",
+              "0x5555555593b0",
+              "prevsize = 0x220"
+            ],
+            [
+              "Địa chỉ đích p",
+              "0x...93b0 - 0x220",
+              "0x555555559190 (Chunk P0)"
+            ],
+            [
+              "Chunk A (0x...92a0)",
+              "Đang ALLOCATED",
+              "Nằm lọt giữa p (P0) và B"
+            ]
+          ]
+        },
+        "hardened": {
+          "title": "_int_free(B) tính đích lùi p = 0x555555559190 và chuẩn bị kiểm tra",
+          "explanation": "Tương tự phiên bản cũ, _int_free() thấy !prev_inuse(B) nên đọc prevsize = 0x220 và tính p = 0x555555559190 (P0). Tuy nhiên, ngay trước khi gọi unlink_chunk(), glibc >= 2.29 kích hoạt bước kiểm tra đối chiếu kích thước kép.",
+          "p0State": "target",
+          "aState": "alloc",
+          "bState": "freeing",
+          "bPrevSize": "0x0000000000000220",
+          "bSizeHex": "0x0000000000000500",
+          "bLsb": "0x00 (P=0)",
+          "statusBanner": "_int_free(B): p = 0x...93b0 - 0x220 = 0x...9190 (Chuẩn bị kiểm tra)",
+          "statusKind": "warn",
+          "arrowLabel": "Bước lùi: -prevsize (-0x220) -> kiểm tra chunksize(P0)",
+          "table": [
+            [
+              "Điều kiện nhánh",
+              "!prev_inuse(B)",
+              "Đúng (bit 0 của 0x500 == 0)"
+            ],
+            [
+              "Đọc B->prev_size",
+              "0x5555555593b0",
+              "prevsize = 0x220"
+            ],
+            [
+              "Địa chỉ đích p",
+              "0x...93b0 - 0x220",
+              "0x555555559190 (Chunk P0)"
+            ],
+            [
+              "Kiểm tra kế tiếp",
+              "chunksize(p) != prevsize",
+              "Đối chiếu 0x110 với 0x220"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Ngã rẽ Glibc: Bỏ qua vs Chặn bất biến kích thước",
+      "explanation": "Đây là ranh giới lịch sử giữa glibc < 2.29 và glibc 2.29+: một bên mù quáng gọi unlink_chunk(av, p), bên kia đối chiếu chunksize(p) == prevsize. Chính một phép so sánh O(1) này triệt tiêu giả mạo prev_size đơn thuần.",
+      "byMode": {
+        "legacy": {
+          "title": "glibc < 2.29 không kiểm tra -> unlink_chunk(P0) thành công!",
+          "explanation": "Do không so sánh chunksize(P0) (0x110) với prevsize (0x220), trình cấp phát chỉ kiểm tra đối xứng fd/bk của P0 trong unsorted bin. Vì P0 thực sự là nút tự do hợp lệ, unlink_chunk() chạy trót lọt và cộng dồn size += 0x220.",
+          "p0State": "unlink",
+          "aState": "alloc",
+          "bState": "unlink",
+          "bPrevSize": "0x0000000000000220",
+          "bSizeHex": "0x0000000000000500",
+          "bLsb": "0x00 (P=0)",
+          "statusBanner": "VƯỢT QUA: P0->fd->bk == P0 hợp lệ, size = 0x220 + 0x500",
+          "statusKind": "err",
+          "arrowLabel": "unlink_chunk(P0) rút nút tự do thật -> Không báo lỗi",
+          "table": [
+            [
+              "Kiểm tra chunksize(P0)",
+              "Không tồn tại (< 2.29)",
+              "Bỏ qua chênh lệch 0x110 != 0x220"
+            ],
+            [
+              "Kiểm tra fd/bk của P0",
+              "P0->fd->bk == P0",
+              "Đạt (P0 đang ở unsorted bin thật)"
+            ],
+            [
+              "Phép gộp kích thước",
+              "0x220 + 0x500",
+              "0x720 byte"
+            ],
+            [
+              "Trạng thái A",
+              "Đang bị nuốt chửng",
+              "Vẫn giữ con trỏ mem_A hợp lệ"
+            ]
+          ]
+        },
+        "hardened": {
+          "title": "glibc >= 2.29: chunksize(P0) != prevsize -> ABORT!",
+          "explanation": "Hàng rào mới đọc chunksize(0x555555559190) ra 0x110 và so sánh với prevsize = 0x220. Phát hiện 0x110 != 0x220, glibc gọi ngay malloc_printerr(\"corrupted size vs. prev_size while consolidating\") và chấm dứt tiến trình.",
+          "p0State": "abort",
+          "aState": "alloc",
+          "bState": "abort",
+          "bPrevSize": "0x0000000000000220",
+          "bSizeHex": "0x0000000000000500",
+          "bLsb": "0x00 (P=0)",
+          "statusBanner": "ABORT: corrupted size vs. prev_size (0x110 != 0x220)",
+          "statusKind": "ok",
+          "arrowLabel": "CHẶN ĐỨNG: chunksize(P0)=0x110 != B->prev_size=0x220",
+          "table": [
+            [
+              "Kiểm tra glibc 2.29+",
+              "chunksize(p) != prevsize",
+              "0x110 != 0x220 (Sai lệch!)"
+            ],
+            [
+              "Hàm báo lỗi",
+              "malloc_printerr()",
+              "corrupted size vs. prev_size while consolidating"
+            ],
+            [
+              "unlink_chunk(P0)",
+              "Bị chặn không cho chạy",
+              "Danh sách unsorted bin giữ nguyên vẹn"
+            ],
+            [
+              "Trạng thái tiến trình",
+              "SIGABRT (An toàn)",
+              "Chặn trước khi tạo vùng chồng lấn"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Hệ quả Cuối: Chồng lấn Bộ nhớ vs Bảo toàn Bất biến",
+      "explanation": "Hợp nhất ngược thiếu kiểm chứng tạo ra một chunk tự do trùm lên vùng nhớ đang dùng, dẫn tới bí danh con trỏ (overlapping chunks). Ngược lại, bất biến ranh giới kép cùng kiến trúc cấp phát hiện đại giữ vững tính rời nhau.",
+      "byMode": {
+        "legacy": {
+          "title": "Overlapping Chunks: Khối tự do 0x720 trùm lên Chunk A",
+          "explanation": "Unsorted bin nhận khối hợp nhất 0x720 (0x555555559190 .. 0x5555555598b0), bao trùm trọn vẹn Chunk A (0x5555555592a0) vốn vẫn đang được ứng dụng giữ con trỏ mem_A. Lần malloc kế tiếp cắt từ khối 0x720 này sẽ dùng chung vùng RAM với A.",
+          "p0State": "merged",
+          "aState": "overlap",
+          "bState": "merged",
+          "bPrevSize": "0x0000000000000220",
+          "bSizeHex": "0x0000000000000721",
+          "bLsb": "Merged (0x720)",
+          "statusBanner": "VI PHẠM BẤT BIẾN: Khối Free 0x720 chồng lấn Chunk A!",
+          "statusKind": "err",
+          "arrowLabel": "Unsorted Chunk [0x...9190..0x...98b0] nuốt trọn Chunk A",
+          "table": [
+            [
+              "Khối mới trong unsorted",
+              "0x555555559190 .. 0x...98b0",
+              "Kích thước 0x720 (P=1)"
+            ],
+            [
+              "Chunk A còn hoạt động",
+              "0x5555555592a0 .. 0x...93b0",
+              "Nằm lọt bên trong khối Free 0x720!"
+            ],
+            [
+              "Hệ quả An toàn Không gian",
+              "Phá vỡ phân hoạch rời nhau",
+              "Cấp phát mới đè lên dữ liệu A"
+            ],
+            [
+              "Khắc phục cốt lõi",
+              "Nâng cấp glibc >= 2.29",
+              "Áp dụng Dual Boundary-Tag Check"
+            ]
+          ]
+        },
+        "hardened": {
+          "title": "Bất biến Ranh giới Kép & Xu hướng Out-of-Band 2026",
+          "explanation": "Bất biến ranh giới kép buộc kích thước ghi ở đầu chunk phải khớp với prev_size ở chân chunk, ngăn chặn phép lùi tùy tiện qua một byte NULL. Ở thế hệ 2026 (PartitionAlloc, Scudo, ARM MTE), siêu dữ liệu được tách hẳn khỏi vùng dữ liệu người dùng.",
+          "p0State": "free",
+          "aState": "alloc",
+          "bState": "abort",
+          "bPrevSize": "0x0000000000000220",
+          "bSizeHex": "0x0000000000000500",
+          "bLsb": "Đã chặn trước unlink",
+          "statusBanner": "BẢO TOÀN: Không phát sinh Overlapping Chunks",
+          "statusKind": "ok",
+          "arrowLabel": "Bất biến kép + Tương lai Out-of-Band Metadata",
+          "table": [
+            [
+              "Trạng thái Heap",
+              "Không hợp nhất sai",
+              "Tiến trình dừng an toàn tại _int_free"
+            ],
+            [
+              "Bất biến glibc 2.29–2.40",
+              "chunksize(p) == next->prev_size",
+              "Kiểm tra đồng thời cả prev & next"
+            ],
+            [
+              "So sánh 2026 (Scudo/PA)",
+              "Out-of-Band Metadata",
+              "Tràn 1 byte không chạm tới header chunk"
+            ],
+            [
+              "Phần cứng (ARM MTE)",
+              "Thẻ màu 4-bit / 16B",
+              "Phát hiện ghi lệch biên buf[0x108] tức thì"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+function renderSvg(svg, mode, step, st) {
+  const isHardened = mode.id === "hardened";
+  const bannerFill = st.statusKind === "ok" ? "var(--ok-bg)" : (st.statusKind === "err" ? "var(--err-bg)" : "var(--warn-bg)");
+  const bannerClr = st.statusKind === "ok" ? "var(--ok-fg)" : (st.statusKind === "err" ? "var(--err-fg)" : "var(--warn-fg)");
+
+  const isMerged = st.p0State === "merged";
+  const isCorrupt = st.bState === "corrupt" || st.bState === "freeing" || st.bState === "unlink" || st.bState === "abort" || st.bState === "merged";
+  const isAbort = st.bState === "abort";
+
+  const p0Fill = st.p0State === "target" ? "var(--warn-bg)" : (st.p0State === "merged" || st.p0State === "unlink" ? "var(--err-bg)" : "var(--ok-bg)");
+  const p0Stroke = st.p0State === "target" ? "var(--accent)" : (st.p0State === "merged" || st.p0State === "unlink" ? "var(--err-fg)" : "var(--ok-fg)");
+
+  const aFill = st.aState === "overlap" ? "var(--err-bg)" : "var(--surface)";
+  const aStroke = st.aState === "overlap" ? "var(--err-fg)" : "var(--border)";
+
+  const bFill = isAbort ? "var(--ok-bg)" : (isCorrupt ? "var(--warn-bg)" : "var(--surface)");
+  const bStroke = isAbort ? "var(--ok-fg)" : (isCorrupt ? "var(--accent)" : "var(--border)");
+
+  // 8 bytes of B->mchunk_size (Little-Endian display: MSB left -> LSB right)
+  const sizeStr = String(st.bSizeHex || "0x0000000000000511").replace(/^0x/i, "").padStart(16, "0");
+  const bytes = [];
+  for (let i = 0; i < 16; i += 2) {
+    bytes.push(sizeStr.slice(i, i + 2).toUpperCase());
+  }
+
+  const byteCells = bytes.map((b, idx) => {
+    const x = 264 + idx * 22;
+    const isLsb = idx === 7;
+    const isP0 = isLsb && b === "00";
+    const fill = isLsb ? (isP0 ? "var(--err-bg)" : "var(--ok-bg)") : "var(--card)";
+    const stroke = isLsb ? (isP0 ? "var(--err-fg)" : "var(--ok-fg)") : "var(--border)";
+    const clr = isLsb ? (isP0 ? "var(--err-fg)" : "var(--ok-fg)") : "var(--text)";
+    return `
+      <rect x="${x}" y="86" width="20" height="24" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${isLsb ? "1.6" : "1"}"/>
+      <text x="${x + 10}" y="102" font-size="9.5" font-weight="700" text-anchor="middle" fill="${clr}">${esc(b)}</text>
+    `;
+  }).join("");
+
+  const stepNum = step.step;
+  const chk1 = stepNum >= 3 ? "ĐÚNG (P == 0)" : "Chưa gọi free(B)";
+  const chk2 = stepNum >= 3 ? "p = 0x...9190 (P0)" : "—";
+  const chk3 = stepNum >= 4
+    ? (isHardened ? "0x110 != 0x220 -> ABORT!" : "Bỏ qua (< 2.29) -> Đạt!")
+    : "Chờ bước _int_free";
+
+  const mergeBracket = isMerged ? `
+    <rect x="14" y="42" width="232" height="232" rx="9" fill="none" stroke="var(--err-fg)" stroke-width="2.2" stroke-dasharray="6 3"/>
+    <rect x="82" y="258" width="160" height="18" rx="4" fill="var(--err-fg)"/>
+    <text x="162" y="270" font-size="9.2" font-weight="700" text-anchor="middle" fill="#FFFFFF">OVERLAP: Free 0x720 nuốt A!</text>
+  ` : "";
+
+  const backArrow = (stepNum >= 3 && !isMerged) ? `
+    <path d="M 18 204 C 5 204, 5 74, 16 74" fill="none" stroke="${isAbort ? "var(--ok-fg)" : "var(--err-fg)"}" stroke-width="2" stroke-dasharray="${isAbort ? "3 2" : "none"}" marker-end="url(#arr-heap)"/>
+  ` : "";
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arr-heap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="${isAbort ? "var(--ok-fg)" : "var(--err-fg)"}"/>
+      </marker>
+    </defs>
+
+    <rect x="12" y="8" width="436" height="28" rx="6" fill="${bannerFill}" stroke="${bannerClr}" stroke-width="1"/>
+    <text x="22" y="26" font-size="10.8" font-weight="700" fill="${bannerClr}">${esc(st.statusBanner)}</text>
+
+    <!-- Chunk P0 -->
+    <rect x="18" y="46" width="224" height="52" rx="6" fill="${p0Fill}" stroke="${p0Stroke}" stroke-width="1.5"/>
+    <text x="26" y="63" font-size="10.2" font-weight="700" fill="var(--text)">0x...9190 | Chunk P0 (0x110)</text>
+    <text x="26" y="78" font-size="9.3" fill="var(--muted)">size: 0x111 | ${st.p0State === "merged" ? "Gộp thành 0x720" : (st.p0State === "abort" ? "Bị chặn unlink" : "FREE (unsorted)")}</text>
+    <text x="26" y="91" font-size="9" fill="${p0Stroke}">${st.p0State === "target" ? "<- Đích lùi -0x220" : "fd / bk hợp lệ"}</text>
+
+    <!-- Chunk A -->
+    <rect x="18" y="104" width="224" height="62" rx="6" fill="${aFill}" stroke="${aStroke}" stroke-width="1.5"/>
+    <text x="26" y="121" font-size="10.2" font-weight="700" fill="var(--text)">0x...92a0 | Chunk A (0x110)</text>
+    <text x="26" y="137" font-size="9.3" fill="var(--muted)">req=0x108 -> buf[0x00..0xff]</text>
+    <text x="26" y="153" font-size="9.3" font-weight="700" fill="${st.aState === "overlap" ? "var(--err-fg)" : "var(--ok-fg)"}">${st.aState === "overlap" ? "ALLOCATED (Bị chồng lấn!)" : "ALLOCATED (Đang sử dụng)"}</text>
+
+    <!-- Chunk B -->
+    <rect x="18" y="172" width="224" height="96" rx="6" fill="${bFill}" stroke="${bStroke}" stroke-width="1.6"/>
+    <text x="26" y="189" font-size="10.2" font-weight="700" fill="var(--text)">0x...93b0 | Chunk B</text>
+    <rect x="24" y="196" width="212" height="20" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1"/>
+    <text x="30" y="209" font-size="9" font-weight="700" fill="var(--accent)">+00 prev_size: 0x${esc(String(st.bPrevSize || "").slice(-4))} (buf+100)</text>
+    <rect x="24" y="220" width="212" height="20" rx="4" fill="${isCorrupt ? "var(--err-bg)" : "var(--card)"}" stroke="${isCorrupt ? "var(--err-fg)" : "var(--border)"}" stroke-width="1.2"/>
+    <text x="30" y="233" font-size="9" font-weight="700" fill="${isCorrupt ? "var(--err-fg)" : "var(--text)"}">+08 size: 0x${esc(String(st.bSizeHex || "").slice(-4))} (${esc(st.bLsb)})</text>
+    <text x="26" y="256" font-size="9.2" fill="var(--muted)">+10.. Vùng dữ liệu Chunk B</text>
+
+    <!-- Chunk C -->
+    <rect x="18" y="276" width="224" height="32" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="26" y="296" font-size="9.8" fill="var(--muted)">0x...98c0 | Chunk C (Next)</text>
+
+    ${mergeBracket}
+    ${backArrow}
+
+    <!-- Right Top: Byte Zoom -->
+    <rect x="256" y="46" width="192" height="106" rx="7" fill="var(--surface)" stroke="var(--border)" stroke-width="1.4"/>
+    <text x="264" y="64" font-size="10.8" font-weight="700" fill="var(--text)">B->mchunk_size (64-bit)</text>
+    <text x="264" y="79" font-size="9.2" fill="var(--muted)">MSB ◄── Little-Endian ──► LSB</text>
+    ${byteCells}
+    <text x="418" y="124" font-size="9.3" font-weight="700" text-anchor="middle" fill="${stepNum >= 2 ? "var(--err-fg)" : "var(--ok-fg)"}">buf[0x108]</text>
+    <text x="264" y="141" font-size="9.5" fill="var(--muted)">Cờ P = bit 0: ${stepNum >= 2 ? "0 (Free!)" : "1 (Inuse)"}</text>
+
+    <!-- Right Bottom: _int_free Checks -->
+    <rect x="256" y="162" width="192" height="146" rx="7" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1.4"/>
+    <text x="264" y="180" font-size="10.8" font-weight="700" fill="var(--code-fg)">Logic _int_free(B)</text>
+    <text x="264" y="200" font-size="9.3" fill="var(--code-fg)">1. !prev_inuse(B):</text>
+    <text x="272" y="214" font-size="9.3" fill="#F2AD6E">${esc(chk1)}</text>
+    <text x="264" y="233" font-size="9.3" fill="var(--code-fg)">2. p = B - prev_size:</text>
+    <text x="272" y="247" font-size="9.3" fill="#F2AD6E">${esc(chk2)}</text>
+    <text x="264" y="266" font-size="9.3" fill="var(--code-fg)">3. chunksize(p)==prevsize:</text>
+    <text x="272" y="280" font-size="9.2" font-weight="700" fill="${isHardened && stepNum >= 4 ? "#6CD49E" : "#F28B82"}">${esc(chk3)}</text>
+    <text x="264" y="298" font-size="9" fill="#C6B9A1">${isHardened ? "glibc >= 2.29 (Hardened)" : "glibc < 2.29 (Legacy)"}</text>
+  `;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

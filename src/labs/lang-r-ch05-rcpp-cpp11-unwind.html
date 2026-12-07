@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FFI C++: Rcpp longjmp Leak vs cpp11 R_UnwindProtect</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-soft: rgba(185, 28, 28, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #171411;
+  --surface: #211C17;
+  --surface-alt: #2B241E;
+  --text: #F2ECE1;
+  --muted: #C2B6A3;
+  --accent: #D98254;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --border: #473D32;
+  --code-bg: #120F0C;
+  --code-text: #F2ECE1;
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.16);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  margin: 0 0 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-btn:hover { border-color: var(--accent); }
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-soft); color: var(--err); border-color: var(--err); }
+
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ctrl-btn:hover:not(:disabled) { border-color: var(--accent); }
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+
+.state-table th {
+  width: 42%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 36px;
+  }
+  .state-table th,
+  .state-table td {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">R FFI C++ · Ch.05 · Block 14</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <div class="stage-meta">
+        <span class="badge" id="stage-badge"></span>
+        <span class="badge" id="mode-meta-pill"></span>
+      </div>
+      <div class="svg-wrap">
+        <svg id="lab-svg" viewBox="0 0 540 384" role="img" aria-label="Sơ đồ Rcpp longjmp leak và cpp11 R_UnwindProtect"></svg>
+      </div>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-pill" id="step-pill" aria-live="polite">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <div class="table-scroll">
+        <table class="state-table">
+          <tbody id="state-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "FFI C++: Rcpp longjmp Leak vs cpp11 R_UnwindProtect",
+  "subtitle": "Ch.05 · Block 14 · Mô phỏng ngắt Ctrl+C / Rf_error() trên rolling_rms(n=1M): rò rỉ 8 MB do longjmp vs RAII an toàn",
+  "modes": [
+    {
+      "id": "rcpp_longjmp",
+      "label": "Rcpp (longjmp nhảy cóc Stack)",
+      "summary": "Cơ chế lỗi của R dùng C longjmp(): khi R API ném lỗi hoặc người dùng bấm Ctrl+C giữa hàm C++, longjmp() tua thẳng thanh ghi RSP về R REPL, bỏ qua hoàn toàn destructor ~vector() khiến 8.000.008 B trên C++ heap rò rỉ vĩnh viễn!",
+      "isSafe": false,
+      "snapshots": {
+        "step1": {
+          "badge": ".CALL() VÀO FRAME C++ (NO UNWIND GUARD)",
+          "badgeKind": "warn",
+          "code": "SEXP rolling_rms_rcpp(NumericVector x, int window)  // Không bọc R_UnwindProtect",
+          "rsp": "0x7FFE0FF0 (Rcpp C++ Frame)",
+          "ppStackTop": 1,
+          "cppHeapBytes": 0,
+          "leakedBytes": 0,
+          "destructorCalled": "Chưa (đang chạy)",
+          "unwindPath": "R_Toplevel (0x7FFE1140) -> .Call -> C++ Frame (0x7FFE0FF0)",
+          "sqPrefixStr": "[0, 9, 25, ...]",
+          "rmsStr": "[NA, NA, 2.887, ...]",
+          "tableRows": [
+            [
+              "Khung stack R_Toplevel",
+              "0x7FFE1140 (chứa R_Toplevel.cjmpbuf)"
+            ],
+            [
+              "Khung stack C++ hiện tại",
+              "0x7FFE0FF0 (rolling_rms_rcpp)"
+            ],
+            [
+              "Bảo vệ R_UnwindProtect",
+              "KHÔNG (truy cập R C API trần)"
+            ],
+            [
+              "R_PPStack (PROTECT slots)",
+              "1 slot (NumericVector out @ 0x55C012000000)"
+            ],
+            [
+              "C++ Heap (std::vector)",
+              "0 B (chưa khởi tạo)"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "ALLOC C++ HEAP • 8,000,008 B",
+          "badgeKind": "accent",
+          "code": "std::vector<double> sq_prefix(n + 1, 0.0);  // n=1,000,000 -> 8,000,008 B",
+          "rsp": "0x7FFE0FF0 (sq_prefix nằm trên stack frame này)",
+          "ppStackTop": 1,
+          "cppHeapBytes": 8000008,
+          "leakedBytes": 0,
+          "destructorCalled": "Đang sống (chờ thoát scope)",
+          "unwindPath": "sq_prefix._M_start = 0x55C010402000",
+          "sqPrefixStr": "[0, 9, 25, 25, 61, 125, 150]",
+          "rmsStr": "[NA, NA, 2.887, 4.163, 5.774, 6.455]",
+          "tableRows": [
+            [
+              "Địa chỉ buffer sq_prefix",
+              "0x55C010402000 (C++ malloc/new)"
+            ],
+            [
+              "Kích thước sq_prefix (n=1M)",
+              "(1,000,000 + 1) * 8 B = 8,000,008 B"
+            ],
+            [
+              "Mẫu sq_prefix [0..6] (x=[3,4,0,6,8,5])",
+              "[0, 9, 25, 25, 61, 125, 150]"
+            ],
+            [
+              "Rolling RMS (window=3)",
+              "[NA, NA, 2.887, 4.163, 5.774, 6.455]"
+            ],
+            [
+              "Trạng thái lock/tài nguyên",
+              "C++ đang sở hữu 8.00 MB ngoài tầm GC của R"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "NGẮT CTRL+C / Rf_error() TRONG R API!",
+          "badgeKind": "err",
+          "code": "R_CheckUserInterrupt();  // Hoặc Rf_error() -> kích hoạt C longjmp()!",
+          "rsp": "0x7FFE0FF0 -> sắp nhảy tới 0x7FFE1140",
+          "ppStackTop": 1,
+          "cppHeapBytes": 8000008,
+          "leakedBytes": 0,
+          "destructorCalled": "NGUY HIỂM: Sắp bị nhảy cóc!",
+          "unwindPath": "longjmp(R_Toplevel.cjmpbuf, 1) BỎ QUA frame 0x7FFE0FF0!",
+          "sqPrefixStr": "[0, 9, 25, 25, 61, 125, 150]",
+          "rmsStr": "Gián đoạn tại vòng lặp i = 500,000",
+          "tableRows": [
+            [
+              "Sự kiện phát sinh",
+              "R_CheckUserInterrupt() / Rf_error()"
+            ],
+            [
+              "Cơ chế nhảy của C",
+              "longjmp() ghi đè thẳng thanh ghi RIP & RSP"
+            ],
+            [
+              "Chuẩn ABI C++ (Itanium/Win64)",
+              "KHÔNG chạy bảng unwind .eh_frame khi longjmp"
+            ],
+            [
+              "Destructor ~vector()",
+              "Bị bỏ qua hoàn toàn (0 lệnh free() chạy)"
+            ],
+            [
+              "Nếu có std::mutex",
+              "Mutex không bao giờ unlock -> DEADLOCK!"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "STACK SKIPPED! • RÒ RỈ 8,000,008 B",
+          "badgeKind": "err",
+          "code": "// RSP nhảy thẳng về 0x7FFE1140; ~vector() KHÔNG BAO GIỜ CHẠY!",
+          "rsp": "0x7FFE1140 (Đang ở R REPL — C++ Frame đã bốc hơi)",
+          "ppStackTop": 0,
+          "cppHeapBytes": 8000008,
+          "leakedBytes": 8000008,
+          "destructorCalled": "0 / 1 (KHÔNG CHẠY!)",
+          "unwindPath": "0x7FFE0FF0 bị xóa khỏi stack mà không dọn heap",
+          "sqPrefixStr": "Con trỏ _M_start đã mất dấu!",
+          "rmsStr": "Rò rỉ 8.00 MB mỗi lần lỗi/ngắt!",
+          "tableRows": [
+            [
+              "Thanh ghi RSP sau longjmp",
+              "0x7FFE1140 (nhảy cóc 336 byte frame C++)"
+            ],
+            [
+              "Destructor ~std::vector()",
+              "0 / 1 lần chạy (LEAKED!)"
+            ],
+            [
+              "Rò rỉ C++ Heap",
+              "8,000,008 B @ 0x55C010402000 mất con trỏ"
+            ],
+            [
+              "R_PPStack của R",
+              "R tự reset R_PPStack về mốc cũ (R SEXP an toàn)"
+            ],
+            [
+              "Hệ quả production",
+              "Gọi nhiều lần trong daemon/server -> phình RAM vô hạn"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "ĐỐI CHIẾU RỦI RO • Rcpp vs cpp11",
+          "badgeKind": "err",
+          "code": "// Rcpp dùng cùng buffer mà không R_UnwindProtect: rò rỉ 8 MB + hỏng lock",
+          "rsp": "0x7FFE1140 (R REPL)",
+          "ppStackTop": 0,
+          "cppHeapBytes": 8000008,
+          "leakedBytes": 8000008,
+          "destructorCalled": "0 / 1 (Rò rỉ vĩnh viễn)",
+          "unwindPath": "Cần chuyển sang cpp11 hoặc R_UnwindProtect thủ công",
+          "sqPrefixStr": "Mất 8,000,008 B",
+          "rmsStr": "Khuyến nghị: cpp11::writable::doubles",
+          "tableRows": [
+            [
+              "Tổng RAM rò rỉ sau 1 lỗi",
+              "8,000,008 B (~7.63 MiB)"
+            ],
+            [
+              "Tổng RAM rò rỉ sau 100 ngắt",
+              "800,000,800 B (~763 MiB)"
+            ],
+            [
+              "Khả năng sửa SEXP đang chia sẻ",
+              "Rcpp NumericVector dễ vô tình sửa input REFCNT>1"
+            ],
+            [
+              "Hỗ trợ ALTREP",
+              "Rcpp kém thân thiện với vector ALTREP lớn"
+            ],
+            [
+              "Giải pháp chuẩn 2026",
+              "Dùng cpp11 (bọc R_UnwindProtect tự động)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "cpp11_unwind",
+      "label": "cpp11 (R_UnwindProtect + RAII 0 Leak)",
+      "summary": "cpp11 bọc mọi lời gọi R C API trong R_UnwindProtect: khi R phát sinh longjmp, R tạm dừng tại token, ném ngoại lệ C++ unwind_exception để chạy đầy đủ mọi destructor (~vector() giải phóng 8 MB), rồi mới gọi R_ContinueUnwind().",
+      "isSafe": true,
+      "snapshots": {
+        "step1": {
+          "badge": ".CALL() • ĐĂNG KÝ R_UnwindProtect",
+          "badgeKind": "ok",
+          "code": "cpp11::unwind_protect([&] { ... })  // Tạo continuation token trước khi chạy C++",
+          "rsp": "0x7FFE0FF0 (cpp11 Frame + C++ catch block)",
+          "ppStackTop": 1,
+          "cppHeapBytes": 0,
+          "leakedBytes": 0,
+          "destructorCalled": "Đã trang bị Unwind Guard",
+          "unwindPath": "R -> R_UnwindProtect(token) -> C++ try {} -> Body",
+          "sqPrefixStr": "[0, 9, 25, ...]",
+          "rmsStr": "[NA, NA, 2.887, ...]",
+          "tableRows": [
+            [
+              "Cổng bảo vệ ABI",
+              "R_UnwindProtect(&fn, data, cont_token)"
+            ],
+            [
+              "Phân tách kiểu đầu vào",
+              "cpp11::doubles x là READ-ONLY (tôn trọng Copy-on-Modify)"
+            ],
+            [
+              "Vector kết quả",
+              "cpp11::writable::doubles out(n) trên R_PPStack"
+            ],
+            [
+              "R_PPStack bảo vệ",
+              "Dùng danh sách liên kết bảo vệ riêng của cpp11 (O(1))"
+            ],
+            [
+              "C++ Heap hiện tại",
+              "0 B"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "ALLOC C++ HEAP • 8,000,008 B",
+          "badgeKind": "accent",
+          "code": "std::vector<double> sq_prefix(static_cast<size_t>(n) + 1, 0.0);",
+          "rsp": "0x7FFE0FF0 (Bên trong C++ try block)",
+          "ppStackTop": 1,
+          "cppHeapBytes": 8000008,
+          "leakedBytes": 0,
+          "destructorCalled": "RAII đang được bảo vệ",
+          "unwindPath": "sq_prefix._M_start = 0x55C010402000",
+          "sqPrefixStr": "[0, 9, 25, 25, 61, 125, 150]",
+          "rmsStr": "[NA, NA, 2.887, 4.163, 5.774, 6.455]",
+          "tableRows": [
+            [
+              "Địa chỉ buffer sq_prefix",
+              "0x55C010402000 (C++ malloc/new)"
+            ],
+            [
+              "Kích thước sq_prefix (n=1M)",
+              "8,000,008 B"
+            ],
+            [
+              "Mẫu sq_prefix [0..6] (x=[3,4,0,6,8,5])",
+              "[0, 9, 25, 25, 61, 125, 150]"
+            ],
+            [
+              "Rolling RMS (window=3)",
+              "[NA, NA, 2.887, 4.163, 5.774, 6.455]"
+            ],
+            [
+              "Độ an toàn Copy-on-Modify",
+              "x chỉ đọc -> không thể sửa nhầm REFCNT > 1"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "R NGẮT -> CHẶN LONGJMP -> THROW C++!",
+          "badgeKind": "warn",
+          "code": "stop(\"`window` phải > 0\") / Ctrl+C -> R_UnwindProtect bắt & throw unwind_exception(token)",
+          "rsp": "0x7FFE0FF0 -> Bắt đầu C++ Stack Unwinding",
+          "ppStackTop": 1,
+          "cppHeapBytes": 8000008,
+          "leakedBytes": 0,
+          "destructorCalled": "Đang kích hoạt bảng .eh_frame C++...",
+          "unwindPath": "R longjmp -> bị chặn tại R_UnwindProtect -> throw unwind_exception",
+          "sqPrefixStr": "[0, 9, 25, 25, 61, 125, 150]",
+          "rmsStr": "Bắt lỗi sạch sẽ bằng cơ chế C++ exception",
+          "tableRows": [
+            [
+              "Bước 1 của R_UnwindProtect",
+              "Chặn longjmp của R trước khi nhảy qua C++ frame"
+            ],
+            [
+              "Bước 2 của cpp11",
+              "Ném ngoại lệ C++ cpp11::unwind_exception(token)"
+            ],
+            [
+              "Cơ chế giải phóng stack",
+              "CPU duyệt bảng unwind C++ chạy mọi destructor"
+            ],
+            [
+              "Trạng thái continuation token",
+              "Lưu ngữ cảnh lỗi R gốc để nối lại sau khi dọn dẹp"
+            ],
+            [
+              "Nguy cơ deadlock mutex",
+              "0% (std::lock_guard tự động mở khóa)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "RAII ~VECTOR() CHẠY • FREE 8,000,008 B!",
+          "badgeKind": "ok",
+          "code": "~vector() giải phóng 0x55C010402000 -> sau đó gọi R_ContinueUnwind(token)",
+          "rsp": "0x7FFE0FF0 -> Dọn xong -> Trả về 0x7FFE1140",
+          "ppStackTop": 0,
+          "cppHeapBytes": 0,
+          "leakedBytes": 0,
+          "destructorCalled": "1 / 1 (ĐÃ CHẠY ĐẦY ĐỦ!)",
+          "unwindPath": "~vector() -> free(0x55C010402000) -> R_ContinueUnwind(token)",
+          "sqPrefixStr": "Buffer 8.00 MB đã trả về OS!",
+          "rmsStr": "R nhận thông báo lỗi sạch, 0 byte leak!",
+          "tableRows": [
+            [
+              "Destructor ~std::vector()",
+              "1 / 1 lần chạy (free(0x55C010402000))"
+            ],
+            [
+              "Rò rỉ C++ Heap",
+              "0 byte (giải phóng sạch 8,000,008 B)"
+            ],
+            [
+              "Bước cuối cùng",
+              "R_ContinueUnwind(token) tiếp tục nhảy về R REPL"
+            ],
+            [
+              "R_PPStack / cpp11 preserve",
+              "Tự động tháo out SEXP cho R GC thu hồi"
+            ],
+            [
+              "Trạng thái tiến trình",
+              "Sạch sẽ 100%, sẵn sàng chạy hàng triệu lần"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "HOÀN HẢO • 0 BYTE LEAK & ALTREP-READY",
+          "badgeKind": "ok",
+          "code": "// cpp11: Unwind-safe + tách bạch doubles (RO) vs writable::doubles (RW)",
+          "rsp": "0x7FFE1140 (R REPL an toàn)",
+          "ppStackTop": 0,
+          "cppHeapBytes": 0,
+          "leakedBytes": 0,
+          "destructorCalled": "1 / 1 (An toàn tuyệt đối)",
+          "unwindPath": "Chuẩn Tidyverse / Apache Arrow / DuckDB R",
+          "sqPrefixStr": "0 B rò rỉ sau mọi lỗi/Ctrl+C",
+          "rmsStr": "Chuẩn output mẫu: [NA, NA, 2.887, 4.163, 5.774, 6.455]",
+          "tableRows": [
+            [
+              "Tổng RAM rò rỉ sau 100 ngắt",
+              "0 byte (so với 763 MiB ở longjmp trần)"
+            ],
+            [
+              "An toàn với std::mutex / file",
+              "100% destructor RAII được bảo đảm"
+            ],
+            [
+              "Bảo vệ Copy-on-Modify",
+              "cpp11::doubles cấm ghi nhầm lên vector chia sẻ"
+            ],
+            [
+              "Đọc ALTREP",
+              "Hỗ trợ tự nhiên qua x[i] / iterator không ép materialize"
+            ],
+            [
+              "Header-only build",
+              "Không cần biên dịch thư viện động rcpp.so"
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Vào C++ qua .Call(): Khung Stack & Hàng rào Bảo vệ",
+      "explanation": "Khi R gọi hàm C++ qua .Call(), một khung stack C++ mới được mở bên dưới R_Toplevel và kết quả REALSXP được đăng ký bảo vệ GC. Sự khác biệt sống còn nằm ở việc thư viện có bọc lời gọi R C API bằng R_UnwindProtect hay để trần.",
+      "snapshotKey": "step1"
+    },
+    {
+      "step": 2,
+      "title": "Cấp phát std::vector C++ Heap (8 MB) & Tính Rolling RMS",
+      "explanation": "Hàm rolling_rms cấp phát mảng tổng bình phương cộng dồn sq_prefix (8.000.008 B cho 1 triệu phần tử) trên C++ heap, độc lập hoàn toàn với bộ thu gom rác của R. Với dãy mẫu [3, 4, 0, 6, 8, 5] và window = 3, thuật toán tính tổng cửa sổ trượt trong O(1) mỗi bước.",
+      "snapshotKey": "step2"
+    },
+    {
+      "step": 3,
+      "title": "Biến cố R: Ctrl+C (R_CheckUserInterrupt) hoặc Rf_error()",
+      "explanation": "Giữa vòng lặp, nếu người dùng ngắt Ctrl+C hoặc R C API ném lỗi, runtime của R không dùng ngoại lệ C++ mà kích hoạt hàm longjmp() của ngôn ngữ C. Lệnh này đe dọa tua thẳng con trỏ ngăn xếp RSP về điểm nhảy của R.",
+      "snapshotKey": "step3"
+    },
+    {
+      "step": 4,
+      "title": "Chuyện gì Xảy ra với Stack Frame & ~vector()?",
+      "explanation": "Ở chế độ Rcpp không bọc bảo vệ, longjmp() nhảy cóc thẳng qua khung C++ nên destructor ~vector() không bao giờ chạy, làm rò rỉ vĩnh viễn 8 MB và gây deadlock nếu có mutex. Ngược lại, cpp11 dùng R_UnwindProtect biến longjmp thành C++ exception để dọn sạch tài nguyên rồi mới gọi R_ContinueUnwind().",
+      "snapshotKey": "step4"
+    },
+    {
+      "step": 5,
+      "title": "Đối chiếu An toàn Bộ nhớ & Kiến trúc FFI 2026",
+      "explanation": "Nhờ R_UnwindProtect kết hợp tách biệt kiểu đọc doubles với kiểu ghi writable::doubles, cpp11 đạt 0 byte rò rỉ ngay cả khi bị ngắt liên tục và tránh lỗi ghi đè lên vector chia sẻ. Đây là lý do toàn bộ hệ sinh thái Tidyverse mới và Apache Arrow R đã chuẩn hóa trên cpp11.",
+      "snapshotKey": "step5"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  if (tone === "ok") return { fill: "var(--ok-soft)", stroke: "var(--ok)", text: "var(--ok)" };
+  if (tone === "warn") return { fill: "var(--warn-soft)", stroke: "var(--warn)", text: "var(--warn)" };
+  if (tone === "err") return { fill: "var(--err-soft)", stroke: "var(--err)", text: "var(--err)" };
+  if (tone === "accent") return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+  return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--text)" };
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+const state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+
+function renderDiagram(mode, step, snap) {
+  const svg = document.getElementById("lab-svg");
+  const isSafe = !!mode.isSafe;
+  const isLeaked = snap.leakedBytes > 0;
+  const isFreed = isSafe && snap.cppHeapBytes === 0 && step.step >= 4;
+  const isInterrupt = step.step >= 3;
+
+  const defs = `
+    <defs>
+      <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok)"/>
+      </marker>
+      <marker id="arr-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--err)"/>
+      </marker>
+      <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+      </marker>
+    </defs>
+  `;
+
+  const topTone = isLeaked ? toneColors("err") : (isFreed ? toneColors("ok") : toneColors("accent"));
+  const top = `
+    <rect x="10" y="10" width="520" height="50" rx="8" fill="var(--surface)" stroke="${topTone.stroke}" stroke-width="1.5"/>
+    <text x="20" y="29" font-size="10.5" font-weight="700" fill="${topTone.text}">Luồng Unwind & Trạng thái Tài nguyên C++</text>
+    <text x="520" y="29" font-size="10" font-weight="700" text-anchor="end" fill="${topTone.text}" font-family="var(--font-mono)">Leak: ${snap.leakedBytes.toLocaleString("en-US")} B</text>
+    <text x="20" y="47" font-size="9.5" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.unwindPath)}</text>
+  `;
+
+  // Left: Call Stack (x: 10..274, y: 68..372)
+  const guardTone = isSafe ? toneColors("ok") : toneColors("err");
+  const frameTone = isLeaked ? toneColors("err") : (isFreed ? toneColors("ok") : toneColors("accent"));
+  let left = `
+    <rect x="10" y="68" width="264" height="304" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="20" y="87" font-size="10.5" font-weight="700" fill="var(--text)">Ngăn xếp Gọi Hàm (Call Stack ↓)</text>
+
+    <rect x="20" y="96" width="244" height="56" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+    <text x="28" y="114" font-size="10" font-weight="700" fill="var(--text)">R_Toplevel (R REPL)</text>
+    <text x="28" y="130" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">RSP: 0x7FFE1140 | cjmpbuf</text>
+    <text x="28" y="144" font-size="8.8" fill="var(--accent)" font-family="var(--font-mono)">Đích nhảy khi có Rf_error() / Ctrl+C</text>
+
+    <rect x="20" y="162" width="244" height="54" rx="6" fill="${guardTone.fill}" stroke="${guardTone.stroke}" stroke-dasharray="${isSafe ? "none" : "4 3"}"/>
+    <text x="28" y="180" font-size="10" font-weight="700" fill="${guardTone.text}">${isSafe ? "R_UnwindProtect Guard (BẬT)" : "KHÔNG CÓ R_UnwindProtect!"}</text>
+    <text x="28" y="196" font-size="8.8" fill="var(--text)" font-family="var(--font-mono)">${isSafe ? "Chặn longjmp -> throw C++ exception" : "longjmp() bỏ qua mọi frame bên dưới!"}</text>
+
+    <rect x="20" y="226" width="244" height="108" rx="6" fill="${frameTone.fill}" stroke="${frameTone.stroke}" stroke-width="1.5"/>
+    <text x="28" y="245" font-size="10" font-weight="700" fill="${frameTone.text}">C++ Frame: rolling_rms (0x7FFE0FF0)</text>
+    <text x="28" y="263" font-size="9" fill="var(--text)" font-family="var(--font-mono)">std::vector&lt;double&gt; sq_prefix</text>
+    <text x="28" y="279" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">_M_start -> 0x55C010402000</text>
+    <text x="28" y="296" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">Destructor: ~vector() -> free()</text>
+    <text x="28" y="317" font-size="9.5" font-weight="700" fill="${frameTone.text}">${esc(snap.destructorCalled)}</text>
+
+    <text x="20" y="357" font-size="9" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">RSP: ${esc(snap.rsp.slice(0, 38))}</text>
+  `;
+
+  if (isInterrupt) {
+    if (!isSafe) {
+      // Bypass jump arrow jumping right around the UnwindProtect & C++ frame!
+      left += `<path d="M 254 290 C 278 265, 278 145, 256 122" fill="none" stroke="var(--err)" stroke-width="2.2" marker-end="url(#arr-err)"/>`;
+    } else {
+      // Step-by-step clean unwind through C++ frame -> guard -> R_Toplevel
+      left += `
+        <path d="M 250 280 C 266 250, 266 220, 250 198" fill="none" stroke="var(--ok)" stroke-width="2" marker-end="url(#arr-ok)"/>
+        <path d="M 250 175 C 266 155, 266 138, 250 124" fill="none" stroke="var(--ok)" stroke-width="2" marker-end="url(#arr-ok)"/>
+      `;
+    }
+  }
+
+  // Right Top: C++ Heap (x: 288..530, y: 68..198)
+  const heapTone = isLeaked ? toneColors("err") : (isFreed ? toneColors("ok") : (snap.cppHeapBytes > 0 ? toneColors("accent") : toneColors("neutral")));
+  const rightTop = `
+    <rect x="288" y="68" width="242" height="128" rx="8" fill="${heapTone.fill}" stroke="${heapTone.stroke}" stroke-width="1.5"/>
+    <text x="298" y="88" font-size="10.5" font-weight="700" fill="${heapTone.text}">C++ Heap (Ngoài GC của R)</text>
+    <text x="298" y="105" font-size="9" fill="var(--text)" font-family="var(--font-mono)">0x55C010402000 | ${(snap.cppHeapBytes).toLocaleString("en-US")} B</text>
+    <rect x="298" y="114" width="222" height="44" rx="5" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="306" y="131" font-size="8.8" fill="var(--muted)">sq_prefix (n=6 mẫu / 1M bench):</text>
+    <text x="306" y="148" font-size="9" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.sqPrefixStr)}</text>
+    <text x="298" y="180" font-size="9.5" font-weight="700" fill="${heapTone.text}">${isLeaked ? "RÒ RỈ 8.00 MB VĨNH VIỄN!" : (isFreed ? "ĐÃ FREE() SẠCH 0 B LEAK!" : (snap.cppHeapBytes > 0 ? "Đang giữ 8,000,008 B" : "Chưa cấp phát"))}</text>
+  `;
+
+  // Right Mid: R_PPStack & REALSXP out (x: 288..530, y: 206..290)
+  const rightMid = `
+    <rect x="288" y="206" width="242" height="82" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="298" y="225" font-size="10.5" font-weight="700" fill="var(--text)">R_PPStack &amp; REALSXP out</text>
+    <text x="298" y="242" font-size="9.2" fill="var(--muted)" font-family="var(--font-mono)">PROTECT slots: ${snap.ppStackTop} | 0x55C012000000</text>
+    <text x="298" y="260" font-size="9.2" fill="var(--ok)" font-family="var(--font-mono)">R tự dọn SEXP khi rời .Call()</text>
+    <text x="298" y="276" font-size="8.8" fill="var(--muted)">Input: ${isSafe ? "cpp11::doubles (Read-Only)" : "NumericVector (Dễ sửa nhầm)"}</text>
+  `;
+
+  // Right Bot: Rolling RMS Output (x: 288..530, y: 298..372)
+  const rightBot = `
+    <rect x="288" y="298" width="242" height="74" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="298" y="317" font-size="10.5" font-weight="700" fill="var(--accent)">Kết quả Rolling RMS (window = 3)</text>
+    <text x="298" y="335" font-size="9" fill="var(--muted)" font-family="var(--font-mono)">x = [3, 4, 0, 6, 8, 5]</text>
+    <text x="298" y="354" font-size="9.2" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.rmsStr)}</text>
+  `;
+
+  const ptrArrow = snap.cppHeapBytes > 0
+    ? `<path d="M 264 275 C 276 275, 276 130, 286 130" fill="none" stroke="${isLeaked ? "var(--err)" : "var(--accent)"}" stroke-width="1.6" stroke-dasharray="${isLeaked ? "4 3" : "none"}" marker-end="url(#${isLeaked ? "arr-err" : "arr-acc"})"/>`
+    : "";
+
+  svg.innerHTML = defs + top + left + rightTop + rightMid + rightBot + ptrArrow;
+}
+
+
+function renderCommon() {
+  const mode = getMode();
+  const step = getStep();
+  const snap = mode.snapshots[step.snapshotKey];
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.setAttribute("aria-pressed", idx === state.modeIdx ? "true" : "false");
+  });
+  document.getElementById("mode-note").textContent = mode.summary;
+
+  const b1 = document.getElementById("stage-badge");
+  b1.textContent = snap.badge;
+  b1.className = "badge " + (snap.badgeKind || "");
+
+  const b2 = document.getElementById("mode-meta-pill");
+  b2.textContent = mode.label;
+
+  document.getElementById("step-pill").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-heading").textContent = `${step.step}. ${step.title}`;
+  document.getElementById("step-text").textContent = step.explanation;
+  document.getElementById("code-strip").textContent = snap.code;
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+
+  document.getElementById("state-tbody").innerHTML = snap.tableRows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, step, snap);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" aria-pressed="${i === 0 ? "true" : "false"}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".mode-btn");
+    if (!btn) return;
+    state.modeIdx = Number(btn.dataset.idx);
+    renderCommon();
+  });
+
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderCommon(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; renderCommon(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderCommon();
+  });
+
+  renderCommon();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+
+  </script>
+</body>
+</html>

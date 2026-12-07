@@ -1,0 +1,3019 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LoRA: Phân rã Hạng thấp BA & Phép đếm VRAM AdamW</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFFFF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok-fg: #1F6B45;
+  --ok-bg: rgba(31, 107, 69, 0.14);
+  --warn-fg: #A63429;
+  --warn-bg: rgba(166, 52, 41, 0.14);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lab-head {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 10px;
+  min-height: 42px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.step-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+}
+.svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+svg.lab-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+.step-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.step-heading {
+  margin: 0 0 6px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.alert-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-fg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-word;
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.state-title {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.state-table th, .state-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child th, .state-table tr:last-child td {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.state-table td {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  word-break: break-word;
+}
+.hint-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 6px 0 0 0;
+}
+@media (max-width: 400px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .ctrl-bar { grid-template-columns: 1fr auto 1fr; }
+  .ctrl-reset { grid-column: 1 / -1; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-head">
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-sub" id="lab-sub"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+
+    <section class="stage-card">
+      <div class="svg-wrap">
+        <svg id="lab-svg" class="lab-svg" viewBox="0 0 420 330" role="img" aria-label="LoRA: Phân rã Hạng thấp BA & Phép đếm VRAM AdamW"></svg>
+      </div>
+      <p class="hint-note">Chú ý: So sánh LoRA Chuẩn (A~N, B=0), Full Fine-Tuning (2.800 GB) và Bẫy Khởi tạo đối xứng (A=0, B=0) qua từng bước forward/backward.</p>
+    </section>
+
+    <div class="ctrl-bar">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <span class="step-badge" id="step-badge">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn ctrl-reset" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <section class="step-info">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-exp" id="step-exp"></p>
+      <div class="alert-banner" id="alert-banner" hidden></div>
+    </section>
+
+    <section class="state-card">
+      <h3 class="state-title">Trạng thái Kỹ thuật &amp; Giá trị Thực</h3>
+      <table class="state-table">
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "LoRA: Phân rã Hạng thấp BA & Phép đếm VRAM AdamW",
+  "subtitle": "So sánh bộ nhớ trạng thái 16Ψ bytes, khởi tạo bất đối xứng và gộp suy luận W₀ + (α/r)BA",
+  "archSummary": "GPT-3 175B (d=12.288, r=4 → nén 1.536×/ma trận) + Minh họa số 4×4 thực",
+  "modes": [
+    {
+      "id": "lora-asym",
+      "label": "LoRA Chuẩn (A~N, B=0, r=2)",
+      "r": 2,
+      "alpha": 4,
+      "scale": 2.0,
+      "isFullFt": false,
+      "isZeroTrap": false,
+      "perMatrixRatioPct": 0.0651,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Cấp phát VRAM AdamW & Khởi tạo Ma trận",
+          "explanation": "LoRA đóng băng W₀ (350 GB FP16) nên xóa bỏ 2.450 GB trạng thái AdamW/Gradient, chỉ tốn ~0.30 GB cho A, B (nén 1.536× mỗi ma trận tại d=12.288, r=4). Khởi tạo bất đối xứng A ~ N(0, σ²) và B = 0 đảm bảo ΔW = (α/r)BA = 0 hoàn toàn lúc khởi đầu.",
+          "phase": "VRAM & Init",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 0.038,
+            "masterGB": 0.075,
+            "mGB": 0.075,
+            "vGB": 0.075,
+            "totalGB": 350.3,
+            "trainableLabel": "18.87M (0.011% Ψ)",
+            "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+          },
+          "A": [
+            [
+              0.4,
+              -0.3,
+              0.25,
+              0.5
+            ],
+            [
+              -0.2,
+              0.45,
+              0.35,
+              -0.15
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "W_eff": [
+            [
+              1.0,
+              0.2,
+              -0.4,
+              0.1
+            ],
+            [
+              0.0,
+              0.8,
+              0.3,
+              -0.2
+            ],
+            [
+              -0.3,
+              0.1,
+              1.2,
+              0.5
+            ],
+            [
+              0.4,
+              -0.5,
+              0.2,
+              0.9
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "h_total": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "0 ms (chưa chạy)",
+          "warning": ""
+        },
+        {
+          "step": 2,
+          "title": "Lan truyền xuôi (Step 0): h = W₀x + (α/r)B(Ax)",
+          "explanation": "Nhánh gốc tính W₀x = [0.80, -0.45, 0.75, 1.65], còn nhánh LoRA nén x xuống u = Ax = [1.175, -0.400] rồi nhân B·u = [0, 0, 0, 0] do B=0. Nhờ vậy h = W₀x bảo toàn 100% đầu ra mô hình tiền huấn luyện ở bước 0 (Loss = 0.2738).",
+          "phase": "Forward Pass (Step 0)",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 0.038,
+            "masterGB": 0.075,
+            "mGB": 0.075,
+            "vGB": 0.075,
+            "totalGB": 350.3,
+            "trainableLabel": "18.87M (0.011% Ψ)",
+            "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+          },
+          "A": [
+            [
+              0.4,
+              -0.3,
+              0.25,
+              0.5
+            ],
+            [
+              -0.2,
+              0.45,
+              0.35,
+              -0.15
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "W_eff": [
+            [
+              1.0,
+              0.2,
+              -0.4,
+              0.1
+            ],
+            [
+              0.0,
+              0.8,
+              0.3,
+              -0.2
+            ],
+            [
+              -0.3,
+              0.1,
+              1.2,
+              0.5
+            ],
+            [
+              0.4,
+              -0.5,
+              0.2,
+              0.9
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "h_total": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "Chưa gộp (2 nhánh song song)",
+          "warning": ""
+        },
+        {
+          "step": 3,
+          "title": "Lan truyền ngược: Gradient ∇W₀ vs (∇B, ∇A)",
+          "explanation": "W₀ bị đóng băng nên không cấp phát ∇W₀ (tiết kiệm 350 GB); nhờ u = Ax ≠ 0 nên ∂L/∂B = (α/r)g·uᵀ khác 0 ngay lập tức (||∇B|| = 1.8368). Tại bước 0, ∂L/∂A tạm bằng 0 do B₀=0, nhưng ngay bước kế tiếp khi B₁ ≠ 0 thì cả A và B cùng cập nhật.",
+          "phase": "Backward Pass",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 0.038,
+            "masterGB": 0.075,
+            "mGB": 0.075,
+            "vGB": 0.075,
+            "totalGB": 350.3,
+            "trainableLabel": "18.87M (0.011% Ψ)",
+            "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+          },
+          "A": [
+            [
+              0.4,
+              -0.3,
+              0.25,
+              0.5
+            ],
+            [
+              -0.2,
+              0.45,
+              0.35,
+              -0.15
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "W_eff": [
+            [
+              1.0,
+              0.2,
+              -0.4,
+              0.1
+            ],
+            [
+              0.0,
+              0.8,
+              0.3,
+              -0.2
+            ],
+            [
+              -0.3,
+              0.1,
+              1.2,
+              0.5
+            ],
+            [
+              0.4,
+              -0.5,
+              0.2,
+              0.9
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "h_total": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 1.8368,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "Không tính ∇W₀",
+          "warning": ""
+        },
+        {
+          "step": 4,
+          "title": "Cập nhật AdamW (Bước 2): Không gian con Hạng r",
+          "explanation": "Sau 2 bước, cả B₂ và A₂ đều có gradient khác 0 (||∇A₁||=0.5809), tạo thành ΔW = (α/r)B₂A₂ hạng r=2 giảm Loss từ 0.2738 xuống 0.0490. Toàn bộ AdamW m_t, v_t chỉ nằm gọn trong ~0.30 GB cho A, B.",
+          "phase": "Optimizer Update (Step 2)",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 0.038,
+            "masterGB": 0.075,
+            "mGB": 0.075,
+            "vGB": 0.075,
+            "totalGB": 350.3,
+            "trainableLabel": "18.87M (0.011% Ψ)",
+            "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+          },
+          "A": [
+            [
+              0.313,
+              -0.257,
+              0.207,
+              0.413
+            ],
+            [
+              -0.17,
+              0.435,
+              0.365,
+              -0.12
+            ]
+          ],
+          "B": [
+            [
+              0.108,
+              -0.037
+            ],
+            [
+              0.148,
+              -0.051
+            ],
+            [
+              -0.04,
+              0.014
+            ],
+            [
+              -0.067,
+              0.023
+            ]
+          ],
+          "deltaW": [
+            [
+              0.08,
+              -0.087,
+              0.018,
+              0.098
+            ],
+            [
+              0.11,
+              -0.12,
+              0.024,
+              0.135
+            ],
+            [
+              -0.03,
+              0.033,
+              -0.007,
+              -0.037
+            ],
+            [
+              -0.05,
+              0.055,
+              -0.011,
+              -0.061
+            ]
+          ],
+          "W_eff": [
+            [
+              1.08,
+              0.113,
+              -0.382,
+              0.198
+            ],
+            [
+              0.11,
+              0.68,
+              0.324,
+              -0.065
+            ],
+            [
+              -0.33,
+              0.133,
+              1.193,
+              0.463
+            ],
+            [
+              0.35,
+              -0.445,
+              0.189,
+              0.839
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.2307,
+            0.3172,
+            -0.0865,
+            -0.1442
+          ],
+          "h_total": [
+            1.0307,
+            -0.1328,
+            0.6635,
+            1.5058
+          ],
+          "gradNormA": 0.5809,
+          "gradNormB": 0.993,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "0 ms khi gộp",
+          "warning": ""
+        },
+        {
+          "step": 5,
+          "title": "Gộp suy luận (0 ms Overhead) & Chuyển tác vụ tức thì",
+          "explanation": "Cộng gộp W = W₀ + (α/r)B₂A₂ hợp nhất hai nhánh thành một phép nhân ma trận duy nhất (sai số 2.2e-16), hoàn toàn 0 ms độ trễ tăng thêm. Khi chuyển sang tác vụ khác, chỉ cần lấy W − ΔW + ΔW' mà không phải tải lại 350 GB mô hình nền.",
+          "phase": "Production Merge & Hot-Swap",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 0.038,
+            "masterGB": 0.075,
+            "mGB": 0.075,
+            "vGB": 0.075,
+            "totalGB": 350.3,
+            "trainableLabel": "18.87M (0.011% Ψ)",
+            "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+          },
+          "A": [
+            [
+              0.313,
+              -0.257,
+              0.207,
+              0.413
+            ],
+            [
+              -0.17,
+              0.435,
+              0.365,
+              -0.12
+            ]
+          ],
+          "B": [
+            [
+              0.108,
+              -0.037
+            ],
+            [
+              0.148,
+              -0.051
+            ],
+            [
+              -0.04,
+              0.014
+            ],
+            [
+              -0.067,
+              0.023
+            ]
+          ],
+          "deltaW": [
+            [
+              0.08,
+              -0.087,
+              0.018,
+              0.098
+            ],
+            [
+              0.11,
+              -0.12,
+              0.024,
+              0.135
+            ],
+            [
+              -0.03,
+              0.033,
+              -0.007,
+              -0.037
+            ],
+            [
+              -0.05,
+              0.055,
+              -0.011,
+              -0.061
+            ]
+          ],
+          "W_eff": [
+            [
+              1.08,
+              0.113,
+              -0.382,
+              0.198
+            ],
+            [
+              0.11,
+              0.68,
+              0.324,
+              -0.065
+            ],
+            [
+              -0.33,
+              0.133,
+              1.193,
+              0.463
+            ],
+            [
+              0.35,
+              -0.445,
+              0.189,
+              0.839
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.2307,
+            0.3172,
+            -0.0865,
+            -0.1442
+          ],
+          "h_total": [
+            1.0307,
+            -0.1328,
+            0.6635,
+            1.5058
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "0 ms (W = W₀ + ΔW)",
+          "mergeVerifyError": 0.0,
+          "warning": ""
+        }
+      ]
+    },
+    {
+      "id": "full-ft",
+      "label": "Full Fine-Tuning (16Ψ AdamW)",
+      "r": 4,
+      "alpha": 1,
+      "scale": 0.25,
+      "isFullFt": true,
+      "isZeroTrap": false,
+      "perMatrixRatioPct": 100.0,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Cấp phát VRAM AdamW & Khởi tạo Ma trận",
+          "explanation": "Full Fine-Tuning cấp phát 2.800 GB VRAM tĩnh (350 GB trọng số FP16 + 350 GB gradient + 2.100 GB Master/m_t/v_t FP32 cho 175B tham số). Mọi trọng số đều mang đủ 16 byte trạng thái mỗi tham số trong AdamW chuẩn.",
+          "phase": "VRAM & Init",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 350.0,
+            "masterGB": 700.0,
+            "mGB": 700.0,
+            "vGB": 700.0,
+            "totalGB": 2800.0,
+            "trainableLabel": "175.0B (100%)",
+            "bytesPerParam": "16 B / tham số"
+          },
+          "A": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "W_eff": [
+            [
+              1.0,
+              0.2,
+              -0.4,
+              0.1
+            ],
+            [
+              0.0,
+              0.8,
+              0.3,
+              -0.2
+            ],
+            [
+              -0.3,
+              0.1,
+              1.2,
+              0.5
+            ],
+            [
+              0.4,
+              -0.5,
+              0.2,
+              0.9
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "h_total": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "0 ms (chưa chạy)",
+          "warning": "Cảnh báo: 2.800 GB VRAM vượt xa 1 GPU đơn (tương đương 35× H100 80GB)!"
+        },
+        {
+          "step": 2,
+          "title": "Lan truyền xuôi (Step 0): h = W₀x + (α/r)B(Ax)",
+          "explanation": "Đầu vào x đi qua ma trận đầy đủ W₀ (4×4) cho đầu ra h = [0.80, -0.45, 0.75, 1.65] với sai số Loss = 0.2738. Toàn bộ kích hoạt của 175B tham số đều phải giữ lại phục vụ lan truyền ngược.",
+          "phase": "Forward Pass (Step 0)",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 350.0,
+            "masterGB": 700.0,
+            "mGB": 700.0,
+            "vGB": 700.0,
+            "totalGB": 2800.0,
+            "trainableLabel": "175.0B (100%)",
+            "bytesPerParam": "16 B / tham số"
+          },
+          "A": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "W_eff": [
+            [
+              1.0,
+              0.2,
+              -0.4,
+              0.1
+            ],
+            [
+              0.0,
+              0.8,
+              0.3,
+              -0.2
+            ],
+            [
+              -0.3,
+              0.1,
+              1.2,
+              0.5
+            ],
+            [
+              0.4,
+              -0.5,
+              0.2,
+              0.9
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "h_total": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "Chưa gộp (2 nhánh song song)",
+          "warning": ""
+        },
+        {
+          "step": 3,
+          "title": "Lan truyền ngược: Gradient ∇W₀ vs (∇B, ∇A)",
+          "explanation": "Gradient ∇W₀ = g·xᵀ có chuẩn L2 = 1.1699 bắt buộc lưu toàn bộ tensor gradient (350 GB) và cập nhật đồng loạt Master/m_t/v_t. Bậc tự do trải trên toàn bộ d² = 16 phần tử thay vì không gian con hạng r.",
+          "phase": "Backward Pass",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 350.0,
+            "masterGB": 700.0,
+            "mGB": 700.0,
+            "vGB": 700.0,
+            "totalGB": 2800.0,
+            "trainableLabel": "175.0B (100%)",
+            "bytesPerParam": "16 B / tham số"
+          },
+          "A": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "W_eff": [
+            [
+              1.0,
+              0.2,
+              -0.4,
+              0.1
+            ],
+            [
+              0.0,
+              0.8,
+              0.3,
+              -0.2
+            ],
+            [
+              -0.3,
+              0.1,
+              1.2,
+              0.5
+            ],
+            [
+              0.4,
+              -0.5,
+              0.2,
+              0.9
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "h_total": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 1.1699,
+          "latencyOverhead": "Tính đủ ∇W₀ (175B)",
+          "warning": ""
+        },
+        {
+          "step": 4,
+          "title": "Cập nhật AdamW (Bước 2): Toàn ma trận W",
+          "explanation": "Sau 2 bước tối ưu hóa, toàn bộ 16 trọng số của W thay đổi, đưa Loss giảm từ 0.2738 xuống 0.0054. Tuy nhiên mỗi tác vụ mới đòi hỏi lưu riêng một bản sao đầy đủ 350 GB.",
+          "phase": "Optimizer Update (Step 2)",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 350.0,
+            "masterGB": 700.0,
+            "mGB": 700.0,
+            "vGB": 700.0,
+            "totalGB": 2800.0,
+            "trainableLabel": "175.0B (100%)",
+            "bytesPerParam": "16 B / tham số"
+          },
+          "A": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.138,
+              -0.069,
+              0.069,
+              0.137
+            ],
+            [
+              0.189,
+              -0.095,
+              0.095,
+              0.189
+            ],
+            [
+              -0.052,
+              0.026,
+              -0.026,
+              -0.052
+            ],
+            [
+              -0.086,
+              0.043,
+              -0.043,
+              -0.086
+            ]
+          ],
+          "W_eff": [
+            [
+              1.138,
+              0.131,
+              -0.331,
+              0.237
+            ],
+            [
+              0.189,
+              0.705,
+              0.395,
+              -0.011
+            ],
+            [
+              -0.352,
+              0.126,
+              1.174,
+              0.448
+            ],
+            [
+              0.314,
+              -0.457,
+              0.157,
+              0.814
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.3438,
+            0.4727,
+            -0.1289,
+            -0.2148
+          ],
+          "h_total": [
+            1.1438,
+            0.0227,
+            0.6211,
+            1.4352
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.4387,
+          "latencyOverhead": "0 ms khi gộp",
+          "warning": ""
+        },
+        {
+          "step": 5,
+          "title": "Gộp suy luận (0 ms Overhead) & Chuyển tác vụ tức thì",
+          "explanation": "Full Fine-Tuning cũng đạt 0 ms phụ phí khi phục vụ 1 tác vụ, nhưng muốn chuyển đổi 100 tác vụ phải lưu 35 TB thay vì 350 GB + 3.6 GB adapter.",
+          "phase": "Production Merge & Hot-Swap",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 350.0,
+            "masterGB": 700.0,
+            "mGB": 700.0,
+            "vGB": 700.0,
+            "totalGB": 2800.0,
+            "trainableLabel": "175.0B (100%)",
+            "bytesPerParam": "16 B / tham số"
+          },
+          "A": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.138,
+              -0.069,
+              0.069,
+              0.137
+            ],
+            [
+              0.189,
+              -0.095,
+              0.095,
+              0.189
+            ],
+            [
+              -0.052,
+              0.026,
+              -0.026,
+              -0.052
+            ],
+            [
+              -0.086,
+              0.043,
+              -0.043,
+              -0.086
+            ]
+          ],
+          "W_eff": [
+            [
+              1.138,
+              0.131,
+              -0.331,
+              0.237
+            ],
+            [
+              0.189,
+              0.705,
+              0.395,
+              -0.011
+            ],
+            [
+              -0.352,
+              0.126,
+              1.174,
+              0.448
+            ],
+            [
+              0.314,
+              -0.457,
+              0.157,
+              0.814
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.3438,
+            0.4727,
+            -0.1289,
+            -0.2148
+          ],
+          "h_total": [
+            1.1438,
+            0.0227,
+            0.6211,
+            1.4352
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "0 ms (Tốn 350 GB/tác vụ)",
+          "mergeVerifyError": 0.0,
+          "warning": ""
+        }
+      ]
+    },
+    {
+      "id": "lora-zero",
+      "label": "Bẫy Khởi tạo (A=0, B=0)",
+      "r": 2,
+      "alpha": 4,
+      "scale": 2.0,
+      "isFullFt": false,
+      "isZeroTrap": true,
+      "perMatrixRatioPct": 0.0651,
+      "steps": [
+        {
+          "step": 1,
+          "title": "Cấp phát VRAM AdamW & Khởi tạo Ma trận",
+          "explanation": "Bẫy khởi tạo đối xứng đặt cả A = 0 lẫn B = 0. Dù ΔW = BA = 0 ở bước 0 giống LoRA chuẩn, cả hai nhánh đạo hàm theo chuỗi sẽ tự triệt tiêu về 0 vĩnh viễn.",
+          "phase": "VRAM & Init",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 0.038,
+            "masterGB": 0.075,
+            "mGB": 0.075,
+            "vGB": 0.075,
+            "totalGB": 350.3,
+            "trainableLabel": "18.87M (0.011% Ψ)",
+            "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+          },
+          "A": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "W_eff": [
+            [
+              1.0,
+              0.2,
+              -0.4,
+              0.1
+            ],
+            [
+              0.0,
+              0.8,
+              0.3,
+              -0.2
+            ],
+            [
+              -0.3,
+              0.1,
+              1.2,
+              0.5
+            ],
+            [
+              0.4,
+              -0.5,
+              0.2,
+              0.9
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "h_total": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "0 ms (chưa chạy)",
+          "warning": "Bẫy: Khởi tạo A=0 và B=0 sẽ đóng băng mọi gradient!"
+        },
+        {
+          "step": 2,
+          "title": "Lan truyền xuôi (Step 0): h = W₀x + (α/r)B(Ax)",
+          "explanation": "Nhánh gốc tính W₀x = [0.80, -0.45, 0.75, 1.65], còn nhánh LoRA nén x xuống u = Ax = [0.000, 0.000] rồi nhân B·u = [0, 0, 0, 0] do B=0. Nhờ vậy h = W₀x bảo toàn 100% đầu ra mô hình tiền huấn luyện ở bước 0 (Loss = 0.2738).",
+          "phase": "Forward Pass (Step 0)",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 0.038,
+            "masterGB": 0.075,
+            "mGB": 0.075,
+            "vGB": 0.075,
+            "totalGB": 350.3,
+            "trainableLabel": "18.87M (0.011% Ψ)",
+            "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+          },
+          "A": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "W_eff": [
+            [
+              1.0,
+              0.2,
+              -0.4,
+              0.1
+            ],
+            [
+              0.0,
+              0.8,
+              0.3,
+              -0.2
+            ],
+            [
+              -0.3,
+              0.1,
+              1.2,
+              0.5
+            ],
+            [
+              0.4,
+              -0.5,
+              0.2,
+              0.9
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "h_total": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "Chưa gộp (2 nhánh song song)",
+          "warning": ""
+        },
+        {
+          "step": 3,
+          "title": "Lan truyền ngược: Gradient ∇W₀ vs (∇B, ∇A)",
+          "explanation": "Bẫy điểm yên ngựa: vì A = 0 nên u = Ax = 0 khiến ∂L/∂B = (α/r)g·uᵀ = 0, và vì B = 0 nên ∂L/∂A = (α/r)(Bᵀg)xᵀ = 0! Cả ||∇A|| lẫn ||∇B|| đều bằng 0 tuyệt đối — mô hình không học được gì.",
+          "phase": "Backward Pass",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 0.038,
+            "masterGB": 0.075,
+            "mGB": 0.075,
+            "vGB": 0.075,
+            "totalGB": 350.3,
+            "trainableLabel": "18.87M (0.011% Ψ)",
+            "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+          },
+          "A": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "W_eff": [
+            [
+              1.0,
+              0.2,
+              -0.4,
+              0.1
+            ],
+            [
+              0.0,
+              0.8,
+              0.3,
+              -0.2
+            ],
+            [
+              -0.3,
+              0.1,
+              1.2,
+              0.5
+            ],
+            [
+              0.4,
+              -0.5,
+              0.2,
+              0.9
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "h_total": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "Không tính ∇W₀",
+          "warning": "DEADLOCK GRADIENT: ||∇A|| = 0.000 và ||∇B|| = 0.000 — Bẫy A=0, B=0!"
+        },
+        {
+          "step": 4,
+          "title": "Cập nhật AdamW (Bước 2): Không gian con Hạng r",
+          "explanation": "Sau 2 bước cập nhật, B₂ và A₂ vẫn giữ nguyên toàn bộ số 0 nên ΔW = 0 và Loss đứng im tại 0.2738. Bắt buộc một trong hai ma trận phải phá vỡ tính đối xứng bằng khởi tạo Gauss.",
+          "phase": "Optimizer Update (Step 2)",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 0.038,
+            "masterGB": 0.075,
+            "mGB": 0.075,
+            "vGB": 0.075,
+            "totalGB": 350.3,
+            "trainableLabel": "18.87M (0.011% Ψ)",
+            "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+          },
+          "A": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "W_eff": [
+            [
+              1.0,
+              0.2,
+              -0.4,
+              0.1
+            ],
+            [
+              0.0,
+              0.8,
+              0.3,
+              -0.2
+            ],
+            [
+              -0.3,
+              0.1,
+              1.2,
+              0.5
+            ],
+            [
+              0.4,
+              -0.5,
+              0.2,
+              0.9
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "h_total": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "0 ms khi gộp",
+          "warning": "Huấn luyện kẹt cứng: Loss vẫn là 0.2738!"
+        },
+        {
+          "step": 5,
+          "title": "Gộp suy luận (0 ms Overhead) & Chuyển tác vụ tức thì",
+          "explanation": "Do ΔW = 0, ma trận sau gộp trùng khớp hoàn toàn W₀ ban đầu và không học được bất kỳ điều chỉnh nào. Hãy chọn chế độ 'LoRA Chuẩn' để quan sát cách khởi tạo bất đối xứng dẫn dắt cập nhật hạng r.",
+          "phase": "Production Merge & Hot-Swap",
+          "vram": {
+            "weightsGB": 350.0,
+            "gradGB": 0.038,
+            "masterGB": 0.075,
+            "mGB": 0.075,
+            "vGB": 0.075,
+            "totalGB": 350.3,
+            "trainableLabel": "18.87M (0.011% Ψ)",
+            "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+          },
+          "A": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "B": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ],
+          "deltaW": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "W_eff": [
+            [
+              1.0,
+              0.2,
+              -0.4,
+              0.1
+            ],
+            [
+              0.0,
+              0.8,
+              0.3,
+              -0.2
+            ],
+            [
+              -0.3,
+              0.1,
+              1.2,
+              0.5
+            ],
+            [
+              0.4,
+              -0.5,
+              0.2,
+              0.9
+            ]
+          ],
+          "h_base": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "h_delta": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "h_total": [
+            0.8,
+            -0.45,
+            0.75,
+            1.65
+          ],
+          "gradNormA": 0.0,
+          "gradNormB": 0.0,
+          "gradNormW0": 0.0,
+          "latencyOverhead": "0 ms (W = W₀ + ΔW)",
+          "mergeVerifyError": 0.0,
+          "warning": "Huấn luyện kẹt cứng: Loss vẫn là 0.2738!"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấp phát VRAM AdamW & Khởi tạo Ma trận",
+      "explanation": "LoRA đóng băng W₀ (350 GB FP16) nên xóa bỏ 2.450 GB trạng thái AdamW/Gradient, chỉ tốn ~0.30 GB cho A, B (nén 1.536× mỗi ma trận tại d=12.288, r=4). Khởi tạo bất đối xứng A ~ N(0, σ²) và B = 0 đảm bảo ΔW = (α/r)BA = 0 hoàn toàn lúc khởi đầu.",
+      "phase": "VRAM & Init",
+      "vram": {
+        "weightsGB": 350.0,
+        "gradGB": 0.038,
+        "masterGB": 0.075,
+        "mGB": 0.075,
+        "vGB": 0.075,
+        "totalGB": 350.3,
+        "trainableLabel": "18.87M (0.011% Ψ)",
+        "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+      },
+      "A": [
+        [
+          0.4,
+          -0.3,
+          0.25,
+          0.5
+        ],
+        [
+          -0.2,
+          0.45,
+          0.35,
+          -0.15
+        ]
+      ],
+      "B": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "deltaW": [
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "W_eff": [
+        [
+          1.0,
+          0.2,
+          -0.4,
+          0.1
+        ],
+        [
+          0.0,
+          0.8,
+          0.3,
+          -0.2
+        ],
+        [
+          -0.3,
+          0.1,
+          1.2,
+          0.5
+        ],
+        [
+          0.4,
+          -0.5,
+          0.2,
+          0.9
+        ]
+      ],
+      "h_base": [
+        0.8,
+        -0.45,
+        0.75,
+        1.65
+      ],
+      "h_delta": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "h_total": [
+        0.8,
+        -0.45,
+        0.75,
+        1.65
+      ],
+      "gradNormA": 0.0,
+      "gradNormB": 0.0,
+      "gradNormW0": 0.0,
+      "latencyOverhead": "0 ms (chưa chạy)",
+      "warning": ""
+    },
+    {
+      "step": 2,
+      "title": "Lan truyền xuôi (Step 0): h = W₀x + (α/r)B(Ax)",
+      "explanation": "Nhánh gốc tính W₀x = [0.80, -0.45, 0.75, 1.65], còn nhánh LoRA nén x xuống u = Ax = [1.175, -0.400] rồi nhân B·u = [0, 0, 0, 0] do B=0. Nhờ vậy h = W₀x bảo toàn 100% đầu ra mô hình tiền huấn luyện ở bước 0 (Loss = 0.2738).",
+      "phase": "Forward Pass (Step 0)",
+      "vram": {
+        "weightsGB": 350.0,
+        "gradGB": 0.038,
+        "masterGB": 0.075,
+        "mGB": 0.075,
+        "vGB": 0.075,
+        "totalGB": 350.3,
+        "trainableLabel": "18.87M (0.011% Ψ)",
+        "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+      },
+      "A": [
+        [
+          0.4,
+          -0.3,
+          0.25,
+          0.5
+        ],
+        [
+          -0.2,
+          0.45,
+          0.35,
+          -0.15
+        ]
+      ],
+      "B": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "deltaW": [
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "W_eff": [
+        [
+          1.0,
+          0.2,
+          -0.4,
+          0.1
+        ],
+        [
+          0.0,
+          0.8,
+          0.3,
+          -0.2
+        ],
+        [
+          -0.3,
+          0.1,
+          1.2,
+          0.5
+        ],
+        [
+          0.4,
+          -0.5,
+          0.2,
+          0.9
+        ]
+      ],
+      "h_base": [
+        0.8,
+        -0.45,
+        0.75,
+        1.65
+      ],
+      "h_delta": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "h_total": [
+        0.8,
+        -0.45,
+        0.75,
+        1.65
+      ],
+      "gradNormA": 0.0,
+      "gradNormB": 0.0,
+      "gradNormW0": 0.0,
+      "latencyOverhead": "Chưa gộp (2 nhánh song song)",
+      "warning": ""
+    },
+    {
+      "step": 3,
+      "title": "Lan truyền ngược: Gradient ∇W₀ vs (∇B, ∇A)",
+      "explanation": "W₀ bị đóng băng nên không cấp phát ∇W₀ (tiết kiệm 350 GB); nhờ u = Ax ≠ 0 nên ∂L/∂B = (α/r)g·uᵀ khác 0 ngay lập tức (||∇B|| = 1.8368). Tại bước 0, ∂L/∂A tạm bằng 0 do B₀=0, nhưng ngay bước kế tiếp khi B₁ ≠ 0 thì cả A và B cùng cập nhật.",
+      "phase": "Backward Pass",
+      "vram": {
+        "weightsGB": 350.0,
+        "gradGB": 0.038,
+        "masterGB": 0.075,
+        "mGB": 0.075,
+        "vGB": 0.075,
+        "totalGB": 350.3,
+        "trainableLabel": "18.87M (0.011% Ψ)",
+        "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+      },
+      "A": [
+        [
+          0.4,
+          -0.3,
+          0.25,
+          0.5
+        ],
+        [
+          -0.2,
+          0.45,
+          0.35,
+          -0.15
+        ]
+      ],
+      "B": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "deltaW": [
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "W_eff": [
+        [
+          1.0,
+          0.2,
+          -0.4,
+          0.1
+        ],
+        [
+          0.0,
+          0.8,
+          0.3,
+          -0.2
+        ],
+        [
+          -0.3,
+          0.1,
+          1.2,
+          0.5
+        ],
+        [
+          0.4,
+          -0.5,
+          0.2,
+          0.9
+        ]
+      ],
+      "h_base": [
+        0.8,
+        -0.45,
+        0.75,
+        1.65
+      ],
+      "h_delta": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "h_total": [
+        0.8,
+        -0.45,
+        0.75,
+        1.65
+      ],
+      "gradNormA": 0.0,
+      "gradNormB": 1.8368,
+      "gradNormW0": 0.0,
+      "latencyOverhead": "Không tính ∇W₀",
+      "warning": ""
+    },
+    {
+      "step": 4,
+      "title": "Cập nhật AdamW (Bước 2): Không gian con Hạng r",
+      "explanation": "Sau 2 bước, cả B₂ và A₂ đều có gradient khác 0 (||∇A₁||=0.5809), tạo thành ΔW = (α/r)B₂A₂ hạng r=2 giảm Loss từ 0.2738 xuống 0.0490. Toàn bộ AdamW m_t, v_t chỉ nằm gọn trong ~0.30 GB cho A, B.",
+      "phase": "Optimizer Update (Step 2)",
+      "vram": {
+        "weightsGB": 350.0,
+        "gradGB": 0.038,
+        "masterGB": 0.075,
+        "mGB": 0.075,
+        "vGB": 0.075,
+        "totalGB": 350.3,
+        "trainableLabel": "18.87M (0.011% Ψ)",
+        "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+      },
+      "A": [
+        [
+          0.313,
+          -0.257,
+          0.207,
+          0.413
+        ],
+        [
+          -0.17,
+          0.435,
+          0.365,
+          -0.12
+        ]
+      ],
+      "B": [
+        [
+          0.108,
+          -0.037
+        ],
+        [
+          0.148,
+          -0.051
+        ],
+        [
+          -0.04,
+          0.014
+        ],
+        [
+          -0.067,
+          0.023
+        ]
+      ],
+      "deltaW": [
+        [
+          0.08,
+          -0.087,
+          0.018,
+          0.098
+        ],
+        [
+          0.11,
+          -0.12,
+          0.024,
+          0.135
+        ],
+        [
+          -0.03,
+          0.033,
+          -0.007,
+          -0.037
+        ],
+        [
+          -0.05,
+          0.055,
+          -0.011,
+          -0.061
+        ]
+      ],
+      "W_eff": [
+        [
+          1.08,
+          0.113,
+          -0.382,
+          0.198
+        ],
+        [
+          0.11,
+          0.68,
+          0.324,
+          -0.065
+        ],
+        [
+          -0.33,
+          0.133,
+          1.193,
+          0.463
+        ],
+        [
+          0.35,
+          -0.445,
+          0.189,
+          0.839
+        ]
+      ],
+      "h_base": [
+        0.8,
+        -0.45,
+        0.75,
+        1.65
+      ],
+      "h_delta": [
+        0.2307,
+        0.3172,
+        -0.0865,
+        -0.1442
+      ],
+      "h_total": [
+        1.0307,
+        -0.1328,
+        0.6635,
+        1.5058
+      ],
+      "gradNormA": 0.5809,
+      "gradNormB": 0.993,
+      "gradNormW0": 0.0,
+      "latencyOverhead": "0 ms khi gộp",
+      "warning": ""
+    },
+    {
+      "step": 5,
+      "title": "Gộp suy luận (0 ms Overhead) & Chuyển tác vụ tức thì",
+      "explanation": "Cộng gộp W = W₀ + (α/r)B₂A₂ hợp nhất hai nhánh thành một phép nhân ma trận duy nhất (sai số 2.2e-16), hoàn toàn 0 ms độ trễ tăng thêm. Khi chuyển sang tác vụ khác, chỉ cần lấy W − ΔW + ΔW' mà không phải tải lại 350 GB mô hình nền.",
+      "phase": "Production Merge & Hot-Swap",
+      "vram": {
+        "weightsGB": 350.0,
+        "gradGB": 0.038,
+        "masterGB": 0.075,
+        "mGB": 0.075,
+        "vGB": 0.075,
+        "totalGB": 350.3,
+        "trainableLabel": "18.87M (0.011% Ψ)",
+        "bytesPerParam": "2 B (W₀ đóng băng) + 16 B (chỉ A, B)"
+      },
+      "A": [
+        [
+          0.313,
+          -0.257,
+          0.207,
+          0.413
+        ],
+        [
+          -0.17,
+          0.435,
+          0.365,
+          -0.12
+        ]
+      ],
+      "B": [
+        [
+          0.108,
+          -0.037
+        ],
+        [
+          0.148,
+          -0.051
+        ],
+        [
+          -0.04,
+          0.014
+        ],
+        [
+          -0.067,
+          0.023
+        ]
+      ],
+      "deltaW": [
+        [
+          0.08,
+          -0.087,
+          0.018,
+          0.098
+        ],
+        [
+          0.11,
+          -0.12,
+          0.024,
+          0.135
+        ],
+        [
+          -0.03,
+          0.033,
+          -0.007,
+          -0.037
+        ],
+        [
+          -0.05,
+          0.055,
+          -0.011,
+          -0.061
+        ]
+      ],
+      "W_eff": [
+        [
+          1.08,
+          0.113,
+          -0.382,
+          0.198
+        ],
+        [
+          0.11,
+          0.68,
+          0.324,
+          -0.065
+        ],
+        [
+          -0.33,
+          0.133,
+          1.193,
+          0.463
+        ],
+        [
+          0.35,
+          -0.445,
+          0.189,
+          0.839
+        ]
+      ],
+      "h_base": [
+        0.8,
+        -0.45,
+        0.75,
+        1.65
+      ],
+      "h_delta": [
+        0.2307,
+        0.3172,
+        -0.0865,
+        -0.1442
+      ],
+      "h_total": [
+        1.0307,
+        -0.1328,
+        0.6635,
+        1.5058
+      ],
+      "gradNormA": 0.0,
+      "gradNormB": 0.0,
+      "gradNormW0": 0.0,
+      "latencyOverhead": "0 ms (W = W₀ + ΔW)",
+      "mergeVerifyError": 0.0,
+      "warning": ""
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+const state = {
+  modeIdx: 0,
+  stepIdx: 0,
+};
+
+function applyThemeTokens(tokens) {
+  if (!tokens || typeof tokens !== "object") return;
+  const cv = tokens.cssVars || {};
+  const root = document.documentElement;
+  const setVar = (k, v) => {
+    if (v && typeof v === "string") root.style.setProperty(k, v);
+  };
+  setVar("--bg", cv["--bg"] || cv["--bg-base"] || tokens.bgBase || tokens.bg);
+  setVar("--surface", cv["--surface"] || cv["--bg-surface"] || cv["--bg-card"] || tokens.bgSurface || tokens.surface);
+  setVar("--card", cv["--card"] || cv["--bg-card"] || cv["--bg-elevated"] || tokens.bgCard);
+  setVar("--text", cv["--text"] || cv["--text-primary"] || tokens.textPrimary || tokens.text);
+  setVar("--muted", cv["--muted"] || cv["--text-muted"] || cv["--text-secondary"] || tokens.textMuted || tokens.muted);
+  setVar("--accent", cv["--accent"] || tokens.accent);
+  setVar("--accent-soft", cv["--accent-soft"] || tokens.accentSoft);
+  setVar("--border", cv["--border"] || cv["--border-strong"] || cv["--border-subtle"] || tokens.borderSubtle || tokens.border);
+  setVar("--code-bg", cv["--code-bg"] || tokens.codeBg);
+  setVar("--code-text", cv["--code-text"] || tokens.codeText);
+  setVar("--ok-fg", cv["--ok-fg"] || cv["--status-valid-fg"] || tokens.okFg);
+  setVar("--ok-bg", cv["--ok-bg"] || cv["--status-valid-bg"] || tokens.okBg);
+  setVar("--warn-fg", cv["--warn-fg"] || cv["--status-obsolete-fg"] || tokens.warnFg);
+  setVar("--warn-bg", cv["--warn-bg"] || cv["--status-obsolete-bg"] || tokens.warnBg);
+}
+
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (d && d.type === "TECHDOCS_THEME") {
+    applyThemeTokens(d.tokens || d);
+  }
+});
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function currentMode() {
+  const modes = Array.isArray(LAB_DATA.modes) && LAB_DATA.modes.length
+    ? LAB_DATA.modes
+    : [{ id: "default", label: "Default", steps: LAB_DATA.steps }];
+  return modes[state.modeIdx] || modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderControls() {
+  const modes = Array.isArray(LAB_DATA.modes) ? LAB_DATA.modes : [];
+  const modeBar = document.getElementById("mode-bar");
+  modeBar.innerHTML = modes
+    .map((m, idx) => `<button type="button" class="mode-btn${idx === state.modeIdx ? " active" : ""}" data-mode-idx="${idx}">${esc(m.label)}</button>`)
+    .join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      renderAll();
+    });
+  });
+
+  const steps = currentSteps();
+  document.getElementById("step-badge").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btn-prev").disabled = state.stepIdx <= 0;
+  document.getElementById("btn-next").disabled = state.stepIdx >= steps.length - 1;
+}
+
+function bindNavButtons() {
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) {
+      state.stepIdx -= 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) {
+      state.stepIdx += 1;
+      renderAll();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderAll();
+  });
+}
+
+function renderAll() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-sub").textContent = LAB_DATA.subtitle;
+  renderControls();
+  const mode = currentMode();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+  renderStep(st, mode);
+}
+
+function renderStep(st, mode) {
+  const svg = [];
+  const vr = st.vram;
+  const isFull = Boolean(mode.isFullFt);
+  const isTrap = Boolean(mode.isZeroTrap);
+  const bannerFill = isTrap ? "var(--warn-bg)" : (isFull ? "var(--accent-soft)" : "var(--ok-bg)");
+  const bannerStroke = isTrap ? "var(--warn-fg)" : (isFull ? "var(--accent)" : "var(--ok-fg)");
+
+  svg.push(`<defs>
+    <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--accent)"/>
+    </marker>
+    <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="var(--ok-fg)"/>
+    </marker>
+  </defs>`);
+
+  // Top banner
+  svg.push(`<rect x="10" y="8" width="400" height="28" rx="6" fill="${bannerFill}" stroke="${bannerStroke}"/>`);
+  svg.push(`<text x="210" y="26" text-anchor="middle" fill="${bannerStroke}" font-size="10.2" font-weight="700">${esc(st.phase)} | VRAM Tĩnh (175B): ${vr.totalGB} GB | Tham số học: ${esc(vr.trainableLabel)}</text>`);
+
+  // Upper Card: Mixed-Precision AdamW VRAM Bar Comparison (175B scale, 2800 GB max)
+  svg.push(`<rect x="10" y="42" width="400" height="96" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svg.push(`<text x="20" y="57" fill="var(--muted)" font-size="9.5" font-weight="700">PHÉP ĐẾM VRAM ADAMW TRÊN GPT-3 175B (FP16 + FP32 MASTER + m_t + v_t)</text>`);
+
+  // Baseline Full FT bar (2800 GB)
+  svg.push(`<text x="20" y="75" fill="var(--muted)" font-size="8.8" font-weight="600">Full FT (2.800 GB):</text>`);
+  const segsFull = [
+    ["W₀ 350G", 36, "var(--border)"],
+    ["Grad 350G", 36, "var(--muted)"],
+    ["FP32 700G", 72, "var(--accent-soft)"],
+    ["m_t 700G", 72, "var(--warn-bg)"],
+    ["v_t 700G", 72, "var(--warn-bg)"],
+  ];
+  let cx = 114;
+  for (const [lbl, w, fill] of segsFull) {
+    svg.push(`<rect x="${cx}" y="64" width="${w - 2}" height="16" rx="3" fill="${fill}" stroke="var(--border)"/>`);
+    svg.push(`<text x="${cx + (w - 2) / 2}" y="75" text-anchor="middle" fill="var(--text)" font-size="6.8" font-weight="700">${lbl}</text>`);
+    cx += w;
+  }
+
+  // Current Mode Bar
+  const curColor = isFull ? "var(--warn-fg)" : "var(--ok-fg)";
+  svg.push(`<text x="20" y="101" fill="${curColor}" font-size="8.6" font-weight="700">Đang chọn (${vr.totalGB} G):</text>`);
+  if (isFull) {
+    svg.push(`<rect x="114" y="90" width="286" height="16" rx="3" fill="var(--warn-bg)" stroke="var(--warn-fg)"/>`);
+    svg.push(`<text x="257" y="101" text-anchor="middle" fill="var(--warn-fg)" font-size="7.8" font-weight="700">2.800 GB (16 B × 175B tham số — ~35 GPU H100)</text>`);
+  } else {
+    svg.push(`<rect x="114" y="90" width="40" height="16" rx="3" fill="var(--ok-bg)" stroke="var(--ok-fg)"/>`);
+    svg.push(`<text x="134" y="101" text-anchor="middle" fill="var(--ok-fg)" font-size="7" font-weight="700">W₀ 350G</text>`);
+    svg.push(`<rect x="156" y="90" width="10" height="16" rx="3" fill="var(--accent)" stroke="var(--accent)"/>`);
+    svg.push(`<text x="171" y="101" fill="var(--ok-fg)" font-size="7.6" font-weight="700">+0.30 GB (A,B) → Giảm 8.0× (cắt 2.450 GB)</text>`);
+  }
+  svg.push(`<text x="20" y="126" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8.5">${esc(vr.bytesPerParam)} | Nén mỗi ma trận (d=12.288, r=4): ${mode.perMatrixRatioPct}%</text>`);
+
+  // Lower-Left: Dual-Branch Computation Flow
+  svg.push(`<rect x="10" y="146" width="246" height="186" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svg.push(`<text x="133" y="161" text-anchor="middle" fill="var(--muted)" font-size="9.5" font-weight="700">LUỒNG TÍNH TOÁN (x ∈ ℝ⁴ → h ∈ ℝ⁴)</text>`);
+
+  // Input x
+  svg.push(`<rect x="18" y="170" width="44" height="104" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+  svg.push(`<text x="40" y="185" text-anchor="middle" fill="var(--muted)" font-size="8.5" font-weight="700">x</text>`);
+  const xVals = ["1.0", "-0.5", "0.5", "1.0"];
+  for (let i = 0; i < 4; i++) {
+    svg.push(`<text x="40" y="${203 + i * 19}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="8.8">${xVals[i]}</text>`);
+  }
+
+  // Branch 1: W0 (top)
+  svg.push(`<path d="M 62 192 L 78 192" stroke="var(--ok-fg)" stroke-width="1.6" marker-end="url(#arr-ok)"/>`);
+  svg.push(`<rect x="80" y="170" width="114" height="44" rx="5" fill="${isFull ? "var(--accent-soft)" : "var(--ok-bg)"}" stroke="${isFull ? "var(--accent)" : "var(--ok-fg)"}"/>`);
+  svg.push(`<text x="137" y="187" text-anchor="middle" fill="var(--text)" font-size="8.8" font-weight="700">${isFull ? "W (4×4) · Học đầy đủ" : (st.step === 5 ? "W = W₀ + ΔW (Đã gộp)" : "W₀ (4×4) · ĐÓNG BĂNG")}</text>`);
+  svg.push(`<text x="137" y="203" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8">||∇W₀|| = ${st.gradNormW0}</text>`);
+
+  // Branch 2: LoRA BA (bottom)
+  if (!isFull) {
+    svg.push(`<path d="M 62 248 L 78 248" stroke="${isTrap ? "var(--warn-fg)" : "var(--accent)"}" stroke-width="1.6" marker-end="url(#arr-acc)"/>`);
+    const bStroke = isTrap ? "var(--warn-fg)" : "var(--accent)";
+    const bFill = isTrap ? "var(--warn-bg)" : "var(--accent-soft)";
+    svg.push(`<rect x="80" y="224" width="52" height="48" rx="5" fill="${bFill}" stroke="${bStroke}"/>`);
+    svg.push(`<text x="106" y="241" text-anchor="middle" fill="var(--text)" font-size="8.5" font-weight="700">A (2×4)</text>`);
+    svg.push(`<text x="106" y="255" text-anchor="middle" fill="${bStroke}" font-family="ui-monospace,monospace" font-size="7">|∇A|=${Number(st.gradNormA).toFixed(2)}</text>`);
+
+    svg.push(`<path d="M 132 248 L 140 248" stroke="${bStroke}" stroke-width="1.5"/>`);
+    svg.push(`<rect x="142" y="224" width="52" height="48" rx="5" fill="${bFill}" stroke="${bStroke}"/>`);
+    svg.push(`<text x="168" y="241" text-anchor="middle" fill="var(--text)" font-size="8.5" font-weight="700">B (4×2)</text>`);
+    svg.push(`<text x="168" y="255" text-anchor="middle" fill="${bStroke}" font-family="ui-monospace,monospace" font-size="7">|∇B|=${Number(st.gradNormB).toFixed(2)}</text>`);
+  } else {
+    svg.push(`<rect x="80" y="224" width="114" height="48" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+    svg.push(`<text x="137" y="245" text-anchor="middle" fill="var(--muted)" font-size="8.5">Không dùng nhánh hạng thấp</text>`);
+    svg.push(`<text x="137" y="260" text-anchor="middle" fill="var(--muted)" font-size="8">(Cập nhật toàn bộ 16 phần tử)</text>`);
+  }
+
+  // Output h box
+  svg.push(`<rect x="202" y="170" width="46" height="104" rx="5" fill="var(--surface)" stroke="var(--accent)"/>`);
+  svg.push(`<text x="225" y="185" text-anchor="middle" fill="var(--accent)" font-size="8.5" font-weight="700">h</text>`);
+  for (let i = 0; i < 4; i++) {
+    svg.push(`<text x="225" y="${203 + i * 19}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">${st.h_total[i].toFixed(2)}</text>`);
+  }
+
+  // Latency / Δh summary strip inside lower-left card
+  svg.push(`<rect x="18" y="282" width="230" height="42" rx="5" fill="var(--surface)" stroke="var(--border)"/>`);
+  svg.push(`<text x="133" y="298" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace,monospace" font-size="8.3">Δh = [${st.h_delta.map(v => v.toFixed(2)).join(", ")}]</text>`);
+  svg.push(`<text x="133" y="315" text-anchor="middle" fill="var(--text)" font-size="8.8" font-weight="700">Suy luận: ${esc(st.latencyOverhead)}</text>`);
+
+  // Lower-Right: 4x4 Matrix ΔW or W_merged Grid
+  const showMerged = st.step === 5 && !isTrap;
+  const mat = showMerged ? st.W_eff : st.deltaW;
+  const matTitle = showMerged ? "W = W₀ + ΔW (GỘP)" : "MA TRẬN ΔW = (α/r)BA";
+  svg.push(`<rect x="264" y="146" width="146" height="186" rx="8" fill="var(--card)" stroke="var(--border)"/>`);
+  svg.push(`<text x="337" y="162" text-anchor="middle" fill="var(--muted)" font-size="9" font-weight="700">${matTitle}</text>`);
+
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const val = mat[r][c];
+      const cx0 = 271 + c * 33;
+      const cy0 = 172 + r * 34;
+      const nonZero = Math.abs(val) > 0.0005;
+      const fill = !nonZero ? "var(--surface)" : (val > 0 ? "var(--ok-bg)" : "var(--accent-soft)");
+      const stroke = !nonZero ? "var(--border)" : (val > 0 ? "var(--ok-fg)" : "var(--accent)");
+      svg.push(`<rect x="${cx0}" y="${cy0}" width="31" height="30" rx="4" fill="${fill}" stroke="${stroke}"/>`);
+      svg.push(`<text x="${cx0 + 15.5}" y="${cy0 + 19}" text-anchor="middle" fill="var(--text)" font-family="ui-monospace,monospace" font-size="8.2" font-weight="${nonZero ? 700 : 400}">${val.toFixed(2)}</text>`);
+    }
+  }
+  svg.push(`<text x="337" y="321" text-anchor="middle" fill="var(--muted)" font-size="8">Hạng max: ${isFull ? "4 (Full)" : `r=${mode.r} (α/r=${mode.scale})`}</text>`);
+
+  const svgEl = document.getElementById("lab-svg");
+  svgEl.setAttribute("viewBox", "0 0 420 340");
+  svgEl.innerHTML = svg.join("");
+
+  document.getElementById("step-heading").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("step-exp").textContent = st.explanation;
+
+  const alertEl = document.getElementById("alert-banner");
+  if (st.warning) {
+    alertEl.hidden = false;
+    alertEl.textContent = st.warning;
+  } else {
+    alertEl.hidden = true;
+  }
+
+  const rows = [
+    ["Pha thực thi", st.phase],
+    ["VRAM tĩnh (GPT-3 175B)", `${vr.totalGB} GB (W₀=${vr.weightsGB}G, Grad=${vr.gradGB}G, Opt=${(vr.masterGB + vr.mGB + vr.vGB).toFixed(2)}G)`],
+    ["Tham số cần huấn luyện", vr.trainableLabel],
+    ["Đầu ra nhánh gốc W₀x", `[${st.h_base.join(", ")}]`],
+    ["Đầu ra nhánh LoRA Δh", `[${st.h_delta.join(", ")}]`],
+    ["Đầu ra tổng hợp h", `[${st.h_total.join(", ")}] (Mục tiêu y = [1.2, 0.1, 0.6, 1.4])`],
+    ["Chuẩn Gradient", `||∇A||=${st.gradNormA}, ||∇B||=${st.gradNormB}, ||∇W₀||=${st.gradNormW0}`],
+    ["Độ trễ suy luận", st.latencyOverhead],
+  ];
+  document.getElementById("state-tbody").innerHTML = rows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+}
+
+bindNavButtons();
+renderAll();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

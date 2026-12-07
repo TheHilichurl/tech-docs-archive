@@ -58,7 +58,7 @@ def main():
         if not os.path.exists(p) or (rel != ".nojekyll" and os.path.getsize(p) == 0):
             errors.append(f"Missing or empty build artifact: {p}")
 
-    # Validate Interactive Labs manifest.json
+    # Validate Interactive Labs manifest.json and lab HTML targets
     labs_manifest_path = os.path.join(DOCS_DIR, "labs", "manifest.json")
     if os.path.exists(labs_manifest_path):
         try:
@@ -66,6 +66,25 @@ def main():
                 lm = json.load(f)
             if not isinstance(lm, dict):
                 errors.append("docs/labs/manifest.json must be a JSON object")
+            else:
+                def check_lab_item(val, key_label):
+                    if isinstance(val, dict) and "src" in val:
+                        rel_src = str(val["src"]).lstrip("./").replace("/", os.sep)
+                        lab_disk = os.path.join(DOCS_DIR, rel_src)
+                        if not os.path.exists(lab_disk) or os.path.getsize(lab_disk) == 0:
+                            errors.append(f"Lab target missing or empty for [{key_label}]: {lab_disk}")
+                        else:
+                            with open(lab_disk, "r", encoding="utf-8") as lf:
+                                lhtml = lf.read()
+                            if "http://" in lhtml or "https://" in lhtml:
+                                errors.append(f"Forbidden http(s):// external URL inside lab HTML: {lab_disk}")
+
+                for k, v in lm.items():
+                    if isinstance(v, list):
+                        for item in v:
+                            check_lab_item(item, k)
+                    elif isinstance(v, dict):
+                        check_lab_item(v, k)
         except Exception as exc:
             errors.append(f"Invalid JSON in docs/labs/manifest.json: {exc}")
 

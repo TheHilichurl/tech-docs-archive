@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HAMT BitmapIndexedNode: Nén Mảng &amp; Lệnh CPU POPCNT</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 10px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">HỌ LISP INTERNALS · CHƯƠNG 04</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 340" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần HAMT</th><th>Phép toán Bitwise</th><th>Giá trị / Vị trí</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "HAMT BitmapIndexedNode: Nén Mảng & Lệnh CPU POPCNT",
+  "subtitle": "Giải phẫu 32-bit bitmap, phép cắt 5-bit hash, mặt nạ (bit - 1) + Integer.bitCount (POPCNT) ánh xạ vào mảng đặc Object[2*idx] trong PersistentHashMap.",
+  "modes": [
+    {
+      "id": "lookup-hit",
+      "label": "Tra cứu (get m :role) — POPCNT Hit",
+      "note": "Khóa :role (hash = 0x5A3D9C4B) rơi vào khe 11: phép POPCNT đếm số bit 1 bên dưới bit 11 ra idx = 1 → đọc thẳng array[2..3] trong O(1)."
+    },
+    {
+      "id": "insert-pathcopy",
+      "label": "Chèn (assoc m :zone \"ap\") — Path-Copy 8→10 ô",
+      "note": "Khóa :zone (hash = 0x2F841631) có khe 17 đang trống: POPCNT đếm được 3 cặp đứng trước (idx = 3), Path-Copy mở rộng mảng lên 10 ô (56 B) và giữ nguyên v1."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cắt lát 5 bit từ mã băm 32-bit: (hash >>> shift) & 0x1F",
+      "explanation": "Thay vì cấp phát mảng 32 khe trống lãng phí 272 byte, BitmapIndexedNode chia mã băm 32-bit thành các lát 5 bit (0..31) theo từng độ sâu shift. Tại gốc (shift = 0), toán tử & 0x1F trích xuất ngay chỉ số khe k trong bảng 32 nhánh.",
+      "byMode": {
+        "lookup-hit": {
+          "title": "Cắt 5 bit thấp của hash(:role) = 0x5A3D9C4B → khe k = 11",
+          "explanation": "Mã băm 32-bit 0x5A3D9C4B có 5 bit thấp nhất là 01011 (11 thập phân). Như vậy khóa :role thuộc khe k = 11 trong nút bitmap hiện đang giữ 4 cặp khóa-giá trị tại các khe {3, 11, 14, 19}.",
+          "hashHex": "0x5A3D9C4B",
+          "shift": 0,
+          "slot": 11,
+          "bitHex": "0x00000800",
+          "bitmapHex": "0x00084808",
+          "maskHex": "—",
+          "popcnt": null,
+          "targetIdx": null,
+          "activeSlots": [
+            3,
+            11,
+            14,
+            19
+          ],
+          "targetSlot": 11,
+          "maskLimit": -1,
+          "arrayItems": [
+            ":id",
+            "101",
+            ":role",
+            ":admin",
+            ":tier",
+            ":pro",
+            ":org",
+            "\"vn\""
+          ],
+          "highlightPair": -1,
+          "newPair": -1,
+          "arrBytes": 48,
+          "statusBanner": "BƯỚC 1: (0x5A3D9C4B >>> 0) & 0x1F = 11 (0b01011)",
+          "statusKind": "ok",
+          "table": [
+            [
+              "hash(:role) (32-bit)",
+              "0x5A3D9C4B",
+              "0b...1001_1100_0100_1011"
+            ],
+            [
+              "Cắt 5 bit (shift=0)",
+              "(hash >>> 0) & 0x1F",
+              "k = 11 (0b01011)"
+            ],
+            [
+              "bitmap hiện tại (v1)",
+              "0x00084808",
+              "Đang bật 4 bit: {3, 11, 14, 19}"
+            ],
+            [
+              "Kích thước mảng đặc v1",
+              "Object[8] (4 cặp)",
+              "48 B (+24 B node) vs 272 B thưa"
+            ]
+          ]
+        },
+        "insert-pathcopy": {
+          "title": "Cắt 5 bit thấp của hash(:zone) = 0x2F841631 → khe k = 17",
+          "explanation": "Mã băm 32-bit 0x2F841631 của khóa mới :zone có 5 bit thấp là 10001 (17 thập phân). Nút gốc v1 vẫn chỉ đang bật 4 bit {3, 11, 14, 19} trong bitmap 0x00084808 và mảng Object[8] (48 B).",
+          "hashHex": "0x2F841631",
+          "shift": 0,
+          "slot": 17,
+          "bitHex": "0x00020000",
+          "bitmapHex": "0x00084808",
+          "maskHex": "—",
+          "popcnt": null,
+          "targetIdx": null,
+          "activeSlots": [
+            3,
+            11,
+            14,
+            19
+          ],
+          "targetSlot": 17,
+          "maskLimit": -1,
+          "arrayItems": [
+            ":id",
+            "101",
+            ":role",
+            ":admin",
+            ":tier",
+            ":pro",
+            ":org",
+            "\"vn\""
+          ],
+          "highlightPair": -1,
+          "newPair": -1,
+          "arrBytes": 48,
+          "statusBanner": "BƯỚC 1: (0x2F841631 >>> 0) & 0x1F = 17 (0b10001)",
+          "statusKind": "ok",
+          "table": [
+            [
+              "hash(:zone) (32-bit)",
+              "0x2F841631",
+              "0b...0001_0110_0011_0001"
+            ],
+            [
+              "Cắt 5 bit (shift=0)",
+              "(hash >>> 0) & 0x1F",
+              "k = 17 (0b10001)"
+            ],
+            [
+              "bitmap hiện tại (v1)",
+              "0x00084808",
+              "Đang bật 4 bit: {3, 11, 14, 19}"
+            ],
+            [
+              "Kích thước mảng đặc v1",
+              "Object[8] (4 cặp)",
+              "48 B (tiết kiệm 82% so với 272 B)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Dịch mặt nạ bit = 1 << k và kiểm tra (bitmap & bit)",
+      "explanation": "Clojure dựng một bit đơn tại vị trí k bằng phép dịch trái 1 << k rồi lấy phép AND với int bitmap của nút. Nếu kết quả bằng 0 thì khe k chưa từng có dữ liệu; nếu khác 0 thì khe k đã có khóa hoặc nút con ở tầng sâu hơn.",
+      "byMode": {
+        "lookup-hit": {
+          "title": "bit = 1 << 11 = 0x00000800 → (bitmap & bit) != 0 (HIT!)",
+          "explanation": "Phép dịch 1 << 11 tạo mặt nạ 0x00000800, trùng khớp chính xác bit thứ 11 đang bật trong bitmap 0x00084808. Phép AND khác 0 xác nhận khóa tiềm năng đang nằm trong mảng đặc của nút này (chỉ chưa biết nằm ở chỉ số mảng thứ mấy).",
+          "hashHex": "0x5A3D9C4B",
+          "shift": 0,
+          "slot": 11,
+          "bitHex": "0x00000800",
+          "bitmapHex": "0x00084808",
+          "maskHex": "0x00000800",
+          "popcnt": null,
+          "targetIdx": null,
+          "activeSlots": [
+            3,
+            11,
+            14,
+            19
+          ],
+          "targetSlot": 11,
+          "maskLimit": -1,
+          "arrayItems": [
+            ":id",
+            "101",
+            ":role",
+            ":admin",
+            ":tier",
+            ":pro",
+            ":org",
+            "\"vn\""
+          ],
+          "highlightPair": -1,
+          "newPair": -1,
+          "arrBytes": 48,
+          "statusBanner": "BIT HIỆN DIỆN: (0x00084808 & 0x00000800) = 0x00000800 != 0",
+          "statusKind": "ok",
+          "table": [
+            [
+              "Mặt nạ bit = 1 << 11",
+              "1 << 11",
+              "0x00000800"
+            ],
+            [
+              "bitmap (v1)",
+              "0x00084808",
+              "Các bit bật: {3, 11, 14, 19}"
+            ],
+            [
+              "Kiểm tra (bitmap & bit)",
+              "0x00084808 & 0x00000800",
+              "0x00000800 != 0 (Có mặt!)"
+            ],
+            [
+              "Câu hỏi tiếp theo",
+              "array[?] chứa :role?",
+              "Khe 11 không phải chỉ số 11 trong mảng!"
+            ]
+          ]
+        },
+        "insert-pathcopy": {
+          "title": "bit = 1 << 17 = 0x00020000 → (bitmap & bit) == 0 (Khe 17 trống)",
+          "explanation": "Phép dịch 1 << 17 cho 0x00020000, khi AND với 0x00084808 thu được đúng 0 vì khe 17 chưa tồn tại. Thay vì kết thúc như tra cứu, thao tác assoc tiếp tục dùng công thức POPCNT để tìm vị trí chèn đúng thứ tự tăng dần của bit.",
+          "hashHex": "0x2F841631",
+          "shift": 0,
+          "slot": 17,
+          "bitHex": "0x00020000",
+          "bitmapHex": "0x00084808",
+          "maskHex": "0x00000000",
+          "popcnt": null,
+          "targetIdx": null,
+          "activeSlots": [
+            3,
+            11,
+            14,
+            19
+          ],
+          "targetSlot": 17,
+          "maskLimit": -1,
+          "arrayItems": [
+            ":id",
+            "101",
+            ":role",
+            ":admin",
+            ":tier",
+            ":pro",
+            ":org",
+            "\"vn\""
+          ],
+          "highlightPair": -1,
+          "newPair": -1,
+          "arrBytes": 48,
+          "statusBanner": "KHE TRỐNG: (0x00084808 & 0x00020000) = 0x00000000 (Cần chèn mới)",
+          "statusKind": "warn",
+          "table": [
+            [
+              "Mặt nạ bit = 1 << 17",
+              "1 << 17",
+              "0x00020000"
+            ],
+            [
+              "bitmap (v1)",
+              "0x00084808",
+              "Các bit bật: {3, 11, 14, 19}"
+            ],
+            [
+              "Kiểm tra (bitmap & bit)",
+              "0x00084808 & 0x00020000",
+              "0x00000000 (Chưa tồn tại)"
+            ],
+            [
+              "Kế hoạch Path-Copy",
+              "Giữ nguyên v1, tạo mảng mới",
+              "Tìm chỉ số chèn giữa khe 14 và 19"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Lệnh phần cứng POPCNT: Integer.bitCount(bitmap & (bit - 1))",
+      "explanation": "Phép trừ (bit - 1) biến toàn bộ các bit từ vị trí 0 đến k-1 thành 1 nhằm cô lập riêng các phần tử đứng trước khe k trong mảng nén. Chỉ thị CPU POPCNT đơn chu kỳ đếm số bit 1 còn lại sau phép AND, cho ra chính xác chỉ số cặp idx trong mảng đặc.",
+      "byMode": {
+        "lookup-hit": {
+          "title": "POPCNT(0x00084808 & 0x000007FF) = POPCNT(0x00000008) → idx = 1",
+          "explanation": "Mặt nạ bit - 1 = 0x000007FF giữ lại các bit 0..10, khi AND với bitmap chỉ sót lại đúng 1 bit ở khe 3 (0x00000008). Lệnh POPCNT trả về idx = 1: nghĩa là có đúng 1 cặp đứng trước :role nên :role nằm ở cặp thứ 1!",
+          "hashHex": "0x5A3D9C4B",
+          "shift": 0,
+          "slot": 11,
+          "bitHex": "0x00000800",
+          "bitmapHex": "0x00084808",
+          "maskHex": "0x00000008",
+          "popcnt": 1,
+          "targetIdx": 1,
+          "activeSlots": [
+            3,
+            11,
+            14,
+            19
+          ],
+          "targetSlot": 11,
+          "maskLimit": 11,
+          "arrayItems": [
+            ":id",
+            "101",
+            ":role",
+            ":admin",
+            ":tier",
+            ":pro",
+            ":org",
+            "\"vn\""
+          ],
+          "highlightPair": -1,
+          "newPair": -1,
+          "arrBytes": 48,
+          "statusBanner": "POPCNT(0x00000008) = 1 -> Cặp thứ idx = 1 (đứng sau khe 3)",
+          "statusKind": "ok",
+          "table": [
+            [
+              "Mặt nạ bit thấp (bit - 1)",
+              "0x00000800 - 1",
+              "0x000007FF (bit 0..10)"
+            ],
+            [
+              "Lọc bit trước khe 11",
+              "bitmap & (bit - 1)",
+              "0x00000008 (còn bit 3)"
+            ],
+            [
+              "Lệnh CPU POPCNT",
+              "Integer.bitCount(0x00000008)",
+              "idx = 1 (1 chu kỳ CPU!)"
+            ],
+            [
+              "Tọa độ cặp trong array",
+              "[2*idx .. 2*idx+1]",
+              "array[2], array[3]"
+            ]
+          ]
+        },
+        "insert-pathcopy": {
+          "title": "POPCNT(0x00084808 & 0x0001FFFF) = POPCNT(0x00004808) → idx = 3",
+          "explanation": "Mặt nạ bit - 1 = 0x0001FFFF giữ các bit 0..16, khi AND với bitmap giữ lại 3 bit đang bật là {3, 11, 14} (0x00004808). Lệnh POPCNT trả về idx = 3, xác định vị trí chèn :zone nằm ngay sau cặp thứ 2 (:tier) và trước cặp thứ 3 (:org ở khe 19).",
+          "hashHex": "0x2F841631",
+          "shift": 0,
+          "slot": 17,
+          "bitHex": "0x00020000",
+          "bitmapHex": "0x00084808",
+          "maskHex": "0x00004808",
+          "popcnt": 3,
+          "targetIdx": 3,
+          "activeSlots": [
+            3,
+            11,
+            14,
+            19
+          ],
+          "targetSlot": 17,
+          "maskLimit": 17,
+          "arrayItems": [
+            ":id",
+            "101",
+            ":role",
+            ":admin",
+            ":tier",
+            ":pro",
+            ":org",
+            "\"vn\""
+          ],
+          "highlightPair": -1,
+          "newPair": -1,
+          "arrBytes": 48,
+          "statusBanner": "POPCNT(0x00004808) = 3 -> Chèn vào idx = 3 (giữa khe 14 và 19)",
+          "statusKind": "ok",
+          "table": [
+            [
+              "Mặt nạ bit thấp (bit - 1)",
+              "0x00020000 - 1",
+              "0x0001FFFF (bit 0..16)"
+            ],
+            [
+              "Lọc bit trước khe 17",
+              "bitmap & (bit - 1)",
+              "0x00004808 (bit 3, 11, 14)"
+            ],
+            [
+              "Lệnh CPU POPCNT",
+              "Integer.bitCount(0x00004808)",
+              "idx = 3 (vị trí chèn mới)"
+            ],
+            [
+              "Tọa độ chèn mảng mới",
+              "[2*3 .. 2*3+1]",
+              "array_v2[6..7], dời cũ sang [8..9]"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Truy cập Mảng đặc array[2*idx] & Path-Copy mở rộng",
+      "explanation": "Mỗi phần tử chiếm 2 ô liên tiếp trong Object[]: ô chẵn 2*idx chứa key (hoặc null nếu ô kế là subnode) và ô lẻ 2*idx+1 chứa value. Với thao tác đọc, ta nhảy thẳng vào cặp ô đó với 0 B cấp phát; còn với thao tác chèn, bản mới cấp phát mảng lớn hơn 2 ô rồi chép hai nửa quanh vị trí idx.",
+      "byMode": {
+        "lookup-hit": {
+          "title": "Đọc thẳng array[2] = :role và array[3] = :admin (0 B cấp phát)",
+          "explanation": "Từ idx = 1, runtime tính 2 * 1 = 2 để nạp array[2] (:role) và 2 * 1 + 1 = 3 để nạp array[3] (:admin). Mọi nhánh từ khe 12..31 như :tier (khe 14) và :org (khe 19) hoàn toàn bị bỏ qua mà không cần duyệt tuyến tính.",
+          "hashHex": "0x5A3D9C4B",
+          "shift": 0,
+          "slot": 11,
+          "bitHex": "0x00000800",
+          "bitmapHex": "0x00084808",
+          "maskHex": "0x00000008",
+          "popcnt": 1,
+          "targetIdx": 1,
+          "activeSlots": [
+            3,
+            11,
+            14,
+            19
+          ],
+          "targetSlot": 11,
+          "maskLimit": 11,
+          "arrayItems": [
+            ":id",
+            "101",
+            ":role",
+            ":admin",
+            ":tier",
+            ":pro",
+            ":org",
+            "\"vn\""
+          ],
+          "highlightPair": 1,
+          "newPair": -1,
+          "arrBytes": 48,
+          "statusBanner": "TRUY XUẤT TRỰC TIẾP: array[2] = :role, array[3] = :admin",
+          "statusKind": "ok",
+          "table": [
+            [
+              "array[0..1] (khe 3)",
+              ":id / 101",
+              "Đứng trước bit 11 (idx = 0)"
+            ],
+            [
+              "array[2..3] (khe 11)",
+              ":role / :admin",
+              "Đích đọc từ POPCNT = 1!"
+            ],
+            [
+              "array[4..7] (khe 14, 19)",
+              ":tier/:pro, :org/\"vn\"",
+              "Không bị đụng tới"
+            ],
+            [
+              "Bộ nhớ cấp phát thêm",
+              "0 B",
+              "Tra cứu hoàn toàn O(1)"
+            ]
+          ]
+        },
+        "insert-pathcopy": {
+          "title": "Path-Copy Object[8] (48 B) → Object[10] (56 B), chèn tại [6..7]",
+          "explanation": "Clojure cấp phát mảng mới Object[10] (56 B), sao chép nguyên 6 ô đầu [0..5] (khe 3, 11, 14), ghi cặp mới :zone / \"ap\" vào [6..7] và dời cặp khe 19 (:org / \"vn\") sang [8..9]. Mảng cũ Object[8] của phiên bản v1 không hề bị sửa đổi.",
+          "hashHex": "0x2F841631",
+          "shift": 0,
+          "slot": 17,
+          "bitHex": "0x00020000",
+          "bitmapHex": "0x00084808",
+          "maskHex": "0x00004808",
+          "popcnt": 3,
+          "targetIdx": 3,
+          "activeSlots": [
+            3,
+            11,
+            14,
+            17,
+            19
+          ],
+          "targetSlot": 17,
+          "maskLimit": 17,
+          "arrayItems": [
+            ":id",
+            "101",
+            ":role",
+            ":admin",
+            ":tier",
+            ":pro",
+            ":zone",
+            "\"ap\"",
+            ":org",
+            "\"vn\""
+          ],
+          "highlightPair": 3,
+          "newPair": 3,
+          "arrBytes": 56,
+          "statusBanner": "PATH-COPY MẢNG ĐẶC: Object[8] (48 B) -> Object[10] (56 B), chèn ô [6..7]",
+          "statusKind": "ok",
+          "table": [
+            [
+              "Chép đoạn đầu [0..5]",
+              "System.arraycopy(0..5)",
+              ":id, :role, :tier giữ nguyên chỉ số"
+            ],
+            [
+              "Chèn cặp mới [6..7]",
+              "2 * 3 = 6",
+              ":zone / \"ap\" (khe 17 mới)"
+            ],
+            [
+              "Dịch cặp sau [8..9]",
+              "array[6..7] -> new[8..9]",
+              ":org / \"vn\" (khe 19 dời +2 ô)"
+            ],
+            [
+              "Kích thước Object[10]",
+              "12B hdr + 4B len + 40B",
+              "56 B (vs 272 B nếu cấp đủ 64 ô)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Kiểm tra Khóa & Hoàn tất Phiên bản Bất biến (Zero-Mutation)",
+      "explanation": "Ở bước cuối, tra cứu đối chiếu Util.equiv(keyOrNull, k) để xử lý trường hợp va chạm băm 5 bit (hoặc đi tiếp xuống subnode nếu keyOrNull == null). Khi chèn mới, nút BitmapIndexedNode v2 mang bitmap mới (bitmap | bit) được tạo ra bên cạnh nút v1 còn nguyên vẹn.",
+      "byMode": {
+        "lookup-hit": {
+          "title": "Util.equiv(:role, :role) == true → Trả :admin (1 POPCNT, 0 B)",
+          "explanation": "Bởi hai khóa khác nhau có thể trùng 5 bit ở mức hiện tại nhưng khác ở các lát bit cao hơn, JVM luôn kiểm tra Util.equiv(array[2], :role) trước khi trả về :admin. Toàn bộ cấu trúc 48 B mảng nén nằm gọn trong chưa đầy 1 cache line CPU 64 byte!",
+          "hashHex": "0x5A3D9C4B",
+          "shift": 0,
+          "slot": 11,
+          "bitHex": "0x00000800",
+          "bitmapHex": "0x00084808",
+          "maskHex": "0x00000008",
+          "popcnt": 1,
+          "targetIdx": 1,
+          "activeSlots": [
+            3,
+            11,
+            14,
+            19
+          ],
+          "targetSlot": 11,
+          "maskLimit": 11,
+          "arrayItems": [
+            ":id",
+            "101",
+            ":role",
+            ":admin",
+            ":tier",
+            ":pro",
+            ":org",
+            "\"vn\""
+          ],
+          "highlightPair": 1,
+          "newPair": -1,
+          "arrBytes": 48,
+          "statusBanner": "HOÀN TẤT: Util.equiv(:role, :role) = true -> Trả :admin (48 B nằm gọn 1 cache line)",
+          "statusKind": "ok",
+          "table": [
+            [
+              "Kiểm tra khóa",
+              "Util.equiv(array[2], :role)",
+              "true -> trả array[3] (:admin)"
+            ],
+            [
+              "Nếu keyOrNull == null",
+              "array[2*idx+1] là INode",
+              "Đệ quy với (shift + 5)"
+            ],
+            [
+              "Mật độ Cache L1",
+              "Node 24 B + Array 48 B",
+              "Tổng 72 B (mảng 48 B < 1 cache line 64 B)"
+            ],
+            [
+              "Số thao tác nhánh",
+              "1 POPCNT + 1 array load",
+              "Không cấp phát, không khóa"
+            ]
+          ]
+        },
+        "insert-pathcopy": {
+          "title": "Nút mới v2: bitmap = 0x000A4808 (5 bit) | Bảo toàn v1 (0x00084808)",
+          "explanation": "Nút BitmapIndexedNode v2 mới (24 B) lưu bitmap = 0x00084808 | 0x00020000 = 0x000A4808 và trỏ tới Object[10] (56 B). Phiên bản gốc v1 vẫn giữ nguyên bitmap 0x00084808 và Object[8], đồng thời mọi khóa/giá trị bên trong đều được chia sẻ (Structural Sharing) với 0 byte sao chép sâu.",
+          "hashHex": "0x2F841631",
+          "shift": 0,
+          "slot": 17,
+          "bitHex": "0x00020000",
+          "bitmapHex": "0x000A4808",
+          "maskHex": "0x00004808",
+          "popcnt": 3,
+          "targetIdx": 3,
+          "activeSlots": [
+            3,
+            11,
+            14,
+            17,
+            19
+          ],
+          "targetSlot": 17,
+          "maskLimit": 17,
+          "arrayItems": [
+            ":id",
+            "101",
+            ":role",
+            ":admin",
+            ":tier",
+            ":pro",
+            ":zone",
+            "\"ap\"",
+            ":org",
+            "\"vn\""
+          ],
+          "highlightPair": 3,
+          "newPair": 3,
+          "arrBytes": 56,
+          "statusBanner": "BẤT BIẾN: v2 (0x000A4808, 56 B) song song cùng v1 (0x00084808, 48 B)",
+          "statusKind": "ok",
+          "table": [
+            [
+              "bitmap mới (v2)",
+              "0x00084808 | 0x00020000",
+              "0x000A4808 (5 bit: 3,11,14,17,19)"
+            ],
+            [
+              "bitmap cũ (v1)",
+              "0x00084808",
+              "Bất biến — luồng đọc cũ an toàn 100%"
+            ],
+            [
+              "Chi phí cấp phát Path-Copy",
+              "Node 24 B + Array 56 B",
+              "80 B (thay vì 296 B nếu dùng mảng 64 ô)"
+            ],
+            [
+              "Structural Sharing",
+              "Tham chiếu khóa/giá trị",
+              "Chia sẻ con trỏ cũ với chi phí 0 B"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function renderSvg(svg, mode, step, st) {
+  const bClr = kindColors(st.statusKind);
+  const activeSet = new Set(st.activeSlots || []);
+  const targetSlot = Number(st.targetSlot ?? -1);
+  const maskLimit = Number(st.maskLimit ?? -1);
+
+  // 32-bit bitmap grid: row 0 = bits 31..16, row 1 = bits 15..0
+  let bitCells = "";
+  for (let b = 31; b >= 0; b -= 1) {
+    const row = b >= 16 ? 0 : 1;
+    const col = row === 0 ? (31 - b) : (15 - b);
+    const x = 18 + col * 26.6;
+    const y = 66 + row * 34;
+    const isSet = activeSet.has(b);
+    const isTarget = b === targetSlot;
+    const isCounted = maskLimit >= 0 && b < maskLimit && isSet;
+
+    let fill = "var(--card)";
+    let stroke = "var(--border)";
+    let txtClr = "var(--muted)";
+    let sw = "1";
+
+    if (isCounted) {
+      fill = "var(--ok-bg)";
+      stroke = "var(--ok-fg)";
+      txtClr = "var(--ok-fg)";
+      sw = "1.5";
+    } else if (isSet) {
+      fill = "var(--warn-bg)";
+      stroke = "var(--accent)";
+      txtClr = "var(--accent)";
+      sw = "1.3";
+    }
+    if (isTarget) {
+      stroke = "var(--err-fg)";
+      sw = "2.1";
+      if (!isSet) {
+        fill = "var(--accent-soft)";
+        txtClr = "var(--err-fg)";
+      }
+    }
+
+    bitCells += `
+      <text x="${x + 11.5}" y="${y - 3}" font-size="7.4" font-family="var(--font-mono)" text-anchor="middle" fill="${isTarget ? "var(--err-fg)" : "var(--muted)"}">${b}</text>
+      <rect x="${x}" y="${y}" width="23" height="20" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+      <text x="${x + 11.5}" y="${y + 13.5}" font-size="9.5" font-family="var(--font-mono)" font-weight="700" text-anchor="middle" fill="${txtClr}">${isSet ? "1" : "0"}</text>
+    `;
+  }
+
+  // Dense Object[] array cells
+  const items = Array.isArray(st.arrayItems) ? st.arrayItems : [];
+  const nItems = items.length;
+  const cellW = nItems <= 8 ? 49 : 39;
+  const gap = 3;
+  const startX = Math.round((460 - (nItems * cellW + (nItems - 1) * gap)) / 2);
+
+  let arrCells = "";
+  for (let i = 0; i < nItems; i += 1) {
+    const pairIdx = Math.floor(i / 2);
+    const x = startX + i * (cellW + gap);
+    const isHighlight = pairIdx === st.highlightPair;
+    const isNew = pairIdx === st.newPair;
+    const fill = isNew ? "var(--ok-bg)" : (isHighlight ? "var(--accent-soft)" : "var(--card)");
+    const stroke = isNew ? "var(--ok-fg)" : (isHighlight ? "var(--accent)" : "var(--border)");
+    const txtClr = isNew ? "var(--ok-fg)" : (isHighlight ? "var(--accent)" : "var(--text)");
+    arrCells += `
+      <text x="${x + cellW / 2}" y="264" font-size="8" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">[${i}]</text>
+      <rect x="${x}" y="268" width="${cellW}" height="32" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${isHighlight || isNew ? "1.7" : "1.1"}"/>
+      <text x="${x + cellW / 2}" y="288" font-size="8.6" font-family="var(--font-mono)" font-weight="700" text-anchor="middle" fill="${txtClr}">${esc(items[i])}</text>
+    `;
+  }
+
+  svg.innerHTML = `
+    <rect x="12" y="8" width="436" height="26" rx="6" fill="${bClr.bg}" stroke="${bClr.bd}" stroke-width="1"/>
+    <text x="20" y="25" font-size="10" font-weight="700" fill="${bClr.fg}">${esc(st.statusBanner)}</text>
+
+    <!-- 32-bit Bitmap Panel -->
+    <rect x="12" y="40" width="436" height="114" rx="7" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+    <text x="20" y="55" font-size="9.8" font-weight="700" fill="var(--text)">32-bit int bitmap: <tspan font-family="var(--font-mono)" fill="var(--accent)">${esc(st.bitmapHex)}</tspan> <tspan fill="var(--muted)" font-weight="400">(Xanh = bit &lt; k đếm bởi POPCNT | Viền đỏ = khe k=${esc(st.slot)})</tspan></text>
+    ${bitCells}
+    <text x="20" y="146" font-size="8.8" font-family="var(--font-mono)" fill="var(--muted)">hash=${esc(st.hashHex)}  |  bit=1&lt;&lt;${esc(st.slot)}=${esc(st.bitHex)}  |  POPCNT=${st.popcnt === null || st.popcnt === undefined ? "—" : esc(st.popcnt)}</text>
+
+    <!-- Bitwise Pipeline -->
+    <rect x="12" y="162" width="436" height="66" rx="7" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1.3"/>
+    <text x="22" y="179" font-size="9.4" font-weight="700" fill="var(--code-fg)">Lõi Bitwise BitmapIndexedNode (shift = ${esc(st.shift)})</text>
+    <rect x="20" y="187" width="96" height="33" rx="5" fill="#2F2821" stroke="#574D40" stroke-width="1"/>
+    <text x="68" y="200" font-size="8" fill="#C6B9A1" text-anchor="middle">(hash&gt;&gt;&gt;0)&amp;31</text>
+    <text x="68" y="213" font-size="9.5" font-family="var(--font-mono)" font-weight="700" fill="#F2AD6E" text-anchor="middle">k = ${esc(st.slot)}</text>
+
+    <rect x="126" y="187" width="102" height="33" rx="5" fill="#2F2821" stroke="#574D40" stroke-width="1"/>
+    <text x="177" y="200" font-size="8" fill="#C6B9A1" text-anchor="middle">bit = 1 &lt;&lt; ${esc(st.slot)}</text>
+    <text x="177" y="213" font-size="9" font-family="var(--font-mono)" font-weight="700" fill="#F5EDE2" text-anchor="middle">${esc(st.bitHex)}</text>
+
+    <rect x="238" y="187" width="104" height="33" rx="5" fill="#2F2821" stroke="#574D40" stroke-width="1"/>
+    <text x="290" y="200" font-size="8" fill="#C6B9A1" text-anchor="middle">bitmap &amp; (bit-1)</text>
+    <text x="290" y="213" font-size="9" font-family="var(--font-mono)" font-weight="700" fill="#6CD49E" text-anchor="middle">${esc(st.maskHex)}</text>
+
+    <rect x="352" y="187" width="86" height="33" rx="5" fill="#2F2821" stroke="#6CD49E" stroke-width="1.2"/>
+    <text x="395" y="200" font-size="8" fill="#C6B9A1" text-anchor="middle">POPCNT → 2*idx</text>
+    <text x="395" y="213" font-size="9.5" font-family="var(--font-mono)" font-weight="700" fill="#6CD49E" text-anchor="middle">${st.targetIdx === null || st.targetIdx === undefined ? "Chờ" : "idx=" + esc(st.targetIdx) + " → [" + (2 * st.targetIdx) + "]"}</text>
+
+    <!-- Dense Object[] Array -->
+    <rect x="12" y="236" width="436" height="96" rx="7" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+    <text x="20" y="252" font-size="9.8" font-weight="700" fill="var(--text)">Mảng nén Object[${nItems}] (${esc(st.arrBytes)} B) <tspan fill="var(--muted)" font-weight="400">vs Mảng thưa 32 cặp: 272 B</tspan></text>
+    ${arrCells}
+    <text x="230" y="320" font-size="8.8" fill="var(--muted)" text-anchor="middle">Cặp (key, val) kề nhau: [2*idx] = keyOrNull, [2*idx+1] = valOrNode (nếu key == null -> đi xuống subnode)</text>
+  `;
+}
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function kindColors(kind) {
+  if (kind === "ok") return { bg: "var(--ok-bg)", fg: "var(--ok-fg)", bd: "var(--ok-fg)" };
+  if (kind === "err") return { bg: "var(--err-bg)", fg: "var(--err-fg)", bd: "var(--err-fg)" };
+  if (kind === "accent") return { bg: "var(--accent-soft)", fg: "var(--accent)", bd: "var(--accent)" };
+  return { bg: "var(--warn-bg)", fg: "var(--warn-fg)", bd: "var(--accent)" };
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+
+  </script>
+</body>
+</html>

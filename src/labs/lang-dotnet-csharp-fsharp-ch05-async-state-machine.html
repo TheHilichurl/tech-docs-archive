@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Giải phẫu async/await: Máy trạng thái Stack vs Heap Boxing</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+
+.mode-summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 480 350" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thành phần</th><th>Giá trị</th><th>Ý nghĩa kỹ thuật CLR</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Giải phẫu async/await: Máy trạng thái Stack vs Heap Boxing",
+  "subtitle": "Theo dõi <>1__state, kích thước byte của ValueTask<int> vs Task<int> trên Fast-Path đồng bộ và IOCP Suspend",
+  "modes": [
+    {
+      "id": "valuetask-fast",
+      "label": "ValueTask<int> — Fast-Path (0B Heap)",
+      "badge": "0B HEAP • ĐƯỜNG NÓNG ĐỒNG BỘ",
+      "tone": "ok",
+      "summary": "Dữ liệu có sẵn trong buffer (IsCompleted=true): toàn bộ State Machine 48B nằm trên Stack và trả ValueTask<int> 16B với 0 byte Heap."
+    },
+    {
+      "id": "task-fast",
+      "label": "Task<int> — Fast-Path (Tốn 72B Task)",
+      "badge": "72B HEAP • KHÔNG BOX STATE MACHINE",
+      "tone": "warn",
+      "summary": "State Machine 32B KHÔNG bị box lên Heap, nhưng hàm vẫn phải cấp phát 72B Task<int> trên Gen0 để bọc kết quả 64 (không nằm trong cache)."
+    },
+    {
+      "id": "task-suspend",
+      "label": "Task<int> — Slow-Path (Chờ I/O & Box 112B)",
+      "badge": "112B BOXING • NHẢ THREADPOOL",
+      "tone": "info",
+      "summary": "Socket chưa có dữ liệu (IsCompleted=false): đặt <>1__state=0, box thành AsyncStateMachineBox 112B trên Gen0, đăng ký IOCP và nhả Thread #1."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Gọi ReadAsync(): Khởi tạo State Machine trên Stack",
+      "explanation": "Khi gọi một phương thức async, CLR không bao giờ tự tạo luồng hệ điều hành mới mà chỉ khởi tạo struct <ReadAsync>d__4 ngay trên Stack của luồng gọi với <>1__state = -1. Cho tới bước này, chưa có phép boxing nào xảy ra.",
+      "byMode": {
+        "valuetask-fast": {
+          "explanation": "Thread #1 gọi ReadAsync(): Roslyn tạo struct <ReadAsync>d__4 (48B) ngay trên Stack tại 0x7FFF00100080 với <>1__state = -1. Bộ dựng AsyncValueTaskMethodBuilder<int> (24B) giữ con trỏ builder bằng null.",
+          "statusBadge": "Stack Init: 48B • Heap: 0B",
+          "statusTone": "ok",
+          "codeLine": "<ReadAsync>d__4 sm = new() { <>1__state = -1 }; // 48B trên Stack",
+          "stateNum": -1,
+          "threadId": "Thread #1 (Caller)",
+          "isCompleted": "Chưa kiểm tra",
+          "heapBytes": 0,
+          "stackSize": 48,
+          "smLocation": "STACK",
+          "heapVisible": false,
+          "heapLabel": "Gen0 Heap (0 bytes)",
+          "heapDesc": "Chưa cấp phát bất kỳ đối tượng nào",
+          "table": [
+            {
+              "k": "<>1__state",
+              "v": "-1 (Khởi tạo)",
+              "note": "Bắt đầu chạy phần đầu hàm"
+            },
+            {
+              "k": "Vị trí State Machine",
+              "v": "Stack 0x7FFF00100080",
+              "note": "48B struct (state+n 8B, builder 24B, awaiter 16B)"
+            },
+            {
+              "k": "Luồng thực thi",
+              "v": "Thread #1 (Đồng bộ)",
+              "note": "Không tạo OS Thread mới!"
+            },
+            {
+              "k": "Heap Allocation",
+              "v": "0 bytes",
+              "note": "Cấp phát trên Stack chỉ tốn 1 phép trừ RSP"
+            }
+          ]
+        },
+        "task-fast": {
+          "explanation": "Thread #1 khởi tạo struct <ReadAsync>d__4 (32B) trên Stack tại 0x7FFF00100080 với <>1__state = -1 và AsyncTaskMethodBuilder<int> (8B trỏ null). Mặc dù trả về Task<int>, lúc mới vào hàm vẫn tốn 0 byte Heap.",
+          "statusBadge": "Stack Init: 32B • Heap: 0B",
+          "statusTone": "ok",
+          "codeLine": "<ReadAsync>d__4 sm = new() { <>1__state = -1 }; // 32B trên Stack",
+          "stateNum": -1,
+          "threadId": "Thread #1 (Caller)",
+          "isCompleted": "Chưa kiểm tra",
+          "heapBytes": 0,
+          "stackSize": 32,
+          "smLocation": "STACK",
+          "heapVisible": false,
+          "heapLabel": "Gen0 Heap (0 bytes)",
+          "heapDesc": "Task<int> chưa được cấp phát ở thời điểm khởi tạo",
+          "table": [
+            {
+              "k": "<>1__state",
+              "v": "-1 (Khởi tạo)",
+              "note": "Chưa gặp await nào"
+            },
+            {
+              "k": "Vị trí State Machine",
+              "v": "Stack 0x7FFF00100080",
+              "note": "32B struct (state+n 8B, builder 8B, awaiter 16B)"
+            },
+            {
+              "k": "Luồng thực thi",
+              "v": "Thread #1 (Đồng bộ)",
+              "note": "Chạy thẳng trên luồng gọi như hàm thường"
+            },
+            {
+              "k": "Heap Allocation",
+              "v": "0 bytes",
+              "note": "Chỉ tạo Task<int> khi cần suspend hoặc trả kết quả"
+            }
+          ]
+        },
+        "task-suspend": {
+          "explanation": "Giống hệt đường đồng bộ, CLR luôn khởi đầu trên Stack: struct <ReadAsync>d__4 (32B) nằm tại 0x7FFF00100080 với <>1__state = -1. Chỉ khi nào gặp lệnh await phải chờ thực sự thì nó mới bị box lên Heap.",
+          "statusBadge": "Stack Init: 32B • Heap: 0B",
+          "statusTone": "ok",
+          "codeLine": "<ReadAsync>d__4 sm = new() { <>1__state = -1 }; // Bắt đầu trên Stack",
+          "stateNum": -1,
+          "threadId": "Thread #1 (Caller)",
+          "isCompleted": "Chưa kiểm tra",
+          "heapBytes": 0,
+          "stackSize": 32,
+          "smLocation": "STACK",
+          "heapVisible": false,
+          "heapLabel": "Gen0 Heap (0 bytes)",
+          "heapDesc": "Chưa biết có phải chờ I/O hay không",
+          "table": [
+            {
+              "k": "<>1__state",
+              "v": "-1 (Khởi tạo)",
+              "note": "Trạng thái trước điểm await đầu tiên"
+            },
+            {
+              "k": "Vị trí State Machine",
+              "v": "Stack 0x7FFF00100080",
+              "note": "32B nằm tạm trên Stack frame"
+            },
+            {
+              "k": "Luồng thực thi",
+              "v": "Thread #1 (Caller)",
+              "note": "Bắt đầu chạy đồng bộ"
+            },
+            {
+              "k": "Heap Allocation",
+              "v": "0 bytes",
+              "note": "Chưa tốn chi phí boxing"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "2. Chạy MoveNext() đồng bộ tới điểm await",
+      "explanation": "Builder gọi ngay MoveNext() trên chính Thread #1 để thực thi phần code trước await. Tại đây máy trạng thái gọi phép đọc bất đồng bộ bên dưới và kiểm tra cờ IsCompleted của Awaiter.",
+      "byMode": {
+        "valuetask-fast": {
+          "explanation": "MoveNext() gọi _socket.ReceiveAsync(buf) và thấy bộ đệm kernel đang sẵn 64 byte, nên Awaiter <>u__1 (16B trên Stack) trả về IsCompleted = true ngay lập tức. Máy trạng thái chưa cần tách khỏi Stack.",
+          "statusBadge": "MoveNext(): IsCompleted == TRUE",
+          "statusTone": "ok",
+          "codeLine": "<>u__1 = _socket.ReceiveAsync(buf).GetAwaiter(); // IsCompleted = true!",
+          "stateNum": -1,
+          "threadId": "Thread #1 (Sync)",
+          "isCompleted": "TRUE (64B sẵn sàng)",
+          "heapBytes": 0,
+          "stackSize": 48,
+          "smLocation": "STACK",
+          "heapVisible": false,
+          "heapLabel": "Gen0 Heap (0 bytes)",
+          "heapDesc": "Socket buffer có sẵn dữ liệu nên không tạo I/O pend",
+          "table": [
+            {
+              "k": "<>1__state",
+              "v": "-1 (Đang chạy đồng bộ)",
+              "note": "Đang ở nhánh if (<>1__state != 0)"
+            },
+            {
+              "k": "<>u__1 (Awaiter)",
+              "v": "ValueTask(result=64)",
+              "note": "16B nằm nhúng trong struct trên Stack"
+            },
+            {
+              "k": "<>u__1.IsCompleted",
+              "v": "true",
+              "note": "Nhảy qua toàn bộ logic đăng ký continuation!"
+            },
+            {
+              "k": "Heap Allocation",
+              "v": "0 bytes",
+              "note": "Tiết kiệm tối đa trên đường nóng"
+            }
+          ]
+        },
+        "task-fast": {
+          "explanation": "MoveNext() chạy trên Thread #1, gọi _socket.ReceiveAsync() và nhận IsCompleted = true với 64 byte có sẵn trong RAM. Vì hoàn tất ngay, nhánh AwaitUnsafeOnCompleted (boxing state machine) bị bỏ qua hoàn toàn.",
+          "statusBadge": "MoveNext(): IsCompleted == TRUE",
+          "statusTone": "ok",
+          "codeLine": "if (!<>u__1.IsCompleted) /* BỎ QUA! */ -> lấy kết quả 64",
+          "stateNum": -1,
+          "threadId": "Thread #1 (Sync)",
+          "isCompleted": "TRUE (64B sẵn sàng)",
+          "heapBytes": 0,
+          "stackSize": 32,
+          "smLocation": "STACK",
+          "heapVisible": false,
+          "heapLabel": "Gen0 Heap (0 bytes)",
+          "heapDesc": "Bỏ qua AwaitUnsafeOnCompleted nên State Machine không bị box",
+          "table": [
+            {
+              "k": "<>1__state",
+              "v": "-1 (Đang chạy đồng bộ)",
+              "note": "Chưa từng chuyển sang trạng thái chờ (0)"
+            },
+            {
+              "k": "<>u__1.IsCompleted",
+              "v": "true",
+              "note": "Không tốn công đăng ký callback với ThreadPool"
+            },
+            {
+              "k": "Box State Machine?",
+              "v": "KHÔNG",
+              "note": "Đây là chi tiết nhiều lập trình viên hay hiểu lầm"
+            },
+            {
+              "k": "Heap Allocation",
+              "v": "0 bytes (tạm thời)",
+              "note": "Chuẩn bị tạo Task<int> ở bước trả kết quả"
+            }
+          ]
+        },
+        "task-suspend": {
+          "explanation": "MoveNext() gọi _socket.ReceiveAsync() và nhận IsCompleted = false vì gói tin mạng chưa tới nơi. Thread #1 không được phép block chờ mạng mà phải rẽ vào nhánh AwaitUnsafeOnCompleted.",
+          "statusBadge": "MoveNext(): IsCompleted == FALSE (Chờ I/O)",
+          "statusTone": "warn",
+          "codeLine": "if (!<>u__1.IsCompleted) { <>1__state = 0; builder.AwaitUnsafeOnCompleted(...); }",
+          "stateNum": 0,
+          "threadId": "Thread #1 -> Sắp nhả",
+          "isCompleted": "FALSE (Đang chờ NIC)",
+          "heapBytes": 0,
+          "stackSize": 32,
+          "smLocation": "STACK -> CHUẨN BỊ BOX",
+          "heapVisible": false,
+          "heapLabel": "Sắp cấp phát AsyncStateMachineBox<T>",
+          "heapDesc": "Cần lưu trạng thái <>1__state=0 và <>u__1 lên Heap",
+          "table": [
+            {
+              "k": "<>1__state",
+              "v": "0 (Đánh dấu điểm await #0)",
+              "note": "Khi tiếp tục sẽ switch nhảy thẳng vào case 0"
+            },
+            {
+              "k": "<>u__1.IsCompleted",
+              "v": "false",
+              "note": "Không thể hoàn tất đồng bộ trên Stack"
+            },
+            {
+              "k": "Hành động tiếp theo",
+              "v": "AwaitUnsafeOnCompleted",
+              "note": "Phải chép toàn bộ struct lên Heap để Stack an toàn thu hồi"
+            },
+            {
+              "k": "Tác động Thread #1",
+              "v": "Chuẩn bị giải phóng",
+              "note": "Thread #1 sẽ phục vụ request khác trong lúc chờ mạng"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "3. Rẽ nhánh: Stack Fast-Path vs Boxing lên Gen0 Heap",
+      "explanation": "Ở pha chốt await: ValueTask<int> giữ kết quả ngay trên struct Stack (0B Heap); Task<int> đồng bộ không box máy trạng thái nhưng vẫn cấp Task<int> 72B; còn đường chờ I/O thực thụ box cả máy trạng thái thành 112B.",
+      "byMode": {
+        "valuetask-fast": {
+          "explanation": "Do IsCompleted = true, MoveNext() gọi GetResult() = 64, gán <>1__state = -2 và gọi SetResult(64) trực tiếp vào struct builder trên Stack. Không có phép cấp phát Heap nào (0B) vì ValueTask<int> (16B) chứa thẳng int _result = 64.",
+          "statusBadge": "Fast-Path: 0B Heap (Không Box)",
+          "statusTone": "ok",
+          "codeLine": "<>1__state = -2; <>t__builder.SetResult(64); // 0B Heap!",
+          "stateNum": -2,
+          "threadId": "Thread #1 (Sync)",
+          "isCompleted": "TRUE (Đã xong)",
+          "heapBytes": 0,
+          "stackSize": 48,
+          "smLocation": "STACK (0B HEAP)",
+          "heapVisible": false,
+          "heapLabel": "Gen0 Heap: 0 bytes!",
+          "heapDesc": "ValueTask<int> { _obj=null, _result=64 } gói gọn 16B trên Stack",
+          "table": [
+            {
+              "k": "Box State Machine?",
+              "v": "KHÔNG (0B)",
+              "note": "Struct <ReadAsync>d__4 sống và chết hoàn toàn trên Stack"
+            },
+            {
+              "k": "ValueTask<int> (16B)",
+              "v": "{_obj=null, _result=64}",
+              "note": "Struct 16B chứa giá trị trực tiếp không cần wrapper object"
+            },
+            {
+              "k": "Heap Allocation",
+              "v": "0 bytes",
+              "note": "Kestrel / Socket đạt triệu req/s không làm GC nghẽn"
+            },
+            {
+              "k": "Đánh đổi bắt buộc",
+              "v": "Chỉ await 1 lần",
+              "note": "Không được await nhiều lần hoặc gọi .Result khi chưa xong"
+            }
+          ]
+        },
+        "task-fast": {
+          "explanation": "State machine vẫn nằm trên Stack với <>1__state = -2 (0B box), nhưng khi chạy <>t__builder.SetResult(64), số 64 không nằm trong cache nội bộ của CLR nên runtime buộc phải new Task<int>(64) tốn 72 byte tại 0x02401200.",
+          "statusBadge": "Sync Task<int>: Tốn 72B Heap",
+          "statusTone": "warn",
+          "codeLine": "<>1__state = -2; Task<int> t = new(64); // 72B Gen0 @ 0x02401200",
+          "stateNum": -2,
+          "threadId": "Thread #1 (Sync)",
+          "isCompleted": "TRUE (Đã xong)",
+          "heapBytes": 72,
+          "stackSize": 32,
+          "smLocation": "STACK (SM) + HEAP (Task)",
+          "heapVisible": true,
+          "heapLabel": "Task<int> @ 0x02401200 (72B)",
+          "heapDesc": "16B Header + 48B Task fields + 8B m_result=64",
+          "table": [
+            {
+              "k": "Box State Machine?",
+              "v": "KHÔNG (0B)",
+              "note": "Struct máy trạng thái không bao giờ lên Heap"
+            },
+            {
+              "k": "Cấp phát Task<int>",
+              "v": "72 bytes @ 0x02401200",
+              "note": "Vì kết quả 64 không nằm trong bảng cache số nhỏ của .NET"
+            },
+            {
+              "k": "So với Task<bool>",
+              "v": "Task<bool> có cache",
+              "note": "true/false hay Task.CompletedTask mới miễn cấp phát"
+            },
+            {
+              "k": "Tối ưu nên dùng",
+              "v": "Đổi sang ValueTask<int>",
+              "note": "Nếu >90% lời gọi xong đồng bộ trên RAM cache"
+            }
+          ]
+        },
+        "task-suspend": {
+          "explanation": "AwaitUnsafeOnCompleted chép toàn bộ <ReadAsync>d__4 (32B) cùng phần Task<int> (72B) + ExecutionContext (8B) vào duy nhất một đối tượng AsyncStateMachineBox<T> kích thước 112 byte trên Gen0 (0x02401200), đăng ký IOCP rồi nhả ngay Thread #1.",
+          "statusBadge": "Slow-Path: Box 112B & Nhả Thread #1",
+          "statusTone": "info",
+          "codeLine": "AsyncStateMachineBox<d__4> box @ 0x02401200 (112B); return box;",
+          "stateNum": 0,
+          "threadId": "Thread #1 -> ThreadPool",
+          "isCompleted": "SUSPENDED (Chờ IOCP)",
+          "heapBytes": 112,
+          "stackSize": 0,
+          "smLocation": "GEN0 HEAP (0x02401200)",
+          "heapVisible": true,
+          "heapLabel": "AsyncStateMachineBox<d__4> (112B)",
+          "heapDesc": "72B Task<int> + 8B ExecCtx + 32B StateMachine nội tuyến!",
+          "table": [
+            {
+              "k": "Kiểu Box (.NET 8-10)",
+              "v": "AsyncStateMachineBox (112B)",
+              "note": "Gộp Task + Box + Action làm 1 object duy nhất (giảm từ 3 xuống 1)"
+            },
+            {
+              "k": "Địa chỉ trên Gen0",
+              "v": "0x02401200",
+              "note": "Lưu giữ <>1__state=0 và <>u__1 qua thời gian chờ mạng"
+            },
+            {
+              "k": "Trạng thái Thread #1",
+              "v": "Đã trả về ThreadPool",
+              "note": "Stack frame hàm ReadAsync thu hồi ngay, Thread #1 đi làm việc khác"
+            },
+            {
+              "k": "Đăng ký OS Kernel",
+              "v": "epoll / kqueue / IOCP",
+              "note": "Không tốn luồng ngủ chờ chặn (zero blocking thread)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "4. Hoàn tất trả về / IOCP đánh thức tiếp tục thực thi",
+      "explanation": "Đường đồng bộ trả kết quả ngay trên Thread #1 với 0 lần chuyển ngữ cảnh luồng; còn đường bất đồng bộ chờ tín hiệu IOCP từ kernel để ThreadPool Thread #4 nhảy vào case 0 của MoveNext().",
+      "byMode": {
+        "valuetask-fast": {
+          "explanation": "Hàm gọi nhận ValueTask<int> (16B) có _result = 64 trực tiếp từ thanh ghi/Stack của Thread #1 mà không có bất kỳ lần chuyển luồng hay rác Gen0 nào. Đây là lý do ValueTask<T> thống trị các parser và socket nóng.",
+          "statusBadge": "Hoàn tất: 0B Heap • 0 Thread Switch",
+          "statusTone": "ok",
+          "codeLine": "return new ValueTask<int>(64); // 0B Heap, 0 Context Switch",
+          "stateNum": -2,
+          "threadId": "Thread #1 (Hoàn tất)",
+          "isCompleted": "DONE (Result = 64)",
+          "heapBytes": 0,
+          "stackSize": 16,
+          "smLocation": "RETURN VALUE (16B STACK)",
+          "heapVisible": false,
+          "heapLabel": "Gen0 Heap: 0 bytes!",
+          "heapDesc": "Tổng rác sinh ra cho toàn bộ tác vụ async = 0 bytes",
+          "table": [
+            {
+              "k": "Tổng Heap Allocated",
+              "v": "0 bytes",
+              "note": "Không tạo rác GC, không boxing"
+            },
+            {
+              "k": "Số lần chuyển Thread",
+              "v": "0 lần",
+              "note": "Giữ nguyên L1 Cache trên cùng CPU core"
+            },
+            {
+              "k": "Giá trị trả về",
+              "v": "ValueTask<int> (16B)",
+              "note": "Thanh ghi RAX/RDX hoặc struct Stack chứa 64"
+            },
+            {
+              "k": "Quy tắc an toàn",
+              "v": "Không await 2 lần",
+              "note": "Nếu cần dùng lại nhiều nơi hãy gọi .AsTask()"
+            }
+          ]
+        },
+        "task-fast": {
+          "explanation": "Thread #1 trả về tham chiếu 8 byte 0x02401200 trỏ tới Task<int> (72B) vừa cấp phát trên Gen0 chứa m_result = 64. Tuy không chuyển luồng nhưng dưới tải 500k req/s sẽ tạo ~36 MB rác Gen0 mỗi giây.",
+          "statusBadge": "Hoàn tất: 72B Heap • 0 Thread Switch",
+          "statusTone": "warn",
+          "codeLine": "return task64; // Trả ref 0x02401200 (72B trên Gen0)",
+          "stateNum": -2,
+          "threadId": "Thread #1 (Hoàn tất)",
+          "isCompleted": "DONE (Result = 64)",
+          "heapBytes": 72,
+          "stackSize": 8,
+          "smLocation": "RETURN REF (0x02401200)",
+          "heapVisible": true,
+          "heapLabel": "Task<int> @ 0x02401200 (72B)",
+          "heapDesc": "Đã hoàn tất (RanToCompletion), m_result = 64",
+          "table": [
+            {
+              "k": "Tổng Heap Allocated",
+              "v": "72 bytes",
+              "note": "State machine 0B + Task<int> 72B"
+            },
+            {
+              "k": "Số lần chuyển Thread",
+              "v": "0 lần",
+              "note": "Thực thi đồng bộ hoàn toàn trên Thread #1"
+            },
+            {
+              "k": "Áp lực tải cao",
+              "v": "36 MB/s @ 500k req/s",
+              "note": "Dẫn tới thu gom Gen0 liên tục nếu dùng Task<int> trên hot-path"
+            },
+            {
+              "k": "Ưu điểm của Task<int>",
+              "v": "Await nhiều lần an toàn",
+              "note": "Có thể lưu trữ, truyền đi và await bất kỳ lúc nào"
+            }
+          ]
+        },
+        "task-suspend": {
+          "explanation": "Khi card mạng nhận đủ 64 byte, IOCP đánh thức ThreadPool Thread #4 gọi box.MoveNext(): lệnh switch(<>1__state) nhảy thẳng tới case 0, gọi GetResult() = 64, đặt <>1__state = -2 và hoàn tất Task<int> trong 0x02401200.",
+          "statusBadge": "IOCP Resume: Thread #4 (112B)",
+          "statusTone": "ok",
+          "codeLine": "Thread #4 -> box.MoveNext() -> case 0: n=GetResult(); SetResult(64);",
+          "stateNum": -2,
+          "threadId": "Thread #4 (IOCP Worker)",
+          "isCompleted": "DONE (Result = 64)",
+          "heapBytes": 112,
+          "stackSize": 0,
+          "smLocation": "BOX COMPLETED (0x02401200)",
+          "heapVisible": true,
+          "heapLabel": "AsyncStateMachineBox (112B)",
+          "heapDesc": "Đã chuyển state=-2, m_result=64, đánh thức caller await",
+          "table": [
+            {
+              "k": "Luồng nối tiếp",
+              "v": "Thread #4 (IOCP)",
+              "note": "Không cần quay lại Thread #1 nếu dùng ConfigureAwait(false)"
+            },
+            {
+              "k": "Chuyển đổi <>1__state",
+              "v": "-1 -> 0 -> -2",
+              "note": "switch nhảy thẳng vào ngay sau điểm await"
+            },
+            {
+              "k": "Tổng Heap Allocated",
+              "v": "112 bytes",
+              "note": "1 object AsyncStateMachineBox duy nhất trên Gen0"
+            },
+            {
+              "k": "Thông lượng đạt được",
+              "v": "Hàng chục nghìn I/O đồng thời",
+              "note": "Chỉ tốn 112B RAM thay vì 1 MB Stack của OS Thread!"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  switch (tone) {
+    case "ok": return { fill: "var(--ok-bg)", stroke: "var(--ok)", text: "var(--ok)" };
+    case "warn": return { fill: "var(--warn-bg)", stroke: "var(--warn)", text: "var(--warn)" };
+    case "err": return { fill: "var(--err-bg)", stroke: "var(--err)", text: "var(--err)" };
+    case "info": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "accent": return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+    case "hdr": return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+    case "mt": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "meta": return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--muted)" };
+    case "elem": return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--text)" };
+    default: return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+  }
+}
+
+function clipText(s, maxLen) {
+  const str = String(s || "");
+  return str.length > maxLen ? str.slice(0, maxLen - 1) + "…" : str;
+}
+
+const state = { modeIdx: 0, stepIdx: 0 };
+
+function renderShell() {
+  const mode = LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+  const steps = LAB_DATA.steps;
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const stepObj = steps[state.stepIdx];
+  const mData = stepObj.byMode[mode.id];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.tone || "info");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = mData.statusBadge;
+  stBadge.className = "badge " + (mData.statusTone || "info");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = stepObj.title;
+  document.getElementById("stepExplain").textContent = mData.explanation || stepObj.explanation;
+  document.getElementById("stepCode").textContent = mData.codeLine || "";
+
+  renderDiagram(mode, stepObj, mData);
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = (mData.table || []).map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.k)}</strong></td><td class="mono">${escHtml(r.v)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+function renderDiagram(mode, stepObj, m) {
+  const svg = document.getElementById("diagram");
+  const out = [];
+
+  // Top 3 Status Pills
+  const stColor = m.stateNum === -2 ? toneColors("ok") : (m.stateNum === 0 ? toneColors("warn") : toneColors("info"));
+  out.push(`<rect x="8" y="8" width="136" height="46" rx="8" fill="${stColor.fill}" stroke="${stColor.stroke}"/>`);
+  out.push(`<text x="16" y="24" font-size="9.5" font-weight="700" fill="var(--muted)">&lt;&gt;1__state</text>`);
+  out.push(`<text x="16" y="43" font-size="13" font-weight="800" font-family="var(--font-mono)" fill="${stColor.text}">${m.stateNum} (${m.stateNum === -1 ? "Init" : (m.stateNum === 0 ? "Await #0" : "Done")})</text>`);
+
+  out.push(`<rect x="152" y="8" width="160" height="46" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="160" y="24" font-size="9.5" font-weight="700" fill="var(--muted)">LUỒNG THỰC THI</text>`);
+  out.push(`<text x="160" y="43" font-size="11.5" font-weight="700" font-family="var(--font-mono)" fill="var(--text)">${escHtml(clipText(m.threadId, 21))}</text>`);
+
+  const compTone = String(m.isCompleted).includes("FALSE") || String(m.isCompleted).includes("SUSPENDED") ? toneColors("warn") : toneColors("ok");
+  out.push(`<rect x="320" y="8" width="152" height="46" rx="8" fill="${compTone.fill}" stroke="${compTone.stroke}"/>`);
+  out.push(`<text x="328" y="24" font-size="9.5" font-weight="700" fill="var(--muted)">AWAITER.ISCOMPLETED</text>`);
+  out.push(`<text x="328" y="43" font-size="11" font-weight="700" font-family="var(--font-mono)" fill="${compTone.text}">${escHtml(clipText(m.isCompleted, 20))}</text>`);
+
+  // Left: Caller Thread Stack
+  out.push(`<rect x="8" y="64" width="212" height="206" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="83" font-size="11" font-weight="700" fill="var(--text)">THREAD STACK (0x7FFF00100080)</text>`);
+
+  if (m.stackSize === 0) {
+    out.push(`<rect x="16" y="94" width="196" height="164" rx="7" fill="var(--surface-alt)" stroke="var(--border)" stroke-dasharray="4 3"/>`);
+    out.push(`<text x="114" y="152" font-size="13" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="var(--muted)">STACK FRAME ĐÃ TRẢ</text>`);
+    out.push(`<text x="114" y="176" font-size="10.5" text-anchor="middle" fill="var(--text)">State Machine đã Box lên Heap</text>`);
+    out.push(`<text x="114" y="196" font-size="10" text-anchor="middle" fill="var(--ok)">Thread #1 rảnh phục vụ việc khác!</text>`);
+  } else {
+    const isRetVt = mode.id === "valuetask-fast" && stepObj.step === 4;
+    const isRetTask = mode.id === "task-fast" && stepObj.step === 4;
+    const stackTone = isRetVt ? toneColors("ok") : (isRetTask ? toneColors("warn") : toneColors("info"));
+    out.push(`<rect x="16" y="94" width="196" height="164" rx="7" fill="${stackTone.fill}" stroke="${stackTone.stroke}" stroke-width="1.4"/>`);
+    out.push(`<text x="24" y="114" font-size="11" font-weight="800" font-family="var(--font-mono)" fill="${stackTone.text}">${isRetVt ? "ValueTask<int> (16B)" : (isRetTask ? "Task<int> Ref (8B)" : "<ReadAsync>d__4 (" + m.stackSize + "B)")}</text>`);
+    const fields = isRetVt
+      ? ["_obj = null (0B heap)", "_result = 64 (4B)", "_token = 0 (2B)", "_continue = true (1B+1B pad)"]
+      : (isRetTask
+          ? ["Ref = 0x02401200 (8B)", "Trỏ tới Task<int> 72B", "State machine trên Stack", "đã kết thúc (0B box)"]
+          : [`<>1__state = ${m.stateNum} (4B) + n (4B)`, mode.id === "valuetask-fast" ? "<>t__builder (24B ValueTask)" : "<>t__builder (8B Task)", "<>u__1 Awaiter (16B)", "Vị trí: 100% trên Stack"]);
+    let fy = 138;
+    fields.forEach((fl) => {
+      out.push(`<rect x="24" y="${fy}" width="180" height="24" rx="4" fill="var(--surface)" stroke="var(--border)"/>`);
+      out.push(`<text x="31" y="${fy + 16}" font-size="10" font-family="var(--font-mono)" fill="var(--text)">${escHtml(fl)}</text>`);
+      fy += 29;
+    });
+  }
+
+  // Arrow between Stack and Heap if heapVisible
+  if (m.heapVisible) {
+    const arrColor = mode.id === "task-suspend" ? "var(--accent)" : "var(--warn)";
+    out.push(`<path d="M 222 167 L 242 167" stroke="${arrColor}" stroke-width="2.4"/>`);
+    out.push(`<polygon points="241,162 248,167 241,172" fill="${arrColor}"/>`);
+  }
+
+  // Right: Gen0 Managed Heap + IOCP
+  out.push(`<rect x="248" y="64" width="224" height="206" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="258" y="83" font-size="11" font-weight="700" fill="var(--text)">GEN0 HEAP &amp; THREADPOOL IOCP</text>`);
+
+  if (!m.heapVisible) {
+    out.push(`<rect x="256" y="94" width="208" height="164" rx="7" fill="var(--ok-bg)" stroke="var(--ok)" stroke-dasharray="5 3" stroke-width="1.5"/>`);
+    out.push(`<text x="360" y="152" font-size="16" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="var(--ok)">0 BYTES HEAP</text>`);
+    out.push(`<text x="360" y="176" font-size="10.5" font-weight="600" text-anchor="middle" fill="var(--text)">${escHtml(clipText(m.heapLabel, 28))}</text>`);
+    out.push(`<text x="360" y="198" font-size="9.5" text-anchor="middle" fill="var(--muted)">${escHtml(clipText(m.heapDesc, 34))}</text>`);
+  } else {
+    const isSuspend = mode.id === "task-suspend";
+    const boxTone = isSuspend ? toneColors("info") : toneColors("warn");
+    out.push(`<rect x="256" y="94" width="208" height="114" rx="7" fill="${boxTone.fill}" stroke="${boxTone.stroke}" stroke-width="1.5"/>`);
+    out.push(`<text x="264" y="112" font-size="10.5" font-weight="800" font-family="var(--font-mono)" fill="${boxTone.text}">${escHtml(clipText(m.heapLabel, 30))}</text>`);
+    const parts = isSuspend
+      ? ["16B Header (-0x08 / +0x00)", "56B Task<int> + 8B ExecCtx", `32B <ReadAsync>d__4 (st=${m.stateNum})`]
+      : ["16B Header (-0x08 / +0x00)", "48B Task Core Fields", "8B m_result = 64 (+4B pad)"];
+    let py = 124;
+    parts.forEach((pt) => {
+      out.push(`<rect x="264" y="${py}" width="192" height="24" rx="4" fill="var(--surface)" stroke="var(--border)"/>`);
+      out.push(`<text x="271" y="${py + 16}" font-size="9.5" font-family="var(--font-mono)" fill="var(--text)">${escHtml(pt)}</text>`);
+      py += 27;
+    });
+    // IOCP / Continuation card
+    const iocpDone = stepObj.step === 4 && isSuspend;
+    const icTone = iocpDone ? toneColors("ok") : (isSuspend ? toneColors("warn") : toneColors("muted"));
+    out.push(`<rect x="256" y="216" width="208" height="42" rx="6" fill="${icTone.fill}" stroke="${icTone.stroke}"/>`);
+    out.push(`<text x="264" y="233" font-size="9.5" font-weight="700" fill="${icTone.text}">${isSuspend ? (iocpDone ? "IOCP -> Thread #4: MoveNext()" : "IOCP / epoll Callback Đăng ký") : "State Machine KHÔNG bị Box"}</text>`);
+    out.push(`<text x="264" y="249" font-size="9.5" fill="var(--muted)">${escHtml(clipText(m.heapDesc, 33))}</text>`);
+  }
+
+  // Bottom Allocation Bar
+  out.push(`<rect x="8" y="280" width="464" height="60" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="300" font-size="10.5" font-weight="700" fill="var(--text)">SO SÁNH CẤP PHÁT GEN0 HEAP (MAX = 112 BYTES)</text>`);
+  const barTone = m.heapBytes === 0 ? "var(--ok)" : (m.heapBytes <= 72 ? "var(--warn)" : "var(--info)");
+  out.push(`<text x="462" y="300" font-size="12" font-weight="800" font-family="var(--font-mono)" text-anchor="end" fill="${barTone}">${m.heapBytes} bytes</text>`);
+  out.push(`<rect x="18" y="311" width="444" height="16" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>`);
+  const fillW = Math.round((m.heapBytes / 112) * 444);
+  if (fillW > 0) {
+    out.push(`<rect x="18" y="311" width="${fillW}" height="16" rx="6" fill="${barTone}"/>`);
+  }
+
+  svg.innerHTML = out.join("");
+}
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

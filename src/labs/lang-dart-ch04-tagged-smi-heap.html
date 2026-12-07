@@ -1,0 +1,1516 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dart VM: Tagged Pointers, Smi & Pointer Compression</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-soft: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-soft: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-soft: rgba(185, 28, 28, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #171411;
+  --surface: #211C17;
+  --surface-alt: #2B241E;
+  --text: #F2ECE1;
+  --muted: #C2B6A3;
+  --accent: #D98254;
+  --accent-soft: rgba(217, 130, 84, 0.18);
+  --border: #473D32;
+  --code-bg: #120F0C;
+  --code-text: #F2ECE1;
+  --ok: #52B788;
+  --ok-soft: rgba(82, 183, 136, 0.16);
+  --warn: #F59E0B;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.16);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  margin: 0 0 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.badge.ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-soft); color: var(--err); border-color: var(--err); }
+
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  font-family: var(--font-sans);
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-pill {
+  min-height: 42px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-heading {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.step-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.code-strip {
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th,
+.state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+
+.state-table th {
+  width: 42%;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+
+.state-table td {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 420px) {
+  .lab-shell {
+    padding: 8px;
+    gap: 8px;
+  }
+  .controls-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .step-pill {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 36px;
+  }
+  .state-table th,
+  .state-table td {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">Dart 3 Internals · Ch.04 · Block 11</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ minh họa trực quan">
+      <div class="stage-meta">
+        <span class="badge" id="stage-badge"></span>
+        <span class="badge" id="mode-meta-pill"></span>
+      </div>
+      <div class="svg-wrap">
+        <svg id="lab-svg" viewBox="0 0 540 368" role="img" aria-label="Sơ đồ Tagged Pointers, Smi và bố cục HeapObject Dart VM"></svg>
+      </div>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-pill" id="step-pill" aria-live="polite">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="step-heading" id="step-heading"></h2>
+      <p class="step-text" id="step-text"></p>
+      <div class="code-strip" id="code-strip"></div>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái chi tiết">
+      <div class="table-scroll">
+        <table class="state-table">
+          <tbody id="state-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Tagged Pointers, Smi, Pointer Compression & Bố cục HeapObject",
+  "subtitle": "Ch.04 · Block 11 · Theo dõi từng bit thẻ LSB, phép bù (ptr + k - 1) và tiết kiệm 40% RAM trên Dart VM 64-bit",
+  "modes": [
+    {
+      "id": "compressed",
+      "label": "ARM64 Compressed Ptrs (Smi 31-bit)",
+      "summary": "Chế độ mặc định trên Flutter/ARM64: giữ HEAP_BASE = 0x0000007A00000000 trong thanh ghi X28, nén các trường con trỏ xuống 32-bit để giảm kích thước đối tượng từ 40 B còn 24 B (tiết kiệm 40% RAM).",
+      "arch": "ARM64 (Compressed 32-bit fields)",
+      "heapBase": "0x0000007A00000000",
+      "smiBits": "31-bit có dấu",
+      "smiMax": "+1,073,741,823 (0x3FFFFFFF)",
+      "inputVal": 42,
+      "isMint": false,
+      "objSizeBytes": 24,
+      "snapshots": {
+        "step1": {
+          "badge": "SMI • LSB = 0 • 0 B HEAP",
+          "badgeKind": "ok",
+          "code": "int count = 42;  // encoded = (42 << 1) | 0 = 0x00000054",
+          "word64": "0x0000000000000054",
+          "word32": "0x00000054",
+          "binTail": "000101010|0",
+          "lsb": 0,
+          "heapAlloc": "0 byte (giá trị nằm ngay trong thanh ghi/slot)",
+          "activeStage": "tag",
+          "regX0": "0x0000000000000054 (Smi 42)",
+          "regX1": "Chưa nạp",
+          "regX28": "0x0000007A00000000 (HEAP_BASE)",
+          "effAddr": "Không giải tham chiếu Heap",
+          "tableRows": [
+            [
+              "Kiểu giá trị thực tế",
+              "Smi (Small Integer 31-bit)"
+            ],
+            [
+              "Bit thẻ LSB (bit 0)",
+              "0 (Smi — không trỏ Heap)"
+            ],
+            [
+              "Giá trị mã hóa (count << 1)",
+              "0x00000054 (84)"
+            ],
+            [
+              "10 bit thấp [9..1 | 0]",
+              "000101010|0"
+            ],
+            [
+              "Cấp phát Heap thêm",
+              "0 byte"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "HEAP PTR • LSB = 1",
+          "badgeKind": "accent",
+          "code": "ptr = 0x0000007A00401200 | 1  ->  0x0000007A00401201",
+          "word64": "0x0000007A00401201",
+          "word32": "0x00401201",
+          "binTail": "100000000|1",
+          "lsb": 1,
+          "heapAlloc": "24 byte (căn chỉnh 8/16 byte)",
+          "activeStage": "ptr",
+          "regX0": "0x0000007A00401201",
+          "regX1": "Chưa nạp",
+          "regX28": "0x0000007A00000000 (HEAP_BASE)",
+          "effAddr": "0x0000007A00401200 (aligned 16B)",
+          "tableRows": [
+            [
+              "Địa chỉ thực căn chỉnh",
+              "0x0000007A00401200 (4 bit cuối = 0000)"
+            ],
+            [
+              "Con trỏ gắn thẻ X0 (addr | 1)",
+              "0x0000007A00401201"
+            ],
+            [
+              "Offset nén 32-bit trong Heap",
+              "0x00401201"
+            ],
+            [
+              "Bit thẻ LSB (bit 0)",
+              "1 (HeapObject Pointer)"
+            ],
+            [
+              "Chi phí lưu tag bit",
+              "0 byte (tận dụng bit 0 luôn bằng 0)"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "BỐ CỤC 24 BYTE (NÉN 32-BIT)",
+          "badgeKind": "accent",
+          "code": "Box<String> { Header(8B) + TypeArgs*(4B) + count(4B) + label(4B) + tagId(4B) } = 24 B",
+          "word64": "0x0000007A00401201",
+          "word32": "0x00401201",
+          "binTail": "100000000|1",
+          "lsb": 1,
+          "heapAlloc": "24 byte (tiết kiệm 16 byte = 40% so với 40 B)",
+          "activeStage": "layout",
+          "regX0": "0x0000007A00401201",
+          "regX1": "Chưa nạp",
+          "regX28": "0x0000007A00000000",
+          "effAddr": "0x0000007A00401200 .. +0x17",
+          "layoutFields": [
+            {
+              "off": "+0x00",
+              "size": "8B",
+              "name": "Object Header (tags)",
+              "val": "cid=1042 | Size=24B | New | Mark=0",
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "TypeArguments*",
+              "val": "0x00104401 (<String>)",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "Field 0: count (Smi)",
+              "val": "0x00000054 (= 42, LSB=0)",
+              "kind": "smi"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "Field 1: label (Ptr)",
+              "val": "0x00401281 (\"ok\", LSB=1)",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x14",
+              "size": "4B",
+              "name": "Field 2: tagId (Smi)",
+              "val": "0x0000000E (= 7, LSB=0)",
+              "kind": "smi"
+            }
+          ],
+          "tableRows": [
+            [
+              "Tổng kích thước HeapObject",
+              "24 byte (giảm 40% so với 40 byte 64-bit)"
+            ],
+            [
+              "+0x00 Object Header (8B)",
+              "ClassId cid=1042 thay cho vtable 64-bit"
+            ],
+            [
+              "+0x08 TypeArguments* (4B)",
+              "0x00104401 (Reified Generics <String>)"
+            ],
+            [
+              "+0x0C Field 0: count (4B)",
+              "0x00000054 (Smi inline, không trỏ Heap)"
+            ],
+            [
+              "+0x10 Field 1: label (4B)",
+              "0x00401281 (Compressed Tagged Ptr)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "PHÉP BÙ -1 TRONG 1 LỆNH LDR",
+          "badgeKind": "ok",
+          "code": "LDR W1, [X0, #11]  ; k=0x0C(12) -> X0 + 12 - 1 = 0x0000007A0040120C ; ASR W1, W1, #1 -> 42",
+          "word64": "0x0000000000000054",
+          "word32": "0x00000054",
+          "binTail": "000101010|0",
+          "lsb": 0,
+          "heapAlloc": "0 lệnh AND tách bit thẻ",
+          "activeStage": "access",
+          "regX0": "0x0000007A00401201",
+          "regX1": "0x00000054 -> ASR #1 -> 42",
+          "regX28": "0x0000007A00000000",
+          "effAddr": "0x0000007A00401201 + 12 - 1 = 0x0000007A0040120C",
+          "fieldOffset": 12,
+          "foldedImmediate": 11,
+          "targetFieldHex": "0x0000007A0040120C",
+          "layoutFields": [
+            {
+              "off": "+0x00",
+              "size": "8B",
+              "name": "Object Header (tags)",
+              "val": "cid=1042 | Size=24B | New | Mark=0",
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "TypeArguments*",
+              "val": "0x00104401 (<String>)",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "Field 0: count (ĐANG ĐỌC)",
+              "val": "0x00000054 (= 42)",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "Field 1: label (Ptr)",
+              "val": "0x00401281 (\"ok\")",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x14",
+              "size": "4B",
+              "name": "Field 2: tagId (Smi)",
+              "val": "0x0000000E (= 7)",
+              "kind": "smi"
+            }
+          ],
+          "tableRows": [
+            [
+              "Offset trường count (k)",
+              "+0x0C (12 byte)"
+            ],
+            [
+              "Immediate gộp trong LDR",
+              "#11 (= k - 1 = 12 - 1)"
+            ],
+            [
+              "Địa chỉ thực CPU đọc",
+              "0x0000007A0040120C"
+            ],
+            [
+              "Thanh ghi W1 nạp được",
+              "0x00000054 (sau ASR #1 = 42)"
+            ],
+            [
+              "Số lệnh giải tag thừa",
+              "0 lệnh (không cần X0 & ~1)"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "GIẢI NÉN +0x00401281 QUA X28",
+          "badgeKind": "ok",
+          "code": "LDR W2, [X0, #15] -> 0x00401281 ; ADD X2, X28, W2, UXTW -> 0x0000007A00401281",
+          "word64": "0x0000007A00401281",
+          "word32": "0x00401281",
+          "binTail": "101000000|1",
+          "lsb": 1,
+          "heapAlloc": "Dải Heap 4 GB liên tiếp từ HEAP_BASE",
+          "activeStage": "decompress",
+          "regX0": "0x0000007A00401201",
+          "regX1": "W2 = 0x00401281",
+          "regX28": "0x0000007A00000000",
+          "effAddr": "0x0000007A00000000 + 0x00401281 = 0x0000007A00401281",
+          "compressed32": "0x00401281",
+          "decompressed64": "0x0000007A00401281",
+          "tableRows": [
+            [
+              "Thanh ghi nền X28 (HEAP_BASE)",
+              "0x0000007A00000000"
+            ],
+            [
+              "Giá trị 32-bit tại [X0 + 15]",
+              "0x00401281"
+            ],
+            [
+              "Địa chỉ 64-bit sau giải nén",
+              "0x0000007A00401281"
+            ],
+            [
+              "Mức giảm RAM cây đối tượng",
+              "24 B vs 40 B (giảm 40%, tăng L1/L2 hit)"
+            ],
+            [
+              "Giới hạn vùng nhớ Isolate Group",
+              "4 GB liên tiếp (2^32 byte)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "uncompressed",
+      "label": "64-bit Không nén (Smi 63-bit)",
+      "summary": "Chế độ 64-bit đầy đủ (Desktop/Server AOT): không cần thanh ghi HEAP_BASE, Smi mở rộng tới 63-bit có dấu (±4.6×10^18), nhưng mọi trường tham chiếu tốn 8 byte đẩy Box<String> lên 40 byte.",
+      "arch": "x86-64 / ARM64 (Full 64-bit pointers)",
+      "heapBase": "Không dùng (Địa chỉ 64-bit phẳng)",
+      "smiBits": "63-bit có dấu",
+      "smiMax": "+4,611,686,018,427,387,903 (0x3FFFFFFFFFFFFFFF)",
+      "inputVal": 42,
+      "isMint": false,
+      "objSizeBytes": 40,
+      "snapshots": {
+        "step1": {
+          "badge": "SMI 63-BIT • LSB = 0 • 0 B HEAP",
+          "badgeKind": "ok",
+          "code": "int count = 42;  // encoded64 = (42 << 1) | 0 = 0x0000000000000054",
+          "word64": "0x0000000000000054",
+          "word32": "64-bit full word",
+          "binTail": "000101010|0",
+          "lsb": 0,
+          "heapAlloc": "0 byte (nằm ngay trong RAX/slot 64-bit)",
+          "activeStage": "tag",
+          "regX0": "0x0000000000000054 (Smi 42)",
+          "regX1": "Chưa nạp",
+          "regX28": "N/A (64-bit Flat VA)",
+          "effAddr": "Không giải tham chiếu Heap",
+          "tableRows": [
+            [
+              "Kiểu giá trị thực tế",
+              "Smi (Small Integer 63-bit)"
+            ],
+            [
+              "Bit thẻ LSB (bit 0)",
+              "0 (Smi — không trỏ Heap)"
+            ],
+            [
+              "Giá trị mã hóa 64-bit",
+              "0x0000000000000054"
+            ],
+            [
+              "Ngưỡng tối đa trước khi thành Mint",
+              "2^62 - 1 = 0x3FFFFFFFFFFFFFFF"
+            ],
+            [
+              "Cấp phát Heap thêm",
+              "0 byte"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "HEAP PTR 64-BIT • LSB = 1",
+          "badgeKind": "accent",
+          "code": "ptr = 0x00007F2000401200 | 1  ->  0x00007F2000401201",
+          "word64": "0x00007F2000401201",
+          "word32": "Không nén (64-bit)",
+          "binTail": "100000000|1",
+          "lsb": 1,
+          "heapAlloc": "40 byte (căn chỉnh 8/16 byte)",
+          "activeStage": "ptr",
+          "regX0": "0x00007F2000401201",
+          "regX1": "Chưa nạp",
+          "regX28": "N/A (64-bit Flat VA)",
+          "effAddr": "0x00007F2000401200",
+          "tableRows": [
+            [
+              "Địa chỉ thực căn chỉnh",
+              "0x00007F2000401200"
+            ],
+            [
+              "Con trỏ gắn thẻ RBX (addr | 1)",
+              "0x00007F2000401201"
+            ],
+            [
+              "Kích thước con trỏ trường",
+              "8 byte (64-bit đầy đủ)"
+            ],
+            [
+              "Bit thẻ LSB (bit 0)",
+              "1 (HeapObject Pointer)"
+            ],
+            [
+              "Chi phí lưu tag bit",
+              "0 byte"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "BỐ CỤC 40 BYTE (KHÔNG NÉN)",
+          "badgeKind": "warn",
+          "code": "Box<String> { Header(8B) + TypeArgs*(8B) + count(8B) + label(8B) + tagId(8B) } = 40 B",
+          "word64": "0x00007F2000401201",
+          "word32": "Không nén (64-bit)",
+          "binTail": "100000000|1",
+          "lsb": 1,
+          "heapAlloc": "40 byte (tốn +16 byte / +66.7% so với chế độ nén)",
+          "activeStage": "layout",
+          "regX0": "0x00007F2000401201",
+          "regX1": "Chưa nạp",
+          "regX28": "N/A",
+          "effAddr": "0x00007F2000401200 .. +0x27",
+          "layoutFields": [
+            {
+              "off": "+0x00",
+              "size": "8B",
+              "name": "Object Header (tags)",
+              "val": "cid=1042 | Size=40B | New | Mark=0",
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "8B",
+              "name": "TypeArguments*",
+              "val": "0x00007F2000104401",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x10",
+              "size": "8B",
+              "name": "Field 0: count (Smi)",
+              "val": "0x0000000000000054 (= 42)",
+              "kind": "smi"
+            },
+            {
+              "off": "+0x18",
+              "size": "8B",
+              "name": "Field 1: label (Ptr)",
+              "val": "0x00007F2000401281 (\"ok\")",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x20",
+              "size": "8B",
+              "name": "Field 2: tagId (Smi)",
+              "val": "0x000000000000000E (= 7)",
+              "kind": "smi"
+            }
+          ],
+          "tableRows": [
+            [
+              "Tổng kích thước HeapObject",
+              "40 byte (nặng hơn 16 byte so với 24 B)"
+            ],
+            [
+              "+0x00 Object Header (8B)",
+              "ClassId cid=1042 + tags"
+            ],
+            [
+              "+0x08 TypeArguments* (8B)",
+              "0x00007F2000104401"
+            ],
+            [
+              "+0x10 Field 0: count (8B)",
+              "0x0000000000000054 (Smi 63-bit)"
+            ],
+            [
+              "+0x18 Field 1: label (8B)",
+              "0x00007F2000401281 (Full 64-bit Ptr)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "PHÉP BÙ -1 TRONG LỆNH MOV x64",
+          "badgeKind": "ok",
+          "code": "MOV RAX, [RBX + 15]  ; k=0x10(16) -> RBX + 16 - 1 = 0x00007F2000401210 ; SAR RAX, 1 -> 42",
+          "word64": "0x0000000000000054",
+          "word32": "Không nén",
+          "binTail": "000101010|0",
+          "lsb": 0,
+          "heapAlloc": "0 lệnh AND tách bit thẻ",
+          "activeStage": "access",
+          "regX0": "0x00007F2000401201",
+          "regX1": "0x0000000000000054 -> SAR 1 -> 42",
+          "regX28": "N/A",
+          "effAddr": "0x00007F2000401201 + 16 - 1 = 0x00007F2000401210",
+          "fieldOffset": 16,
+          "foldedImmediate": 15,
+          "targetFieldHex": "0x00007F2000401210",
+          "layoutFields": [
+            {
+              "off": "+0x00",
+              "size": "8B",
+              "name": "Object Header (tags)",
+              "val": "cid=1042 | Size=40B | New | Mark=0",
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "8B",
+              "name": "TypeArguments*",
+              "val": "0x00007F2000104401",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x10",
+              "size": "8B",
+              "name": "Field 0: count (ĐANG ĐỌC)",
+              "val": "0x0000000000000054 (= 42)",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x18",
+              "size": "8B",
+              "name": "Field 1: label (Ptr)",
+              "val": "0x00007F2000401281",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x20",
+              "size": "8B",
+              "name": "Field 2: tagId (Smi)",
+              "val": "0x000000000000000E (= 7)",
+              "kind": "smi"
+            }
+          ],
+          "tableRows": [
+            [
+              "Offset trường count (k)",
+              "+0x10 (16 byte, do TypeArgs chiếm 8B)"
+            ],
+            [
+              "Displacement trong MOV",
+              "+15 (= k - 1 = 16 - 1)"
+            ],
+            [
+              "Địa chỉ thực CPU đọc",
+              "0x00007F2000401210"
+            ],
+            [
+              "Thanh ghi RAX nạp được",
+              "0x0000000000000054 (sau SAR 1 = 42)"
+            ],
+            [
+              "Số lệnh giải tag thừa",
+              "0 lệnh"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "TRUY CẬP TRỰC TIẾP 64-BIT (KHÔNG CẦN HEAP_BASE)",
+          "badgeKind": "ok",
+          "code": "MOV RCX, [RBX + 23] -> 0x00007F2000401281  (không cần ADD HEAP_BASE, nhưng tốn 40 B/object)",
+          "word64": "0x00007F2000401281",
+          "word32": "Full 64-bit VA",
+          "binTail": "101000000|1",
+          "lsb": 1,
+          "heapAlloc": "Không giới hạn Heap 4 GB",
+          "activeStage": "decompress",
+          "regX0": "0x00007F2000401201",
+          "regX1": "RCX = 0x00007F2000401281",
+          "regX28": "N/A (Flat VA)",
+          "effAddr": "0x00007F2000401281 (đọc thẳng 8 byte)",
+          "compressed32": "Không áp dụng",
+          "decompressed64": "0x00007F2000401281",
+          "tableRows": [
+            [
+              "Thanh ghi nền",
+              "Không cần (địa chỉ 64-bit phẳng)"
+            ],
+            [
+              "Giá trị tại [RBX + 23]",
+              "0x00007F2000401281"
+            ],
+            [
+              "Lệnh giải nén",
+              "0 lệnh (tải thẳng 64-bit)"
+            ],
+            [
+              "Đánh đổi RAM / Cache",
+              "40 B/object (+66.7% RAM so với 24 B)"
+            ],
+            [
+              "Giới hạn Heap Isolate Group",
+              "Không bị trần 4 GB"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "smi_overflow",
+      "label": "Tràn Smi → Mint Heap (0x40000000)",
+      "summary": "Trên ARM64 nén 31-bit, giá trị 0x40000000 (2^30 = 1,073,741,824) vượt ngưỡng Smi (+0x3FFFFFFF): nếu dịch trái 1 bit sẽ tràn vào bit dấu 32-bit! Dart VM buộc cấp phát đối tượng Mint 16 byte trên Heap.",
+      "arch": "ARM64 Compressed (Smi Overflow → Mint)",
+      "heapBase": "0x0000007A00000000",
+      "smiBits": "31-bit tràn → Mint 64-bit",
+      "smiMax": "+1,073,741,823 (0x3FFFFFFF)",
+      "inputVal": 1073741824,
+      "isMint": true,
+      "objSizeBytes": 24,
+      "snapshots": {
+        "step1": {
+          "badge": "TRÀN SMI 31-BIT → CẤP PHÁT MINT!",
+          "badgeKind": "warn",
+          "code": "0x40000000 > 0x3FFFFFFF -> (0x40000000 << 1 = 0x80000000 bị âm!) -> Mint @ 0x0000007A00401300",
+          "word64": "0x0000007A00401301",
+          "word32": "0x00401301",
+          "binTail": "110000000|1",
+          "lsb": 1,
+          "heapAlloc": "+16 byte HeapObject (Mint)!",
+          "activeStage": "tag",
+          "regX0": "0x0000007A00401301 (Mint Ptr, LSB=1)",
+          "regX1": "Raw payload: 0x0000000040000000",
+          "regX28": "0x0000007A00000000",
+          "effAddr": "0x0000007A00401300 (Mint trên Heap)",
+          "tableRows": [
+            [
+              "Giá trị gốc (2^30)",
+              "1,073,741,824 (0x40000000)"
+            ],
+            [
+              "Ngưỡng Smi 31-bit dương tối đa",
+              "1,073,741,823 (0x3FFFFFFF)"
+            ],
+            [
+              "Kết quả kiểm tra phạm vi",
+              "TRÀN Smi → Bắt buộc bọc trong Mint"
+            ],
+            [
+              "Bit thẻ LSB của biến count",
+              "1 (trỏ tới đối tượng Mint trên Heap!)"
+            ],
+            [
+              "Cấp phát Heap thêm",
+              "16 byte (8B Header + 8B int64 thô)"
+            ]
+          ]
+        },
+        "step2": {
+          "badge": "CON TRỎ TỚI MINT • LSB = 1",
+          "badgeKind": "warn",
+          "code": "mint_ptr = 0x0000007A00401300 | 1 = 0x0000007A00401301 (nén 32-bit: 0x00401301)",
+          "word64": "0x0000007A00401301",
+          "word32": "0x00401301",
+          "binTail": "110000000|1",
+          "lsb": 1,
+          "heapAlloc": "24B (Box) + 16B (Mint) = 40 B tổng Heap",
+          "activeStage": "ptr",
+          "regX0": "0x0000007A00401201",
+          "regX1": "0x0000007A00401301 (Mint)",
+          "regX28": "0x0000007A00000000",
+          "effAddr": "0x0000007A00401300",
+          "tableRows": [
+            [
+              "Địa chỉ Box<String>",
+              "0x0000007A00401200"
+            ],
+            [
+              "Địa chỉ Mint (count)",
+              "0x0000007A00401300"
+            ],
+            [
+              "Mint Ptr gắn thẻ (| 1)",
+              "0x0000007A00401301"
+            ],
+            [
+              "Mint Ptr nén trong Box.count",
+              "0x00401301 (LSB=1)"
+            ],
+            [
+              "Tổng RAM tiêu thụ",
+              "24 B (Box) + 16 B (Mint) = 40 byte"
+            ]
+          ]
+        },
+        "step3": {
+          "badge": "FIELD 0 CHỨA CON TRỎ MINT (LSB=1)",
+          "badgeKind": "warn",
+          "code": "Box[+0x0C] = 0x00401301 (LSB=1) ──▶ Mint[+0x08] = 0x0000000040000000",
+          "word64": "0x0000007A00401301",
+          "word32": "0x00401301",
+          "binTail": "110000000|1",
+          "lsb": 1,
+          "heapAlloc": "2 đối tượng tách rời (Box 24B + Mint 16B)",
+          "activeStage": "layout",
+          "regX0": "0x0000007A00401201",
+          "regX1": "0x0000007A00401301",
+          "regX28": "0x0000007A00000000",
+          "effAddr": "0x0000007A00401300 .. +0x0F",
+          "layoutFields": [
+            {
+              "off": "+0x00",
+              "size": "8B",
+              "name": "Box Header (tags)",
+              "val": "cid=1042 | Size=24B | New",
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "TypeArguments*",
+              "val": "0x00104401 (<String>)",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "Field 0: count (MINT PTR!)",
+              "val": "0x00401301 (LSB=1 → Mint)",
+              "kind": "warn"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "Field 1: label (Ptr)",
+              "val": "0x00401281 (\"ok\")",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x14",
+              "size": "4B",
+              "name": "Field 2: tagId (Smi)",
+              "val": "0x0000000E (= 7)",
+              "kind": "smi"
+            }
+          ],
+          "mintObj": {
+            "addr": "0x0000007A00401300",
+            "taggedPtr": "0x0000007A00401301",
+            "compressed": "0x00401301",
+            "header": "cid=Mint | Size=16B | New",
+            "payload": "0x0000000040000000 (1,073,741,824)",
+            "hit": false
+          },
+          "tableRows": [
+            [
+              "Box +0x0C (Field 0: count)",
+              "0x00401301 (Con trỏ nén LSB=1)"
+            ],
+            [
+              "Mint +0x00 (Header 8B)",
+              "ClassId = kMintCid, SizeTag = 16B"
+            ],
+            [
+              "Mint +0x08 (Unboxed int64)",
+              "0x0000000040000000 (1,073,741,824)"
+            ],
+            [
+              "Tác động GC",
+              "Tạo áp lực New Space nếu chạy trong vòng lặp"
+            ],
+            [
+              "Cách tránh ở chế độ AOT",
+              "Dùng trường final int (AOT có thể unbox 64-bit)"
+            ]
+          ]
+        },
+        "step4": {
+          "badge": "2 BƯỚC GIẢI THAM CHIẾU (-1 HAI LẦN)",
+          "badgeKind": "warn",
+          "code": "LDR W1, [X0, #11] -> TBNZ W1, #0, load_mint ; ADD X1, X28, W1, UXTW ; LDR X1, [X1, #7]",
+          "word64": "0x0000000040000000",
+          "word32": "0x00401301",
+          "binTail": "110000000|1",
+          "lsb": 1,
+          "heapAlloc": "Rẽ nhánh kiểm tra tag bit + 2 lần đọc RAM",
+          "activeStage": "access",
+          "regX0": "0x0000007A00401201",
+          "regX1": "0x0000000040000000 (1,073,741,824)",
+          "regX28": "0x0000007A00000000",
+          "effAddr": "Box: 0x0000007A0040120C -> Mint: 0x0000007A00401308",
+          "fieldOffset": 12,
+          "foldedImmediate": 11,
+          "targetFieldHex": "0x0000007A00401308",
+          "layoutFields": [
+            {
+              "off": "+0x00",
+              "size": "8B",
+              "name": "Box Header",
+              "val": "cid=1042 | Size=24B",
+              "kind": "hdr"
+            },
+            {
+              "off": "+0x08",
+              "size": "4B",
+              "name": "TypeArguments*",
+              "val": "0x00104401",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x0C",
+              "size": "4B",
+              "name": "Field 0 (Đọc lần 1: #11)",
+              "val": "0x00401301 → Rẽ nhánh LSB=1",
+              "kind": "hit"
+            },
+            {
+              "off": "+0x10",
+              "size": "4B",
+              "name": "Field 1: label (Ptr)",
+              "val": "0x00401281 (\"ok\")",
+              "kind": "ptr"
+            },
+            {
+              "off": "+0x14",
+              "size": "4B",
+              "name": "Field 2: tagId (Smi)",
+              "val": "0x0000000E (= 7)",
+              "kind": "smi"
+            }
+          ],
+          "mintObj": {
+            "addr": "0x0000007A00401300",
+            "taggedPtr": "0x0000007A00401301",
+            "compressed": "0x00401301",
+            "header": "cid=Mint | Size=16B | New",
+            "payload": "0x0000000040000000 (1,073,741,824)",
+            "hit": true
+          },
+          "tableRows": [
+            [
+              "Lần đọc 1: Box[+0x0C] (#11)",
+              "Thu được W1 = 0x00401301"
+            ],
+            [
+              "Kiểm tra bit 0 (TBNZ)",
+              "Bit 0 == 1 → không phải Smi, nhảy tới Mint"
+            ],
+            [
+              "Giải nén +0x00401301",
+              "X1 = X28 + W1 = 0x0000007A00401301"
+            ],
+            [
+              "Lần đọc 2: Mint[+0x08] (#7)",
+              "LDR X1, [X1, #7] (8 - 1 = 7) → 1,073,741,824"
+            ],
+            [
+              "Chi phí phát sinh",
+              "+1 lần giải tham chiếu phụ thuộc (cache miss risk)"
+            ]
+          ]
+        },
+        "step5": {
+          "badge": "ĐỐI CHIẾU UNBOXING TRONG AOT",
+          "badgeKind": "ok",
+          "code": "final class UnboxedBox { final int count; }  // AOT TFA chứng minh non-nullable -> lưu thẳng 8B int64, 0 Mint!",
+          "word64": "0x0000000040000000",
+          "word32": "Unboxed 64-bit",
+          "binTail": "000000000|0",
+          "lsb": 0,
+          "heapAlloc": "Tiết kiệm 16B Mint khi AOT unbox trường final int",
+          "activeStage": "decompress",
+          "regX0": "0x0000007A00401201",
+          "regX1": "0x0000000040000000 (Unboxed int64)",
+          "regX28": "0x0000007A00000000",
+          "effAddr": "Đọc trực tiếp 64-bit không qua Mint",
+          "compressed32": "0x00401301 (Boxed)",
+          "decompressed64": "0x0000000040000000 (Unboxed)",
+          "tableRows": [
+            [
+              "Boxed (đa hình / dynamic)",
+              "Tốn thêm 16 B Mint @ 0x0000007A00401300"
+            ],
+            [
+              "Unboxed (final class + non-null int)",
+              "Lưu thẳng 8 B int64 trong Box, 0 Mint"
+            ],
+            [
+              "Số lần giải tham chiếu",
+              "Giảm từ 2 lần xuống 1 lần"
+            ],
+            [
+              "Kiểm tra LSB khi unboxed",
+              "Không cần (compiler biết tĩnh kiểu int64)"
+            ],
+            [
+              "Tổng kết quy tắc",
+              "Smi tối ưu nhất, Unboxed int64 thứ nhì, Mint tốn kém nhất"
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Mã hóa Giá trị Nguyên: Smi (LSB = 0) vs Mint (LSB = 1)",
+      "explanation": "Dart VM gắn thẻ trực tiếp ở bit thấp nhất (LSB): số nguyên vừa khung Smi mang LSB = 0 và không tốn 1 byte Heap nào. Chỉ khi vượt phạm vi Smi (như 0x40000000 ở chế độ 31-bit nén), VM mới buộc cấp phát đối tượng Mint 16 byte trên Heap.",
+      "snapshotKey": "step1"
+    },
+    {
+      "step": 2,
+      "title": "Gắn thẻ Con trỏ HeapObject (Địa chỉ căn chỉnh | 1)",
+      "explanation": "Mọi đối tượng trên Dart Heap đều căn chỉnh ranh giới 8/16 byte nên 3–4 bit thấp nhất của địa chỉ thực luôn bằng 0. Runtime tận dụng ngay bit 0 để đặt cờ Tag = 1 nhằm phân biệt con trỏ Heap với Smi trong đúng 1 chu kỳ CPU.",
+      "snapshotKey": "step2"
+    },
+    {
+      "step": 3,
+      "title": "Bố cục HeapObject: Object Header (cid) & Trường Nén 32-bit",
+      "explanation": "Thay vì nhúng con trỏ vtable 64-bit như C++, Dart VM chỉ lưu Class ID (cid) gọn nhẹ bên trong từ tiêu đề Object Header (+0x00). Khi bật Pointer Compression, các trường con trỏ thu xuống 32-bit giúp kích thước thực thể giảm từ 40 B còn 24 B (tiết kiệm 40% RAM).",
+      "snapshotKey": "step3"
+    },
+    {
+      "step": 4,
+      "title": "Truy cập Trường với Phép bù -1: (ptr + k - 1)",
+      "explanation": "Vì con trỏ gắn thẻ đang bị cộng thừa +1 (LSB = 1), trình biên dịch gộp phép trừ -1 vào ngay hằng số offset của lệnh đọc bộ nhớ như LDR W1, [X0, #11]. CPU tính thẳng địa chỉ thực tại offset +0x0C mà không cần chạy thêm lệnh AND xóa bit thẻ.",
+      "snapshotKey": "step4"
+    },
+    {
+      "step": 5,
+      "title": "Giải nén Con trỏ 32-bit qua HEAP_BASE (X28) & Unboxing",
+      "explanation": "Khi đọc một trường tham chiếu đã nén 32-bit, CPU ARM64 chỉ cần cộng offset 32-bit với thanh ghi nền X28 (HEAP_BASE) để phục hồi địa chỉ 64-bit trong dải 4 GB. Nhờ vậy mật độ dữ liệu trong L1/L2 cache tăng vọt mà chi phí giải nén chỉ tốn 1 lệnh ADD.",
+      "snapshotKey": "step5"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+const state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+
+function renderDiagram(mode, step, snap) {
+  const svg = document.getElementById("lab-svg");
+  const isSmi = snap.lsb === 0;
+  const tagColor = isSmi ? "var(--ok)" : (mode.isMint ? "var(--warn)" : "var(--accent)");
+  const tagBg = isSmi ? "var(--ok-soft)" : (mode.isMint ? "var(--warn-soft)" : "var(--accent-soft)");
+  const payloadLabel = isSmi
+    ? `Signed Int Payload (${mode.smiBits.split(" ")[0]}) | Giá trị = ${mode.inputVal}`
+    : (mode.isMint ? "Tagged Mint Heap Ptr (aligned | 1)" : "Tagged HeapObject Ptr (aligned | 1)");
+
+  // Top Strip: Tagged Word Layout (y: 10..96)
+  let top = `
+    <rect x="12" y="10" width="516" height="86" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="27" font-size="11" font-weight="700" fill="var(--text)">Thanh ghi / Từ máy (LSB Tag Check)</text>
+    <text x="518" y="27" text-anchor="end" font-size="10.5" font-weight="700" fill="${tagColor}" font-family="var(--font-mono)">${esc(snap.word64)}</text>
+    <rect x="22" y="34" width="414" height="30" rx="5" fill="${tagBg}" stroke="${tagColor}" stroke-width="1.2"/>
+    <text x="229" y="53" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">${esc(payloadLabel)}</text>
+    <rect x="442" y="34" width="76" height="30" rx="5" fill="${tagColor}"/>
+    <text x="480" y="53" text-anchor="middle" font-size="11.5" font-weight="700" fill="#FFFFFF">LSB = ${snap.lsb}</text>
+    <text x="22" y="83" font-size="10.5" fill="var(--muted)" font-family="var(--font-mono)">10 bit cuối: ${esc(snap.binTail)}</text>
+    <text x="518" y="83" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--text)">Heap: ${esc(snap.heapAlloc)}</text>
+  `;
+
+  // Bottom Left: HeapObject Layout (x: 12..334, y: 106..356)
+  const defaultFields = mode.snapshots.step3.layoutFields;
+  const fields = snap.layoutFields || defaultFields;
+  const kindColors = {
+    hdr: { bg: "var(--surface-alt)", bd: "var(--border)", tx: "var(--text)" },
+    ptr: { bg: "var(--accent-soft)", bd: "var(--accent)", tx: "var(--accent)" },
+    smi: { bg: "var(--ok-soft)", bd: "var(--ok)", tx: "var(--ok)" },
+    warn: { bg: "var(--warn-soft)", bd: "var(--warn)", tx: "var(--warn)" },
+    hit: { bg: "var(--ok)", bd: "var(--ok)", tx: "#FFFFFF" },
+  };
+
+  let left = `
+    <rect x="12" y="106" width="322" height="250" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="22" y="125" font-size="11" font-weight="700" fill="var(--text)">Bố cục Box&lt;String&gt; (${mode.objSizeBytes} byte)</text>
+    <text x="324" y="125" text-anchor="end" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">${esc(mode.arch.split(" ")[0])}</text>
+  `;
+
+  fields.forEach((f, idx) => {
+    const ry = 134 + idx * 42;
+    const st = kindColors[f.kind] || kindColors.hdr;
+    const isHit = f.kind === "hit";
+    left += `
+      <rect x="20" y="${ry}" width="306" height="36" rx="5" fill="${st.bg}" stroke="${st.bd}" stroke-width="${isHit ? 1.8 : 1}"/>
+      <text x="27" y="${ry + 14}" font-size="10" font-weight="700" fill="${isHit ? "#FFFFFF" : "var(--text)"}" font-family="var(--font-mono)">${esc(f.off)} (${esc(f.size)})</text>
+      <text x="115" y="${ry + 14}" font-size="10.5" font-weight="700" fill="${isHit ? "#FFFFFF" : "var(--text)"}">${esc(f.name)}</text>
+      <text x="27" y="${ry + 29}" font-size="10" fill="${isHit ? "#FFFFFF" : "var(--muted)"}" font-family="var(--font-mono)">${esc(f.val)}</text>
+    `;
+  });
+
+  // Bottom Right: Dynamic Detail Panel (x: 344..528, y: 106..356)
+  let right = `<rect x="344" y="106" width="184" height="250" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+
+  if (snap.mintObj) {
+    const m = snap.mintObj;
+    right += `
+      <text x="354" y="125" font-size="11" font-weight="700" fill="var(--warn)">Đối tượng Mint (16 B)</text>
+      <text x="354" y="140" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">${esc(m.addr)}</text>
+      <rect x="354" y="148" width="164" height="36" rx="5" fill="var(--surface-alt)" stroke="var(--border)"/>
+      <text x="362" y="163" font-size="10" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">+0x00 (8B) Header</text>
+      <text x="362" y="177" font-size="9.5" fill="var(--muted)">${esc(m.header)}</text>
+      <rect x="354" y="190" width="164" height="44" rx="5" fill="${m.hit ? "var(--ok)" : "var(--warn-soft)"}" stroke="${m.hit ? "var(--ok)" : "var(--warn)"}" stroke-width="1.5"/>
+      <text x="362" y="207" font-size="10" font-weight="700" fill="${m.hit ? "#FFFFFF" : "var(--text)"}" font-family="var(--font-mono)">+0x08 (8B) int64</text>
+      <text x="362" y="224" font-size="10" font-weight="700" fill="${m.hit ? "#FFFFFF" : "var(--warn)"}" font-family="var(--font-mono)">${esc(m.payload)}</text>
+      <path d="M 326 236 L 352 166" fill="none" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="4 2"/>
+      <rect x="354" y="246" width="164" height="98" rx="6" fill="var(--bg)" stroke="var(--border)"/>
+      <text x="362" y="263" font-size="10" font-weight="700" fill="var(--text)">Truy vấn 2 bước:</text>
+      <text x="362" y="280" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">1. [X0 + #11] -&gt; ${esc(m.compressed)}</text>
+      <text x="362" y="297" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">2. X28 + W1 -&gt; LSB=1</text>
+      <text x="362" y="314" font-size="9.5" fill="var(--warn)" font-weight="700" font-family="var(--font-mono)">3. [X1 + #7] (+8-1)</text>
+      <text x="362" y="331" font-size="9.5" fill="var(--ok)" font-weight="700" font-family="var(--font-mono)">=&gt; ${esc(mode.inputVal.toLocaleString("en-US"))}</text>
+    `;
+  } else if (snap.activeStage === "access") {
+    right += `
+      <text x="354" y="125" font-size="11" font-weight="700" fill="var(--ok)">Phép bù -1 (1 Lệnh)</text>
+      <rect x="354" y="138" width="164" height="52" rx="6" fill="var(--accent-soft)" stroke="var(--accent)"/>
+      <text x="362" y="155" font-size="10" font-weight="700" fill="var(--text)">Con trỏ gắn thẻ:</text>
+      <text x="362" y="172" font-size="9.5" fill="var(--accent)" font-weight="700" font-family="var(--font-mono)">${esc(snap.regX0)}</text>
+      <text x="362" y="185" font-size="9.5" fill="var(--muted)">(đang dư +1 ở LSB)</text>
+
+      <rect x="354" y="200" width="164" height="62" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+      <text x="362" y="217" font-size="10" font-weight="700" fill="var(--text)">Offset trường k = +${snap.fieldOffset}</text>
+      <text x="362" y="234" font-size="10.5" font-weight="700" fill="var(--ok)" font-family="var(--font-mono)">Immediate = #${snap.foldedImmediate}</text>
+      <text x="362" y="251" font-size="9.5" fill="var(--muted)">(#${snap.foldedImmediate} = ${snap.fieldOffset} - 1)</text>
+
+      <rect x="354" y="272" width="164" height="72" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/>
+      <text x="362" y="289" font-size="10" font-weight="700" fill="var(--ok)">Địa chỉ thực CPU đọc:</text>
+      <text x="362" y="307" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.targetFieldHex)}</text>
+      <text x="362" y="325" font-size="9.5" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.regX1)}</text>
+    `;
+  } else {
+    right += `
+      <text x="354" y="125" font-size="11" font-weight="700" fill="var(--text)">Trạng thái Thanh ghi</text>
+      <rect x="354" y="136" width="164" height="46" rx="6" fill="var(--bg)" stroke="var(--border)"/>
+      <text x="362" y="153" font-size="9.5" font-weight="700" fill="var(--muted)">X0 / RBX (Ptr)</text>
+      <text x="362" y="170" font-size="9.2" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(snap.regX0.slice(0, 22))}</text>
+
+      <rect x="354" y="190" width="164" height="46" rx="6" fill="var(--bg)" stroke="var(--border)"/>
+      <text x="362" y="207" font-size="9.5" font-weight="700" fill="var(--muted)">X28 (HEAP_BASE)</text>
+      <text x="362" y="224" font-size="9.2" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">${esc(snap.regX28.slice(0, 22))}</text>
+
+      <rect x="354" y="244" width="164" height="46" rx="6" fill="var(--bg)" stroke="var(--border)"/>
+      <text x="362" y="261" font-size="9.5" font-weight="700" fill="var(--muted)">Giá trị trường / W1</text>
+      <text x="362" y="278" font-size="9.2" font-weight="700" fill="var(--ok)" font-family="var(--font-mono)">${esc(snap.regX1.slice(0, 22))}</text>
+
+      <rect x="354" y="298" width="164" height="46" rx="6" fill="var(--surface-alt)" stroke="var(--border)"/>
+      <text x="362" y="315" font-size="9.5" font-weight="700" fill="var(--muted)">Ngưỡng Smi tối đa</text>
+      <text x="362" y="332" font-size="9.2" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${esc(mode.smiMax.slice(0, 22))}</text>
+    `;
+  }
+
+  svg.innerHTML = top + left + right;
+}
+
+
+function renderCommon() {
+  const mode = getMode();
+  const step = getStep();
+  const snap = mode.snapshots[step.snapshotKey];
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.setAttribute("aria-pressed", idx === state.modeIdx ? "true" : "false");
+  });
+  document.getElementById("mode-note").textContent = mode.summary;
+
+  const b1 = document.getElementById("stage-badge");
+  b1.textContent = snap.badge;
+  b1.className = "badge " + (snap.badgeKind || "");
+
+  const b2 = document.getElementById("mode-meta-pill");
+  b2.textContent = mode.label;
+
+  document.getElementById("step-pill").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-heading").textContent = `${step.step}. ${step.title}`;
+  document.getElementById("step-text").textContent = step.explanation;
+  document.getElementById("code-strip").textContent = snap.code;
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+
+  document.getElementById("state-tbody").innerHTML = snap.tableRows
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join("");
+
+  renderDiagram(mode, step, snap);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn" aria-pressed="${i === 0 ? "true" : "false"}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".mode-btn");
+    if (!btn) return;
+    state.modeIdx = Number(btn.dataset.idx);
+    renderCommon();
+  });
+
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderCommon(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; renderCommon(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderCommon();
+  });
+
+  renderCommon();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+
+  </script>
+</body>
+</html>

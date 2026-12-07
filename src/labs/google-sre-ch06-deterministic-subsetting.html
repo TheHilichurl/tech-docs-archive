@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lab: Deterministic Subsetting (Google SRE Ch.06)</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #1F6E4A;
+  --ok-soft: rgba(31, 110, 74, 0.12);
+  --warn: #9A5B13;
+  --warn-soft: rgba(154, 91, 19, 0.12);
+  --err: #B42318;
+  --err-soft: rgba(180, 35, 24, 0.12);
+  --chip-bg: rgba(38, 33, 27, 0.06);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-color-mode="dark"] {
+  --ok: #4ADE80;
+  --ok-soft: rgba(74, 222, 128, 0.14);
+  --warn: #FBBF24;
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.14);
+  --chip-bg: rgba(255, 255, 255, 0.08);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.lab-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.mode-summary {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.step-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.step-nav-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-btn.primary:hover:not(:disabled) {
+  opacity: 0.92;
+  color: #FFFFFF;
+}
+.step-badge {
+  min-height: 42px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.step-dots {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.step-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.step-dot.active {
+  background: var(--accent);
+  transform: scale(1.2);
+}
+.step-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.step-heading {
+  margin: 0 0 5px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.svg-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+table.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+table.state-table th,
+table.state-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+table.state-table th {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--chip-bg);
+}
+.pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+}
+.pill-ok { background: var(--ok-soft); color: var(--ok); }
+.pill-warn { background: var(--warn-soft); color: var(--warn); }
+.pill-err { background: var(--err-soft); color: var(--err); }
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+}
+.kpi-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.kpi-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.kpi-val {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 2px;
+  color: var(--text);
+}
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; gap: 9px; }
+  .lab-title { font-size: 15.5px; }
+  .ctrl-btn { padding: 8px 9px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <div class="lab-kicker">Google SRE · Ch.06 · Load Balancing</div>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <section class="mode-bar" id="mode-bar" aria-label="Chọn thuật toán"></section>
+  <div class="mode-summary" id="mode-summary"></div>
+
+  <section class="card">
+    <div class="step-controls">
+      <div class="step-nav-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+        <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+      </div>
+      <div class="step-dots" id="step-dots" aria-hidden="true"></div>
+    </div>
+    <div class="step-box">
+      <h2 class="step-heading" id="step-title"></h2>
+      <p class="step-exp" id="step-exp"></p>
+    </div>
+  </section>
+
+  <section class="kpi-grid" id="kpi-grid"></section>
+
+  <section class="card">
+    <div class="svg-wrap" id="svg-stage"></div>
+  </section>
+
+  <section class="card">
+    <div class="table-scroll" id="table-wrap"></div>
+  </section>
+</main>
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Deterministic Subsetting: Chia Lát Kết nối Đều Tuyệt đối",
+  "subtitle": "Ch.06 · Block 28 · Thuật toán deterministic_subset (N=12 backends, S=3, M=8 clients)",
+  "modes": [
+    {
+      "id": "deterministic",
+      "label": "Deterministic (Chuẩn SRE)",
+      "summary": "Chia 8 client thành 2 round (mỗi round 4 client), xáo trộn theo round_id và cắt lát rời nhau [start:start+3]. Độ lệch kết nối max - min = 0.",
+      "nBackends": 12,
+      "nClients": 8,
+      "subsetSize": 3,
+      "subsetCount": 4,
+      "fullMeshConns": 96,
+      "backends": [
+        "B00",
+        "B01",
+        "B02",
+        "B03",
+        "B04",
+        "B05",
+        "B06",
+        "B07",
+        "B08",
+        "B09",
+        "B10",
+        "B11"
+      ],
+      "shuffles": {
+        "0": [
+          "B01",
+          "B09",
+          "B08",
+          "B05",
+          "B10",
+          "B02",
+          "B03",
+          "B07",
+          "B04",
+          "B00",
+          "B11",
+          "B06"
+        ],
+        "1": [
+          "B07",
+          "B11",
+          "B00",
+          "B08",
+          "B05",
+          "B06",
+          "B03",
+          "B10",
+          "B04",
+          "B01",
+          "B09",
+          "B02"
+        ]
+      },
+      "assignments": [
+        {
+          "clientId": 0,
+          "roundId": 0,
+          "subsetId": 0,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B01",
+            "B09",
+            "B08"
+          ]
+        },
+        {
+          "clientId": 1,
+          "roundId": 0,
+          "subsetId": 1,
+          "start": 3,
+          "end": 6,
+          "backends": [
+            "B05",
+            "B10",
+            "B02"
+          ]
+        },
+        {
+          "clientId": 2,
+          "roundId": 0,
+          "subsetId": 2,
+          "start": 6,
+          "end": 9,
+          "backends": [
+            "B03",
+            "B07",
+            "B04"
+          ]
+        },
+        {
+          "clientId": 3,
+          "roundId": 0,
+          "subsetId": 3,
+          "start": 9,
+          "end": 12,
+          "backends": [
+            "B00",
+            "B11",
+            "B06"
+          ]
+        },
+        {
+          "clientId": 4,
+          "roundId": 1,
+          "subsetId": 0,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B07",
+            "B11",
+            "B00"
+          ]
+        },
+        {
+          "clientId": 5,
+          "roundId": 1,
+          "subsetId": 1,
+          "start": 3,
+          "end": 6,
+          "backends": [
+            "B08",
+            "B05",
+            "B06"
+          ]
+        },
+        {
+          "clientId": 6,
+          "roundId": 1,
+          "subsetId": 2,
+          "start": 6,
+          "end": 9,
+          "backends": [
+            "B03",
+            "B10",
+            "B04"
+          ]
+        },
+        {
+          "clientId": 7,
+          "roundId": 1,
+          "subsetId": 3,
+          "start": 9,
+          "end": 12,
+          "backends": [
+            "B01",
+            "B09",
+            "B02"
+          ]
+        }
+      ],
+      "snapshots": {
+        "step1": {
+          "counts": {
+            "B00": 0,
+            "B01": 0,
+            "B02": 0,
+            "B03": 0,
+            "B04": 0,
+            "B05": 0,
+            "B06": 0,
+            "B07": 0,
+            "B08": 0,
+            "B09": 0,
+            "B10": 0,
+            "B11": 0
+          },
+          "min": 0,
+          "max": 0,
+          "skew": 0,
+          "totalConns": 0,
+          "zeroCount": 12
+        },
+        "step2": {
+          "counts": {
+            "B00": 1,
+            "B01": 1,
+            "B02": 1,
+            "B03": 1,
+            "B04": 1,
+            "B05": 1,
+            "B06": 1,
+            "B07": 1,
+            "B08": 1,
+            "B09": 1,
+            "B10": 1,
+            "B11": 1
+          },
+          "min": 1,
+          "max": 1,
+          "skew": 0,
+          "totalConns": 12,
+          "zeroCount": 0
+        },
+        "step3": {
+          "counts": {
+            "B00": 1,
+            "B01": 1,
+            "B02": 1,
+            "B03": 1,
+            "B04": 1,
+            "B05": 1,
+            "B06": 1,
+            "B07": 1,
+            "B08": 1,
+            "B09": 1,
+            "B10": 1,
+            "B11": 1
+          },
+          "min": 1,
+          "max": 1,
+          "skew": 0,
+          "totalConns": 12,
+          "zeroCount": 0
+        },
+        "step4": {
+          "counts": {
+            "B00": 2,
+            "B01": 2,
+            "B02": 2,
+            "B03": 2,
+            "B04": 2,
+            "B05": 2,
+            "B06": 2,
+            "B07": 2,
+            "B08": 2,
+            "B09": 2,
+            "B10": 2,
+            "B11": 2
+          },
+          "min": 2,
+          "max": 2,
+          "skew": 0,
+          "totalConns": 24,
+          "zeroCount": 0
+        },
+        "step5": {
+          "counts": {
+            "B00": 2,
+            "B01": 2,
+            "B02": 2,
+            "B03": 2,
+            "B04": 2,
+            "B05": 2,
+            "B06": 2,
+            "B07": 2,
+            "B08": 2,
+            "B09": 2,
+            "B10": 2,
+            "B11": 2
+          },
+          "min": 2,
+          "max": 2,
+          "skew": 0,
+          "totalConns": 24,
+          "zeroCount": 0
+        }
+      }
+    },
+    {
+      "id": "random_naive",
+      "label": "Random Độc lập (Lỗi Skew)",
+      "summary": "Mỗi client tự gọi random.sample(backends, 3) độc lập không điều phối. Kết nối dồn cục nặng vào một số backend trong khi backend khác bị bỏ đói.",
+      "nBackends": 12,
+      "nClients": 8,
+      "subsetSize": 3,
+      "subsetCount": 4,
+      "fullMeshConns": 96,
+      "backends": [
+        "B00",
+        "B01",
+        "B02",
+        "B03",
+        "B04",
+        "B05",
+        "B06",
+        "B07",
+        "B08",
+        "B09",
+        "B10",
+        "B11"
+      ],
+      "shuffles": {
+        "0": [
+          "B01",
+          "B04",
+          "B09",
+          "B00",
+          "B03",
+          "B08",
+          "B05",
+          "B06",
+          "B11",
+          "B10",
+          "B07",
+          "B02"
+        ],
+        "1": [
+          "B10",
+          "B06",
+          "B02",
+          "B01",
+          "B04",
+          "B11",
+          "B00",
+          "B07",
+          "B05",
+          "B08",
+          "B03",
+          "B09"
+        ],
+        "2": [
+          "B00",
+          "B07",
+          "B03",
+          "B01",
+          "B06",
+          "B08",
+          "B04",
+          "B11",
+          "B05",
+          "B09",
+          "B10",
+          "B02"
+        ],
+        "3": [
+          "B10",
+          "B00",
+          "B04",
+          "B02",
+          "B06",
+          "B09",
+          "B05",
+          "B08",
+          "B01",
+          "B03",
+          "B07",
+          "B11"
+        ],
+        "4": [
+          "B04",
+          "B02",
+          "B09",
+          "B08",
+          "B01",
+          "B07",
+          "B11",
+          "B05",
+          "B06",
+          "B10",
+          "B03",
+          "B00"
+        ],
+        "5": [
+          "B03",
+          "B07",
+          "B08",
+          "B06",
+          "B10",
+          "B04",
+          "B02",
+          "B00",
+          "B01",
+          "B11",
+          "B05",
+          "B09"
+        ],
+        "6": [
+          "B04",
+          "B05",
+          "B03",
+          "B01",
+          "B06",
+          "B02",
+          "B09",
+          "B10",
+          "B08",
+          "B00",
+          "B07",
+          "B11"
+        ],
+        "7": [
+          "B04",
+          "B00",
+          "B05",
+          "B11",
+          "B01",
+          "B02",
+          "B08",
+          "B07",
+          "B06",
+          "B10",
+          "B09",
+          "B03"
+        ]
+      },
+      "assignments": [
+        {
+          "clientId": 0,
+          "roundId": 0,
+          "subsetId": 0,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B01",
+            "B04",
+            "B09"
+          ]
+        },
+        {
+          "clientId": 1,
+          "roundId": 0,
+          "subsetId": 1,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B10",
+            "B06",
+            "B02"
+          ]
+        },
+        {
+          "clientId": 2,
+          "roundId": 0,
+          "subsetId": 2,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B00",
+            "B07",
+            "B03"
+          ]
+        },
+        {
+          "clientId": 3,
+          "roundId": 0,
+          "subsetId": 3,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B10",
+            "B00",
+            "B04"
+          ]
+        },
+        {
+          "clientId": 4,
+          "roundId": 1,
+          "subsetId": 0,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B04",
+            "B02",
+            "B09"
+          ]
+        },
+        {
+          "clientId": 5,
+          "roundId": 1,
+          "subsetId": 1,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B03",
+            "B07",
+            "B08"
+          ]
+        },
+        {
+          "clientId": 6,
+          "roundId": 1,
+          "subsetId": 2,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B04",
+            "B05",
+            "B03"
+          ]
+        },
+        {
+          "clientId": 7,
+          "roundId": 1,
+          "subsetId": 3,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B04",
+            "B00",
+            "B05"
+          ]
+        }
+      ],
+      "snapshots": {
+        "step1": {
+          "counts": {
+            "B00": 0,
+            "B01": 0,
+            "B02": 0,
+            "B03": 0,
+            "B04": 0,
+            "B05": 0,
+            "B06": 0,
+            "B07": 0,
+            "B08": 0,
+            "B09": 0,
+            "B10": 0,
+            "B11": 0
+          },
+          "min": 0,
+          "max": 0,
+          "skew": 0,
+          "totalConns": 0,
+          "zeroCount": 12
+        },
+        "step2": {
+          "counts": {
+            "B00": 2,
+            "B01": 1,
+            "B02": 1,
+            "B03": 1,
+            "B04": 2,
+            "B05": 0,
+            "B06": 1,
+            "B07": 1,
+            "B08": 0,
+            "B09": 1,
+            "B10": 2,
+            "B11": 0
+          },
+          "min": 0,
+          "max": 2,
+          "skew": 2,
+          "totalConns": 12,
+          "zeroCount": 3
+        },
+        "step3": {
+          "counts": {
+            "B00": 2,
+            "B01": 1,
+            "B02": 1,
+            "B03": 1,
+            "B04": 2,
+            "B05": 0,
+            "B06": 1,
+            "B07": 1,
+            "B08": 0,
+            "B09": 1,
+            "B10": 2,
+            "B11": 0
+          },
+          "min": 0,
+          "max": 2,
+          "skew": 2,
+          "totalConns": 12,
+          "zeroCount": 3
+        },
+        "step4": {
+          "counts": {
+            "B00": 3,
+            "B01": 1,
+            "B02": 2,
+            "B03": 3,
+            "B04": 5,
+            "B05": 2,
+            "B06": 1,
+            "B07": 2,
+            "B08": 1,
+            "B09": 2,
+            "B10": 2,
+            "B11": 0
+          },
+          "min": 0,
+          "max": 5,
+          "skew": 5,
+          "totalConns": 24,
+          "zeroCount": 1
+        },
+        "step5": {
+          "counts": {
+            "B00": 3,
+            "B01": 1,
+            "B02": 2,
+            "B03": 3,
+            "B04": 5,
+            "B05": 2,
+            "B06": 1,
+            "B07": 2,
+            "B08": 1,
+            "B09": 2,
+            "B10": 2,
+            "B11": 0
+          },
+          "min": 0,
+          "max": 5,
+          "skew": 5,
+          "totalConns": 24,
+          "zeroCount": 1
+        }
+      }
+    },
+    {
+      "id": "static_seed",
+      "label": "Lỗi Seed Tĩnh (Không đổi Round)",
+      "summary": "Cắt lát đều trong từng round nhưng quên đổi seed theo round_id (luôn dùng seed 0). Nếu B05 sập, cả C1 và C5 đều dồn tải vào đúng cặp {B10, B02} thay vì tản sang {B08, B06}!",
+      "nBackends": 12,
+      "nClients": 8,
+      "subsetSize": 3,
+      "subsetCount": 4,
+      "fullMeshConns": 96,
+      "backends": [
+        "B00",
+        "B01",
+        "B02",
+        "B03",
+        "B04",
+        "B05",
+        "B06",
+        "B07",
+        "B08",
+        "B09",
+        "B10",
+        "B11"
+      ],
+      "shuffles": {
+        "0": [
+          "B01",
+          "B09",
+          "B08",
+          "B05",
+          "B10",
+          "B02",
+          "B03",
+          "B07",
+          "B04",
+          "B00",
+          "B11",
+          "B06"
+        ],
+        "1": [
+          "B01",
+          "B09",
+          "B08",
+          "B05",
+          "B10",
+          "B02",
+          "B03",
+          "B07",
+          "B04",
+          "B00",
+          "B11",
+          "B06"
+        ]
+      },
+      "assignments": [
+        {
+          "clientId": 0,
+          "roundId": 0,
+          "subsetId": 0,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B01",
+            "B09",
+            "B08"
+          ]
+        },
+        {
+          "clientId": 1,
+          "roundId": 0,
+          "subsetId": 1,
+          "start": 3,
+          "end": 6,
+          "backends": [
+            "B05",
+            "B10",
+            "B02"
+          ]
+        },
+        {
+          "clientId": 2,
+          "roundId": 0,
+          "subsetId": 2,
+          "start": 6,
+          "end": 9,
+          "backends": [
+            "B03",
+            "B07",
+            "B04"
+          ]
+        },
+        {
+          "clientId": 3,
+          "roundId": 0,
+          "subsetId": 3,
+          "start": 9,
+          "end": 12,
+          "backends": [
+            "B00",
+            "B11",
+            "B06"
+          ]
+        },
+        {
+          "clientId": 4,
+          "roundId": 1,
+          "subsetId": 0,
+          "start": 0,
+          "end": 3,
+          "backends": [
+            "B01",
+            "B09",
+            "B08"
+          ]
+        },
+        {
+          "clientId": 5,
+          "roundId": 1,
+          "subsetId": 1,
+          "start": 3,
+          "end": 6,
+          "backends": [
+            "B05",
+            "B10",
+            "B02"
+          ]
+        },
+        {
+          "clientId": 6,
+          "roundId": 1,
+          "subsetId": 2,
+          "start": 6,
+          "end": 9,
+          "backends": [
+            "B03",
+            "B07",
+            "B04"
+          ]
+        },
+        {
+          "clientId": 7,
+          "roundId": 1,
+          "subsetId": 3,
+          "start": 9,
+          "end": 12,
+          "backends": [
+            "B00",
+            "B11",
+            "B06"
+          ]
+        }
+      ],
+      "snapshots": {
+        "step1": {
+          "counts": {
+            "B00": 0,
+            "B01": 0,
+            "B02": 0,
+            "B03": 0,
+            "B04": 0,
+            "B05": 0,
+            "B06": 0,
+            "B07": 0,
+            "B08": 0,
+            "B09": 0,
+            "B10": 0,
+            "B11": 0
+          },
+          "min": 0,
+          "max": 0,
+          "skew": 0,
+          "totalConns": 0,
+          "zeroCount": 12
+        },
+        "step2": {
+          "counts": {
+            "B00": 1,
+            "B01": 1,
+            "B02": 1,
+            "B03": 1,
+            "B04": 1,
+            "B05": 1,
+            "B06": 1,
+            "B07": 1,
+            "B08": 1,
+            "B09": 1,
+            "B10": 1,
+            "B11": 1
+          },
+          "min": 1,
+          "max": 1,
+          "skew": 0,
+          "totalConns": 12,
+          "zeroCount": 0
+        },
+        "step3": {
+          "counts": {
+            "B00": 1,
+            "B01": 1,
+            "B02": 1,
+            "B03": 1,
+            "B04": 1,
+            "B05": 1,
+            "B06": 1,
+            "B07": 1,
+            "B08": 1,
+            "B09": 1,
+            "B10": 1,
+            "B11": 1
+          },
+          "min": 1,
+          "max": 1,
+          "skew": 0,
+          "totalConns": 12,
+          "zeroCount": 0
+        },
+        "step4": {
+          "counts": {
+            "B00": 2,
+            "B01": 2,
+            "B02": 2,
+            "B03": 2,
+            "B04": 2,
+            "B05": 2,
+            "B06": 2,
+            "B07": 2,
+            "B08": 2,
+            "B09": 2,
+            "B10": 2,
+            "B11": 2
+          },
+          "min": 2,
+          "max": 2,
+          "skew": 0,
+          "totalConns": 24,
+          "zeroCount": 0
+        },
+        "step5": {
+          "counts": {
+            "B00": 2,
+            "B01": 2,
+            "B02": 2,
+            "B03": 2,
+            "B04": 2,
+            "B05": 2,
+            "B06": 2,
+            "B07": 2,
+            "B08": 2,
+            "B09": 2,
+            "B10": 2,
+            "B11": 2
+          },
+          "min": 2,
+          "max": 2,
+          "skew": 0,
+          "totalConns": 24,
+          "zeroCount": 0
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Khởi tạo Tham số & Tính subset_count",
+      "explanation": "Với N = 12 backend và kích thước tập con S = 3, mỗi vòng (round) chứa đúng subset_count = 12 // 3 = 4 client liên tiếp. Thay vì mở 8 × 12 = 96 kết nối full-mesh, ta chỉ cần tổng cộng 8 × 3 = 24 kết nối TCP.",
+      "activeClients": 0,
+      "activeRound": 0,
+      "focusClient": null,
+      "snapshotKey": "step1"
+    },
+    {
+      "step": 2,
+      "title": "Xáo trộn Danh sách cho Round 0 (C0 → C3)",
+      "explanation": "Các client C0..C3 có cùng round_id = client_id // 4 = 0 nên dùng chung hạt giống PRNG để tạo mảng hoán vị cho vòng 0. Trong chế độ Random độc lập, mỗi client tự xáo trộn riêng rẽ nên mất hoàn toàn tính phối hợp.",
+      "activeClients": 4,
+      "activeRound": 0,
+      "focusClient": 0,
+      "snapshotKey": "step2"
+    },
+    {
+      "step": 3,
+      "title": "Cắt lát Rời nhau trong Round 0 (start = subset_id × 3)",
+      "explanation": "Client C0..C3 lấy lần lượt 4 lát cắt liên tiếp [0:3], [3:6], [6:9], [9:12] trên mảng đã xáo trộn của Round 0. Ở Deterministic, cả 12 backend đều nhận chính xác 1 kết nối (delta = 0), còn Random đã bắt đầu chênh lệch.",
+      "activeClients": 4,
+      "activeRound": 0,
+      "focusClient": 3,
+      "snapshotKey": "step3"
+    },
+    {
+      "step": 4,
+      "title": "Chuyển sang Round 1 (C4 → C7, round_id = 1)",
+      "explanation": "Khi client_id = 4..7, round_id tăng lên 1 làm PRNG sinh hoán vị hoàn toàn mới để tránh các cặp láng giềng bị khóa cứng. Nếu giữ nguyên seed 0 như lỗi Seed Tĩnh, C4..C7 sẽ lặp y hệt tổ hợp backend của C0..C3.",
+      "activeClients": 8,
+      "activeRound": 1,
+      "focusClient": 4,
+      "snapshotKey": "step4"
+    },
+    {
+      "step": 5,
+      "title": "Đo Độ lệch Kết nối Toàn cụm (max - min)",
+      "explanation": "Sau 8 client (24 kết nối, giảm 75% so với full-mesh 96), Deterministic đạt phân bố tuyệt đối đều (mọi backend = 2 kết nối, skew = 0). Random độc lập tạo độ lệch lớn và thậm chí bỏ trống backend không có kết nối nào.",
+      "activeClients": 8,
+      "activeRound": 1,
+      "focusClient": null,
+      "snapshotKey": "step5"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+function renderSvg(mode, step) {
+  const activeClients = step.activeClients;
+  const snap = mode.snapshots[step.snapshotKey];
+  const sliceColors = ["#2563EB", "#0F766E", "#9A4D2A", "#7C3AED"];
+
+  // Section 1: Shuffled array slices for Round 0 and Round 1 (y: 26..132)
+  let strips = "";
+  const drawStrip = (yBase, label, arr, clientOffset, isVisible) => {
+    strips += `<text x="16" y="${yBase - 6}" font-size="11" font-weight="700" fill="${isVisible ? "var(--text)" : "var(--muted)"}">${esc(label)}</text>`;
+    const cellW = 50.5;
+    const xStart = 16;
+    for (let i = 0; i < 12; i++) {
+      const sid = Math.floor(i / 3);
+      const col = sliceColors[sid];
+      const cx = xStart + i * cellW;
+      const inRange = isVisible && mode.id !== "random_naive";
+      const fill = inRange ? col : "var(--surface)";
+      const op = inRange ? "0.18" : "1";
+      const stroke = inRange ? col : "var(--border)";
+      strips += `<rect x="${cx.toFixed(1)}" y="${yBase}" width="${(cellW - 3).toFixed(1)}" height="24" rx="4" fill="${fill}" fill-opacity="${op}" stroke="${stroke}"/>`;
+      strips += `<text x="${(cx + (cellW - 3) / 2).toFixed(1)}" y="${yBase + 16}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${isVisible ? "var(--text)" : "var(--muted)"}">${esc(arr[i])}</text>`;
+      if (i % 3 === 0 && isVisible && mode.id !== "random_naive") {
+        strips += `<text x="${(cx + 72).toFixed(1)}" y="${yBase + 36}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${col}">C${clientOffset + sid} [${i}:${i + 3}]</text>`;
+      }
+    }
+  };
+
+  if (mode.id === "random_naive") {
+    const r0 = mode.shuffles["0"] || mode.backends;
+    const r1 = mode.shuffles["4"] || mode.backends;
+    drawStrip(30, "Random mẫu C0 (lấy 3 đầu — không phối hợp với C1..C3):", r0, 0, activeClients >= 4);
+    drawStrip(94, "Random mẫu C4 (tự xáo trộn độc lập — dễ trùng B04, bỏ sót B11):", r1, 4, activeClients >= 8);
+  } else {
+    drawStrip(30, "Round 0 (C0..C3, seed = 0) — 4 lát cắt rời nhau:", mode.shuffles["0"], 0, activeClients >= 4);
+    drawStrip(94, mode.id === "static_seed" ? "Round 1 (C4..C7, LỖI: vẫn dùng seed = 0 trùng y hệt Round 0!):" : "Round 1 (C4..C7, seed = 1) — hoán vị mới trải đều peer:", mode.shuffles["1"], 4, activeClients >= 8);
+  }
+
+  // Section 2 Left: 8x12 Client x Backend Connection Matrix (x: 16..388, y: 164..364)
+  let matrix = `<text x="16" y="156" font-size="11.5" font-weight="700" fill="var(--text)">Ma trận kết nối Client × Backend (${snap.totalConns}/${mode.fullMeshConns} TCP)</text>`;
+  const mx0 = 56, my0 = 184, mw = 27.5, mh = 22;
+  for (let b = 0; b < 12; b++) {
+    const bx = mx0 + b * mw + mw / 2;
+    matrix += `<text x="${bx.toFixed(1)}" y="${my0 - 6}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)">${mode.backends[b]}</text>`;
+  }
+  for (let c = 0; c < 8; c++) {
+    const cy = my0 + c * mh;
+    const isAct = c < activeClients;
+    const assign = mode.assignments[c];
+    const col = sliceColors[assign.subsetId];
+    matrix += `<text x="16" y="${cy + 15}" font-size="10.5" font-weight="700" fill="${isAct ? "var(--text)" : "var(--muted)"}">C${c} (R${assign.roundId})</text>`;
+    for (let b = 0; b < 12; b++) {
+      const bx = mx0 + b * mw;
+      const bName = mode.backends[b];
+      const hit = isAct && assign.backends.includes(bName);
+      const isB05Alert = hit && mode.id === "static_seed" && bName === "B05";
+      matrix += `<rect x="${bx.toFixed(1)}" y="${cy}" width="${(mw - 2).toFixed(1)}" height="${mh - 2}" rx="3" fill="${hit ? (isB05Alert ? "var(--err)" : col) : "var(--surface)"}" fill-opacity="${hit ? 0.86 : 1}" stroke="var(--border)" stroke-width="0.8"/>`;
+      if (hit) {
+        matrix += `<circle cx="${(bx + (mw - 2) / 2).toFixed(1)}" cy="${(cy + (mh - 2) / 2).toFixed(1)}" r="3.2" fill="#FFFFFF"/>`;
+      }
+    }
+  }
+
+  // Section 2 Right: Per-backend Connection Bar Distribution (x: 408..644, y: 164..364)
+  let bars = `<text x="408" y="156" font-size="11.5" font-weight="700" fill="var(--text)">Số kết nối / Backend (skew = ${snap.skew})</text>`;
+  bars += `<rect x="408" y="166" width="236" height="196" rx="8" fill="var(--surface)" stroke="var(--border)"/>`;
+  const maxBar = Math.max(3, snap.max, 5);
+  for (let b = 0; b < 12; b++) {
+    const bName = mode.backends[b];
+    const cnt = snap.counts[bName] || 0;
+    const ry = 176 + b * 15.2;
+    const bw = (cnt / maxBar) * 145;
+    let bCol = "var(--ok)";
+    if (cnt === 0 && activeClients > 0) bCol = "var(--err)";
+    else if (snap.skew > 1 && cnt >= 3) bCol = "var(--err)";
+    else if (snap.skew > 1 && cnt === 1) bCol = "var(--warn)";
+    bars += `<text x="418" y="${(ry + 10).toFixed(1)}" font-size="9.5" font-weight="700" fill="var(--muted)">${bName}</text>`;
+    bars += `<rect x="448" y="${ry.toFixed(1)}" width="145" height="10.5" rx="3" fill="var(--bg)"/>`;
+    if (bw > 0) {
+      bars += `<rect x="448" y="${ry.toFixed(1)}" width="${bw.toFixed(1)}" height="10.5" rx="3" fill="${bCol}"/>`;
+    }
+    bars += `<text x="602" y="${(ry + 10).toFixed(1)}" font-size="10" font-weight="700" fill="${cnt === 0 && activeClients > 0 ? "var(--err)" : "var(--text)"}">${cnt}</text>`;
+  }
+
+  const svg = `
+  <svg viewBox="0 0 660 376">
+    <rect x="1" y="1" width="658" height="374" rx="10" fill="var(--bg)" stroke="var(--border)"/>
+    ${strips}
+    ${matrix}
+    ${bars}
+  </svg>
+  `;
+  document.getElementById("svg-stage").innerHTML = svg;
+}
+
+function renderKpisAndTable(mode, step) {
+  const snap = mode.snapshots[step.snapshotKey];
+  const savedPct = Math.round((1 - snap.totalConns / mode.fullMeshConns) * 100);
+  const skewCls = snap.skew <= 1 ? "var(--ok)" : "var(--err)";
+
+  const kpis = [
+    { label: "Công thức subset_count", val: `${mode.nBackends} // ${mode.subsetSize} = ${mode.subsetCount}` },
+    { label: "Kết nối đang mở", val: `${snap.totalConns} / ${mode.fullMeshConns} (Full-mesh)` },
+    { label: "Min / Max / Skew", val: `${snap.min} / ${snap.max} / Δ=${snap.skew}`, color: skewCls },
+    { label: "Backend bị bỏ đói (0 conn)", val: `${snap.zeroCount} / ${mode.nBackends}` },
+  ];
+  document.getElementById("kpi-grid").innerHTML = kpis
+    .map((k) => `<div class="kpi-card"><div class="kpi-label">${esc(k.label)}</div><div class="kpi-val" style="${k.color ? "color:" + k.color : ""}">${esc(k.val)}</div></div>`)
+    .join("");
+
+  const rows = mode.assignments.map((a) => {
+    const active = a.clientId < step.activeClients;
+    const isFocus = a.clientId === step.focusClient;
+    const pill = active
+      ? `<span class="pill pill-ok">Đã gán</span>`
+      : `<span class="pill pill-warn">Chờ bước sau</span>`;
+    const sliceStr = mode.id === "random_naive" ? "random.sample(3)" : `[${a.start}:${a.end}]`;
+    return `<tr style="${isFocus ? "background:var(--chip-bg);" : ""}">
+      <td><strong>C${a.clientId}</strong></td>
+      <td>${a.roundId}</td>
+      <td>${a.subsetId}</td>
+      <td>${esc(sliceStr)}</td>
+      <td><strong>${active ? esc(a.backends.join(", ")) : "—"}</strong></td>
+      <td>${pill}</td>
+    </tr>`;
+  });
+
+  document.getElementById("table-wrap").innerHTML = `
+    <table class="state-table">
+      <thead>
+        <tr>
+          <th>client_id</th>
+          <th>round_id</th>
+          <th>subset_id</th>
+          <th>Lát cắt (Slice)</th>
+          <th>Tập con Backend</th>
+          <th>Trạng thái</th>
+        </tr>
+      </thead>
+      <tbody>${rows.join("")}</tbody>
+    </table>
+  `;
+}
+
+function render() {
+  const mode = getMode();
+  const step = getStep();
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx === state.modeIdx);
+  });
+  document.getElementById("mode-summary").textContent = mode.summary;
+  document.getElementById("step-badge").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-title").textContent = step.title;
+  document.getElementById("step-exp").textContent = step.explanation;
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+  document.getElementById("step-dots").innerHTML = LAB_DATA.steps
+    .map((_, i) => `<span class="step-dot ${i === state.stepIdx ? "active" : ""}"></span>`)
+    .join("");
+
+  renderSvg(mode, step);
+  renderKpisAndTable(mode, step);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn ${i === 0 ? "active" : ""}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest(".mode-btn");
+    if (!b) return;
+    state.modeIdx = Number(b.dataset.idx);
+    render();
+  });
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    render();
+  });
+  render();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+</script>
+</body>
+</html>

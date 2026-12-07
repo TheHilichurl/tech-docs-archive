@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Căn chỉnh Tuple 64-bit & Tối ưu Column Tetris</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.13);
+  --warn-fg: #A1520B;
+  --warn-bg: rgba(161, 82, 11, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --info-fg: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --card: #221D18;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+  --info-fg: #93C5FD;
+  --info-bg: rgba(147, 197, 253, 0.16);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16.5px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .lab-title { font-size: 15px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">SQL INTERNALS · CH04 TUPLE ALIGNMENT LAB</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 460 348" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Cột / Nhóm Căn chỉnh</th><th>Vị trí Byte (Offset)</th><th>Padding / Tác động</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "Căn chỉnh Tuple 64-bit & Tối ưu \"Column Tetris\"",
+  "subtitle": "Theo dõi từng byte Padding trên lưới 8-byte MAXALIGN (0x00..0x3F) giữa khai báo xen kẽ (64B) và thứ tự giảm dần (40B).",
+  "modes": [
+    {
+      "id": "tetris",
+      "label": "Column Tetris (8B → 4B → 2B → 1B → varlena)",
+      "note": "Sắp xếp giảm dần theo alignment: 0 byte padding (payload 40B, HeapTuple 64B), đóng gói 102 hàng/trang 8KB ở fillfactor=85 (74.80 GiB cho 1 tỷ hàng)."
+    },
+    {
+      "id": "naive",
+      "label": "Khai báo Xen kẽ (64B payload, 24B Padding)",
+      "note": "Đặt BOOLEAN/SMALLINT trước cột 8-byte tạo 24 byte đệm rác (37.5% payload), HeapTuple phình lên 88B (75 hàng/trang, tốn 101.73 GiB cho 1 tỷ hàng)."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1: Phần đầu HeapTupleHeaderData (t_hoff = 24B)",
+      "explanation": "Trên kiến trúc 64-bit, HeapTupleHeaderData cố định 23 byte cộng thêm 1 byte Null Bitmap khi có cột rỗng cho ra vừa khít 24 byte (0x18). Vì 24 chia hết cho MAXALIGN=8, vùng dữ liệu cột bắt đầu ngay tại offset 0 mà không bị chèn padding đầu.",
+      "byMode": {
+        "tetris": {
+          "showHeader": true,
+          "segments": [],
+          "payloadBytes": 0,
+          "padBytes": 0,
+          "tupleBytes": 24,
+          "rowsPerPage": 0,
+          "gib1B": 0,
+          "table": [
+            [
+              "HeapTupleHeaderData",
+              "0x00..0x16 (23B)",
+              "t_xmin, t_xmax, t_cid, t_ctid, mask"
+            ],
+            [
+              "Null Bitmap (8 cột)",
+              "0x17 (1B)",
+              "8 bit (đủ cho 8 cột)"
+            ],
+            [
+              "t_hoff (align 8B)",
+              "24B (0x18)",
+              "Cột đầu bắt đầu tại Data[0]"
+            ]
+          ]
+        },
+        "naive": {
+          "showHeader": true,
+          "segments": [],
+          "payloadBytes": 0,
+          "padBytes": 0,
+          "tupleBytes": 24,
+          "rowsPerPage": 0,
+          "gib1B": 0,
+          "table": [
+            [
+              "HeapTupleHeaderData",
+              "0x00..0x16 (23B)",
+              "t_xmin, t_xmax, t_cid, t_ctid, mask"
+            ],
+            [
+              "Null Bitmap (8 cột)",
+              "0x17 (1B)",
+              "8 bit (đủ cho 8 cột)"
+            ],
+            [
+              "t_hoff (align 8B)",
+              "24B (0x18)",
+              "Cột đầu bắt đầu tại Data[0]"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Bước 2: Đặt Nhóm Cột Đầu Tiên (Ranh giới 8-Byte)",
+      "explanation": "CPU 64-bit yêu cầu kiểu 8-byte như TIMESTAMPTZ và BIGINT phải nằm tại địa chỉ chia hết cho 8 để tránh lỗi unaligned access. Nếu chèn kiểu 1-byte ngay phía trước, engine buộc phải đệm thêm tối đa 7 byte trống.",
+      "byMode": {
+        "tetris": {
+          "title": "Bước 2: Column Tetris — Xếp Hai Cột 8B Khít Tuyệt đối",
+          "explanation": "Đặt recorded_at (8B) tại [0..7] và device_id (8B) tại [8..15] lấp đầy trọn vẹn hai thanh 8-byte đầu tiên. Tổng dữ liệu đạt 16 byte với 0 byte đệm bị lãng phí.",
+          "showHeader": true,
+          "segments": [
+            {
+              "kind": "col",
+              "name": "recorded_at",
+              "type": "TIMESTAMPTZ",
+              "start": 0,
+              "end": 8,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "device_id",
+              "type": "BIGINT",
+              "start": 8,
+              "end": 16,
+              "bytes": 8,
+              "align": 8
+            }
+          ],
+          "payloadBytes": 16,
+          "padBytes": 0,
+          "tupleBytes": 40,
+          "rowsPerPage": 0,
+          "gib1B": 0,
+          "table": [
+            [
+              "recorded_at (8B, a=8)",
+              "offset 0 -> 0..7",
+              "0B padding"
+            ],
+            [
+              "device_id (8B, a=8)",
+              "offset 8 -> 8..15",
+              "0B padding"
+            ],
+            [
+              "Tích lũy Payload",
+              "16 B dữ liệu",
+              "0 B rác (0.0%)"
+            ]
+          ]
+        },
+        "naive": {
+          "title": "Bước 2: Xen kẽ — Bẫy 14 Byte Đệm từ 2 Cột BOOLEAN",
+          "explanation": "Đặt is_anomaly (1B) tại [0] buộc engine chèn 7 byte đệm [1..7] để căn recorded_at vào [8..15], rồi is_verified (1B) tại [16] lại gây thêm 7 byte đệm [17..23] trước device_id. Chỉ riêng 4 cột đầu đã làm phình payload lên 32 byte với 14 byte rác.",
+          "showHeader": true,
+          "segments": [
+            {
+              "kind": "col",
+              "name": "is_anomaly",
+              "type": "BOOLEAN",
+              "start": 0,
+              "end": 1,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "pad",
+              "name": "pad(7B)",
+              "start": 1,
+              "end": 8,
+              "bytes": 7
+            },
+            {
+              "kind": "col",
+              "name": "recorded_at",
+              "type": "TIMESTAMPTZ",
+              "start": 8,
+              "end": 16,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "is_verified",
+              "type": "BOOLEAN",
+              "start": 16,
+              "end": 17,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "pad",
+              "name": "pad(7B)",
+              "start": 17,
+              "end": 24,
+              "bytes": 7
+            },
+            {
+              "kind": "col",
+              "name": "device_id",
+              "type": "BIGINT",
+              "start": 24,
+              "end": 32,
+              "bytes": 8,
+              "align": 8
+            }
+          ],
+          "payloadBytes": 32,
+          "padBytes": 14,
+          "tupleBytes": 56,
+          "rowsPerPage": 0,
+          "gib1B": 0,
+          "table": [
+            [
+              "is_anomaly(1B)+recorded_at",
+              "[0] + pad[1..7] + [8..15]",
+              "+7 B padding"
+            ],
+            [
+              "is_verified(1B)+device_id",
+              "[16] + pad[17..23] + [24..31]",
+              "+7 B padding"
+            ],
+            [
+              "Tích lũy Payload",
+              "32 B (chỉ 18 B thật)",
+              "14 B rác (43.8%)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Bước 3: Hoàn tất Nhóm Cột Cố định (8B / 4B / 2B / 1B)",
+      "explanation": "Thứ tự giảm dần ghép INTEGER, SMALLINT và hai BOOLEAN vào chung một ô 8-byte duy nhất thay vì cắt vụn. Ngược lại, đặt xen kẽ kiểu nhỏ trước kiểu lớn làm lãng phí thêm nhiều byte đệm giữa các cột.",
+      "byMode": {
+        "tetris": {
+          "title": "Bước 3: Ghép 4B + 2B + 1B + 1B Vừa Khít Một Ô 8-Byte",
+          "explanation": "Sau metric_val [16..23], các cột region_code (4B), status_code (2B) và hai BOOLEAN (1B+1B) lấp kín đúng 8 byte từ [24..31] không dư một bit. Tổng 7 cột cố định chỉ chiếm đúng 32 byte với 0 byte padding.",
+          "showHeader": true,
+          "segments": [
+            {
+              "kind": "col",
+              "name": "recorded_at",
+              "type": "TIMESTAMPTZ",
+              "start": 0,
+              "end": 8,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "device_id",
+              "type": "BIGINT",
+              "start": 8,
+              "end": 16,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "metric_val",
+              "type": "DOUBLE",
+              "start": 16,
+              "end": 24,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "region_code",
+              "type": "INTEGER",
+              "start": 24,
+              "end": 28,
+              "bytes": 4,
+              "align": 4
+            },
+            {
+              "kind": "col",
+              "name": "status_code",
+              "type": "SMALLINT",
+              "start": 28,
+              "end": 30,
+              "bytes": 2,
+              "align": 2
+            },
+            {
+              "kind": "col",
+              "name": "is_anomaly",
+              "type": "BOOLEAN",
+              "start": 30,
+              "end": 31,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "col",
+              "name": "is_verified",
+              "type": "BOOLEAN",
+              "start": 31,
+              "end": 32,
+              "bytes": 1,
+              "align": 1
+            }
+          ],
+          "payloadBytes": 32,
+          "padBytes": 0,
+          "tupleBytes": 56,
+          "rowsPerPage": 0,
+          "gib1B": 0,
+          "table": [
+            [
+              "metric_val (8B, a=8)",
+              "offset 16..23",
+              "0B padding"
+            ],
+            [
+              "INT(4)+SMALL(2)+2×BOOL(1)",
+              "offset 24..31 (4+2+1+1=8B)",
+              "Vừa khít lane 8-byte!"
+            ],
+            [
+              "Tổng 7 cột cố định",
+              "32 B (0x00..0x1F)",
+              "0 B rác"
+            ]
+          ]
+        },
+        "naive": {
+          "title": "Bước 3: Xen kẽ SMALLINT Trước DOUBLE Gây Thêm 6B Rác",
+          "explanation": "Đặt status_code (2B) tại [32..33] ngay trước metric_val (8B) tạo tiếp 6 byte đệm tại [34..39], rồi region_code (4B) dừng lửng ở [48..51]. Tổng 7 cột cố định đã phình tới 52 byte (20 byte padding).",
+          "showHeader": true,
+          "segments": [
+            {
+              "kind": "col",
+              "name": "is_anomaly",
+              "type": "BOOLEAN",
+              "start": 0,
+              "end": 1,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "pad",
+              "name": "pad(7B)",
+              "start": 1,
+              "end": 8,
+              "bytes": 7
+            },
+            {
+              "kind": "col",
+              "name": "recorded_at",
+              "type": "TIMESTAMPTZ",
+              "start": 8,
+              "end": 16,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "is_verified",
+              "type": "BOOLEAN",
+              "start": 16,
+              "end": 17,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "pad",
+              "name": "pad(7B)",
+              "start": 17,
+              "end": 24,
+              "bytes": 7
+            },
+            {
+              "kind": "col",
+              "name": "device_id",
+              "type": "BIGINT",
+              "start": 24,
+              "end": 32,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "status_code",
+              "type": "SMALLINT",
+              "start": 32,
+              "end": 34,
+              "bytes": 2,
+              "align": 2
+            },
+            {
+              "kind": "pad",
+              "name": "pad(6B)",
+              "start": 34,
+              "end": 40,
+              "bytes": 6
+            },
+            {
+              "kind": "col",
+              "name": "metric_val",
+              "type": "DOUBLE",
+              "start": 40,
+              "end": 48,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "region_code",
+              "type": "INTEGER",
+              "start": 48,
+              "end": 52,
+              "bytes": 4,
+              "align": 4
+            }
+          ],
+          "payloadBytes": 52,
+          "padBytes": 20,
+          "tupleBytes": 76,
+          "rowsPerPage": 0,
+          "gib1B": 0,
+          "table": [
+            [
+              "status_code (2B, a=2)",
+              "[32..33] -> pad [34..39]",
+              "+6 B padding trước DOUBLE"
+            ],
+            [
+              "metric_val(8B)+region(4B)",
+              "[40..47] + [48..51]",
+              "Kết thúc tại offset 52"
+            ],
+            [
+              "Tổng 7 cột cố định",
+              "52 B (chỉ 32 B thật)",
+              "20 B rác (38.5%)"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Bước 4: Gắn varlena (TEXT) & Căn chỉnh Đuôi MAXALIGN",
+      "explanation": "Mỗi tuple trên trang Heap đều bị làm tròn tổng kích thước lên bội số của 8 byte (MAXALIGN) cho tuple kế tiếp. Chuỗi ngắn payload_note (8B) đặt ở cuối giúp hoàn tất cấu trúc hàng mà không làm vỡ căn chỉnh cố định.",
+      "byMode": {
+        "tetris": {
+          "title": "Bước 4: Gắn payload_note (8B) — Tổng Payload 40B, Tuple 64B",
+          "explanation": "Chuỗi ngắn payload_note ('node-01', 1B varlena header + 7B = 8B) đặt tại cuối [32..39] cho tổng payload đúng 40 byte chia hết cho 8. Cộng 24 byte header cho kích thước HeapTuple = 64 byte (68 byte tính cả ItemIdData 4B).",
+          "showHeader": true,
+          "segments": [
+            {
+              "kind": "col",
+              "name": "recorded_at",
+              "type": "TIMESTAMPTZ",
+              "start": 0,
+              "end": 8,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "device_id",
+              "type": "BIGINT",
+              "start": 8,
+              "end": 16,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "metric_val",
+              "type": "DOUBLE",
+              "start": 16,
+              "end": 24,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "region_code",
+              "type": "INTEGER",
+              "start": 24,
+              "end": 28,
+              "bytes": 4,
+              "align": 4
+            },
+            {
+              "kind": "col",
+              "name": "status_code",
+              "type": "SMALLINT",
+              "start": 28,
+              "end": 30,
+              "bytes": 2,
+              "align": 2
+            },
+            {
+              "kind": "col",
+              "name": "is_anomaly",
+              "type": "BOOLEAN",
+              "start": 30,
+              "end": 31,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "col",
+              "name": "is_verified",
+              "type": "BOOLEAN",
+              "start": 31,
+              "end": 32,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "col",
+              "name": "payload_note",
+              "type": "TEXT(1B)",
+              "start": 32,
+              "end": 40,
+              "bytes": 8,
+              "align": 1
+            }
+          ],
+          "payloadBytes": 40,
+          "padBytes": 0,
+          "tupleBytes": 64,
+          "rowsPerPage": 0,
+          "gib1B": 0,
+          "table": [
+            [
+              "payload_note (short varlena)",
+              "1B hdr + 7B = 8B tại [32..39]",
+              "40 % 8 == 0 (0B tail pad)"
+            ],
+            [
+              "Tổng Payload / HeapTuple",
+              "40 B / 64 B",
+              "0 B padding toàn hàng"
+            ],
+            [
+              "Chi phí Slot trên Trang",
+              "64B + 4B ItemIdData = 68 B",
+              "Giảm 24B/hàng vs Xen kẽ"
+            ]
+          ]
+        },
+        "naive": {
+          "title": "Bước 4: Gắn payload_note + 4B Tail Padding = 64B Payload",
+          "explanation": "Chuỗi payload_note (8B) nối vào [52..59] đẩy tổng độ dài lên 60 byte nên engine bắt buộc chèn thêm 4 byte đệm đuôi [60..63] để đạt bội số 8. Payload lên tới 64 byte (24 byte đệm = 37.5%) và HeapTuple chiếm 88 byte (92 byte/slot).",
+          "showHeader": true,
+          "segments": [
+            {
+              "kind": "col",
+              "name": "is_anomaly",
+              "type": "BOOLEAN",
+              "start": 0,
+              "end": 1,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "pad",
+              "name": "pad(7B)",
+              "start": 1,
+              "end": 8,
+              "bytes": 7
+            },
+            {
+              "kind": "col",
+              "name": "recorded_at",
+              "type": "TIMESTAMPTZ",
+              "start": 8,
+              "end": 16,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "is_verified",
+              "type": "BOOLEAN",
+              "start": 16,
+              "end": 17,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "pad",
+              "name": "pad(7B)",
+              "start": 17,
+              "end": 24,
+              "bytes": 7
+            },
+            {
+              "kind": "col",
+              "name": "device_id",
+              "type": "BIGINT",
+              "start": 24,
+              "end": 32,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "status_code",
+              "type": "SMALLINT",
+              "start": 32,
+              "end": 34,
+              "bytes": 2,
+              "align": 2
+            },
+            {
+              "kind": "pad",
+              "name": "pad(6B)",
+              "start": 34,
+              "end": 40,
+              "bytes": 6
+            },
+            {
+              "kind": "col",
+              "name": "metric_val",
+              "type": "DOUBLE",
+              "start": 40,
+              "end": 48,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "region_code",
+              "type": "INTEGER",
+              "start": 48,
+              "end": 52,
+              "bytes": 4,
+              "align": 4
+            },
+            {
+              "kind": "col",
+              "name": "payload_note",
+              "type": "TEXT(1B)",
+              "start": 52,
+              "end": 60,
+              "bytes": 8,
+              "align": 1
+            },
+            {
+              "kind": "pad",
+              "name": "tail_pad(4B)",
+              "start": 60,
+              "end": 64,
+              "bytes": 4
+            }
+          ],
+          "payloadBytes": 64,
+          "padBytes": 24,
+          "tupleBytes": 88,
+          "rowsPerPage": 0,
+          "gib1B": 0,
+          "table": [
+            [
+              "payload_note (8B)",
+              "[52..59] -> tổng 60B",
+              "Chưa chia hết cho 8!"
+            ],
+            [
+              "Tail MAXALIGN(60, 8)",
+              "[60..63] (+4B tail pad)",
+              "Payload = 64 B (24 B rác)"
+            ],
+            [
+              "Chi phí Slot trên Trang",
+              "88B + 4B ItemIdData = 92 B",
+              "Tốn +35.3% diện tích/hàng"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Bước 5: Mật độ Trang 8 KB (fillfactor=85) & Bảng 1 Tỷ Hàng",
+      "explanation": "Dung lượng trống trên Buffer Pool tỷ lệ nghịch trực tiếp với kích thước từng slot trên trang 8192 byte. Với fillfactor=85, tiết kiệm 24 byte mỗi hàng sẽ tạo ra chênh lệch hàng chục GiB ở quy mô tỷ bản ghi.",
+      "byMode": {
+        "tetris": {
+          "title": "Bước 5: 102 Hàng/Trang — Tiết kiệm 26.93 GiB ở 1 Tỷ Hàng",
+          "explanation": "Với fillfactor=85 (trừa 1228B cho HOT trong 8168B khả dụng, còn 6940B), mỗi trang chứa floor(6940 / 68) = 102 hàng thay vì 75 hàng. Ở quy mô 1 tỷ bản ghi, bảng chỉ cần 9,803,922 trang (74.80 GiB), tiết kiệm 26.93 GiB RAM/SSD và ~26.5% trang I/O.",
+          "showHeader": true,
+          "segments": [
+            {
+              "kind": "col",
+              "name": "recorded_at",
+              "type": "TIMESTAMPTZ",
+              "start": 0,
+              "end": 8,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "device_id",
+              "type": "BIGINT",
+              "start": 8,
+              "end": 16,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "metric_val",
+              "type": "DOUBLE",
+              "start": 16,
+              "end": 24,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "region_code",
+              "type": "INTEGER",
+              "start": 24,
+              "end": 28,
+              "bytes": 4,
+              "align": 4
+            },
+            {
+              "kind": "col",
+              "name": "status_code",
+              "type": "SMALLINT",
+              "start": 28,
+              "end": 30,
+              "bytes": 2,
+              "align": 2
+            },
+            {
+              "kind": "col",
+              "name": "is_anomaly",
+              "type": "BOOLEAN",
+              "start": 30,
+              "end": 31,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "col",
+              "name": "is_verified",
+              "type": "BOOLEAN",
+              "start": 31,
+              "end": 32,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "col",
+              "name": "payload_note",
+              "type": "TEXT(1B)",
+              "start": 32,
+              "end": 40,
+              "bytes": 8,
+              "align": 1
+            }
+          ],
+          "payloadBytes": 40,
+          "padBytes": 0,
+          "tupleBytes": 64,
+          "rowsPerPage": 102,
+          "gib1B": 74.8,
+          "table": [
+            [
+              "Ngân sách Trang (ff=85)",
+              "8192 - 24 - 1228 = 6940 B",
+              "floor(6940 / 68) = 102 hàng/trang"
+            ],
+            [
+              "1 Tỷ Hàng (Pages / GiB)",
+              "9,803,922 trang",
+              "74.80 GiB"
+            ],
+            [
+              "Lợi ích So với Xen kẽ",
+              "-3,529,412 trang (-26.5%)",
+              "Tiết kiệm 26.93 GiB"
+            ]
+          ]
+        },
+        "naive": {
+          "title": "Bước 5: Chỉ 75 Hàng/Trang — Lãng phí 26.93 GiB ở 1 Tỷ Hàng",
+          "explanation": "Trong cùng 6940 byte ngân sách (fillfactor=85), kích thước slot 92 byte khiến mỗi trang chỉ chứa tối đa floor(6940 / 92) = 75 hàng. Để lưu 1 tỷ bản ghi, bảng phình lên 13,333,334 trang (101.73 GiB), lãng phí 3.53 triệu trang Buffer Pool cho toàn byte đệm số 0.",
+          "showHeader": true,
+          "segments": [
+            {
+              "kind": "col",
+              "name": "is_anomaly",
+              "type": "BOOLEAN",
+              "start": 0,
+              "end": 1,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "pad",
+              "name": "pad(7B)",
+              "start": 1,
+              "end": 8,
+              "bytes": 7
+            },
+            {
+              "kind": "col",
+              "name": "recorded_at",
+              "type": "TIMESTAMPTZ",
+              "start": 8,
+              "end": 16,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "is_verified",
+              "type": "BOOLEAN",
+              "start": 16,
+              "end": 17,
+              "bytes": 1,
+              "align": 1
+            },
+            {
+              "kind": "pad",
+              "name": "pad(7B)",
+              "start": 17,
+              "end": 24,
+              "bytes": 7
+            },
+            {
+              "kind": "col",
+              "name": "device_id",
+              "type": "BIGINT",
+              "start": 24,
+              "end": 32,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "status_code",
+              "type": "SMALLINT",
+              "start": 32,
+              "end": 34,
+              "bytes": 2,
+              "align": 2
+            },
+            {
+              "kind": "pad",
+              "name": "pad(6B)",
+              "start": 34,
+              "end": 40,
+              "bytes": 6
+            },
+            {
+              "kind": "col",
+              "name": "metric_val",
+              "type": "DOUBLE",
+              "start": 40,
+              "end": 48,
+              "bytes": 8,
+              "align": 8
+            },
+            {
+              "kind": "col",
+              "name": "region_code",
+              "type": "INTEGER",
+              "start": 48,
+              "end": 52,
+              "bytes": 4,
+              "align": 4
+            },
+            {
+              "kind": "col",
+              "name": "payload_note",
+              "type": "TEXT(1B)",
+              "start": 52,
+              "end": 60,
+              "bytes": 8,
+              "align": 1
+            },
+            {
+              "kind": "pad",
+              "name": "tail_pad(4B)",
+              "start": 60,
+              "end": 64,
+              "bytes": 4
+            }
+          ],
+          "payloadBytes": 64,
+          "padBytes": 24,
+          "tupleBytes": 88,
+          "rowsPerPage": 75,
+          "gib1B": 101.73,
+          "table": [
+            [
+              "Ngân sách Trang (ff=85)",
+              "8192 - 24 - 1228 = 6940 B",
+              "floor(6940 / 92) = 75 hàng/trang"
+            ],
+            [
+              "1 Tỷ Hàng (Pages / GiB)",
+              "13,333,334 trang",
+              "101.73 GiB"
+            ],
+            [
+              "Chi phí Padding 1 Tỷ Hàng",
+              "+3,529,412 trang thừa",
+              "+26.93 GiB đệm rác"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderSvg(svg, mode, step, st) {
+  const isTetris = mode.id === "tetris";
+  const segs = Array.isArray(st.segments) ? st.segments : [];
+  const gridX = 64;
+  const colW = 48;
+  const gridW = colW * 8; // 384px -> ends at 448
+
+  const defs = `
+    <defs>
+      <pattern id="pad-hatch" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+        <rect width="6" height="6" fill="var(--err-bg)"/>
+        <line x1="0" y1="0" x2="0" y2="6" stroke="var(--err-fg)" stroke-width="1.6" stroke-opacity="0.55"/>
+      </pattern>
+    </defs>
+  `;
+
+  // Top byte column headers +0 .. +7
+  let colHeaders = "";
+  for (let c = 0; c < 8; c++) {
+    const cx = gridX + c * colW + colW / 2;
+    colHeaders += `<text x="${cx}" y="15" font-size="9" font-weight="700" text-anchor="middle" fill="var(--muted)">+${c}</text>`;
+  }
+
+  // HeapTupleHeader bar (24B)
+  const headerBar = `
+    <text x="10" y="40" font-size="8.8" font-weight="700" fill="var(--muted)">t_hoff</text>
+    <rect x="${gridX}" y="22" width="${gridW}" height="26" rx="5" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.1"/>
+    <text x="${gridX + gridW / 2}" y="38.5" font-size="9" font-weight="700" text-anchor="middle" fill="var(--text)">HeapTupleHeaderData (23B) + NullBitmap (1B) = 24B (3×8B)</text>
+  `;
+
+  // 8 data lanes (+0x00 .. +0x38)
+  const laneTop = 58;
+  const laneH = 24;
+  const laneStep = 29;
+  let laneBg = "";
+  for (let r = 0; r < 8; r++) {
+    const ry = laneTop + r * laneStep;
+    const hexOff = "+0x" + (r * 8).toString(16).toUpperCase().padStart(2, "0");
+    laneBg += `<text x="10" y="${ry + 15.5}" font-size="9" font-weight="700" fill="var(--muted)">${hexOff}</text>`;
+    for (let c = 0; c < 8; c++) {
+      const bx = gridX + c * colW;
+      laneBg += `<rect x="${bx}" y="${ry}" width="${colW}" height="${laneH}" fill="var(--surface)" stroke="var(--border)" stroke-width="0.6"/>`;
+    }
+  }
+
+  // Render active column and padding segments split across 8B boundaries
+  const colPalette = {
+    "recorded_at": ["var(--info-bg)", "var(--info-fg)"],
+    "device_id": ["var(--info-bg)", "var(--info-fg)"],
+    "metric_val": ["var(--info-bg)", "var(--info-fg)"],
+    "region_code": ["var(--ok-bg)", "var(--ok-fg)"],
+    "status_code": ["var(--warn-bg)", "var(--warn-fg)"],
+    "is_anomaly": ["var(--accent-soft)", "var(--accent)"],
+    "is_verified": ["var(--accent-soft)", "var(--accent)"],
+    "payload_note": ["var(--ok-bg)", "var(--ok-fg)"]
+  };
+
+  function shortLabel(seg, sliceBytes) {
+    if (seg.kind === "pad") {
+      return sliceBytes >= 2 ? `PAD ${seg.bytes}B` : "P";
+    }
+    if (sliceBytes >= 4) return `${seg.name} (${sliceBytes}B)`;
+    if (sliceBytes === 2) return `${seg.name.slice(0, 6)} 2B`;
+    return seg.name === "is_anomaly" ? "anm" : "ver";
+  }
+
+  let segMarkup = "";
+  segs.forEach((seg) => {
+    let cur = seg.start;
+    while (cur < seg.end) {
+      const lane = Math.floor(cur / 8);
+      const laneEnd = (lane + 1) * 8;
+      const chunkEnd = Math.min(seg.end, laneEnd);
+      const c0 = cur % 8;
+      const span = chunkEnd - cur;
+      const rx = gridX + c0 * colW + 1;
+      const ry = laneTop + lane * laneStep + 1;
+      const rw = span * colW - 2;
+      const rh = laneH - 2;
+      if (seg.kind === "pad") {
+        segMarkup += `
+          <rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="3" fill="url(#pad-hatch)" stroke="var(--err-fg)" stroke-width="1"/>
+          <text x="${rx + rw / 2}" y="${ry + 14.5}" font-size="8.2" font-weight="700" text-anchor="middle" fill="var(--err-fg)">${esc(shortLabel(seg, span))}</text>
+        `;
+      } else {
+        const pal = colPalette[seg.name] || ["var(--card)", "var(--text)"];
+        segMarkup += `
+          <rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="3" fill="${pal[0]}" stroke="${pal[1]}" stroke-width="1.1"/>
+          <text x="${rx + rw / 2}" y="${ry + 14.5}" font-size="8.2" font-weight="700" text-anchor="middle" fill="var(--text)">${esc(shortLabel(seg, span))}</text>
+        `;
+      }
+      cur = chunkEnd;
+    }
+  });
+
+  // Bottom Summary Pills (y=298..338)
+  const padCol = st.padBytes > 0 ? "var(--err-fg)" : "var(--ok-fg)";
+  const padBg = st.padBytes > 0 ? "var(--err-bg)" : "var(--ok-bg)";
+  const metric3Top = st.rowsPerPage > 0 ? "MẬT ĐỘ & DUNG LƯỢNG (1B)" : "TỔNG HEAPTUPLE (+24B HDR)";
+  const metric3Val = st.rowsPerPage > 0 ? `${st.rowsPerPage}/trang · ${st.gib1B.toFixed(2)} GiB` : `${st.tupleBytes} B (+4B slot = ${st.tupleBytes + 4}B)`;
+  const m3Col = isTetris ? "var(--ok-fg)" : "var(--warn-fg)";
+  const m3Bg = isTetris ? "var(--ok-bg)" : "var(--warn-bg)";
+
+  const footer = `
+    <rect x="10" y="298" width="134" height="40" rx="7" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+    <text x="18" y="314" font-size="7.8" font-weight="700" fill="var(--muted)">PAYLOAD HIỆN TẠI</text>
+    <text x="18" y="330" font-size="10.5" font-weight="700" fill="var(--text)">${st.payloadBytes} Bytes</text>
+
+    <rect x="150" y="298" width="134" height="40" rx="7" fill="${padBg}" stroke="${padCol}" stroke-width="1.1"/>
+    <text x="158" y="314" font-size="7.8" font-weight="700" fill="${padCol}">ĐỆM RÁC (PADDING)</text>
+    <text x="158" y="330" font-size="10.5" font-weight="700" fill="${padCol}">${st.padBytes} Bytes</text>
+
+    <rect x="290" y="298" width="158" height="40" rx="7" fill="${m3Bg}" stroke="${m3Col}" stroke-width="1.1"/>
+    <text x="298" y="314" font-size="7.4" font-weight="700" fill="${m3Col}">${esc(metric3Top)}</text>
+    <text x="298" y="330" font-size="9.2" font-weight="700" fill="var(--text)">${esc(metric3Val)}</text>
+  `;
+
+  svg.innerHTML = defs + colHeaders + headerBar + laneBg + segMarkup + footer;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? Object.assign({}, step, step.byMode[mode.id]) : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+  </script>
+</body>
+</html>

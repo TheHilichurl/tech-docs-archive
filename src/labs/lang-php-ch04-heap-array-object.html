@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bố cục Heap: zend_string, zend_array (Packed vs Hash) &amp; zend_object</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #181410;
+  --surface: #211B16;
+  --card: #28211B;
+  --text: #EFE7DB;
+  --muted: #B9AA96;
+  --accent: #D98258;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --border: #483D32;
+  --code-bg: #14110E;
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 150px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">PHP 8.3/8.4 INTERNALS · ZEND_STRING, ZEND_ARRAY &amp; ZEND_OBJECT</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="tablist" aria-label="Chế độ tương tác"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trực quan">
+      <svg id="lab-svg" viewBox="0 0 420 378" role="img" aria-label="Bố cục Heap: zend_string, zend_array (Packed vs Hash) &amp; zend_object"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/1</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng trạng thái kỹ thuật">
+      <table class="state-table">
+        <thead>
+          <tr>
+            <th>Cấu trúc / Offset</th>
+            <th>Kích thước / Giá trị</th>
+            <th>Ghi chú Bộ nhớ &amp; Độ phức tạp</th>
+          </tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Bố cục Heap: zend_string, zend_array (Packed vs Hash) & zend_object",
+  "subtitle": "Theo dõi chuyển đổi Packed Array (16B/zval) sang Hash Array (arHash + Bucket 32B) và bảng thuộc tính phẳng zend_object (40B header).",
+  "modes": [
+    {
+      "id": "array-packed-hash",
+      "label": "Array: Packed → Hash",
+      "note": "Mảng chỉ số 0..n-1 chạy ở chế độ Packed (16B/phần tử, không arHash). Chỉ cần unset($arr[1]) tạo lỗ hổng hoặc thêm khóa chuỗi là Engine chuyển sang Hash Array (32B Bucket + 4B arHash)."
+    },
+    {
+      "id": "object-flat-dynamic",
+      "label": "Object: Flat Table vs Dynamic",
+      "note": "zend_object (header 40B) lưu thuộc tính khai báo sẵn trên mảng phẳng properties_table[] với properties* = NULL; gán thuộc tính động buộc cấp phát thêm HashTable* (deprecated từ PHP 8.2)."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1: Khởi tạo cấu trúc gọn nhẹ mặc định",
+      "explanation": "Ở trạng thái chuẩn, Packed Array loại bỏ hoàn toàn mảng băm arHash và đặt các zval 16 byte liền kề nhau. Tương tự, zend_object giữ con trỏ properties* ở NULL và xếp thẳng thuộc tính vào properties_table[].",
+      "byMode": {
+        "array-packed-hash": {
+          "code": "$arr = [10, 20, 30]; // array_is_list($arr) === true",
+          "modeTag": "PACKED ARRAY (16B/elem)",
+          "headerBytes": 56,
+          "dataBytes": 128,
+          "totalBytes": 184,
+          "elemStride": 16,
+          "nTableMask": "-2 (0xFFFFFFFE)",
+          "arHashSlots": [],
+          "slots": [
+            {
+              "idx": 0,
+              "label": "arPacked[0]",
+              "key": "0",
+              "val": "10",
+              "size": "16B"
+            },
+            {
+              "idx": 1,
+              "label": "arPacked[1]",
+              "key": "1",
+              "val": "20",
+              "size": "16B"
+            },
+            {
+              "idx": 2,
+              "label": "arPacked[2]",
+              "key": "2",
+              "val": "30",
+              "size": "16B"
+            },
+            {
+              "idx": 3,
+              "label": "arPacked[3..7]",
+              "key": "-",
+              "val": "(trống 5 khe)",
+              "size": "80B"
+            }
+          ],
+          "extraBox": null,
+          "table": [
+            [
+              "zend_array struct",
+              "56 bytes",
+              "gc(8)+u(4)+mask(4)+ptr(8)+meta(32)"
+            ],
+            [
+              "arPacked (nTableSize=8)",
+              "8 × 16B = 128 bytes",
+              "zval liền kề, KHÔNG có arHash"
+            ],
+            [
+              "Tổng bộ nhớ",
+              "184 bytes",
+              "Tiết kiệm ~47% so với Hash Array (344B)"
+            ],
+            [
+              "Truy cập $arr[2]",
+              "O(1) trực tiếp",
+              "*(arPacked + 2) không cần băm"
+            ]
+          ]
+        },
+        "object-flat-dynamic": {
+          "code": "final class User { public int $id = 7; public string $role = 'admin'; }",
+          "modeTag": "FLAT OBJECT (properties* = NULL)",
+          "headerBytes": 40,
+          "dataBytes": 32,
+          "totalBytes": 72,
+          "elemStride": 16,
+          "nTableMask": "N/A (compile offset)",
+          "arHashSlots": [],
+          "slots": [
+            {
+              "idx": 0,
+              "label": "Header (40B)",
+              "key": "gc+handle+ce*+handlers*",
+              "val": "properties*=NULL",
+              "size": "40B"
+            },
+            {
+              "idx": 1,
+              "label": "properties_table[0]",
+              "key": "$id (offset +40)",
+              "val": "IS_LONG: 7",
+              "size": "16B"
+            },
+            {
+              "idx": 2,
+              "label": "properties_table[1]",
+              "key": "$role (offset +56)",
+              "val": "zend_string* ('admin')",
+              "size": "16B"
+            }
+          ],
+          "extraBox": null,
+          "table": [
+            [
+              "zend_object header",
+              "40 bytes",
+              "gc(8)+handle(4)+pad(4)+ce*(8)+handlers*(8)+props*(8)"
+            ],
+            [
+              "properties_table[0..1]",
+              "2 × 16B = 32 bytes",
+              "Mảng zval phẳng nối liền sau header"
+            ],
+            [
+              "HashTable *properties",
+              "NULL (0x0)",
+              "Chưa tốn byte nào cho bảng băm động"
+            ],
+            [
+              "Độ phức tạp đọc $u->role",
+              "O(1) +56 byte",
+              "Đọc trực tiếp qua offset biên dịch sẵn"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Bước 2: Truy cập O(1) vs Tính & Cache Hash DJBX33A",
+      "explanation": "Packed Array truy xuất trực tiếp tại arPacked + index * 16 với mật độ cache line tối ưu. Khi cần khóa chuỗi 'role', zend_string (header 24B) tính lười hash DJBX33A kèm bit MSB và cache ngay vào trường h.",
+      "byMode": {
+        "array-packed-hash": {
+          "code": "$x = $arr[2]; // Packed: offset = 2 * 16 = +32B (không tính hash)",
+          "modeTag": "PACKED O(1) INDEXING",
+          "headerBytes": 56,
+          "dataBytes": 128,
+          "totalBytes": 184,
+          "elemStride": 16,
+          "nTableMask": "-2 (0xFFFFFFFE)",
+          "arHashSlots": [],
+          "slots": [
+            {
+              "idx": 0,
+              "label": "arPacked[0]",
+              "key": "0",
+              "val": "10 (+0B)",
+              "size": "16B"
+            },
+            {
+              "idx": 1,
+              "label": "arPacked[1]",
+              "key": "1",
+              "val": "20 (+16B)",
+              "size": "16B"
+            },
+            {
+              "idx": 2,
+              "label": "arPacked[2] *",
+              "key": "2",
+              "val": "30 (+32B) HIT!",
+              "size": "16B"
+            },
+            {
+              "idx": 3,
+              "label": "arPacked[3..7]",
+              "key": "-",
+              "val": "(trống)",
+              "size": "80B"
+            }
+          ],
+          "extraBox": null,
+          "table": [
+            [
+              "Biểu thức đọc $arr[2]",
+              "arPacked[2]",
+              "Offset = 2 × 16 = +32 bytes"
+            ],
+            [
+              "Kiểm tra biên",
+              "2 < nNumUsed (3)",
+              "1 phép so sánh nguyên, 0 tra bảng băm"
+            ],
+            [
+              "Mật độ cache line 64B",
+              "4 zval / cache line",
+              "Gấp đôi Hash Array (2 Bucket / 64B)"
+            ],
+            [
+              "Dung lượng tổng",
+              "184 bytes",
+              "Không phát sinh zend_string hay Bucket"
+            ]
+          ]
+        },
+        "object-flat-dynamic": {
+          "code": "// zend_string 'role' (24B header + 5B 'role\\0' = 29B -> bin 32B)",
+          "modeTag": "ZEND_STRING & LAZY DJBX33A",
+          "headerBytes": 40,
+          "dataBytes": 32,
+          "totalBytes": 104,
+          "elemStride": 16,
+          "nTableMask": "N/A",
+          "arHashSlots": [],
+          "slots": [
+            {
+              "idx": 0,
+              "label": "Header (40B)",
+              "key": "ce*=User",
+              "val": "properties*=NULL",
+              "size": "40B"
+            },
+            {
+              "idx": 1,
+              "label": "properties_table[0]",
+              "key": "$id (+40)",
+              "val": "7",
+              "size": "16B"
+            },
+            {
+              "idx": 2,
+              "label": "properties_table[1]",
+              "key": "$role (+56)",
+              "val": "-> zend_string 'admin'",
+              "size": "16B"
+            }
+          ],
+          "extraBox": {
+            "title": "zend_string ('role', len=4) · 32B bin",
+            "fields": [
+              "gc: 8B",
+              "h: 0x800000017C9D7937",
+              "len: 4 (8B)",
+              "val: 'role\\0' (5B)"
+            ]
+          },
+          "table": [
+            [
+              "zend_string header",
+              "24 bytes",
+              "gc(8B) + h(8B) + len(8B)"
+            ],
+            [
+              "Payload 'role' + '\\0'",
+              "5 bytes (bin 32B)",
+              "24 + 4 + 1 = 29B -> làm tròn bin 32B"
+            ],
+            [
+              "Hash DJBX33A('role')",
+              "0x800000017C9D7937",
+              "Tính lười 1 lần, bật MSB để h != 0"
+            ],
+            [
+              "Đọc $u->role",
+              "Offset +56B",
+              "Tránh hoàn toàn việc tra băm trên flat property"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Bước 3: Chuyển đổi sang Hash Array (arHash + Bucket 32B)",
+      "explanation": "Khi mất tính liên tục (unset($arr[1]) hoặc thêm khóa 'role'), Engine chuyển sang Hash Array và cấp phát bảng chỉ mục âm arHash[-8..-1]. Mọi phần tử chuyển thành Bucket 32 byte làm dung lượng mảng tăng từ 184B lên 376B (gồm chuỗi khóa).",
+      "byMode": {
+        "array-packed-hash": {
+          "code": "unset($arr[1]); $arr['role'] = 99; // Packed -> Hash Conversion!",
+          "modeTag": "HASH ARRAY (arHash + Bucket 32B)",
+          "headerBytes": 56,
+          "dataBytes": 288,
+          "totalBytes": 376,
+          "elemStride": 32,
+          "nTableMask": "-8 (0xFFFFFFF8)",
+          "arHashSlots": [
+            {
+              "slot": -8,
+              "val": "0"
+            },
+            {
+              "slot": -7,
+              "val": "-1"
+            },
+            {
+              "slot": -6,
+              "val": "2"
+            },
+            {
+              "slot": -5,
+              "val": "-1"
+            },
+            {
+              "slot": -4,
+              "val": "-1"
+            },
+            {
+              "slot": -3,
+              "val": "-1"
+            },
+            {
+              "slot": -2,
+              "val": "-1"
+            },
+            {
+              "slot": -1,
+              "val": "3"
+            }
+          ],
+          "slots": [
+            {
+              "idx": 0,
+              "label": "Bucket[0]",
+              "key": "h=0 (int)",
+              "val": "val=10 | key*=NULL",
+              "size": "32B"
+            },
+            {
+              "idx": 1,
+              "label": "Bucket[1]",
+              "key": "(TOMBSTONE)",
+              "val": "IS_UNDEF (đã unset)",
+              "size": "32B"
+            },
+            {
+              "idx": 2,
+              "label": "Bucket[2]",
+              "key": "h=2 (int)",
+              "val": "val=30 | key*=NULL",
+              "size": "32B"
+            },
+            {
+              "idx": 3,
+              "label": "Bucket[3]",
+              "key": "h=..7937",
+              "val": "val=99 | key*='role'",
+              "size": "32B"
+            }
+          ],
+          "extraBox": {
+            "title": "Ánh xạ arHash[h | nTableMask]",
+            "fields": [
+              "nTableMask = -8 (0xFFFFFFF8)",
+              "slot('role') = -1",
+              "arHash[-1] -> Bucket[3]",
+              "Bucket = zval(16)+h(8)+key*(8)"
+            ]
+          },
+          "table": [
+            [
+              "arHash[-8..-1]",
+              "8 × 4B = 32 bytes",
+              "Bảng chỉ mục âm ánh xạ vào Bucket"
+            ],
+            [
+              "Bucket[0..7] (nTableSize=8)",
+              "8 × 32B = 256 bytes",
+              "Mỗi Bucket 32B (gấp đôi zval 16B)"
+            ],
+            [
+              "arHash slot cho 'role'",
+              "h | -8 = -1",
+              "Lưu index 3 trỏ tới Bucket[3]"
+            ],
+            [
+              "Tổng mảng (+ 'role' 32B)",
+              "344B + 32B = 376B",
+              "Tăng >2x so với Packed Array 184B"
+            ]
+          ]
+        },
+        "object-flat-dynamic": {
+          "code": "$u->temp = 1; // PHP 8.2+ Deprecated! Cấp phát HashTable *properties",
+          "modeTag": "DYNAMIC PROPERTY DEGRADATION",
+          "headerBytes": 40,
+          "dataBytes": 376,
+          "totalBytes": 448,
+          "elemStride": 32,
+          "nTableMask": "-8 (0xFFFFFFF8)",
+          "arHashSlots": [
+            {
+              "slot": -8,
+              "val": "-1"
+            },
+            {
+              "slot": -7,
+              "val": "-1"
+            },
+            {
+              "slot": -6,
+              "val": "-1"
+            },
+            {
+              "slot": -5,
+              "val": "0"
+            },
+            {
+              "slot": -4,
+              "val": "-1"
+            },
+            {
+              "slot": -3,
+              "val": "-1"
+            },
+            {
+              "slot": -2,
+              "val": "-1"
+            },
+            {
+              "slot": -1,
+              "val": "-1"
+            }
+          ],
+          "slots": [
+            {
+              "idx": 0,
+              "label": "Header (40B)",
+              "key": "properties*",
+              "val": "-> 0x7F8A2400 (NOT NULL!)",
+              "size": "40B"
+            },
+            {
+              "idx": 1,
+              "label": "properties_table[0..1]",
+              "key": "$id, $role",
+              "val": "7, 'admin'",
+              "size": "32B"
+            },
+            {
+              "idx": 2,
+              "label": "HashTable *properties",
+              "key": "Bucket[0]='temp'",
+              "val": "val=1 (344B + 32B str)",
+              "size": "376B"
+            }
+          ],
+          "extraBox": {
+            "title": "Chi phí phát sinh từ 1 thuộc tính động",
+            "fields": [
+              "Cảnh báo Deprecated (PHP 8.2+)",
+              "HashTable 344B + zend_string 32B",
+              "h('temp') = 0x800000017C9E679B -> slot -5",
+              "Phá vỡ mật độ gọn nhẹ của flat object"
+            ]
+          },
+          "table": [
+            [
+              "properties* trong header",
+              "NULL -> 0x7F8A2400",
+              "Cấp phát mới toàn bộ HashTable động"
+            ],
+            [
+              "Dung lượng tăng thêm",
+              "+376 bytes",
+              "344B HashTable + 32B zend_string('temp')"
+            ],
+            [
+              "Tổng dung lượng 1 object",
+              "72B -> 448 bytes",
+              "Tăng 6.2x RAM chỉ vì 1 dynamic property"
+            ],
+            [
+              "Lý do Deprecated 8.2+",
+              "Bảo vệ memory footprint",
+              "Tránh bùng nổ RAM khi tạo hàng triệu object"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Bước 4: Thứ tự Chèn (Ordered HashMap) & Chuỗi va chạm u2.next",
+      "explanation": "Hash Array bảo toàn thứ tự chèn nhờ cấp phát Bucket tuần tự từ Bucket[0] đến Bucket[nNumUsed-1]. Nếu hai khóa rơi vào cùng chỉ số arHash, Bucket mới lưu chỉ số Bucket cũ ngay trong zval.u2.next.",
+      "byMode": {
+        "array-packed-hash": {
+          "code": "$arr['auth'] = 'jwt'; // slot('auth') = -1 == slot('role') (-1): VA CHẠM THẬT!",
+          "modeTag": "ORDERED BUCKET + u2.next CHAIN",
+          "headerBytes": 56,
+          "dataBytes": 288,
+          "totalBytes": 408,
+          "elemStride": 32,
+          "nTableMask": "-8 (0xFFFFFFF8)",
+          "arHashSlots": [
+            {
+              "slot": -8,
+              "val": "0"
+            },
+            {
+              "slot": -7,
+              "val": "-1"
+            },
+            {
+              "slot": -6,
+              "val": "2"
+            },
+            {
+              "slot": -5,
+              "val": "-1"
+            },
+            {
+              "slot": -4,
+              "val": "-1"
+            },
+            {
+              "slot": -3,
+              "val": "-1"
+            },
+            {
+              "slot": -2,
+              "val": "-1"
+            },
+            {
+              "slot": -1,
+              "val": "4"
+            }
+          ],
+          "slots": [
+            {
+              "idx": 0,
+              "label": "Bucket[0]",
+              "key": "key=0",
+              "val": "10 (giữ thứ tự)",
+              "size": "32B"
+            },
+            {
+              "idx": 1,
+              "label": "Bucket[1]",
+              "key": "UNDEF",
+              "val": "Tombstone (đã xóa)",
+              "size": "32B"
+            },
+            {
+              "idx": 2,
+              "label": "Bucket[2]",
+              "key": "key=2",
+              "val": "30",
+              "size": "32B"
+            },
+            {
+              "idx": 3,
+              "label": "Bucket[3]",
+              "key": "'role'",
+              "val": "99 | u2.next=-1",
+              "size": "32B"
+            },
+            {
+              "idx": 4,
+              "label": "Bucket[4]",
+              "key": "'auth'",
+              "val": "'jwt' | u2.next=3",
+              "size": "32B"
+            }
+          ],
+          "extraBox": {
+            "title": "Ánh xạ & Chuỗi va chạm zval.u2.next",
+            "fields": [
+              "h('auth') = 0x800000017C944157",
+              "slot('auth') = -1 == slot('role') (-1)",
+              "arHash[-1] -> Bucket[4] -> u2.next=3",
+              "foreach duyệt tuyến tính Bucket[0..4]"
+            ]
+          },
+          "table": [
+            [
+              "Duyệt foreach($arr)",
+              "Bucket[0] -> [2] -> [3] -> [4]",
+              "Bỏ qua Bucket[1] IS_UNDEF, giữ đúng thứ tự chèn"
+            ],
+            [
+              "arHash[-1] (va chạm thật)",
+              "3 -> 4 | u2.next = 3",
+              "Cả 'role' và 'auth' đều băm vào slot -1"
+            ],
+            [
+              "nNumUsed vs nNumOfElements",
+              "5 vs 4",
+              "Bucket[1] giữ khe tombstone đến khi rehash"
+            ],
+            [
+              "Độ phức tạp tra khóa",
+              "O(1) trung bình",
+              "So sánh h (64-bit) trước khi so từng byte chuỗi"
+            ]
+          ]
+        },
+        "object-flat-dynamic": {
+          "code": "// Truy cập $u->role vẫn O(1) qua +56B, còn $u->temp phải tra HashTable!",
+          "modeTag": "DUAL-PATH LOOKUP COST",
+          "headerBytes": 40,
+          "dataBytes": 376,
+          "totalBytes": 448,
+          "elemStride": 32,
+          "nTableMask": "-8 (0xFFFFFFF8)",
+          "arHashSlots": [
+            {
+              "slot": -8,
+              "val": "-1"
+            },
+            {
+              "slot": -7,
+              "val": "-1"
+            },
+            {
+              "slot": -6,
+              "val": "-1"
+            },
+            {
+              "slot": -5,
+              "val": "0"
+            },
+            {
+              "slot": -4,
+              "val": "-1"
+            },
+            {
+              "slot": -3,
+              "val": "-1"
+            },
+            {
+              "slot": -2,
+              "val": "-1"
+            },
+            {
+              "slot": -1,
+              "val": "-1"
+            }
+          ],
+          "slots": [
+            {
+              "idx": 0,
+              "label": "properties_table[0..1]",
+              "key": "$id, $role",
+              "val": "O(1) offset (+40, +56)",
+              "size": "32B"
+            },
+            {
+              "idx": 1,
+              "label": "HashTable Bucket[0]",
+              "key": "'temp'",
+              "val": "Tra arHash + so sánh h",
+              "size": "32B"
+            }
+          ],
+          "extraBox": {
+            "title": "Đường nhanh vs Đường chậm",
+            "fields": [
+              "Khai báo sẵn: $u->role -> +56B trực tiếp",
+              "Động: $u->temp -> properties* -> arHash -> Bucket",
+              "Cần #[AllowDynamicProperties] trên PHP 8.2+"
+            ]
+          },
+          "table": [
+            [
+              "Đọc $u->role (khai báo)",
+              "O(1) +56B",
+              "Dùng polymorphic cache_slot + offset"
+            ],
+            [
+              "Đọc $u->temp (động)",
+              "Tra HashTable *properties",
+              "Dereference con trỏ + tra arHash + chuỗi"
+            ],
+            [
+              "Tổng RAM 10.000 objects",
+              "0.72 MB (Flat) vs 4.48 MB (Dynamic)",
+              "Chênh lệch > 6 lần trên tập dữ liệu lớn"
+            ],
+            [
+              "Chuẩn PHP 8.3/8.4",
+              "Khai báo mọi property trên class",
+              "Giữ properties* = NULL suốt vòng đời"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+
+function renderSvg(svgEl, mode, step, st) {
+  const arSlots = st.arHashSlots || [];
+  const slots = st.slots || [];
+  const maxTotal = 448;
+  const hdrW = Math.max(24, Math.round((st.headerBytes / maxTotal) * 240));
+  const dataW = Math.max(24, Math.round((st.dataBytes / maxTotal) * 240));
+
+  let arHashHtml = "";
+  if (arSlots.length === 0) {
+    arHashHtml = `
+      <rect x="8" y="114" width="404" height="40" rx="6" fill="var(--ok-bg)" stroke="var(--ok-fg)" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="210" y="131" text-anchor="middle" font-size="8.4" font-weight="700" fill="var(--ok-fg)">KHÔNG CÓ arHash[] (Truy cập trực tiếp theo offset)</text>
+      <text x="210" y="146" text-anchor="middle" font-size="7.6" fill="var(--muted)">nTableMask = ${esc(st.nTableMask)} · Giảm gần 50% RAM mỗi phần tử</text>
+    `;
+  } else {
+    arHashHtml = `<text x="8" y="112" font-size="8.2" font-weight="700" fill="var(--accent)">arHash[-8..-1] (int32_t · nTableMask = ${esc(st.nTableMask)})</text>` +
+      arSlots.map((cell, i) => {
+        const cx = 8 + i * 51;
+        const active = cell.val !== "-1";
+        const isCol = cell.slot === -1 && cell.val === "4";
+        const fill = isCol ? "var(--warn-bg)" : (active ? "var(--accent-soft)" : "var(--surface)");
+        const stroke = isCol ? "var(--warn-fg)" : (active ? "var(--accent)" : "var(--border)");
+        const vCol = isCol ? "var(--warn-fg)" : (active ? "var(--accent)" : "var(--muted)");
+        return `
+          <rect x="${cx}" y="118" width="47" height="36" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${active ? 1.4 : 0.9}"/>
+          <text x="${cx + 23.5}" y="131" text-anchor="middle" font-size="7.5" fill="var(--muted)">[${cell.slot}]</text>
+          <text x="${cx + 23.5}" y="146" text-anchor="middle" font-size="9.0" font-weight="700" fill="${vCol}">${esc(cell.val)}</text>
+        `;
+      }).join("");
+  }
+
+  const slotRows = slots.map((s, idx) => {
+    const sy = 176 + idx * 24;
+    const isTomb = String(s.key).includes("TOMBSTONE") || String(s.key) === "UNDEF";
+    const isHit = String(s.label).includes("*") || String(s.val).includes("u2.next=3") || String(s.key).includes("properties*");
+    const fill = isTomb ? "var(--err-bg)" : (isHit ? "var(--accent-soft)" : "var(--surface)");
+    const stroke = isTomb ? "var(--err-fg)" : (isHit ? "var(--accent)" : "var(--border)");
+    return `
+      <rect x="8" y="${sy}" width="404" height="21" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="1"/>
+      <text x="14" y="${sy + 14}" font-size="7.4" font-weight="700" fill="var(--text)">${esc(trunc(s.label, 22))}</text>
+      <text x="132" y="${sy + 14}" font-size="7.4" fill="var(--muted)">${esc(trunc(s.key, 17))}</text>
+      <text x="234" y="${sy + 14}" font-size="7.4" font-weight="700" fill="${isTomb ? "var(--err-fg)" : "var(--text)"}">${esc(trunc(s.val, 24))}</text>
+      <text x="406" y="${sy + 14}" text-anchor="end" font-size="7.4" font-weight="700" fill="var(--accent)">${esc(s.size)}</text>
+    `;
+  }).join("");
+
+  let extraHtml = "";
+  if (st.extraBox) {
+    const fields = st.extraBox.fields || [];
+    const lines = fields.map((fl, i) =>
+      `<text x="16" y="${324 + i * 12}" font-size="7.7" fill="var(--text)">• ${esc(trunc(fl, 56))}</text>`
+    ).join("");
+    extraHtml = `
+      <rect x="8" y="298" width="404" height="72" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.2"/>
+      <text x="16" y="311" font-size="8.3" font-weight="700" fill="var(--accent)">${esc(st.extraBox.title)}</text>
+      ${lines}
+    `;
+  } else {
+    extraHtml = `
+      <rect x="8" y="298" width="404" height="72" rx="7" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+      <text x="16" y="318" font-size="8.4" font-weight="700" fill="var(--ok-fg)">Tối ưu Mật độ Bộ nhớ PHP 8.3/8.4</text>
+      <text x="16" y="336" font-size="7.8" fill="var(--text)">• Packed Array: 4 zval (16B) lọt gọn trong 1 cache line 64B (không có arHash).</text>
+      <text x="16" y="352" font-size="7.8" fill="var(--text)">• Flat zend_object: properties* = NULL, thuộc tính xếp nối tiếp sau header 40B.</text>
+    `;
+  }
+
+  svgEl.innerHTML = `
+    <rect x="8" y="8" width="404" height="28" rx="6" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1"/>
+    <text x="16" y="25" font-size="8.4" font-weight="700" fill="var(--code-fg)">${esc(trunc(st.code, 55))}</text>
+
+    <text x="8" y="54" font-size="9.0" font-weight="700" fill="var(--accent)">[A] ${esc(st.modeTag)}</text>
+    <text x="412" y="54" text-anchor="end" font-size="8.5" font-weight="700" fill="var(--text)">Tổng: ${esc(st.totalBytes)} B</text>
+
+    <rect x="8" y="62" width="404" height="38" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+    <text x="16" y="76" font-size="7.6" fill="var(--muted)">Header (${st.headerBytes}B) + Data (${st.dataBytes}B) · Stride: ${st.elemStride}B/slot</text>
+    <rect x="16" y="83" width="${hdrW}" height="10" rx="2" fill="var(--accent)"/>
+    <rect x="${18 + hdrW}" y="83" width="${dataW}" height="10" rx="2" fill="var(--ok-fg)"/>
+    <text x="404" y="91" text-anchor="end" font-size="7.5" font-weight="700" fill="var(--muted)">${st.totalBytes} / 448 B</text>
+
+    ${arHashHtml}
+
+    <text x="8" y="168" font-size="8.4" font-weight="700" fill="var(--accent)">[B] Vùng Lưu trữ Phần tử (arPacked / Bucket / properties_table)</text>
+    ${slotRows}
+
+    ${extraHtml}
+  `;
+}
+
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function trunc(s, max) {
+  const str = String(s ?? "");
+  return str.length > max ? str.slice(0, max - 1) + "…" : str;
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+
+  </script>
+</body>
+</html>

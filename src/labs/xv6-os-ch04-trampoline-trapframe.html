@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Đường Dẫn Trap Từ User Space: TRAMPOLINE, TRAPFRAME & Đổi Bảng Trang</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.81rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-family: var(--font-mono);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-mono { font-family: var(--font-mono); }
+.svg-sans { font-family: var(--font-sans); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 42%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">XV6-OS CH.04 · TRAPS & TRAMPOLINE · DUAL PAGE TABLE SWITCH LAB</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+  <div class="mode-note">
+    <span class="mode-badge" id="mode-badge"></span>
+    <span id="mode-note-text"></span>
+  </div>
+
+  <section class="stage-card" aria-label="Mô phỏng tương tác">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+    </div>
+
+    <svg id="diagram" class="diagram" viewBox="0 0 540 384" role="img" aria-label="Sơ đồ trạng thái kỹ thuật"></svg>
+
+    <div class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box" aria-live="polite"></div>
+
+    <div class="pills-grid" id="pills-grid"></div>
+
+    <table class="state-table" aria-label="Bảng thông số trạng thái">
+      <tbody id="state-table"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Đường Dẫn Trap Từ User Space: TRAMPOLINE, TRAPFRAME & Đổi Bảng Trang",
+  "subtitle": "Theo dõi chuyển trạng thái CSR (satp, stvec, sepc, sscratch, sstatus) và bộ thanh ghi qua 4 chặng uservec → usertrap → usertrapret → userret.",
+  "computed": {
+    "trampolineVa": "0x3FFFFFF000",
+    "trapframeVa": "0x3FFFFFE000",
+    "tfDirectVa": "0x87F12000",
+    "uservecVa": "0x3FFFFFF000",
+    "userretVa": "0x3FFFFFF07E",
+    "kernelvecVa": "0x80005000",
+    "usertrapVa": "0x80002400",
+    "userSatp": "0x8000000000087F10",
+    "kernelSatp": "0x8000000000087FFF",
+    "tfLayout": [
+      {
+        "off": 0,
+        "name": "kernel_satp"
+      },
+      {
+        "off": 8,
+        "name": "kernel_sp"
+      },
+      {
+        "off": 16,
+        "name": "kernel_trap"
+      },
+      {
+        "off": 24,
+        "name": "epc"
+      },
+      {
+        "off": 32,
+        "name": "kernel_hartid"
+      },
+      {
+        "off": 40,
+        "name": "ra .. s1"
+      },
+      {
+        "off": 112,
+        "name": "a0 (user)"
+      },
+      {
+        "off": 168,
+        "name": "a7 (syscall)"
+      }
+    ]
+  },
+  "modes": [
+    {
+      "id": "syscall_write",
+      "label": "Syscall write() (scause = 8, epc += 4)",
+      "badge": "ECALL · EPC += 4 · A0 = RETVAL",
+      "note": "Lời gọi hệ thống đồng bộ: usertrap() cộng +4 vào trapframe->epc để bỏ qua lệnh ecall và ghi kết quả 12 byte vào trapframe->a0."
+    },
+    {
+      "id": "timer_yield",
+      "label": "Ngắt Timer (scause = 0x800..05, giữ nguyên epc)",
+      "badge": "TIMER IRQ · EPC UNCHANGED · YIELD",
+      "note": "Ngắt bất đồng bộ (bit 63 = 1): usertrap() giữ nguyên epc = 0x1044, gọi yield() nhường CPU rồi sret khôi phục y nguyên a0 = 0x42."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bẫy Phần Cứng: Nâng U → S, Đổi PC = TRAMPOLINE, Giữ Nguyên satp!",
+      "explanation": "CPU RISC-V thực hiện nguyên tử 8 bước phần cứng: ghi sepc, scause, đặt SPP=0, tắt SIE=0 và nhảy pc tới stvec (uservec). Quan trọng nhất là phần cứng KHÔNG đổi satp hay sp nên mọi thanh ghi và bảng trang vẫn là của user.",
+      "byMode": {
+        "syscall_write": {
+          "title": "Bước 1: Lệnh ecall tại 0x1044 → Phần cứng nhảy vào uservec",
+          "explanation": "Tại 0x1044 (a7=16, a0=1), lệnh ecall kích hoạt bẫy đồng bộ scause=8, CPU lưu sepc=0x1044 và nhảy tới 0x3FFFFFF000 (uservec). Vì satp vẫn trỏ User PT, TRAMPOLINE phải được ánh xạ ở cả bảng trang User lẫn Kernel.",
+          "stage": "hw_trap",
+          "cpuMode": "S-mode (vừa nâng từ U)",
+          "satp": "user_satp (0x87F10)",
+          "pc": "0x3FFFFFF000 (uservec)",
+          "sp": "0x0000003FF0 (User Stack!)",
+          "a0": "0x1 (fd=1, CHƯA cất)",
+          "sscratch": "0x3FFFFFE000",
+          "sepc": "0x0000001044",
+          "scause": "0x8 (ecall U-mode)",
+          "sstatus": "SPP=0 | SPIE=1 | SIE=0",
+          "activeZone": "trampoline_user",
+          "tfSaved": false,
+          "table": [
+            {
+              "k": "Chế độ & Thanh ghi PC",
+              "v": "U-mode → S-mode | PC = 0x3FFFFFF000"
+            },
+            {
+              "k": "satp & sp (Phần cứng KHÔNG đổi)",
+              "v": "satp = user_satp | sp = 0x0000003FF0"
+            },
+            {
+              "k": "sepc & scause",
+              "v": "sepc = 0x0000001044 | scause = 8"
+            },
+            {
+              "k": "sstatus & sscratch",
+              "v": "SPP=0, SPIE=1, SIE=0 | sscratch = 0x3FFFFFE000"
+            }
+          ]
+        },
+        "timer_yield": {
+          "title": "Bước 1: Ngắt Timer tại 0x1044 → scause = 0x8000000000000005",
+          "explanation": "Khi ứng dụng đang chạy ở 0x1044 (a0=0x42) với ngắt U-mode mở, ngắt Timer kích hoạt đặt bit 63 của scause lên 1. Phần cứng lưu sepc=0x1044, tắt SIE=0 và nhảy vào uservec trong khi satp vẫn giữ user_satp.",
+          "stage": "hw_trap",
+          "cpuMode": "S-mode (vừa nâng từ U)",
+          "satp": "user_satp (0x87F10)",
+          "pc": "0x3FFFFFF000 (uservec)",
+          "sp": "0x0000003FF0 (User Stack!)",
+          "a0": "0x42 (Dữ liệu user sống)",
+          "sscratch": "0x3FFFFFE000",
+          "sepc": "0x0000001044",
+          "scause": "0x8000000000000005 (Timer)",
+          "sstatus": "SPP=0 | SPIE=1 | SIE=0",
+          "activeZone": "trampoline_user",
+          "tfSaved": false,
+          "table": [
+            {
+              "k": "Chế độ & Thanh ghi PC",
+              "v": "U-mode → S-mode | PC = 0x3FFFFFF000"
+            },
+            {
+              "k": "satp & sp (Phần cứng KHÔNG đổi)",
+              "v": "satp = user_satp | sp = 0x0000003FF0"
+            },
+            {
+              "k": "sepc & scause",
+              "v": "sepc = 0x0000001044 | scause = 0x800..05"
+            },
+            {
+              "k": "Thanh ghi sống a0",
+              "v": "a0 = 0x42 | sscratch = 0x3FFFFFE000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "uservec: Cất a0 vào sscratch & Lưu 32 GPR vào TRAPFRAME",
+      "explanation": "Để có thanh ghi nền mà không ghi đè dữ liệu user, uservec tráo a0 với sscratch rồi nạp hằng TRAPFRAME = 0x3FFFFFE000 vào a0. Sau khi lưu 31 thanh ghi còn lại, nó đọc ngược a0 gốc từ sscratch ghi vào offset 112(a0).",
+      "byMode": {
+        "syscall_write": {
+          "title": "Bước 2: csrrw a0, sscratch, a0 → Lưu a0=1 tại offset 112",
+          "explanation": "Lệnh csrrw a0, sscratch, a0 đẩy fd=1 vào sscratch và giải phóng a0 để trỏ tới 0x3FFFFFE000. Toàn bộ 31 GPR (kể cả a7=16) được sd vào TRAPFRAME, rồi csrr t0, sscratch; sd t0, 112(a0) cất nốt a0=1.",
+          "stage": "uservec_save",
+          "cpuMode": "S-mode (trampoline.S)",
+          "satp": "user_satp (truy cập TRAPFRAME)",
+          "pc": "0x3FFFFFF038 (uservec)",
+          "sp": "0x0000003FF0 (đã lưu @48)",
+          "a0": "0x3FFFFFE000 (Base ptr)",
+          "sscratch": "0x1 (a0 user gốc)",
+          "sepc": "0x0000001044",
+          "scause": "0x8 (ecall)",
+          "sstatus": "SPP=0 | SIE=0",
+          "activeZone": "trapframe",
+          "tfSaved": true,
+          "table": [
+            {
+              "k": "Cặp tráo sscratch ↔ a0",
+              "v": "a0 ← 0x3FFFFFE000 | sscratch ← 0x1"
+            },
+            {
+              "k": "sd t0, 112(a0) (trapframe->a0)",
+              "v": "0x1 (fd = 1)"
+            },
+            {
+              "k": "sd a7, 168(a0) (trapframe->a7)",
+              "v": "16 (SYS_write)"
+            },
+            {
+              "k": "sd sp, 48(a0) (User sp)",
+              "v": "0x0000003FF0"
+            }
+          ]
+        },
+        "timer_yield": {
+          "title": "Bước 2: csrrw a0, sscratch, a0 → Lưu a0=0x42 tại offset 112",
+          "explanation": "Lệnh đầu của uservec cất giá trị sống a0=0x42 vào sscratch và dùng a0 trỏ tới trang TRAPFRAME (PTE_U=0 nhưng S-mode truy cập hợp lệ). Toàn bộ 32 thanh ghi user nằm an toàn tại các offset 40..280.",
+          "stage": "uservec_save",
+          "cpuMode": "S-mode (trampoline.S)",
+          "satp": "user_satp (truy cập TRAPFRAME)",
+          "pc": "0x3FFFFFF038 (uservec)",
+          "sp": "0x0000003FF0 (đã lưu @48)",
+          "a0": "0x3FFFFFE000 (Base ptr)",
+          "sscratch": "0x42 (a0 user gốc)",
+          "sepc": "0x0000001044",
+          "scause": "0x8000000000000005",
+          "sstatus": "SPP=0 | SIE=0",
+          "activeZone": "trapframe",
+          "tfSaved": true,
+          "table": [
+            {
+              "k": "Cặp tráo sscratch ↔ a0",
+              "v": "a0 ← 0x3FFFFFE000 | sscratch ← 0x42"
+            },
+            {
+              "k": "sd t0, 112(a0) (trapframe->a0)",
+              "v": "0x42 (nguyên vẹn 64 bit)"
+            },
+            {
+              "k": "Lưu 31 GPR khác",
+              "v": "offset 40..280 trên TRAPFRAME"
+            },
+            {
+              "k": "Quyền trang TRAPFRAME",
+              "v": "PTE_R | PTE_W (PTE_U=0, user bị chặn)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "uservec: Nạp Trạng Thái Nhân & Đổi satp Qua Cầu Nối TRAMPOLINE",
+      "explanation": "Vẫn dùng a0 trỏ TRAPFRAME, uservec nạp kernel_sp (8), kernel_hartid (32), địa chỉ usertrap (16) và kernel_satp (0). Ngay sau lệnh csrw satp, t1, CPU nạp tiếp lệnh kế trong TRAMPOLINE trơn tru nhờ ánh xạ kép trước khi nhảy jr t0.",
+      "byMode": {
+        "syscall_write": {
+          "title": "Bước 3: Đổi satp = kernel_satp & Nhảy jr t0 → usertrap()",
+          "explanation": "uservec nạp sp = 0x3FFFFFC000, tp = hartid, t0 = 0x80002400 (usertrap) và t1 = kernel_satp. Cặp sfence.vma bọc quanh csrw satp, t1 chuyển bảng trang sang nhân ngay giữa TRAMPOLINE mà không đứt gãy PC.",
+          "stage": "switch_kernel",
+          "cpuMode": "S-mode (chuyển sang Kernel PT)",
+          "satp": "kernel_satp (0x87FFF)",
+          "pc": "0x80002400 (usertrap)",
+          "sp": "0x3FFFFFC000 (p->kstack)",
+          "a0": "0x3FFFFFE000",
+          "sscratch": "0x1",
+          "sepc": "0x0000001044",
+          "scause": "0x8 (ecall)",
+          "sstatus": "SPP=0 | SIE=0",
+          "activeZone": "trampoline_kernel",
+          "tfSaved": true,
+          "table": [
+            {
+              "k": "ld sp, 8(a0) (kernel_sp)",
+              "v": "0x3FFFFFC000 (đỉnh kstack)"
+            },
+            {
+              "k": "ld tp, 32(a0) (kernel_hartid)",
+              "v": "0 (ID lõi CPU cho mycpu())"
+            },
+            {
+              "k": "ld t1, 0(a0) → csrw satp, t1",
+              "v": "0x8000000000087FFF"
+            },
+            {
+              "k": "ld t0, 16(a0) → jr t0",
+              "v": "0x80002400 (usertrap)"
+            }
+          ]
+        },
+        "timer_yield": {
+          "title": "Bước 3: Đổi satp = kernel_satp & Nhảy vào usertrap()",
+          "explanation": "Ngăn xếp sp chuyển sang p->kstack (0x3FFFFFC000), tp nhận hartid và satp đổi sang bảng trang nhân tại 0x3FFFFFF068. Nhờ TRAMPOLINE chiếm cùng địa chỉ ảo ở cả hai bảng trang, jr t0 đưa CPU vào usertrap() an toàn.",
+          "stage": "switch_kernel",
+          "cpuMode": "S-mode (chuyển sang Kernel PT)",
+          "satp": "kernel_satp (0x87FFF)",
+          "pc": "0x80002400 (usertrap)",
+          "sp": "0x3FFFFFC000 (p->kstack)",
+          "a0": "0x3FFFFFE000",
+          "sscratch": "0x42",
+          "sepc": "0x0000001044",
+          "scause": "0x8000000000000005",
+          "sstatus": "SPP=0 | SIE=0",
+          "activeZone": "trampoline_kernel",
+          "tfSaved": true,
+          "table": [
+            {
+              "k": "ld sp, 8(a0) (kernel_sp)",
+              "v": "0x3FFFFFC000"
+            },
+            {
+              "k": "ld tp, 32(a0) (kernel_hartid)",
+              "v": "0"
+            },
+            {
+              "k": "ld t1, 0(a0) → csrw satp, t1",
+              "v": "0x8000000000087FFF"
+            },
+            {
+              "k": "ld t0, 16(a0) → jr t0",
+              "v": "0x80002400 (usertrap)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "usertrap(): Đặt stvec = kernelvec, Cập Nhật epc & Xử Lý Bẫy",
+      "explanation": "Đầu hàm usertrap() đổi stvec sang kernelvec để mọi bẫy lồng trong nhân đi đúng đường dẫn nhân, đồng thời lưu r_sepc() vào p->trapframe->epc. Tùy scause, nhân tăng epc += 4 cho syscall hoặc gọi yield() nếu gặp ngắt timer.",
+      "byMode": {
+        "syscall_write": {
+          "title": "Bước 4: usertrap() tăng epc += 4 → syscall() trả a0 = 12",
+          "explanation": "Với scause == 8, usertrap() cộng 4 vào p->trapframe->epc (0x1044 → 0x1048) để lúc quay về không lặp lại ecall, rồi bật intr_on() và chạy syscall(). Hàm sys_write ghi 12 byte và gán p->trapframe->a0 = 12.",
+          "stage": "usertrap",
+          "cpuMode": "S-mode (C trong kernel)",
+          "satp": "kernel_satp (0x87FFF)",
+          "pc": "0x80002490 (syscall)",
+          "sp": "0x3FFFFFBFC0 (kstack frame)",
+          "a0": "tf->a0 = 12 (giá trị trả về)",
+          "sscratch": "0x1 (không dùng trong C)",
+          "sepc": "tf->epc = 0x0000001048",
+          "scause": "8 → gọi sys_write()",
+          "sstatus": "SPP=0 | SIE=1 (intr_on)",
+          "activeZone": "kernel",
+          "tfSaved": true,
+          "table": [
+            {
+              "k": "w_stvec(kernelvec)",
+              "v": "0x80005000 (chặn nhầm uservec)"
+            },
+            {
+              "k": "p->trapframe->epc += 4",
+              "v": "0x0000001044 → 0x0000001048"
+            },
+            {
+              "k": "intr_on() & syscall()",
+              "v": "Bật SIE=1, tra syscalls[16] = sys_write"
+            },
+            {
+              "k": "p->trapframe->a0",
+              "v": "12 (số byte đã ghi thay cho fd=1)"
+            }
+          ]
+        },
+        "timer_yield": {
+          "title": "Bước 4: usertrap() giữ epc = 0x1044 & Gọi yield()",
+          "explanation": "Nhận diện which_dev == 2 (Timer), usertrap() tuyệt đối KHÔNG tăng epc vì lệnh tại 0x1044 chưa chạy xong và phải được thực thi lại. Sau đó nhân gọi yield() đổi sang tiến trình khác trước khi quay lại chạy tiếp usertrapret().",
+          "stage": "usertrap",
+          "cpuMode": "S-mode (C trong kernel)",
+          "satp": "kernel_satp (0x87FFF)",
+          "pc": "0x800024C4 (yield → usertrapret)",
+          "sp": "0x3FFFFFBFC0 (kstack frame)",
+          "a0": "tf->a0 = 0x42 (bảo toàn)",
+          "sscratch": "0x42",
+          "sepc": "tf->epc = 0x0000001044 (KHÔNG +4)",
+          "scause": "0x800..05 → which_dev = 2",
+          "sstatus": "SPP=0 | SIE=0 (trước yield)",
+          "activeZone": "kernel",
+          "tfSaved": true,
+          "table": [
+            {
+              "k": "w_stvec(kernelvec)",
+              "v": "0x80005000"
+            },
+            {
+              "k": "p->trapframe->epc",
+              "v": "0x0000001044 (giữ nguyên để chạy lại)"
+            },
+            {
+              "k": "devintr() → which_dev = 2",
+              "v": "Gọi yield() nhường CPU cho tiến trình khác"
+            },
+            {
+              "k": "p->trapframe->a0",
+              "v": "0x42 (giữ nguyên 100%)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "usertrapret() + userret + sret: Khôi Phục satp, 32 GPR & Hạ về U-mode",
+      "explanation": "usertrapret() tắt SIE=0, đặt stvec=uservec, đặt SPP=0 và SPIE=1 (để sret tự bật ngắt nguyên tử mà không hở cửa cho ngắt rơi nhầm trước sret), rồi gọi userret. Trong TRAMPOLINE, userret đổi về user_satp, nạp lại 32 thanh ghi từ TRAPFRAME và sret về User space.",
+      "byMode": {
+        "syscall_write": {
+          "title": "Bước 5: userret đổi satp → sret về 0x1048 với a0 = 12",
+          "explanation": "userret nạp lại user_satp ngay trong TRAMPOLINE, đọc đủ 32 thanh ghi từ 0x3FFFFFE000 (nhận kết quả a0 = 12) rồi thực thi sret. Phần cứng hạ về U-mode (theo SPP=0), bật ngắt (theo SPIE=1) và nhảy PC về 0x1048.",
+          "stage": "userret_sret",
+          "cpuMode": "U-mode (trở về user)",
+          "satp": "user_satp (0x87F10)",
+          "pc": "0x0000001048 (lệnh sau ecall)",
+          "sp": "0x0000003FF0 (User Stack)",
+          "a0": "12 (kết quả write)",
+          "sscratch": "0x3FFFFFE000",
+          "sepc": "0x0000001048",
+          "scause": "Đã xử lý xong",
+          "sstatus": "SPP=0, SPIE=1 → SIE=1",
+          "activeZone": "user_done",
+          "tfSaved": true,
+          "table": [
+            {
+              "k": "usertrapret() sstatus",
+              "v": "SIE=0 suốt đường biên · SPIE=1, SPP=0"
+            },
+            {
+              "k": "stvec & sepc",
+              "v": "stvec = uservec | sepc = 0x0000001048"
+            },
+            {
+              "k": "userret (trong TRAMPOLINE)",
+              "v": "csrw satp, user_satp → khôi phục 32 GPR"
+            },
+            {
+              "k": "Sau sret (U-mode)",
+              "v": "PC = 0x0000001048 | a0 = 12 | ngắt BẬT"
+            }
+          ]
+        },
+        "timer_yield": {
+          "title": "Bước 5: userret đổi satp → sret chạy lại 0x1044 với a0 = 0x42",
+          "explanation": "Bất kể tiến trình từng bị tạm dừng bao lâu trong scheduler(), usertrapret() ghi lại kernel_sp/hartid, cài SPIE=1, SPP=0 và sepc=0x1044. Cuối userret, lệnh sret hạ về U-mode tại đúng lệnh 0x1044 với toàn bộ thanh ghi y như lúc bị ngắt.",
+          "stage": "userret_sret",
+          "cpuMode": "U-mode (tiếp tục liền mạch)",
+          "satp": "user_satp (0x87F10)",
+          "pc": "0x0000001044 (lệnh bị ngắt)",
+          "sp": "0x0000003FF0 (User Stack)",
+          "a0": "0x42 (nguyên trạng)",
+          "sscratch": "0x3FFFFFE000",
+          "sepc": "0x0000001044",
+          "scause": "Đã xử lý xong",
+          "sstatus": "SPP=0, SPIE=1 → SIE=1",
+          "activeZone": "user_done",
+          "tfSaved": true,
+          "table": [
+            {
+              "k": "usertrapret() sstatus",
+              "v": "SIE=0 khi cài uservec · SPIE=1, SPP=0"
+            },
+            {
+              "k": "stvec & sepc",
+              "v": "stvec = uservec | sepc = 0x0000001044"
+            },
+            {
+              "k": "userret (trong TRAMPOLINE)",
+              "v": "csrw satp, user_satp → khôi phục a0=0x42"
+            },
+            {
+              "k": "Sau sret (U-mode)",
+              "v": "PC = 0x0000001044 | a0 = 0x42 | ngắt BẬT"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  function notifyReady() {
+    if (window.parent && window.parent.postMessage) {
+      window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+    }
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var svgNode = document.getElementById("diagram");
+  var SVG_NS = svgNode.namespaceURI;
+
+  function el(tag, attrs, text) {
+    var n = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        n.setAttribute(k, String(attrs[k]));
+      });
+    }
+    if (text !== undefined && text !== null) {
+      n.textContent = String(text);
+    }
+    return n;
+  }
+
+  function clearSvg() {
+    while (svgNode.firstChild) svgNode.removeChild(svgNode.firstChild);
+  }
+
+  function addMarker(id, color) {
+    var defs = svgNode.querySelector("defs");
+    if (!defs) {
+      defs = el("defs");
+      svgNode.appendChild(defs);
+    }
+    var m = el("marker", {
+      id: id, viewBox: "0 0 10 10", refX: "8", refY: "5",
+      markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse"
+    });
+    m.appendChild(el("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+    defs.appendChild(m);
+  }
+
+  function getPills(mode, st) {
+    return [
+      { k: "Chế độ & PC", v: st.cpuMode + " · " + st.pc },
+      { k: "satp (Bảng trang)", v: st.satp },
+      { k: "sscratch / a0", v: st.sscratch + " / " + st.a0 },
+      { k: "sepc / sstatus", v: st.sepc + " (" + st.sstatus + ")" }
+    ];
+  }
+
+  function renderDiagram(mode, st) {
+    clearSvg();
+    addMarker("arr-accent", "var(--accent)");
+    addMarker("arr-blue", "var(--blue)");
+    addMarker("arr-ok", "var(--ok)");
+
+    var stage = st.stage;
+    var isSyscall = mode.id === "syscall_write";
+    var activeZone = st.activeZone;
+
+    // 1. Top 4 CSR Cards (y=10, h=48)
+    var csrs = [
+      { k: "MODE", v: st.cpuMode, col: stage === "userret_sret" ? "var(--ok)" : "var(--accent)" },
+      { k: "satp", v: st.satp, col: st.satp.indexOf("kernel") >= 0 ? "var(--blue)" : "var(--accent)" },
+      { k: "sepc", v: st.sepc, col: "var(--text)" },
+      { k: "sstatus", v: st.sstatus, col: "var(--warn)" }
+    ];
+    csrs.forEach(function (c, i) {
+      var cx = 12 + i * 130;
+      svgNode.appendChild(el("rect", {
+        x: cx, y: 10, width: 124, height: 48, rx: 7,
+        fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.1
+      }));
+      svgNode.appendChild(el("text", {
+        x: cx + 8, y: 25, fill: "var(--muted)", "font-size": 9, "font-weight": 700, class: "svg-sans"
+      }, c.k));
+      svgNode.appendChild(el("text", {
+        x: cx + 8, y: 44, fill: c.col, "font-size": 8.6, "font-weight": 700, class: "svg-mono"
+      }, c.v.length > 20 ? c.v.slice(0, 19) + "…" : c.v));
+    });
+
+    // 2. Left Column: User Page Table (x=12, y=70, w=150, h=222)
+    var userPtActive = st.satp.indexOf("user") >= 0;
+    svgNode.appendChild(el("rect", {
+      x: 12, y: 70, width: 150, height: 222, rx: 8,
+      fill: userPtActive ? "var(--accent-soft)" : "var(--surface)",
+      stroke: userPtActive ? "var(--accent)" : "var(--border)",
+      "stroke-width": userPtActive ? 1.8 : 1.1
+    }));
+    svgNode.appendChild(el("text", {
+      x: 87, y: 88, "text-anchor": "middle", fill: userPtActive ? "var(--accent)" : "var(--muted)",
+      "font-size": 10.5, "font-weight": 700, class: "svg-sans"
+    }, "User PT (0x87F10)"));
+
+    // User TRAMPOLINE
+    svgNode.appendChild(el("rect", {
+      x: 20, y: 98, width: 134, height: 44, rx: 6,
+      fill: activeZone === "trampoline_user" ? "var(--warn-soft)" : "var(--card)",
+      stroke: "var(--warn)", "stroke-width": activeZone === "trampoline_user" ? 1.8 : 1.1
+    }));
+    svgNode.appendChild(el("text", {
+      x: 87, y: 116, "text-anchor": "middle", fill: "var(--warn)", "font-size": 9.5, "font-weight": 700, class: "svg-mono"
+    }, "TRAMPOLINE (U=0)"));
+    svgNode.appendChild(el("text", {
+      x: 87, y: 132, "text-anchor": "middle", fill: "var(--text)", "font-size": 9.2, class: "svg-mono"
+    }, "0x3FFFFFF000"));
+
+    // User TRAPFRAME
+    svgNode.appendChild(el("rect", {
+      x: 20, y: 150, width: 134, height: 48, rx: 6,
+      fill: activeZone === "trapframe" ? "var(--accent-soft)" : "var(--card)",
+      stroke: "var(--accent)", "stroke-width": activeZone === "trapframe" ? 1.8 : 1.1
+    }));
+    svgNode.appendChild(el("text", {
+      x: 87, y: 168, "text-anchor": "middle", fill: "var(--accent)", "font-size": 9.5, "font-weight": 700, class: "svg-mono"
+    }, "TRAPFRAME (U=0)"));
+    svgNode.appendChild(el("text", {
+      x: 87, y: 185, "text-anchor": "middle", fill: "var(--text)", "font-size": 9.2, class: "svg-mono"
+    }, "0x3FFFFFE000"));
+
+    // User Text & Stack
+    svgNode.appendChild(el("rect", {
+      x: 20, y: 208, width: 134, height: 74, rx: 6,
+      fill: activeZone === "user_done" ? "var(--ok-soft)" : "var(--card)",
+      stroke: activeZone === "user_done" ? "var(--ok)" : "var(--border)", "stroke-width": 1.2
+    }));
+    svgNode.appendChild(el("text", {
+      x: 87, y: 227, "text-anchor": "middle", fill: "var(--text)", "font-size": 9.5, "font-weight": 700, class: "svg-sans"
+    }, "User Text & Stack"));
+    svgNode.appendChild(el("text", {
+      x: 87, y: 246, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9.2, class: "svg-mono"
+    }, isSyscall ? "ecall @ 0x1044" : "inst @ 0x1044"));
+    svgNode.appendChild(el("text", {
+      x: 87, y: 265, "text-anchor": "middle", fill: activeZone === "user_done" ? "var(--ok)" : "var(--muted)", "font-size": 9.2, "font-weight": 700, class: "svg-mono"
+    }, activeZone === "user_done" ? (isSyscall ? "sret → 0x1048 (a0=12)" : "sret → 0x1044 (a0=0x42)") : "sp = 0x3FF0"));
+
+    // 3. Center Column: Shared TRAMPOLINE Bridge + TRAPFRAME Offset Map (x=172, y=70, w=196, h=222)
+    svgNode.appendChild(el("rect", {
+      x: 172, y: 70, width: 196, height: 222, rx: 8,
+      fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.2
+    }));
+    svgNode.appendChild(el("text", {
+      x: 270, y: 88, "text-anchor": "middle", fill: "var(--warn)", "font-size": 10.5, "font-weight": 700, class: "svg-sans"
+    }, "Cầu nối & Struct Trapframe"));
+
+    // Shared Bridge Bar
+    var onBridge = activeZone === "trampoline_user" || activeZone === "trampoline_kernel" || stage === "userret_sret";
+    svgNode.appendChild(el("rect", {
+      x: 180, y: 98, width: 180, height: 44, rx: 6,
+      fill: onBridge ? "var(--warn-soft)" : "var(--card)",
+      stroke: "var(--warn)", "stroke-width": onBridge ? 2 : 1.1
+    }));
+    svgNode.appendChild(el("text", {
+      x: 270, y: 115, "text-anchor": "middle", fill: "var(--warn)", "font-size": 8.8, "font-weight": 700, class: "svg-sans"
+    }, "Ánh xạ KÉP cùng VA 0x3FFFFFF000"));
+    svgNode.appendChild(el("text", {
+      x: 270, y: 132, "text-anchor": "middle", fill: "var(--text)", "font-size": 9, "font-weight": 700, class: "svg-mono"
+    }, stage === "userret_sret" ? "userret: csrw satp → sret" : "uservec: csrw satp, t1"));
+
+    // Bridge arrows left <-> right
+    svgNode.appendChild(el("line", {
+      x1: 156, y1: 120, x2: 178, y2: 120, stroke: "var(--warn)", "stroke-width": 1.8
+    }));
+    svgNode.appendChild(el("line", {
+      x1: 362, y1: 120, x2: 384, y2: 120, stroke: "var(--warn)", "stroke-width": 1.8
+    }));
+
+    // Trapframe Offsets Grid
+    var tfRows = [
+      { off: "+0", name: "kernel_satp", grp: "k" },
+      { off: "+8", name: "kernel_sp", grp: "k" },
+      { off: "+16", name: "kernel_trap", grp: "k" },
+      { off: "+24", name: "epc (" + (isSyscall && (stage === "usertrap" || stage === "userret_sret") ? "0x1048" : "0x1044") + ")", grp: "epc" },
+      { off: "+32", name: "kernel_hartid", grp: "k" },
+      { off: "+112", name: "a0 (" + (isSyscall ? (stage === "usertrap" || stage === "userret_sret" ? "ret=12" : "fd=1") : "0x42") + ")", grp: "gpr" }
+    ];
+    tfRows.forEach(function (r, idx) {
+      var ry = 150 + idx * 22;
+      var hl = (stage === "uservec_save" && r.grp === "gpr")
+            || (stage === "switch_kernel" && r.grp === "k")
+            || (stage === "usertrap" && (r.grp === "epc" || r.grp === "gpr"))
+            || (stage === "userret_sret" && (r.grp === "k" || r.grp === "gpr"));
+      svgNode.appendChild(el("rect", {
+        x: 180, y: ry, width: 180, height: 19, rx: 4,
+        fill: hl ? "var(--blue-soft)" : "var(--card)",
+        stroke: hl ? "var(--blue)" : "var(--border)", "stroke-width": hl ? 1.3 : 0.9
+      }));
+      svgNode.appendChild(el("text", {
+        x: 187, y: ry + 13, fill: "var(--accent)", "font-size": 8.8, "font-weight": 700, class: "svg-mono"
+      }, r.off));
+      svgNode.appendChild(el("text", {
+        x: 222, y: ry + 13, fill: "var(--text)", "font-size": 8.8, "font-weight": hl ? 700 : 600, class: "svg-mono"
+      }, r.name));
+    });
+
+    // 4. Right Column: Kernel Page Table (x=378, y=70, w=150, h=222)
+    var kernelPtActive = st.satp.indexOf("kernel") >= 0;
+    svgNode.appendChild(el("rect", {
+      x: 378, y: 70, width: 150, height: 222, rx: 8,
+      fill: kernelPtActive ? "var(--blue-soft)" : "var(--surface)",
+      stroke: kernelPtActive ? "var(--blue)" : "var(--border)",
+      "stroke-width": kernelPtActive ? 1.8 : 1.1
+    }));
+    svgNode.appendChild(el("text", {
+      x: 453, y: 88, "text-anchor": "middle", fill: kernelPtActive ? "var(--blue)" : "var(--muted)",
+      "font-size": 10.5, "font-weight": 700, class: "svg-sans"
+    }, "Kernel PT (0x87FFF)"));
+
+    svgNode.appendChild(el("rect", {
+      x: 386, y: 98, width: 134, height: 44, rx: 6,
+      fill: activeZone === "trampoline_kernel" ? "var(--warn-soft)" : "var(--card)",
+      stroke: "var(--warn)", "stroke-width": activeZone === "trampoline_kernel" ? 1.8 : 1.1
+    }));
+    svgNode.appendChild(el("text", {
+      x: 453, y: 116, "text-anchor": "middle", fill: "var(--warn)", "font-size": 9.5, "font-weight": 700, class: "svg-mono"
+    }, "TRAMPOLINE (K)"));
+    svgNode.appendChild(el("text", {
+      x: 453, y: 132, "text-anchor": "middle", fill: "var(--text)", "font-size": 9.2, class: "svg-mono"
+    }, "0x3FFFFFF000"));
+
+    svgNode.appendChild(el("rect", {
+      x: 386, y: 150, width: 134, height: 58, rx: 6,
+      fill: activeZone === "kernel" ? "var(--blue-soft)" : "var(--card)",
+      stroke: activeZone === "kernel" ? "var(--blue)" : "var(--border)", "stroke-width": activeZone === "kernel" ? 1.8 : 1.1
+    }));
+    svgNode.appendChild(el("text", {
+      x: 453, y: 169, "text-anchor": "middle", fill: "var(--blue)", "font-size": 9.5, "font-weight": 700, class: "svg-mono"
+    }, "usertrap() / C"));
+    svgNode.appendChild(el("text", {
+      x: 453, y: 185, "text-anchor": "middle", fill: "var(--text)", "font-size": 9, class: "svg-mono"
+    }, "stvec=kernelvec"));
+    svgNode.appendChild(el("text", {
+      x: 453, y: 200, "text-anchor": "middle", fill: "var(--muted)", "font-size": 8.8, class: "svg-mono"
+    }, isSyscall ? "epc+=4; syscall()" : "which_dev=2; yield()"));
+
+    svgNode.appendChild(el("rect", {
+      x: 386, y: 216, width: 134, height: 66, rx: 6,
+      fill: "var(--card)", stroke: "var(--border)", "stroke-width": 1.1
+    }));
+    svgNode.appendChild(el("text", {
+      x: 453, y: 235, "text-anchor": "middle", fill: "var(--text)", "font-size": 9.5, "font-weight": 700, class: "svg-sans"
+    }, "p->kstack + Direct TF"));
+    svgNode.appendChild(el("text", {
+      x: 453, y: 253, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9, class: "svg-mono"
+    }, "sp = 0x3FFFFFC000"));
+    svgNode.appendChild(el("text", {
+      x: 453, y: 270, "text-anchor": "middle", fill: "var(--muted)", "font-size": 9, class: "svg-mono"
+    }, "TF direct = 0x87F12000"));
+
+    // 5. Bottom 5-Stage Pipeline Bar (y=304, h=68)
+    svgNode.appendChild(el("rect", {
+      x: 12, y: 304, width: 516, height: 68, rx: 8,
+      fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.1
+    }));
+    svgNode.appendChild(el("text", {
+      x: 22, y: 320, fill: "var(--muted)", "font-size": 9.5, "font-weight": 700, class: "svg-sans"
+    }, "CHUỖI THỰC THI 5 CHẶNG (sscratch ↔ a0, SPIE=1, satp)"));
+
+    var pipes = [
+      { id: "hw_trap", lbl: "1. Bẫy HW" },
+      { id: "uservec_save", lbl: "2. Lưu 32 GPR" },
+      { id: "switch_kernel", lbl: "3. csrw satp" },
+      { id: "usertrap", lbl: "4. usertrap()" },
+      { id: "userret_sret", lbl: "5. userret/sret" }
+    ];
+    pipes.forEach(function (p, i) {
+      var px = 20 + i * 101;
+      var active = p.id === stage;
+      svgNode.appendChild(el("rect", {
+        x: px, y: 330, width: 94, height: 32, rx: 6,
+        fill: active ? "var(--accent)" : "var(--card)",
+        stroke: active ? "var(--accent)" : "var(--border)", "stroke-width": 1.2
+      }));
+      svgNode.appendChild(el("text", {
+        x: px + 47, y: 350, "text-anchor": "middle",
+        fill: active ? "#FFFDF8" : "var(--text)",
+        "font-size": 9.3, "font-weight": 700, class: "svg-sans"
+      }, p.lbl));
+    });
+  }
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = LAB_DATA.steps;
+    var baseStep = steps[state.stepIdx];
+    var st = (baseStep.byMode && baseStep.byMode[mode.id]) ? baseStep.byMode[mode.id] : baseStep;
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note-text").textContent = mode.note;
+    document.getElementById("step-heading").textContent = st.title || baseStep.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation || baseStep.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    getPills(mode, st).forEach(function (item) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = item.k;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = item.v;
+      p.appendChild(pk); p.appendChild(pv);
+      pills.appendChild(p);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    (st.table || []).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+
+})();
+</script>
+</body>
+</html>

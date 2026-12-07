@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: V8 Pointer Compression & Tagged Smi</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+
+.mode-summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+tr:last-child td { border-bottom: none; }
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { flex: 1 1 42%; font-size: 12.5px; }
+  .step-counter { flex: 1 1 100%; order: -1; }
+  th, td { padding: 7px 8px; font-size: 12px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="modeBar" role="tablist" aria-label="Chế độ mô phỏng"></div>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 440 320" role="img" aria-label="Sơ đồ minh họa trực quan"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <span class="step-counter" id="stepCounter">Bước 1/5</span>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Thành phần</th><th>Giá trị</th><th>Ý nghĩa kỹ thuật</th></tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "V8 Pointer Compression & Tagged Values: Smi vs HeapNumber",
+  "subtitle": "Giải phẫu từ nén 32-bit trong 4GB Cage (r14) và bước nhảy từ Smi 31-bit sang HeapNumber 12 byte",
+  "cageBase": "0x00002A0000000000",
+  "modes": [
+    {
+      "id": "smi-overflow",
+      "label": "Tràn Smi 31-bit (2^30 - 1 → 2^30)",
+      "badge": "RANH GIỚI 31-BIT SMI",
+      "summary": "Smi nằm trong [-1,073,741,824 .. 1,073,741,823]; vượt ngưỡng 2^30 - 1 lập tức cấp phát HeapNumber 12B",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Khởi tạo n = 1,073,741,822 (Smi nội tuyến)",
+          "explanation": "Giá trị 1,073,741,822 nhỏ hơn 2^30 nên V8 dịch trái 1 bit thành 0x7FFFFFFC với LSB = 0. Dữ liệu nằm trực tiếp trong khe 32-bit hoặc thanh ghi mà không tốn byte Heap nào.",
+          "code": "let n = 1073741822; // Smi = (1073741822 << 1) = 0x7FFFFFFC (LSB=0)",
+          "status": "OK_SMI",
+          "statusLabel": "Smi • 0 byte Heap",
+          "jsValue": "1073741822",
+          "slot32": "0x7FFFFFFC",
+          "lsb": 0,
+          "tagKind": "Smi (31-bit signed)",
+          "payloadBits": "0x3FFFFFFE (31-bit)",
+          "heapBytes": 0,
+          "realAddr": "N/A (Nội tuyến)",
+          "heapAlloc": null,
+          "rows": [
+            {
+              "field": "Slot 32-bit nén",
+              "val": "0x7FFFFFFC",
+              "note": "LSB bit[0] = 0 -> Smi"
+            },
+            {
+              "field": "Payload giải mã (>> 1)",
+              "val": "1073741822 (0x3FFFFFFE)",
+              "note": "Không cần truy xuất RAM"
+            },
+            {
+              "field": "Thanh ghi r14 (CageBase)",
+              "val": "0x00002A0000000000",
+              "note": "Không dùng vì là Smi"
+            },
+            {
+              "field": "Bộ nhớ V8 Heap",
+              "val": "0 byte",
+              "note": "Zero heap allocation"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Tăng n += 1 → 1,073,741,823 (Smi MAX)",
+          "explanation": "Phép cộng Smi cộng thẳng (1 << 1) = 2 vào từ nén thành 0x7FFFFFFE mà không cần giải mã hay cấp phát bộ nhớ. Đây là giá trị Smi dương lớn nhất (2^30 - 1) trước vách tràn 31-bit.",
+          "code": "add eax, 2 ; 0x7FFFFFFC + 2 = 0x7FFFFFFE (Smi MAX = 2^30 - 1)",
+          "status": "WARN_EDGE",
+          "statusLabel": "Smi MAX • Sắp tràn",
+          "jsValue": "1073741823",
+          "slot32": "0x7FFFFFFE",
+          "lsb": 0,
+          "tagKind": "Smi (MAX 2^30 - 1)",
+          "payloadBits": "0x3FFFFFFF (31-bit)",
+          "heapBytes": 0,
+          "realAddr": "N/A (Nội tuyến)",
+          "heapAlloc": null,
+          "rows": [
+            {
+              "field": "Slot 32-bit nén",
+              "val": "0x7FFFFFFE",
+              "note": "LSB bit[0] = 0 -> Smi tối đa"
+            },
+            {
+              "field": "Payload giải mã (>> 1)",
+              "val": "1073741823 (0x3FFFFFFF)",
+              "note": "Ngưỡng cuối 2^30 - 1"
+            },
+            {
+              "field": "Cờ Overflow (OF)",
+              "val": "0 (Chưa tràn)",
+              "note": "Cộng trực tiếp 1 chu kỳ ALU"
+            },
+            {
+              "field": "Bộ nhớ V8 Heap",
+              "val": "0 byte",
+              "note": "Chưa cấp phát HeapNumber"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Tăng n += 1 → 1,073,741,824 (Tràn Smi!)",
+          "explanation": "Cộng thêm 2 vào 0x7FFFFFFE tạo ra 0x80000000 khiến bit dấu 32-bit bị lật và kích hoạt cờ tràn signed (jo). V8 rẽ nhánh vào đường chậm để cấp phát 12 byte HeapNumber trong 4GB Cage.",
+          "code": "add eax, 2 ; 0x7FFFFFFE + 2 = 0x80000000 -> jo SlowPathAllocHeapNumber",
+          "status": "ERR_BOXING",
+          "statusLabel": "Tràn Smi • Cấp phát 12B",
+          "jsValue": "1073741824 (2^30)",
+          "slot32": "Đang cấp phát...",
+          "lsb": 1,
+          "tagKind": "Tràn Smi → Box HeapNumber",
+          "payloadBits": "Offset +0x00142080",
+          "heapBytes": 12,
+          "realAddr": "0x00002A0000142080",
+          "heapAlloc": {
+            "offset": "0x00142080",
+            "mapPtr": "0x00000841",
+            "doubleHex": "0x41D0000000000000",
+            "doubleVal": "1073741824.0",
+            "expInfo": "0x41D (1053, 2^30)",
+            "ready": false
+          },
+          "rows": [
+            {
+              "field": "Trạng thái ALU",
+              "val": "OF = 1 (0x7FFFFFFE + 2)",
+              "note": "Không vừa Smi có dấu 31-bit"
+            },
+            {
+              "field": "Địa chỉ Heap Cage mới",
+              "val": "0x00002A0000142080",
+              "note": "CageBase + 0x00142080"
+            },
+            {
+              "field": "Kích thước HeapNumber",
+              "val": "12 byte",
+              "note": "4B Map + 8B IEEE-754 double"
+            },
+            {
+              "field": "Chi phí hiệu năng",
+              "val": "Bump-pointer alloc",
+              "note": "Chuyển từ giá trị sang con trỏ"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Đóng gói IEEE-754 & Gắn thẻ Slot LSB = 1",
+          "explanation": "V8 ghi HeapNumber_Map (4B) tại +0x00 và giá trị IEEE-754 double 0x41D0000000000000 (8B) tại +0x04. Khe 32-bit đổi sang 0x00142081 với bit[1:0] = 0b01 biểu thị con trỏ HeapObject mạnh.",
+          "code": "slot = (0x00142080 | 1) = 0x00142081; // IEEE-754 = 0x41D0000000000000",
+          "status": "WARN_BOXED",
+          "statusLabel": "HeapObject • LSB = 1",
+          "jsValue": "1073741824.0",
+          "slot32": "0x00142081",
+          "lsb": 1,
+          "tagKind": "HeapObject (Strong Ref)",
+          "payloadBits": "Offset 0x00142080 | 1",
+          "heapBytes": 12,
+          "realAddr": "0x00002A0000142080",
+          "heapAlloc": {
+            "offset": "0x00142080",
+            "mapPtr": "0x00000841",
+            "doubleHex": "0x41D0000000000000",
+            "doubleVal": "1073741824.0",
+            "expInfo": "0x41D (1053, 2^30)",
+            "ready": true
+          },
+          "rows": [
+            {
+              "field": "Slot 32-bit nén",
+              "val": "0x00142081",
+              "note": "bit[1:0]=01 (Strong HeapObject)"
+            },
+            {
+              "field": "+0x00 (4B) Map",
+              "val": "0x00000841",
+              "note": "Trỏ tới HeapNumber_Map"
+            },
+            {
+              "field": "+0x04..+0x0B (8B)",
+              "val": "0x41D0000000000000",
+              "note": "IEEE-754 exp 0x41D (1053, 2^30)"
+            },
+            {
+              "field": "Bộ nhớ V8 Heap",
+              "val": "12 byte",
+              "note": "Tốn GC tracking nếu tạo trong vòng lặp"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Giải nén Con trỏ qua r14 & Đọc Double",
+          "explanation": "Mỗi lần đọc n tiếp theo, CPU kiểm tra LSB == 1 rồi tính địa chỉ thực r14 + zero_extend(slot) - 1 ra 0x00002A0000142080. Giá trị thực 64-bit tại offset +0x04 được nạp vào thanh ghi XMM.",
+          "code": "movsd xmm0, [r14 + slot32 - 1 + 4] ; -> [0x00002A0000142084]",
+          "status": "OK_DECOMP",
+          "statusLabel": "Giải nén 64-bit hoàn tất",
+          "jsValue": "1073741824.0",
+          "slot32": "0x00142081",
+          "lsb": 1,
+          "tagKind": "Decompressed -> XMM0",
+          "payloadBits": "0x00002A0000142080 (+4B)",
+          "heapBytes": 12,
+          "realAddr": "0x00002A0000142080",
+          "heapAlloc": {
+            "offset": "0x00142080",
+            "mapPtr": "0x00000841",
+            "doubleHex": "0x41D0000000000000",
+            "doubleVal": "1073741824.0",
+            "expInfo": "0x41D (1053, 2^30)",
+            "ready": true
+          },
+          "rows": [
+            {
+              "field": "Công thức giải nén",
+              "val": "r14 + slot - 1",
+              "note": "Khử bit tag +1 bằng -1 khi đánh địa chỉ"
+            },
+            {
+              "field": "Địa chỉ HeapObject",
+              "val": "0x00002A0000142080",
+              "note": "Bên trong 4GB V8 Heap Cage"
+            },
+            {
+              "field": "Địa chỉ payload double",
+              "val": "0x00002A0000142084",
+              "note": "Bỏ qua 4B Map header"
+            },
+            {
+              "field": "Thanh ghi XMM0",
+              "val": "1073741824.0",
+              "note": "Thêm 1 lần pointer indirection"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "float-boxing",
+      "label": "Smi Âm (-42) → Số thực (3.5)",
+      "badge": "SỐ ÂM BÙ 2 & FLOAT BOXING",
+      "summary": "Smi âm dùng bù 2 dịch trái 1 bit; ngay khi gán số thập phân 3.5 sẽ lập tức chuyển sang HeapNumber 12B",
+      "steps": [
+        {
+          "step": 1,
+          "title": "1. Khởi tạo x = -42 (Smi âm bù 2)",
+          "explanation": "Số nguyên âm -42 được biểu diễn dạng bù 2 32-bit dịch trái 1 bit thành 0xFFFFFFAC với LSB = 0. V8 giữ nguyên Smi âm trực tiếp trong slot mà không cần cấp phát Heap.",
+          "code": "let x = -42; // (-42 << 1) & 0xFFFFFFFF = 0xFFFFFFAC (LSB=0)",
+          "status": "OK_SMI",
+          "statusLabel": "Smi âm • 0 byte Heap",
+          "jsValue": "-42",
+          "slot32": "0xFFFFFFAC",
+          "lsb": 0,
+          "tagKind": "Smi (31-bit signed < 0)",
+          "payloadBits": "0xFFFFFFD6 (sar 1 -> -42)",
+          "heapBytes": 0,
+          "realAddr": "N/A (Nội tuyến)",
+          "heapAlloc": null,
+          "rows": [
+            {
+              "field": "Slot 32-bit nén",
+              "val": "0xFFFFFFAC",
+              "note": "Bù 2: bit dấu[31]=1, LSB[0]=0"
+            },
+            {
+              "field": "Giải mã số học (sar 1)",
+              "val": "-42",
+              "note": "Dịch phải giữ dấu phục hồi -42"
+            },
+            {
+              "field": "Thanh ghi r14 (CageBase)",
+              "val": "0x00002A0000000000",
+              "note": "Không dùng cho Smi"
+            },
+            {
+              "field": "Bộ nhớ V8 Heap",
+              "val": "0 byte",
+              "note": "Zero heap allocation"
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "title": "2. Cộng Smi x += 7 → -35 không cần giải nén",
+          "explanation": "Vì cả hai toán hạng đều đã dịch trái 1 bit, phép cộng thực hiện trực tiếp 0xFFFFFFAC + 0x0000000E = 0xFFFFFFBA. Kết quả vẫn giữ LSB = 0 và biểu diễn chính xác -35.",
+          "code": "add eax, 0x0E ; 0xFFFFFFAC + (7<<1) = 0xFFFFFFBA (-35)",
+          "status": "OK_SMI",
+          "statusLabel": "Smi • Cộng trực tiếp",
+          "jsValue": "-35",
+          "slot32": "0xFFFFFFBA",
+          "lsb": 0,
+          "tagKind": "Smi (-35)",
+          "payloadBits": "0xFFFFFFDD (sar 1 -> -35)",
+          "heapBytes": 0,
+          "realAddr": "N/A (Nội tuyến)",
+          "heapAlloc": null,
+          "rows": [
+            {
+              "field": "Slot 32-bit mới",
+              "val": "0xFFFFFFBA",
+              "note": "-35 << 1 (mod 2^32)"
+            },
+            {
+              "field": "Cờ Overflow (OF)",
+              "val": "0 (Hợp lệ)",
+              "note": "Không tốn bước untag/retag"
+            },
+            {
+              "field": "Kiểm tra LSB",
+              "val": "bit[0] = 0",
+              "note": "Vẫn là Smi nguyên thủy"
+            },
+            {
+              "field": "Bộ nhớ V8 Heap",
+              "val": "0 byte",
+              "note": "Nhanh ngang số nguyên C"
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "title": "3. Gán x = 3.5 → Không thể lưu dạng Smi",
+          "explanation": "Số 3.5 có phần thập phân nên bắt buộc biểu diễn theo IEEE-754 binary64 (64 bit). V8 cấp phát một HeapNumber 12 byte mới tại offset +0x001420C0 trong 4GB Cage.",
+          "code": "x = 3.5; // Alloc HeapNumber (12B) @ 0x00002A00001420C0",
+          "status": "ERR_BOXING",
+          "statusLabel": "Float • Cấp phát 12B",
+          "jsValue": "3.5",
+          "slot32": "Đang cấp phát...",
+          "lsb": 1,
+          "tagKind": "Float → Box HeapNumber",
+          "payloadBits": "Offset +0x001420C0",
+          "heapBytes": 12,
+          "realAddr": "0x00002A00001420C0",
+          "heapAlloc": {
+            "offset": "0x001420C0",
+            "mapPtr": "0x00000841",
+            "doubleHex": "0x400C000000000000",
+            "doubleVal": "3.5",
+            "expInfo": "0x400 (1024, 2^1)",
+            "ready": false
+          },
+          "rows": [
+            {
+              "field": "Lý do rời Smi",
+              "val": "Có phần thập phân (.5)",
+              "note": "Smi chỉ chứa số nguyên 31-bit"
+            },
+            {
+              "field": "Địa chỉ Heap Cage mới",
+              "val": "0x00002A00001420C0",
+              "note": "CageBase + 0x001420C0"
+            },
+            {
+              "field": "Kích thước HeapNumber",
+              "val": "12 byte",
+              "note": "4B Map + 8B double"
+            },
+            {
+              "field": "Hệ quả IC/JIT",
+              "val": "Representation -> Double",
+              "note": "Có thể gây Deopt nếu hàm kỳ vọng Smi"
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "title": "4. Ghi IEEE-754 0x400C000000000000 & Đổi Tag LSB = 1",
+          "explanation": "HeapNumber lưu HeapNumber_Map tại +0x00 và chuỗi bit IEEE-754 của 3.5 (1.75 × 2^1 = 0x400C000000000000) tại +0x04. Khe 32-bit của biến x đổi thành con trỏ nén 0x001420C1.",
+          "code": "slot = 0x001420C1; // [Map=0x00000841 | 0x400C000000000000]",
+          "status": "WARN_BOXED",
+          "statusLabel": "HeapObject • LSB = 1",
+          "jsValue": "3.5",
+          "slot32": "0x001420C1",
+          "lsb": 1,
+          "tagKind": "HeapObject (Strong Ref)",
+          "payloadBits": "Offset 0x001420C0 | 1",
+          "heapBytes": 12,
+          "realAddr": "0x00002A00001420C0",
+          "heapAlloc": {
+            "offset": "0x001420C0",
+            "mapPtr": "0x00000841",
+            "doubleHex": "0x400C000000000000",
+            "doubleVal": "3.5",
+            "expInfo": "0x400 (1024, 2^1)",
+            "ready": true
+          },
+          "rows": [
+            {
+              "field": "Slot 32-bit nén",
+              "val": "0x001420C1",
+              "note": "LSB = 1 (trỏ HeapNumber)"
+            },
+            {
+              "field": "+0x00 (4B) Map",
+              "val": "0x00000841",
+              "note": "HeapNumber_Map"
+            },
+            {
+              "field": "+0x04..+0x0B (8B)",
+              "val": "0x400C000000000000",
+              "note": "S=0, Exp 0x400 (1024, 2^1)"
+            },
+            {
+              "field": "Mantissa 52-bit",
+              "val": "0xC000000000000",
+              "note": "1 + 0.75 = 1.75 (*2 = 3.5)"
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "title": "5. Giải nén Con trỏ & Nạp 64-bit vào XMM0",
+          "explanation": "Khi tính biểu thức chứa x, mã máy giải nén r14 + 0x001420C1 - 1 thành 0x00002A00001420C0 và đọc 8 byte từ offset +0x04. Dữ liệu đi vào thanh ghi dấu phẩy động XMM0 sẵn sàng cho phép tính FP64.",
+          "code": "movsd xmm0, [r14 + slot32 - 1 + 4] ; xmm0 = 3.5 (0x400C000000000000)",
+          "status": "OK_DECOMP",
+          "statusLabel": "Giải nén → XMM0 = 3.5",
+          "jsValue": "3.5",
+          "slot32": "0x001420C1",
+          "lsb": 1,
+          "tagKind": "Decompressed -> XMM0",
+          "payloadBits": "0x00002A00001420C0 (+4B)",
+          "heapBytes": 12,
+          "realAddr": "0x00002A00001420C0",
+          "heapAlloc": {
+            "offset": "0x001420C0",
+            "mapPtr": "0x00000841",
+            "doubleHex": "0x400C000000000000",
+            "doubleVal": "3.5",
+            "expInfo": "0x400 (1024, 2^1)",
+            "ready": true
+          },
+          "rows": [
+            {
+              "field": "Địa chỉ giải nén",
+              "val": "0x00002A00001420C0",
+              "note": "r14 + 0x001420C1 - 1"
+            },
+            {
+              "field": "Tải payload (+0x04)",
+              "val": "0x00002A00001420C4",
+              "note": "Đọc 64-bit vào XMM0"
+            },
+            {
+              "field": "Giới hạn 4GB Cage",
+              "val": "Mọi HeapObject <= 4GB",
+              "note": "Trừ ArrayBuffer nằm ngoài Cage"
+            },
+            {
+              "field": "Mẹo tối ưu",
+              "val": "Giữ số nguyên <= 2^30-1",
+              "note": "Tránh boxing HeapNumber trong vòng lặp"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "1. Khởi tạo n = 1,073,741,822 (Smi nội tuyến)",
+      "explanation": "Giá trị 1,073,741,822 nhỏ hơn 2^30 nên V8 dịch trái 1 bit thành 0x7FFFFFFC với LSB = 0. Dữ liệu nằm trực tiếp trong khe 32-bit hoặc thanh ghi mà không tốn byte Heap nào.",
+      "code": "let n = 1073741822; // Smi = (1073741822 << 1) = 0x7FFFFFFC (LSB=0)",
+      "status": "OK_SMI",
+      "statusLabel": "Smi • 0 byte Heap",
+      "jsValue": "1073741822",
+      "slot32": "0x7FFFFFFC",
+      "lsb": 0,
+      "tagKind": "Smi (31-bit signed)",
+      "payloadBits": "0x3FFFFFFE (31-bit)",
+      "heapBytes": 0,
+      "realAddr": "N/A (Nội tuyến)",
+      "heapAlloc": null,
+      "rows": [
+        {
+          "field": "Slot 32-bit nén",
+          "val": "0x7FFFFFFC",
+          "note": "LSB bit[0] = 0 -> Smi"
+        },
+        {
+          "field": "Payload giải mã (>> 1)",
+          "val": "1073741822 (0x3FFFFFFE)",
+          "note": "Không cần truy xuất RAM"
+        },
+        {
+          "field": "Thanh ghi r14 (CageBase)",
+          "val": "0x00002A0000000000",
+          "note": "Không dùng vì là Smi"
+        },
+        {
+          "field": "Bộ nhớ V8 Heap",
+          "val": "0 byte",
+          "note": "Zero heap allocation"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "title": "2. Tăng n += 1 → 1,073,741,823 (Smi MAX)",
+      "explanation": "Phép cộng Smi cộng thẳng (1 << 1) = 2 vào từ nén thành 0x7FFFFFFE mà không cần giải mã hay cấp phát bộ nhớ. Đây là giá trị Smi dương lớn nhất (2^30 - 1) trước vách tràn 31-bit.",
+      "code": "add eax, 2 ; 0x7FFFFFFC + 2 = 0x7FFFFFFE (Smi MAX = 2^30 - 1)",
+      "status": "WARN_EDGE",
+      "statusLabel": "Smi MAX • Sắp tràn",
+      "jsValue": "1073741823",
+      "slot32": "0x7FFFFFFE",
+      "lsb": 0,
+      "tagKind": "Smi (MAX 2^30 - 1)",
+      "payloadBits": "0x3FFFFFFF (31-bit)",
+      "heapBytes": 0,
+      "realAddr": "N/A (Nội tuyến)",
+      "heapAlloc": null,
+      "rows": [
+        {
+          "field": "Slot 32-bit nén",
+          "val": "0x7FFFFFFE",
+          "note": "LSB bit[0] = 0 -> Smi tối đa"
+        },
+        {
+          "field": "Payload giải mã (>> 1)",
+          "val": "1073741823 (0x3FFFFFFF)",
+          "note": "Ngưỡng cuối 2^30 - 1"
+        },
+        {
+          "field": "Cờ Overflow (OF)",
+          "val": "0 (Chưa tràn)",
+          "note": "Cộng trực tiếp 1 chu kỳ ALU"
+        },
+        {
+          "field": "Bộ nhớ V8 Heap",
+          "val": "0 byte",
+          "note": "Chưa cấp phát HeapNumber"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "title": "3. Tăng n += 1 → 1,073,741,824 (Tràn Smi!)",
+      "explanation": "Cộng thêm 2 vào 0x7FFFFFFE tạo ra 0x80000000 khiến bit dấu 32-bit bị lật và kích hoạt cờ tràn signed (jo). V8 rẽ nhánh vào đường chậm để cấp phát 12 byte HeapNumber trong 4GB Cage.",
+      "code": "add eax, 2 ; 0x7FFFFFFE + 2 = 0x80000000 -> jo SlowPathAllocHeapNumber",
+      "status": "ERR_BOXING",
+      "statusLabel": "Tràn Smi • Cấp phát 12B",
+      "jsValue": "1073741824 (2^30)",
+      "slot32": "Đang cấp phát...",
+      "lsb": 1,
+      "tagKind": "Tràn Smi → Box HeapNumber",
+      "payloadBits": "Offset +0x00142080",
+      "heapBytes": 12,
+      "realAddr": "0x00002A0000142080",
+      "heapAlloc": {
+        "offset": "0x00142080",
+        "mapPtr": "0x00000841",
+        "doubleHex": "0x41D0000000000000",
+        "doubleVal": "1073741824.0",
+        "expInfo": "0x41D (1053, 2^30)",
+        "ready": false
+      },
+      "rows": [
+        {
+          "field": "Trạng thái ALU",
+          "val": "OF = 1 (0x7FFFFFFE + 2)",
+          "note": "Không vừa Smi có dấu 31-bit"
+        },
+        {
+          "field": "Địa chỉ Heap Cage mới",
+          "val": "0x00002A0000142080",
+          "note": "CageBase + 0x00142080"
+        },
+        {
+          "field": "Kích thước HeapNumber",
+          "val": "12 byte",
+          "note": "4B Map + 8B IEEE-754 double"
+        },
+        {
+          "field": "Chi phí hiệu năng",
+          "val": "Bump-pointer alloc",
+          "note": "Chuyển từ giá trị sang con trỏ"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "title": "4. Đóng gói IEEE-754 & Gắn thẻ Slot LSB = 1",
+      "explanation": "V8 ghi HeapNumber_Map (4B) tại +0x00 và giá trị IEEE-754 double 0x41D0000000000000 (8B) tại +0x04. Khe 32-bit đổi sang 0x00142081 với bit[1:0] = 0b01 biểu thị con trỏ HeapObject mạnh.",
+      "code": "slot = (0x00142080 | 1) = 0x00142081; // IEEE-754 = 0x41D0000000000000",
+      "status": "WARN_BOXED",
+      "statusLabel": "HeapObject • LSB = 1",
+      "jsValue": "1073741824.0",
+      "slot32": "0x00142081",
+      "lsb": 1,
+      "tagKind": "HeapObject (Strong Ref)",
+      "payloadBits": "Offset 0x00142080 | 1",
+      "heapBytes": 12,
+      "realAddr": "0x00002A0000142080",
+      "heapAlloc": {
+        "offset": "0x00142080",
+        "mapPtr": "0x00000841",
+        "doubleHex": "0x41D0000000000000",
+        "doubleVal": "1073741824.0",
+        "expInfo": "0x41D (1053, 2^30)",
+        "ready": true
+      },
+      "rows": [
+        {
+          "field": "Slot 32-bit nén",
+          "val": "0x00142081",
+          "note": "bit[1:0]=01 (Strong HeapObject)"
+        },
+        {
+          "field": "+0x00 (4B) Map",
+          "val": "0x00000841",
+          "note": "Trỏ tới HeapNumber_Map"
+        },
+        {
+          "field": "+0x04..+0x0B (8B)",
+          "val": "0x41D0000000000000",
+          "note": "IEEE-754 exp 0x41D (1053, 2^30)"
+        },
+        {
+          "field": "Bộ nhớ V8 Heap",
+          "val": "12 byte",
+          "note": "Tốn GC tracking nếu tạo trong vòng lặp"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "title": "5. Giải nén Con trỏ qua r14 & Đọc Double",
+      "explanation": "Mỗi lần đọc n tiếp theo, CPU kiểm tra LSB == 1 rồi tính địa chỉ thực r14 + zero_extend(slot) - 1 ra 0x00002A0000142080. Giá trị thực 64-bit tại offset +0x04 được nạp vào thanh ghi XMM.",
+      "code": "movsd xmm0, [r14 + slot32 - 1 + 4] ; -> [0x00002A0000142084]",
+      "status": "OK_DECOMP",
+      "statusLabel": "Giải nén 64-bit hoàn tất",
+      "jsValue": "1073741824.0",
+      "slot32": "0x00142081",
+      "lsb": 1,
+      "tagKind": "Decompressed -> XMM0",
+      "payloadBits": "0x00002A0000142080 (+4B)",
+      "heapBytes": 12,
+      "realAddr": "0x00002A0000142080",
+      "heapAlloc": {
+        "offset": "0x00142080",
+        "mapPtr": "0x00000841",
+        "doubleHex": "0x41D0000000000000",
+        "doubleVal": "1073741824.0",
+        "expInfo": "0x41D (1053, 2^30)",
+        "ready": true
+      },
+      "rows": [
+        {
+          "field": "Công thức giải nén",
+          "val": "r14 + slot - 1",
+          "note": "Khử bit tag +1 bằng -1 khi đánh địa chỉ"
+        },
+        {
+          "field": "Địa chỉ HeapObject",
+          "val": "0x00002A0000142080",
+          "note": "Bên trong 4GB V8 Heap Cage"
+        },
+        {
+          "field": "Địa chỉ payload double",
+          "val": "0x00002A0000142084",
+          "note": "Bỏ qua 4B Map header"
+        },
+        {
+          "field": "Thanh ghi XMM0",
+          "val": "1073741824.0",
+          "note": "Thêm 1 lần pointer indirection"
+        }
+      ]
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function renderLabSpecific(mode, st) {
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.id === "smi-overflow" ? "info" : "warn");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = st.statusLabel;
+  const stCls = st.status === "ERR_BOXING" ? "err" : (st.status === "WARN_EDGE" || st.status === "WARN_BOXED" ? "warn" : "ok");
+  stBadge.className = "badge " + stCls;
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  const isSmi = st.lsb === 0;
+  const isErr = st.status === "ERR_BOXING";
+  const tagColor = isSmi ? "var(--ok)" : (isErr ? "var(--err)" : "var(--warn)");
+  const tagBg = isSmi ? "var(--ok-bg)" : (isErr ? "var(--err-bg)" : "var(--warn-bg)");
+
+  let out = "";
+  // Top banner
+  out += `<rect x="10" y="10" width="420" height="28" rx="7" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="20" y="28" font-size="10.5" font-weight="700" fill="var(--muted)">4GB V8 CAGE</text>`;
+  out += `<text x="420" y="28" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="var(--accent)">r14 = ${escHtml(LAB_DATA.cageBase)}</text>`;
+
+  // 32-bit compressed slot box
+  out += `<text x="12" y="54" font-size="10" font-weight="700" fill="var(--muted)">bit 31</text>`;
+  out += `<text x="332" y="54" font-size="10" font-weight="700" text-anchor="end" fill="var(--muted)">bit 1</text>`;
+  out += `<text x="387" y="54" font-size="10" font-weight="700" text-anchor="middle" fill="${tagColor}">LSB [0]</text>`;
+
+  out += `<rect x="10" y="60" width="326" height="52" rx="7" fill="var(--surface)" stroke="${tagColor}" stroke-width="1.6"/>`;
+  out += `<text x="20" y="80" font-size="10.5" font-weight="700" fill="var(--muted)">${escHtml(st.tagKind)} | JS = ${escHtml(st.jsValue)}</text>`;
+  out += `<text x="20" y="100" font-size="12" font-weight="800" font-family="var(--font-mono)" fill="var(--text)">${escHtml(st.slot32)}</text>`;
+  out += `<text x="326" y="100" font-size="10" font-family="var(--font-mono)" text-anchor="end" fill="var(--muted)">${escHtml(st.payloadBits)}</text>`;
+
+  out += `<rect x="342" y="60" width="88" height="52" rx="7" fill="${tagBg}" stroke="${tagColor}" stroke-width="1.8"/>`;
+  out += `<text x="386" y="83" font-size="16" font-weight="800" font-family="var(--font-mono)" text-anchor="middle" fill="${tagColor}">${st.lsb}</text>`;
+  out += `<text x="386" y="102" font-size="9.5" font-weight="700" text-anchor="middle" fill="${tagColor}">${isSmi ? "SMI" : "HEAP PTR"}</text>`;
+
+  // Middle decompression / fast path card
+  out += `<rect x="10" y="124" width="420" height="52" rx="8" fill="${tagBg}" stroke="${tagColor}" stroke-width="1.3"/>`;
+  if (isSmi) {
+    out += `<text x="22" y="145" font-size="11" font-weight="700" fill="${tagColor}">ĐƯỜNG NHANH SMI (ZERO HEAP ALLOCATION)</text>`;
+    out += `<text x="22" y="164" font-size="10.5" font-family="var(--font-mono)" fill="var(--text)">sar slot32, 1  =&gt;  ${escHtml(st.jsValue)} (trực tiếp trong thanh ghi CPU)</text>`;
+  } else {
+    out += `<text x="22" y="145" font-size="11" font-weight="700" fill="${tagColor}">GIẢI NÉN CON TRỎ: r14 + zero_extend(slot) - 1</text>`;
+    out += `<text x="22" y="164" font-size="10.5" font-family="var(--font-mono)" fill="var(--text)">=&gt; ${escHtml(st.realAddr)} (12B HeapNumber trong Cage)</text>`;
+  }
+
+  // Bottom 4GB Cage allocation diagram
+  out += `<rect x="10" y="188" width="420" height="122" rx="9" fill="var(--surface)" stroke="var(--border)"/>`;
+  out += `<text x="22" y="208" font-size="10.5" font-weight="700" fill="var(--muted)">VÙNG NHỚ V8 HEAP CAGE (4 GiB) • CHI PHÍ HEAP: ${st.heapBytes} BYTE</text>`;
+
+  if (!st.heapAlloc) {
+    out += `<rect x="22" y="220" width="396" height="76" rx="7" fill="var(--surface-alt)" stroke="var(--border)" stroke-dasharray="5 4"/>`;
+    out += `<text x="220" y="253" font-size="12" font-weight="700" text-anchor="middle" fill="var(--ok)">0 BYTE CẤP PHÁT TRÊN HEAP</text>`;
+    out += `<text x="220" y="274" font-size="10.5" text-anchor="middle" fill="var(--muted)">Số nguyên 31-bit nằm hoàn toàn trong từ 32-bit nén</text>`;
+  } else {
+    const ha = st.heapAlloc;
+    const readyColor = ha.ready ? "var(--warn)" : "var(--err)";
+    out += `<rect x="22" y="220" width="142" height="76" rx="7" fill="var(--accent-soft)" stroke="${readyColor}" stroke-width="1.5"/>`;
+    out += `<text x="32" y="240" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--muted)">+0x00 (4B Header)</text>`;
+    out += `<text x="32" y="259" font-size="11" font-weight="700" fill="var(--text)">HeapNumber_Map</text>`;
+    out += `<text x="32" y="278" font-size="10.5" font-family="var(--font-mono)" fill="var(--accent)">${escHtml(ha.mapPtr)}</text>`;
+
+    out += `<rect x="172" y="220" width="246" height="76" rx="7" fill="var(--info-bg)" stroke="var(--info)" stroke-width="1.5"/>`;
+    out += `<text x="182" y="240" font-size="10" font-weight="700" font-family="var(--font-mono)" fill="var(--muted)">+0x04..+0x0B (8B IEEE-754 double)</text>`;
+    out += `<text x="182" y="261" font-size="12" font-weight="800" font-family="var(--font-mono)" fill="var(--text)">${escHtml(ha.doubleHex)}</text>`;
+    out += `<text x="182" y="280" font-size="10" font-family="var(--font-mono)" fill="var(--info)">= ${escHtml(ha.doubleVal)} (${escHtml(ha.expInfo)})</text>`;
+  }
+
+  document.getElementById("diagram").innerHTML = out;
+  document.getElementById("stateRows").innerHTML = st.rows.map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.field)}</strong></td><td class="mono">${escHtml(r.val)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+function applyThemeTokens(payload) {
+  if (!payload || !payload.tokens) return;
+  const tokens = payload.tokens;
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function renderShell() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const st = steps[state.stepIdx];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = st.title;
+  document.getElementById("stepExplain").textContent = st.explanation;
+  document.getElementById("stepCode").textContent = st.code || "";
+
+  renderLabSpecific(mode, st, steps);
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  const steps = currentSteps();
+  if (state.stepIdx < steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < currentSteps().length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

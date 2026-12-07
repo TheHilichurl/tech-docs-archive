@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HTTP Request Smuggling: CL.TE &amp; TE.CL</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #1F6E4A;
+  --ok-soft: rgba(31, 110, 74, 0.13);
+  --warn: #9A5B13;
+  --warn-soft: rgba(154, 91, 19, 0.13);
+  --err: #B42318;
+  --err-soft: rgba(180, 35, 24, 0.13);
+  --chip-bg: rgba(38, 33, 27, 0.06);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-color-mode="dark"] {
+  --ok: #4ADE80;
+  --ok-soft: rgba(74, 222, 128, 0.15);
+  --warn: #FBBF24;
+  --warn-soft: rgba(251, 191, 36, 0.15);
+  --err: #F87171;
+  --err-soft: rgba(248, 113, 113, 0.15);
+  --chip-bg: rgba(255, 255, 255, 0.08);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header, .card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.lab-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.mode-summary {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.step-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.step-nav-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+.ctrl-btn.primary:hover:not(:disabled) {
+  opacity: 0.92;
+  color: #FFFFFF;
+}
+.step-badge {
+  min-height: 42px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.step-dots {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.step-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.step-dot.active {
+  background: var(--accent);
+  transform: scale(1.2);
+}
+.step-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.step-heading {
+  margin: 0 0 5px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.step-exp {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.svg-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+.svg-wrap svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+}
+.kpi-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.kpi-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.kpi-val {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-top: 2px;
+  color: var(--text);
+  word-break: break-word;
+}
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+table.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+table.state-table th,
+table.state-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+table.state-table th {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--chip-bg);
+}
+.row-active td {
+  background: var(--chip-bg);
+  font-weight: 700;
+}
+.pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+}
+.pill-ok { background: var(--ok-soft); color: var(--ok); }
+.pill-warn { background: var(--warn-soft); color: var(--warn); }
+.pill-err { background: var(--err-soft); color: var(--err); }
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; gap: 9px; }
+  .lab-title { font-size: 15.5px; }
+  .ctrl-btn { padding: 8px 9px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <div class="lab-kicker">OWASP WSTG · Ch.05 · WSTG-INJT-15</div>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <section class="mode-bar" id="mode-bar" aria-label="Chọn kịch bản"></section>
+  <div class="mode-summary" id="mode-summary"></div>
+
+  <section class="card">
+    <div class="step-controls">
+      <div class="step-nav-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+        <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+      </div>
+      <div class="step-dots" id="step-dots" aria-hidden="true"></div>
+    </div>
+    <div class="step-box">
+      <h2 class="step-heading" id="step-title"></h2>
+      <p class="step-exp" id="step-exp"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="svg-wrap" id="svg-stage"></div>
+  </section>
+
+  <section class="kpi-grid" id="kpi-grid"></section>
+
+  <section class="card">
+    <div class="table-scroll" id="table-wrap"></div>
+  </section>
+</main>
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "HTTP Request Smuggling: Lệch pha Con trỏ Byte CL.TE & TE.CL",
+  "subtitle": "Ch.05 · Block 11 · Theo dõi từng offset byte trên luồng TCP Keep-Alive dùng chung giữa Frontend và Backend",
+  "victimR2": {
+    "rawDisplay": "GET /profile HTTP/1.1\\r\\nCookie: sid=v9a2\\r\\n\\r\\n",
+    "bytesLen": 43
+  },
+  "modes": [
+    {
+      "id": "cl_te",
+      "label": "CL.TE (FE dùng CL · BE dùng TE)",
+      "summary": "Frontend đọc đủ Content-Length=45 byte (nuốt trọn cả '0\\r\\n\\r\\n' và 40 byte đầu độc); Backend ưu tiên chunked nên dừng sớm tại byte 98, bỏ lại 40 byte trong buffer.",
+      "feRule": "Content-Length: 45",
+      "beRule": "Transfer-Encoding: chunked",
+      "hdrLen": 93,
+      "bodyLen": 45,
+      "totalR1Len": 138,
+      "feCursor": 138,
+      "beCursor": 98,
+      "unreadBytes": 40,
+      "unreadText": "GET /admin HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nX:",
+      "consumedBodyBe": "0\\r\\n\\r\\n",
+      "hijackedReq": "GET /admin HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nX:GET /profile HTTP/1.1\\r\\nCookie: sid=v9a2\\r\\n\\r\\n",
+      "segments": [
+        {
+          "name": "Header R1",
+          "start": 0,
+          "end": 93,
+          "len": 93,
+          "role": "header",
+          "preview": "POST /search ... CL:45 + TE:chunked"
+        },
+        {
+          "name": "Chunk 0\\r\\n\\r\\n",
+          "start": 93,
+          "end": 98,
+          "len": 5,
+          "role": "be_stop",
+          "preview": "0\\r\\n\\r\\n (BE dừng tại đây!)"
+        },
+        {
+          "name": "Phần Dư Đầu Độc",
+          "start": 98,
+          "end": 138,
+          "len": 40,
+          "role": "smuggled",
+          "preview": "GET /admin HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nX:"
+        },
+        {
+          "name": "Yêu cầu Nạn nhân R2",
+          "start": 138,
+          "end": 181,
+          "len": 43,
+          "role": "victim",
+          "preview": "GET /profile HTTP/1.1\\r\\nCookie: sid=v9a2\\r\\n\\r\\n"
+        }
+      ]
+    },
+    {
+      "id": "te_cl",
+      "label": "TE.CL (FE dùng TE · BE dùng CL)",
+      "summary": "Frontend đọc hết chunk '2b\\r\\n...0\\r\\n\\r\\n' (54 byte); Backend đọc đúng Content-Length=4 byte (chỉ nuốt '2b\\r\\n'), bỏ lại 50 byte cho R2.",
+      "feRule": "Transfer-Encoding: chunked",
+      "beRule": "Content-Length: 4",
+      "hdrLen": 92,
+      "bodyLen": 54,
+      "totalR1Len": 146,
+      "feCursor": 146,
+      "beCursor": 96,
+      "unreadBytes": 50,
+      "unreadText": "GET /admin HTTP/1.1\\r\\nHost: internal\\r\\nX-I: z\\r\\n0\\r\\n\\r\\n",
+      "consumedBodyBe": "2b\\r\\n",
+      "hijackedReq": "GET /admin HTTP/1.1\\r\\nHost: internal\\r\\nX-I: zGET /profile HTTP/1.1\\r\\nCookie: sid=v9a2\\r\\n\\r\\n",
+      "segments": [
+        {
+          "name": "Header R1",
+          "start": 0,
+          "end": 92,
+          "len": 92,
+          "role": "header",
+          "preview": "POST /search ... CL:4 + TE:chunked"
+        },
+        {
+          "name": "Hex Size '2b\\r\\n'",
+          "start": 92,
+          "end": 96,
+          "len": 4,
+          "role": "be_stop",
+          "preview": "2b\\r\\n (4 B — BE dừng tại đây!)"
+        },
+        {
+          "name": "Phần Dư Đầu Độc",
+          "start": 96,
+          "end": 146,
+          "len": 50,
+          "role": "smuggled",
+          "preview": "GET /admin HTTP/1.1\\r\\nHost: internal\\r\\nX-I: z\\r\\n0\\r\\n\\r\\n"
+        },
+        {
+          "name": "Yêu cầu Nạn nhân R2",
+          "start": 146,
+          "end": 189,
+          "len": 43,
+          "role": "victim",
+          "preview": "GET /profile HTTP/1.1\\r\\nCookie: sid=v9a2\\r\\n\\r\\n"
+        }
+      ]
+    },
+    {
+      "id": "rfc9112_h2",
+      "label": "Phòng thủ: RFC 9112 & H2 E2E",
+      "summary": "Theo RFC 9112 mục 6.3, Proxy từ chối cứng 400 Bad Request + đóng TCP khi thấy cả CL và TE; hoặc chạy HTTP/2 End-to-End tách rạch ròi Stream 1 và Stream 3 bằng DATA frame nhị phân.",
+      "feRule": "RFC 9112 Strict + H2 Frame",
+      "beRule": "H2 Binary DATA / Close Pool",
+      "hdrLen": 93,
+      "bodyLen": 45,
+      "totalR1Len": 138,
+      "feCursor": 0,
+      "beCursor": 0,
+      "unreadBytes": 0,
+      "unreadText": "(Không tồn tại byte dư)",
+      "consumedBodyBe": "400 Bad Request / Stream 1 Isolated",
+      "hijackedReq": "GET /profile HTTP/1.1\\r\\nCookie: sid=v9a2\\r\\n\\r\\n",
+      "segments": [
+        {
+          "name": "H2 HEADERS (Stream 1)",
+          "start": 0,
+          "end": 93,
+          "len": 93,
+          "role": "safe_hdr",
+          "preview": "Kiểm tra CL+TE → 400 + Đóng kết nối!"
+        },
+        {
+          "name": "H2 DATA Frame (Stream 1)",
+          "start": 93,
+          "end": 138,
+          "len": 45,
+          "role": "safe_body",
+          "preview": "Độ dài nhị phân tường minh = 45 B"
+        },
+        {
+          "name": "Ranh giới Khung Cô lập",
+          "start": 138,
+          "end": 138,
+          "len": 0,
+          "role": "safe_wall",
+          "preview": "0 byte rò sang Stream 3"
+        },
+        {
+          "name": "Nạn nhân R2 (Stream 3)",
+          "start": 138,
+          "end": 181,
+          "len": 43,
+          "role": "victim_safe",
+          "preview": "GET /profile HTTP/1.1\\r\\nCookie: sid=v9a2\\r\\n\\r\\n"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Nạp Luồng Byte R1 có Cặp Tiêu đề Mơ hồ",
+      "explanation": "Kẻ tấn công gửi yêu cầu R1 mang đồng thời cả Content-Length và Transfer-Encoding: chunked trên luồng văn bản HTTP/1.1. Từng cặp xuống dòng CRLF (\\r\\n = 2 byte 0x0D 0x0A) đóng vai trò quyết định độ lệch ranh giới.",
+      "phase": "arrive_fe",
+      "modes": {
+        "cl_te": {
+          "fePtr": "0",
+          "bePtr": "0",
+          "bufferLeft": "0 B",
+          "poolState": "Socket #7 sẵn sàng",
+          "outcome": "Đang phân tích Header R1"
+        },
+        "te_cl": {
+          "fePtr": "0",
+          "bePtr": "0",
+          "bufferLeft": "0 B",
+          "poolState": "Socket #7 sẵn sàng",
+          "outcome": "Đang phân tích Header R1"
+        },
+        "rfc9112_h2": {
+          "fePtr": "0",
+          "bePtr": "0",
+          "bufferLeft": "0 B",
+          "poolState": "Kiểm tra RFC 9112 / H2",
+          "outcome": "Phát hiện cặp CL + TE bất thường"
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Frontend Cắt Ranh giới & Chuyển tiếp qua Keep-Alive",
+      "explanation": "Frontend áp dụng quy tắc phân định riêng để xác định cuối thông điệp R1 và đẩy đúng từng ấy byte vào đường ống TCP Keep-Alive dùng chung. Trong chế độ phòng thủ, Frontend chặn ngay 400 Bad Request hoặc giữ nguyên khung nhị phân HTTP/2.",
+      "phase": "fe_forward",
+      "modes": {
+        "cl_te": {
+          "fePtr": "138 B (CL=45)",
+          "bePtr": "Đang nhận...",
+          "bufferLeft": "138 B trên dây",
+          "poolState": "Forward toàn bộ R1",
+          "outcome": "Gửi cả '0\\r\\n\\r\\n' + prefix lậu"
+        },
+        "te_cl": {
+          "fePtr": "146 B (TE chunked)",
+          "bePtr": "Đang nhận...",
+          "bufferLeft": "146 B trên dây",
+          "poolState": "Forward toàn bộ R1",
+          "outcome": "Gửi cả '2b\\r\\n...' tới 0\\r\\n\\r\\n"
+        },
+        "rfc9112_h2": {
+          "fePtr": "Chặn / Stream 1",
+          "bePtr": "Cách ly",
+          "bufferLeft": "0 B dư",
+          "poolState": "Đóng TCP hoặc dùng H2",
+          "outcome": "Không hạ cấp sang HTTP/1.1"
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Backend Dừng Sớm, Bỏ Lại Phần Dư trong Socket Buffer",
+      "explanation": "Backend đọc luồng byte theo quy tắc đối nghịch nên kết thúc R1 sớm hơn Frontend và trả về 200 OK. Số byte còn lại chưa đọc nằm nguyên trong bộ đệm nhận TCP chờ yêu cầu tiếp theo trên cùng kết nối.",
+      "phase": "be_desync",
+      "modes": {
+        "cl_te": {
+          "fePtr": "138 B",
+          "bePtr": "98 B (gặp 0\\r\\n\\r\\n)",
+          "bufferLeft": "40 B bị kẹt!",
+          "poolState": "Socket #7 giữ Keep-Alive",
+          "outcome": "Kẹt 40 B: GET /admin..."
+        },
+        "te_cl": {
+          "fePtr": "146 B",
+          "bePtr": "96 B (CL=4)",
+          "bufferLeft": "50 B bị kẹt!",
+          "poolState": "Socket #7 giữ Keep-Alive",
+          "outcome": "Chỉ đọc '2b\\r\\n', kẹt 50 B"
+        },
+        "rfc9112_h2": {
+          "fePtr": "Đã đóng / Kết thúc",
+          "bePtr": "0 B dư",
+          "bufferLeft": "0 B",
+          "poolState": "Socket sạch hoàn toàn",
+          "outcome": "Không tồn tại rò rỉ buffer"
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Yêu cầu Nạn nhân R2 Đi vào Cùng Kết nối Dùng chung",
+      "explanation": "Người dùng hợp lệ gửi yêu cầu R2 (GET /profile kèm Cookie sid=v9a2) và được Frontend ghép vào đúng kết nối Keep-Alive #7. Khi tới Backend, các byte của R2 nằm nối đuôi trực tiếp ngay sau phần dư của R1.",
+      "phase": "victim_arrive",
+      "modes": {
+        "cl_te": {
+          "fePtr": "+43 B (R2)",
+          "bePtr": "Đọc tiếp từ 98 B",
+          "bufferLeft": "40+43 B",
+          "poolState": "Nối đuôi vào buffer R1",
+          "outcome": "Cookie nạn nhân dính vào X: ..."
+        },
+        "te_cl": {
+          "fePtr": "+43 B (R2)",
+          "bePtr": "Đọc tiếp từ 96 B",
+          "bufferLeft": "50+43 B",
+          "poolState": "Nối đuôi vào buffer R1",
+          "outcome": "R2 dính vào sau X-I: z"
+        },
+        "rfc9112_h2": {
+          "fePtr": "Stream 3 (43 B)",
+          "bePtr": "Đọc độc lập Stream 3",
+          "bufferLeft": "0 B lẫn",
+          "poolState": "Kết nối mới / Stream 3",
+          "outcome": "R2 giữ nguyên đường dẫn /profile"
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Lệch pha Hàng đợi: Nạn nhân Kích hoạt Yêu cầu Độc hại",
+      "explanation": "Backend ghép phần dư chưa đọc làm dòng lệnh HTTP mới rồi nuốt toàn bộ phần đầu của R2 thành tiêu đề X-Header hoặc mang theo Cookie nạn nhân. Khi bật phòng thủ RFC 9112 hoặc HTTP/2 End-to-End, R2 luôn được xử lý tách biệt an toàn.",
+      "phase": "hijack_complete",
+      "modes": {
+        "cl_te": {
+          "fePtr": "181 B",
+          "bePtr": "Thực thi GET /admin!",
+          "bufferLeft": "Đã nhiễm độc R2",
+          "poolState": "Desync Queue",
+          "outcome": "Vượt WAF + Chiếm /admin!"
+        },
+        "te_cl": {
+          "fePtr": "189 B",
+          "bePtr": "Thực thi GET /admin!",
+          "bufferLeft": "Đã nhiễm độc R2",
+          "poolState": "Desync Queue",
+          "outcome": "Vượt WAF + Chiếm /admin!"
+        },
+        "rfc9112_h2": {
+          "fePtr": "Hoàn tất Stream 3",
+          "bePtr": "Thực thi GET /profile",
+          "bufferLeft": "0 B",
+          "poolState": "Toàn vẹn Ranh giới",
+          "outcome": "200 OK /profile (An toàn!)"
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyThemeTokens(payload) {
+  const tokens = payload?.tokens || payload || {};
+  const cssVars = tokens.cssVars || {};
+  const root = document.documentElement;
+  const colorMode = payload?.colorMode || tokens.colorMode;
+  const theme = payload?.theme || tokens.theme;
+  if (colorMode) root.setAttribute("data-color-mode", colorMode);
+  if (theme) root.setAttribute("data-theme", theme);
+
+  for (const [k, v] of Object.entries(cssVars)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+
+  const pick = (cssKey, camelKey, directKey) =>
+    cssVars[cssKey] || tokens[camelKey] || tokens[directKey];
+
+  const map = {
+    "--bg": pick("--bg-base", "bgBase", "--bg"),
+    "--surface": pick("--bg-surface", "bgSurface", "--surface"),
+    "--text": pick("--text-primary", "textPrimary", "--text"),
+    "--muted": pick("--text-muted", "textMuted", "--muted"),
+    "--accent": pick("--accent", "accent", "--accent"),
+    "--border": pick("--border-strong", "borderStrong", "--border") || pick("--border-subtle", "borderSubtle", "--border"),
+    "--code-bg": pick("--code-bg", "codeBg", "--code-bg"),
+    "--code-text": pick("--code-text", "codeText", "--code-text"),
+  };
+
+  for (const [k, v] of Object.entries(map)) {
+    if (typeof v === "string" && v) root.style.setProperty(k, v);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+let state = { modeIdx: 0, stepIdx: 0 };
+function getMode() { return LAB_DATA.modes[state.modeIdx]; }
+function getStep() { return LAB_DATA.steps[state.stepIdx]; }
+
+
+function renderSvg(mode, step) {
+  const sm = step.modes[mode.id];
+  const isDef = mode.id === "rfc9112_h2";
+  const phase = step.phase;
+  const segs = mode.segments;
+  const maxByte = segs[segs.length - 1].end;
+
+  const barX = 24, barW = 612, barY = 148, barH = 42;
+  const bx = (b) => barX + (b / maxByte) * barW;
+
+  const roleStyle = {
+    header: { fill: "var(--surface)", stroke: "var(--border)", tc: "var(--text)" },
+    be_stop: { fill: "var(--warn-soft)", stroke: "var(--warn)", tc: "var(--warn)" },
+    smuggled: { fill: "var(--err-soft)", stroke: "var(--err)", tc: "var(--err)" },
+    victim: { fill: "var(--chip-bg)", stroke: "var(--accent)", tc: "var(--text)" },
+    safe_hdr: { fill: "var(--ok-soft)", stroke: "var(--ok)", tc: "var(--ok)" },
+    safe_body: { fill: "var(--surface)", stroke: "var(--ok)", tc: "var(--text)" },
+    safe_wall: { fill: "var(--ok)", stroke: "var(--ok)", tc: "var(--ok)" },
+    victim_safe: { fill: "var(--ok-soft)", stroke: "var(--ok)", tc: "var(--ok)" },
+  };
+
+  let segRects = "";
+  let tickLabels = `<text x="${barX}" y="${barY + barH + 17}" text-anchor="middle" font-size="9.5" font-family="var(--font-mono)" fill="var(--muted)">0</text>`;
+
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    if (s.role === "victim" && (phase === "arrive_fe" || phase === "fe_forward" || phase === "be_desync")) {
+      continue;
+    }
+    if (s.role === "victim_safe" && (phase === "arrive_fe" || phase === "fe_forward" || phase === "be_desync")) {
+      continue;
+    }
+    const x1 = bx(s.start);
+    const x2 = bx(s.end);
+    const w = Math.max(3, x2 - x1);
+    const st = roleStyle[s.role] || roleStyle.header;
+    segRects += `<rect x="${x1.toFixed(1)}" y="${barY}" width="${w.toFixed(1)}" height="${barH}" rx="4" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.6"/>`;
+    if (w >= 46) {
+      const labelTxt = s.len > 0 ? `${s.len} B` : "";
+      segRects += `<text x="${(x1 + w / 2).toFixed(1)}" y="${barY + 25}" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${st.tc}">${esc(labelTxt)}</text>`;
+    }
+    if (s.end > s.start) {
+      tickLabels += `<text x="${x2.toFixed(1)}" y="${barY + barH + 17}" text-anchor="middle" font-size="9.5" font-family="var(--font-mono)" fill="var(--muted)">${s.end}</text>`;
+    }
+  }
+
+  let cursorMarks = "";
+  if (!isDef) {
+    const feX = bx(mode.feCursor).toFixed(1);
+    const beX = bx(mode.beCursor).toFixed(1);
+    if (phase !== "arrive_fe") {
+      cursorMarks += `
+        <line x1="${feX}" y1="${barY - 22}" x2="${feX}" y2="${barY}" stroke="var(--accent)" stroke-width="2"/>
+        <polygon points="${Number(feX)-4},${barY-6} ${Number(feX)+4},${barY-6} ${feX},${barY}" fill="var(--accent)"/>
+        <text x="${feX}" y="${barY - 26}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--accent)">FE=${mode.feCursor}B</text>
+      `;
+    }
+    if (phase === "be_desync" || phase === "victim_arrive" || phase === "hijack_complete") {
+      cursorMarks += `
+        <line x1="${beX}" y1="${barY + barH}" x2="${beX}" y2="${barY + barH + 34}" stroke="var(--err)" stroke-width="2"/>
+        <polygon points="${Number(beX)-4},${barY+barH+6} ${Number(beX)+4},${barY+barH+6} ${beX},${barY+barH}" fill="var(--err)"/>
+        <text x="${beX}" y="${barY + barH + 46}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--err)">BE dừng ${mode.beCursor}B (dư ${mode.unreadBytes}B!)</text>
+      `;
+    }
+  } else {
+    const wallX = bx(mode.totalR1Len).toFixed(1);
+    cursorMarks += `
+      <line x1="${wallX}" y1="${barY - 18}" x2="${wallX}" y2="${barY + barH + 28}" stroke="var(--ok)" stroke-width="2.4" stroke-dasharray="4 2"/>
+      <text x="${wallX}" y="${barY - 22}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--ok)">Ranh giới Cô lập (0 B rò)</text>
+    `;
+  }
+
+  const r2Color = isDef ? "var(--ok)" : (phase === "hijack_complete" || phase === "victim_arrive" ? "var(--err)" : "var(--muted)");
+  const r2Bg = isDef ? "var(--ok-soft)" : (phase === "hijack_complete" ? "var(--err-soft)" : "var(--surface)");
+  const r2BoxTxt = phase === "arrive_fe" || phase === "fe_forward"
+    ? "(Chưa gửi R2 từ nạn nhân)"
+    : (isDef ? "Stream 3: GET /profile HTTP/1.1 → 200 OK" : mode.hijackedReq.slice(0, 56) + "...");
+
+  const svg = `
+  <svg viewBox="0 0 660 374">
+    <rect x="1" y="1" width="658" height="372" rx="10" fill="var(--bg)" stroke="var(--border)"/>
+
+    <!-- Top Row: Frontend -> Keep-Alive -> Backend -->
+    <rect x="14" y="14" width="198" height="78" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="24" y="33" font-size="11" font-weight="700" fill="var(--accent)">Frontend Proxy</text>
+    <text x="24" y="51" font-size="10" font-family="var(--font-mono)" fill="var(--text)">${esc(mode.feRule)}</text>
+    <text x="24" y="71" font-size="10" font-weight="700" fill="var(--muted)">Con trỏ FE: ${esc(sm.fePtr)}</text>
+
+    <line x1="212" y1="53" x2="238" y2="53" stroke="var(--accent)" stroke-width="2"/>
+    <polygon points="238,49 246,53 238,57" fill="var(--accent)"/>
+
+    <rect x="246" y="14" width="168" height="78" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="330" y="34" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text)">${isDef ? "H2 Framing / Đóng TCP" : "Keep-Alive Socket #7"}</text>
+    <text x="330" y="53" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="${isDef ? "var(--ok)" : "var(--warn)"}">${esc(sm.poolState)}</text>
+    <text x="330" y="72" text-anchor="middle" font-size="9.5" fill="var(--muted)">Buffer dư: ${esc(sm.bufferLeft)}</text>
+
+    <line x1="414" y1="53" x2="440" y2="53" stroke="var(--accent)" stroke-width="2"/>
+    <polygon points="440,49 448,53 440,57" fill="var(--accent)"/>
+
+    <rect x="448" y="14" width="198" height="78" rx="8" fill="var(--surface)" stroke="${isDef ? "var(--ok)" : "var(--err)"}" stroke-width="1.5"/>
+    <text x="458" y="33" font-size="11" font-weight="700" fill="${isDef ? "var(--ok)" : "var(--err)"}">Backend Server</text>
+    <text x="458" y="51" font-size="10" font-family="var(--font-mono)" fill="var(--text)">${esc(mode.beRule)}</text>
+    <text x="458" y="71" font-size="10" font-weight="700" fill="var(--muted)">Con trỏ BE: ${esc(sm.bePtr)}</text>
+
+    <!-- Middle Row: Byte Offset Map -->
+    <text x="24" y="113" font-size="11.5" font-weight="700" fill="var(--text)">Bản đồ Offset Byte trên Luồng Socket (0 .. ${maxByte} B)</text>
+    ${segRects}
+    ${tickLabels}
+    ${cursorMarks}
+
+    <!-- Legend -->
+    <rect x="24" y="246" width="12" height="12" rx="2" fill="var(--surface)" stroke="var(--border)"/>
+    <text x="41" y="256" font-size="9.5" fill="var(--muted)">Header R1</text>
+    <rect x="118" y="246" width="12" height="12" rx="2" fill="var(--warn-soft)" stroke="var(--warn)"/>
+    <text x="135" y="256" font-size="9.5" fill="var(--warn)">Điểm BE cắt R1</text>
+    <rect x="242" y="246" width="12" height="12" rx="2" fill="var(--err-soft)" stroke="var(--err)"/>
+    <text x="259" y="256" font-size="9.5" fill="var(--err)">Byte dư đầu độc (${mode.unreadBytes} B)</text>
+    <rect x="424" y="246" width="12" height="12" rx="2" fill="var(--chip-bg)" stroke="var(--accent)"/>
+    <text x="441" y="256" font-size="9.5" fill="var(--text)">Nạn nhân R2 (${LAB_DATA.victimR2.bytesLen} B)</text>
+
+    <!-- Bottom Row: Socket Buffer & Backend Queue Result -->
+    <rect x="14" y="272" width="632" height="86" rx="9" fill="${r2Bg}" stroke="${r2Color}" stroke-width="1.6"/>
+    <text x="26" y="292" font-size="10.5" font-weight="700" fill="var(--accent)">Phần dư bị kẹt &amp; Yêu cầu Backend Thực thi cho Lượt kế tiếp</text>
+    <text x="26" y="313" font-size="10" font-family="var(--font-mono)" fill="var(--text)">Buffer dư: ${esc(mode.unreadText)}</text>
+    <text x="26" y="333" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${r2Color}">BE hiểu thành: ${esc(r2BoxTxt)}</text>
+    <text x="26" y="350" font-size="9.5" fill="var(--muted)">Kết cục: ${esc(sm.outcome)}</text>
+  </svg>
+  `;
+  document.getElementById("svg-stage").innerHTML = svg;
+}
+
+function renderKpisAndTable(mode, step) {
+  const sm = step.modes[mode.id];
+  const kpis = [
+    { label: "Con trỏ Frontend", val: sm.fePtr },
+    { label: "Con trỏ Backend", val: sm.bePtr },
+    { label: "Byte dư trong Socket", val: sm.bufferLeft },
+    { label: "Trạng thái Kết nối", val: sm.poolState },
+    { label: "Hậu quả Tại bước", val: sm.outcome },
+  ];
+  document.getElementById("kpi-grid").innerHTML = kpis
+    .map((k) => `<div class="kpi-card"><div class="kpi-label">${esc(k.label)}</div><div class="kpi-val">${esc(k.val)}</div></div>`)
+    .join("");
+
+  const segRows = mode.segments.map((s) => {
+    const badgeCls = (s.role === "smuggled" || s.role === "victim") ? "pill-err" : (s.role.startsWith("safe") || s.role === "victim_safe" ? "pill-ok" : "pill-warn");
+    return `<tr>
+      <td><strong>${esc(s.name)}</strong></td>
+      <td>${s.start} .. ${s.end}</td>
+      <td>${s.len} B</td>
+      <td><span class="pill ${badgeCls}">${esc(s.preview)}</span></td>
+    </tr>`;
+  }).join("");
+
+  document.getElementById("table-wrap").innerHTML = `
+    <table class="state-table">
+      <thead>
+        <tr>
+          <th>Phân đoạn Luồng TCP</th>
+          <th>Offset Byte</th>
+          <th>Kích thước</th>
+          <th>Nội dung &amp; Diễn giải Ranh giới</th>
+        </tr>
+      </thead>
+      <tbody>${segRows}</tbody>
+    </table>
+  `;
+}
+
+
+function render() {
+  const mode = getMode();
+  const step = getStep();
+  const total = LAB_DATA.steps.length;
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx === state.modeIdx);
+  });
+  document.getElementById("mode-summary").textContent = mode.summary;
+  document.getElementById("step-badge").textContent = `Bước ${step.step}/${total}`;
+  document.getElementById("step-title").textContent = step.title;
+  document.getElementById("step-exp").textContent = step.explanation;
+
+  document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+  document.getElementById("btn-next").disabled = state.stepIdx === total - 1;
+  document.getElementById("step-dots").innerHTML = LAB_DATA.steps
+    .map((_, i) => `<span class="step-dot ${i === state.stepIdx ? "active" : ""}"></span>`)
+    .join("");
+
+  renderSvg(mode, step);
+  renderKpisAndTable(mode, step);
+}
+
+function initLab() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+  const bar = document.getElementById("mode-bar");
+  bar.innerHTML = LAB_DATA.modes
+    .map((m, i) => `<button type="button" class="mode-btn ${i === 0 ? "active" : ""}" data-idx="${i}">${esc(m.label)}</button>`)
+    .join("");
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest(".mode-btn");
+    if (!b) return;
+    state.modeIdx = Number(b.dataset.idx);
+    render();
+  });
+  document.getElementById("btn-prev").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", () => {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.stepIdx = 0;
+    render();
+  });
+  render();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  initLab();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+});
+
+</script>
+</body>
+</html>

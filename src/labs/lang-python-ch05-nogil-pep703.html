@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>An toàn Bộ nhớ Không GIL (PEP 703): Biased RC, Critical Section &amp; QSBR</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F5EDE2;
+  --ok-fg: #1D6340;
+  --ok-bg: rgba(29, 99, 64, 0.12);
+  --warn-fg: #9A4D2A;
+  --warn-bg: rgba(154, 77, 42, 0.14);
+  --err-fg: #A12626;
+  --err-bg: rgba(161, 38, 38, 0.14);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-color-mode="dark"] {
+  --bg: #181410;
+  --surface: #211B16;
+  --card: #28211B;
+  --text: #EFE7DB;
+  --muted: #B9AA96;
+  --accent: #D98258;
+  --accent-soft: rgba(217, 130, 88, 0.18);
+  --border: #483D32;
+  --code-bg: #14110E;
+  --code-fg: #F3EAE0;
+  --ok-fg: #6CD49E;
+  --ok-bg: rgba(108, 212, 158, 0.16);
+  --warn-fg: #F2AD6E;
+  --warn-bg: rgba(242, 173, 110, 0.16);
+  --err-fg: #F28B82;
+  --err-bg: rgba(242, 139, 130, 0.18);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.lab-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 4px 0;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-btn, .ctrl-btn {
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn {
+  flex: 1 1 160px;
+  text-align: center;
+}
+
+.mode-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.ctrl-btn:hover:not(:disabled), .mode-btn:hover:not(.is-active) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ctrl-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stage-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.stage-card svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+}
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-badge {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.explain-title {
+  margin: 0 0 6px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.explain-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.state-table th, .state-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.state-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--card);
+}
+
+.state-table tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+@media (max-width: 480px) {
+  .lab-shell { padding: 8px; gap: 8px; }
+  .lab-title { font-size: 15.5px; }
+  .controls-bar { justify-content: center; }
+  .ctrl-btn { flex: 1 1 auto; font-size: 12.5px; padding: 8px 10px; }
+}
+  </style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <p class="lab-kicker">CPYTHON 3.13t/3.14t · PEP 703 FREE-THREADED MEMORY SAFETY</p>
+      <h1 class="lab-title" id="lab-title"></h1>
+      <p class="lab-subtitle" id="lab-subtitle"></p>
+    </header>
+
+    <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+    <div class="mode-note" id="mode-note"></div>
+
+    <section class="stage-card" aria-label="Sơ đồ trạng thái">
+      <svg id="lab-svg" viewBox="0 0 420 346" role="img" aria-label="Sơ đồ minh họa kỹ thuật"></svg>
+    </section>
+
+    <nav class="controls-bar" aria-label="Điều khiển từng bước">
+      <div class="controls-group">
+        <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+        <span class="step-badge" id="step-badge">Bước 1/5</span>
+        <button type="button" class="ctrl-btn is-primary" id="btn-next">Tiếp →</button>
+      </div>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card" aria-live="polite">
+      <h2 class="explain-title" id="explain-title"></h2>
+      <p class="explain-text" id="explain-text"></p>
+    </section>
+
+    <section class="table-card" aria-label="Bảng thông số trạng thái">
+      <table class="state-table">
+        <thead>
+          <tr><th>Thành phần / Offset</th><th>Trường / Cơ chế</th><th>Giá trị / Trạng thái</th></tr>
+        </thead>
+        <tbody id="state-tbody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */
+{
+  "title": "An toàn Bộ nhớ Không GIL (PEP 703): Biased RC, Critical Section & QSBR",
+  "subtitle": "Theo dõi đường nhanh ob_ref_local vs atomic ob_ref_shared, khóa ob_mutex chống deadlock, thu hồi QSBR và STW trên mimalloc.",
+  "consts": {
+    "tid1": "0x7f9a00101001",
+    "tid2": "0x7f9a00202002",
+    "objAddr": "0x7f9a00501200",
+    "oldBuf": "0x7f9a0040a000",
+    "newBuf": "0x7f9a00412000"
+  },
+  "modes": [
+    {
+      "id": "biased-rc",
+      "label": "Biased RC (Owner vs Foreign)",
+      "note": "Thread 1 (Owner) sửa ob_ref_local non-atomic tránh MESI bounce; Thread 2 dùng atomic trên ob_ref_shared và hợp nhất khi xóa.",
+      "t1Label": "Thread 1 (tid=0x1001, Owner)",
+      "t2Label": "Thread 2 (tid=0x2002, Foreign)"
+    },
+    {
+      "id": "qsbr-critical",
+      "label": "Critical Section & QSBR Resize",
+      "note": "Thread 1 giữ ob_mutex sửa dict và đẩy bảng cũ vào hàng đợi QSBR; Thread 2 đọc lock-free cho tới điểm tĩnh (quiescent state).",
+      "t1Label": "Thread 1 (Writer + Critical Sec)",
+      "t2Label": "Thread 2 (Lock-Free Reader)"
+    },
+    {
+      "id": "immortal-deferred",
+      "label": "Immortal / Deferred RC & STW GC",
+      "note": "None/small ints bất tử bỏ qua RC; PyFunctionObject dùng Deferred RC và được kiểm chứng sống khi GC quét stack lúc STW.",
+      "t1Label": "Thread 1 (Gọi hàm + Stack)",
+      "t2Label": "Thread 2 (GC Evaluator STW)"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Cấu trúc PyObject 32B & Gắn Quyền Sở hữu (ob_tid)",
+      "explanation": "Trong CPython 3.13t/3.14t, mỗi PyObject mang sẵn định danh luồng tạo (ob_tid) và khóa ob_mutex 1 byte ngay trong header 32 byte. Nhờ đó đối tượng biết ai là chủ sở hữu mà không cần cấu trúc khóa ngoài.",
+      "byMode": {
+        "biased-rc": {
+          "title": "Bước 1: Cấp phát PyListObject trên mimalloc heap của Thread 1",
+          "explanation": "Thread 1 (tid=0x1001) cấp phát list tại 0x7f9a00501200 nên ob_tid ghi nhận 0x7f9a00101001 và ob_ref_local = 1. Trường ob_ref_shared bằng 0 (cờ OWNED = 0b00) vì chưa có luồng nào khác tham chiếu.",
+          "t1State": "ALLOC list -> local=1",
+          "t2State": "IDLE (chưa chạm)",
+          "mesiState": "Exclusive (Core 0 L1)",
+          "mesiTone": "ok",
+          "fields": {
+            "tid": "0x7f9a00101001",
+            "flags": "0x0001",
+            "mutex": "0x00",
+            "gc": "0x00",
+            "local": "1",
+            "shared": "0x0000000000000000",
+            "sharedDesc": "cnt=0 | OWNED(00)"
+          },
+          "hl": [
+            "tid",
+            "local"
+          ],
+          "qsbr": {
+            "oldPtr": "0x7f9a0040a000 (live)",
+            "newPtr": "-",
+            "qState": "Chưa kích hoạt",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "ob_tid (+0x00)",
+              "0x7f9a00101001",
+              "Thread 1 là chủ sở hữu hợp pháp"
+            ],
+            [
+              "ob_ref_local (+0x0C)",
+              "1 (uint32)",
+              "Chỉ Thread 1 được ghi non-atomic"
+            ],
+            [
+              "ob_ref_shared (+0x10)",
+              "0x0000000000000000",
+              "shared_cnt=0, flags=0b00 (OWNED)"
+            ],
+            [
+              "Cache Line MESI",
+              "Exclusive trên Core 0",
+              "0 tranh chấp liên lõi (zero bouncing)"
+            ]
+          ]
+        },
+        "qsbr-critical": {
+          "title": "Bước 1: Dict đang Hoạt động với Bảng Băm Cũ 0x7f9a0040a000",
+          "explanation": "Một PyDictObject dùng chung có dk_entries đang trỏ tới mảng cũ tại 0x7f9a0040a000 (sức chứa 8 slot). Khóa ob_mutex (+0x0A) hiện bằng 0x00 và Thread 2 chuẩn bị đọc bảng băm mà không khóa.",
+          "t1State": "Chuẩn bị dict.setdefault()",
+          "t2State": "Chuẩn bị đọc dict[k]",
+          "mesiState": "Shared (Read-Clean)",
+          "mesiTone": "ok",
+          "fields": {
+            "tid": "0x7f9a00101001",
+            "flags": "0x0001",
+            "mutex": "0x00",
+            "gc": "0x00",
+            "local": "1",
+            "shared": "0x0000000000000007",
+            "sharedDesc": "cnt=1 | SHARED(11)"
+          },
+          "hl": [
+            "mutex"
+          ],
+          "qsbr": {
+            "oldPtr": "0x7f9a0040a000 (active)",
+            "newPtr": "chưa cấp phát",
+            "qState": "Epoch #12",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "PyDictObject",
+              "0x7f9a00501200",
+              "ob_mutex (+0x0A) = 0x00 (đang mở)"
+            ],
+            [
+              "dk_entries hiện tại",
+              "0x7f9a0040a000",
+              "Mảng băm cũ 8 slot trên mimalloc"
+            ],
+            [
+              "Thread 2 Reader",
+              "Không cần khóa mutex",
+              "Đọc theo giao thức Lock-Free RCU/QSBR"
+            ],
+            [
+              "QSBR Epoch",
+              "Epoch #12",
+              "Mọi luồng đều hợp lệ với 0x7f9a0040a000"
+            ]
+          ]
+        },
+        "immortal-deferred": {
+          "title": "Bước 1: Phân loại Đối tượng — Immortal vs Deferred RC",
+          "explanation": "Các hằng toàn cục như None, True hay small ints được đánh dấu bất tử (PEP 683) ngay từ lúc khởi tạo. Trong khi đó PyFunctionObject và PyCodeObject gắn cờ Deferred RC để không phải tăng giảm RC trên stack.",
+          "t1State": "Gọi hàm hot_fn()",
+          "t2State": "Theo dõi ngưỡng GC",
+          "mesiState": "Shared Read-Only!",
+          "mesiTone": "ok",
+          "fields": {
+            "tid": "0x0000000000000000",
+            "flags": "0x0004 (DEF)",
+            "mutex": "0x00",
+            "gc": "0x01",
+            "local": "IMMORTAL/DEF",
+            "shared": "0x0000000000000007",
+            "sharedDesc": "DEFERRED | SHARED"
+          },
+          "hl": [
+            "tid",
+            "flags",
+            "local"
+          ],
+          "qsbr": {
+            "oldPtr": "PyFunctionObject @ 0x7f9a00501200",
+            "newPtr": "None @ IMMORTAL",
+            "qState": "Stack Ref (0 RC)",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "None / True / [-5..256]",
+              "Immortal (PEP 683)",
+              "Bỏ qua hoàn toàn mọi INCREF/DECREF"
+            ],
+            [
+              "PyFunctionObject",
+              "ob_flags |= DEFERRED",
+              "Đẩy lên stack không đụng ob_ref_local/shared"
+            ],
+            [
+              "ob_tid (+0x00)",
+              "0x0000000000000000",
+              "Chuyển sang chế độ quản lý trì hoãn"
+            ],
+            [
+              "Lợi ích MESI",
+              "0 lệnh ghi cache-line",
+              "Loại bỏ tắc nghẽn trên hàm/module nóng"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Biased RC: Đường nhanh Non-Atomic vs Atomic Chia sẻ",
+      "explanation": "Nếu luồng đang chạy trùng ob_tid, lệnh tăng giảm chỉ sửa trường 32-bit ob_ref_local bằng lệnh CPU thường. Ngược lại, luồng khác bắt buộc dùng lệnh nguyên tử (như LOCK XADD) cập nhật vào ob_ref_shared.",
+      "byMode": {
+        "biased-rc": {
+          "title": "Bước 2: Thread 1 ghi Non-Atomic vs Thread 2 ghi Atomic",
+          "explanation": "Thread 1 tăng tham chiếu từ 1 lên 3 ngay trên ob_ref_local bằng phép cộng thường (không LOCK prefix). Cùng lúc Thread 2 mượn đối tượng và thấy tid != ob_tid, nên buộc dùng atomic_fetch_add tăng ob_ref_shared lên cnt=1.",
+          "t1State": "tid==ob_tid -> local++ (=3)",
+          "t2State": "tid!=ob_tid -> LOCK XADD shared",
+          "mesiState": "T1: Fast Local | T2: Shared",
+          "mesiTone": "warn",
+          "fields": {
+            "tid": "0x7f9a00101001",
+            "flags": "0x0001",
+            "mutex": "0x00",
+            "gc": "0x00",
+            "local": "3 (non-atomic)",
+            "shared": "0x0000000000000007",
+            "sharedDesc": "cnt=1 | SHARED(11)"
+          },
+          "hl": [
+            "local",
+            "shared"
+          ],
+          "qsbr": {
+            "oldPtr": "0x7f9a0040a000 (live)",
+            "newPtr": "-",
+            "qState": "Tổng ref = 3 + 1 = 4",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "Thread 1 (tid==ob_tid)",
+              "ADD [obj+0x0C], 1",
+              "ob_ref_local: 1 -> 3 (không LOCK XADD)"
+            ],
+            [
+              "Thread 2 (tid!=ob_tid)",
+              "LOCK XADD [obj+0x10], 4",
+              "ob_ref_shared: cnt=1, cờ=SHARED(0b11)"
+            ],
+            [
+              "Vì sao dùng cờ bit?",
+              "cnt << 2 | flags",
+              "2 bit thấp mã hóa trạng thái sở hữu"
+            ],
+            [
+              "Tổng tham chiếu thực",
+              "local(3) + shared(1) = 4",
+              "Tránh hoàn toàn atomic trên đường đơn luồng"
+            ]
+          ]
+        },
+        "qsbr-critical": {
+          "title": "Bước 2: Thread 1 Khóa ob_mutex & Thread 2 Đọc Lock-Free",
+          "explanation": "Thread 1 gọi Py_BEGIN_CRITICAL_SECTION(dict) dựng byte ob_mutex (+0x0A) lên 0x01 để chuẩn bị cấp phát bảng băm mới. Trong lúc đó Thread 2 vẫn đọc thẳng mảng 0x7f9a0040a000 mà không hề đụng tới khóa ob_mutex.",
+          "t1State": "CRITICAL_SECTION (mutex=1)",
+          "t2State": "Đọc lock-free 0x7f9a0040a000",
+          "mesiState": "T1 Locks + T2 Read-Only",
+          "mesiTone": "warn",
+          "fields": {
+            "tid": "0x7f9a00101001",
+            "flags": "0x0001",
+            "mutex": "0x01 (LOCKED)",
+            "gc": "0x00",
+            "local": "1",
+            "shared": "0x0000000000000007",
+            "sharedDesc": "cnt=1 | SHARED(11)"
+          },
+          "hl": [
+            "mutex"
+          ],
+          "qsbr": {
+            "oldPtr": "0x7f9a0040a000 (T2 đang đọc)",
+            "newPtr": "Đang alloc 16 slot...",
+            "qState": "Epoch #12",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "Py_BEGIN_CRITICAL_SECTION",
+              "ob_mutex: 0x00 -> 0x01",
+              "Chỉ chặn các writer khác vào cùng dict"
+            ],
+            [
+              "Chống deadlock vòng",
+              "Tự nhả khóa nếu bị treo",
+              "Nếu gọi lại Python __hash__/__eq__, mutex tạm mở"
+            ],
+            [
+              "Thread 2 Reader",
+              "Không đọc/ghi ob_mutex",
+              "Giảm tranh chấp cache trên dict đọc nhiều"
+            ],
+            [
+              "Mục tiêu an toàn",
+              "Giữ 0x7f9a0040a000 sống",
+              "Không được free() khi T2 còn tham chiếu"
+            ]
+          ]
+        },
+        "immortal-deferred": {
+          "title": "Bước 2: Đẩy Stack Thực thi với 0 Lệnh Ghi Refcount",
+          "explanation": "Cả 4 lõi cùng gọi hot_fn(None) và đẩy con trỏ PyFunctionObject lẫn None lên ngăn xếp khung _PyInterpreterFrame. Nhờ Immortalization và Deferred RC, không một lõi nào thực thi lệnh ghi vào bộ đếm tham chiếu, triệt tiêu bão MESI.",
+          "t1State": "Push PyFunction + None (0 write)",
+          "t2State": "Push PyFunction + None (0 write)",
+          "mesiState": "ZERO Cache-Line Bouncing!",
+          "mesiTone": "ok",
+          "fields": {
+            "tid": "0x0000000000000000",
+            "flags": "0x0004 (DEF)",
+            "mutex": "0x00",
+            "gc": "0x01",
+            "local": "0 (skipped)",
+            "shared": "0x0000000000000007",
+            "sharedDesc": "DEFERRED (unmodified)"
+          },
+          "hl": [
+            "flags",
+            "local",
+            "shared"
+          ],
+          "qsbr": {
+            "oldPtr": "PyFunctionObject @ 0x7f9a00501200",
+            "newPtr": "4 luồng đang đọc",
+            "qState": "0 RFO traffic",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "Nếu dùng atomic thường",
+              "4 lõi LOCK XADD liên tục",
+              "Gây bão MESI RFO làm hiệu năng sụp đổ"
+            ],
+            [
+              "Với Immortal (None)",
+              "Kiểm tra cờ -> No-op",
+              "0 lệnh ghi bộ nhớ trên đối tượng bất tử"
+            ],
+            [
+              "Với Deferred RC",
+              "PyFunction/Code/Type/Module",
+              "Không tăng/giảm RC khi đẩy lên eval stack"
+            ],
+            [
+              "Bảo chứng sống sót",
+              "Hoãn tới chu kỳ GC",
+              "GC sẽ quét trực tiếp các frame trên stack"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Hợp nhất Bộ đếm / Cấp phát Bảng Mới / Xử lý Bẫy Treo",
+      "explanation": "Khi ob_ref_local của chủ sở hữu về 0, Biased RC kiểm tra nguyên tử ob_ref_shared để hợp nhất hoặc chuyển giao quyền hủy. Với Critical Section, khi resize dict hoàn tất, con trỏ mảng mới được công bố nguyên tử còn mảng cũ chưa thể xóa.",
+      "byMode": {
+        "biased-rc": {
+          "title": "Bước 3: Chủ sở hữu giảm local về 0 -> Kiểm tra ob_ref_shared",
+          "explanation": "Thread 1 giải phóng hết tham chiếu cục bộ khiến ob_ref_local = 0, nhưng đối tượng chưa thể hủy vì ob_ref_shared vẫn còn cnt=1 từ Thread 2. Thread 1 thực hiện atomic swap cờ từ OWNED sang MERGED để chuyển giao quyền hủy.",
+          "t1State": "local==0 -> Merge sang shared!",
+          "t2State": "Vẫn giữ cnt=1 trên shared",
+          "mesiState": "Atomic Merge Hand-off",
+          "mesiTone": "warn",
+          "fields": {
+            "tid": "0x0000000000000000",
+            "flags": "0x0001",
+            "mutex": "0x00",
+            "gc": "0x00",
+            "local": "0",
+            "shared": "0x0000000000000006",
+            "sharedDesc": "cnt=1 | MERGED(10)"
+          },
+          "hl": [
+            "tid",
+            "local",
+            "shared"
+          ],
+          "qsbr": {
+            "oldPtr": "0x7f9a0040a000 (live)",
+            "newPtr": "-",
+            "qState": "Quyền hủy giao cho T2",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "Điều kiện kích hoạt",
+              "ob_ref_local về 0",
+              "Kiểm tra ob_ref_shared != 0"
+            ],
+            [
+              "Hợp nhất (Merge)",
+              "Xóa ob_tid -> 0",
+              "Chuyển cờ shared thành MERGED (0b10)"
+            ],
+            [
+              "Tránh Double-Free",
+              "T1 không gọi free()",
+              "Chỉ luồng làm shared về 0 mới được hủy"
+            ],
+            [
+              "Tổng tham chiếu",
+              "0 + 1 = 1",
+              "Đối tượng tiếp tục sống cho Thread 2"
+            ]
+          ]
+        },
+        "qsbr-critical": {
+          "title": "Bước 3: Công bố Mảng Mới & Ghi Mảng Cũ vào Hàng đợi QSBR",
+          "explanation": "Thread 1 cấp phát bảng mới 0x7f9a00412000 (16 slot), chép dữ liệu và đổi con trỏ dk_entries bằng atomic store-release. Bảng cũ 0x7f9a0040a000 được đưa vào hàng đợi QSBR chứ tuyệt đối không gọi free() ngay vì Thread 2 có thể đang đọc dở.",
+          "t1State": "Swap dk_entries -> 0x412000, nhả mutex",
+          "t2State": "Đang đọc dở 0x7f9a0040a000!",
+          "mesiState": "Publish New + Defer Old",
+          "mesiTone": "warn",
+          "fields": {
+            "tid": "0x7f9a00101001",
+            "flags": "0x0001",
+            "mutex": "0x00 (UNLOCKED)",
+            "gc": "0x00",
+            "local": "1",
+            "shared": "0x0000000000000007",
+            "sharedDesc": "cnt=1 | SHARED(11)"
+          },
+          "hl": [
+            "mutex"
+          ],
+          "qsbr": {
+            "oldPtr": "0x7f9a0040a000 [QUEUED!]",
+            "newPtr": "0x7f9a00412000 (16 slot)",
+            "qState": "Chờ T2 qua Quiescent",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "Atomic Publish",
+              "dk_entries = 0x7f9a00412000",
+              "Độc giả mới thấy ngay bảng 16 slot"
+            ],
+            [
+              "Bảng cũ",
+              "0x7f9a0040a000",
+              "Đẩy vào hàng đợi QSBR ở Epoch #13"
+            ],
+            [
+              "Py_END_CRITICAL_SECTION",
+              "ob_mutex: 0x01 -> 0x00",
+              "Mở khóa an toàn cho writer khác"
+            ],
+            [
+              "Nếu gọi free() sớm",
+              "Use-After-Free crash!",
+              "Thread 2 sẽ đọc vào vùng nhớ đã thu hồi"
+            ]
+          ]
+        },
+        "immortal-deferred": {
+          "title": "Bước 3: Hàm Rời Stack — Chu kỳ GC Chuẩn bị Quét Deferred",
+          "explanation": "Khi các lời gọi trên Thread 1 kết thúc nhưng một closure vẫn giữ tham chiếu gián tiếp tới hot_fn, không có phép DECREF nào chạy lúc thoát hàm. Chu kỳ Garbage Collector bắt đầu kích hoạt cờ dừng toàn cục trên eval_breaker.",
+          "t1State": "Pop frame (0 DECREF) -> eval_breaker",
+          "t2State": "GC dựng cờ _PY_EVAL_GC_BIT",
+          "mesiState": "Chuẩn bị Điểm An toàn",
+          "mesiTone": "warn",
+          "fields": {
+            "tid": "0x0000000000000000",
+            "flags": "0x0004 (DEF)",
+            "mutex": "0x00",
+            "gc": "0x01",
+            "local": "0 (deferred)",
+            "shared": "0x0000000000000007",
+            "sharedDesc": "Kiểm chứng tại STW"
+          },
+          "hl": [
+            "gc",
+            "flags"
+          ],
+          "qsbr": {
+            "oldPtr": "PyFunctionObject @ 0x7f9a00501200",
+            "newPtr": "eval_breaker = 1",
+            "qState": "Đợi tất cả luồng dừng",
+            "stw": "PENDING"
+          },
+          "table": [
+            [
+              "Khi thoát hàm",
+              "0 lệnh DECREF",
+              "Deferred RC giữ nguyên tốc độ trả hàm"
+            ],
+            [
+              "Ngưỡng GC đạt mức",
+              "Dựng cờ eval_breaker",
+              "Yêu cầu mọi luồng dừng ở ranh giới bytecode"
+            ],
+            [
+              "Độ an toàn bộ nhớ",
+              "Không giải phóng nhầm",
+              "Vì đối tượng deferred luôn chờ GC xác minh"
+            ],
+            [
+              "Trạng thái hiện tại",
+              "STW = PENDING",
+              "Chờ các luồng tiến tới điểm an toàn"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Quiescent State / Điểm An toàn (eval_breaker) & Bảo vệ Khóa",
+      "explanation": "Trong giao thức QSBR, mỗi luồng định kỳ báo cáo điểm tĩnh (quiescent state) ở cuối vòng lặp eval khi không còn giữ con trỏ đọc bảng cũ. Với STW GC, mọi luồng dừng lại tại eval_breaker để nhường toàn quyền duyệt heap.",
+      "byMode": {
+        "biased-rc": {
+          "title": "Bước 4: Thread 2 Giảm ob_ref_shared xuống 0 ở Trạng thái MERGED",
+          "explanation": "Thread 2 hoàn thành công việc và thực thi lệnh atomic giảm ob_ref_shared xuống cnt=0. Thấy cờ trạng thái là MERGED (0b10) và không còn chủ sở hữu, Thread 2 trở thành luồng duy nhất có quyền thu hồi đối tượng.",
+          "t1State": "Không còn giữ đối tượng",
+          "t2State": "LOCK XADD shared -> cnt=0!",
+          "mesiState": "Zero Refcount Confirmed",
+          "mesiTone": "ok",
+          "fields": {
+            "tid": "0x0000000000000000",
+            "flags": "0x0001",
+            "mutex": "0x00",
+            "gc": "0x00",
+            "local": "0",
+            "shared": "0x0000000000000002",
+            "sharedDesc": "cnt=0 | MERGED -> FREE"
+          },
+          "hl": [
+            "shared"
+          ],
+          "qsbr": {
+            "oldPtr": "0x7f9a00501200 (dead)",
+            "newPtr": "-",
+            "qState": "Chuẩn bị trả về mimalloc",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "Atomic Decrement",
+              "ob_ref_shared: cnt 1 -> 0",
+              "Kết quả phép trừ nguyên tử bằng 0"
+            ],
+            [
+              "Kiểm tra cờ MERGED",
+              "flags == 0b10 (MERGED)",
+              "Chắc chắn ob_ref_local đã bằng 0"
+            ],
+            [
+              "Không race condition",
+              "Duy nhất 1 luồng thấy 0",
+              "Thread 1 và Thread 2 không thể cùng free"
+            ],
+            [
+              "Bước tiếp theo",
+              "Gọi tp_dealloc",
+              "Trả bộ nhớ về phân đoạn mimalloc"
+            ]
+          ]
+        },
+        "qsbr-critical": {
+          "title": "Bước 4: Thread 2 Hoàn tất Đọc & Đi qua Quiescent State",
+          "explanation": "Thread 2 lấy xong kết quả từ bảng cũ 0x7f9a0040a000, thoát khỏi vùng đọc và cập nhật bộ đếm epoch cá nhân tại cuối vòng lặp eval (quiescent state). Từ khoảnh khắc này, không một luồng sống nào còn con trỏ trỏ tới 0x7f9a0040a000.",
+          "t1State": "Đọc/ghi trên 0x7f9a00412000",
+          "t2State": "Quiescent State -> Epoch #13!",
+          "mesiState": "All Threads >= Epoch #13",
+          "mesiTone": "ok",
+          "fields": {
+            "tid": "0x7f9a00101001",
+            "flags": "0x0001",
+            "mutex": "0x00 (UNLOCKED)",
+            "gc": "0x00",
+            "local": "1",
+            "shared": "0x0000000000000007",
+            "sharedDesc": "cnt=1 | SHARED(11)"
+          },
+          "hl": [
+            "gc"
+          ],
+          "qsbr": {
+            "oldPtr": "0x7f9a0040a000 [SAFE TO FREE]",
+            "newPtr": "0x7f9a00412000 (live)",
+            "qState": "All >= Epoch #13",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "Quiescent State",
+              "Cuối vòng lặp ceval / nhả GIL-less",
+              "Thread 2 cam kết không giữ con trỏ RCU cũ"
+            ],
+            [
+              "Cập nhật Global Epoch",
+              "min(thread_epochs) == 13",
+              "Vượt qua epoch #12 của bảng cũ"
+            ],
+            [
+              "Bảng cũ 0x7f9a0040a000",
+              "Đủ điều kiện thu hồi",
+              "Không còn bất kỳ reader nào truy cập"
+            ],
+            [
+              "So sánh với Mutex",
+              "Reader 0 lần khóa",
+              "Nhanh tương đương RCU trong nhân Linux"
+            ]
+          ]
+        },
+        "immortal-deferred": {
+          "title": "Bước 4: Stop-The-World (STW) Dừng Toàn bộ Luồng tại eval_breaker",
+          "explanation": "Mọi luồng Python chạm tới eval_breaker và tạm dừng đồng loạt (Stop-The-World). GC quét tất cả stack khung thực thi của các luồng đang dừng để ghi nhận những PyFunctionObject nào vẫn còn tham chiếu sống.",
+          "t1State": "PAUSED tại eval_breaker",
+          "t2State": "STW Active: Quét Stack + mimalloc",
+          "mesiState": "STOP-THE-WORLD (STW)",
+          "mesiTone": "err",
+          "fields": {
+            "tid": "0x0000000000000000",
+            "flags": "0x0004 (DEF)",
+            "mutex": "0x00",
+            "gc": "0x03 (VISITED)",
+            "local": "0 (deferred)",
+            "shared": "0x0000000000000007",
+            "sharedDesc": "Stack Scan -> Alive!"
+          },
+          "hl": [
+            "gc"
+          ],
+          "qsbr": {
+            "oldPtr": "PyFunctionObject @ 0x7f9a00501200",
+            "newPtr": "mimalloc heap blocks",
+            "qState": "Quét Stack các luồng",
+            "stw": "ACTIVE"
+          },
+          "table": [
+            [
+              "Cơ chế STW",
+              "eval_breaker đồng bộ",
+              "Mọi luồng dừng an toàn (trừ C code nhả lock)"
+            ],
+            [
+              "Duyệt Heap",
+              "Đọc trực tiếp mimalloc pages",
+              "Không cần danh sách liên kết PyGC_Head 16B"
+            ],
+            [
+              "Quét Stack",
+              "Đếm tham chiếu Deferred",
+              "Xác nhận PyFunctionObject còn sống hay chết"
+            ],
+            [
+              "Trường ob_gc_bits",
+              "0x01 -> 0x03",
+              "Đánh dấu (mark) ngay trong header 32B"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Thu hồi mimalloc / Giải phóng QSBR & Tiếp tục Thực thi",
+      "explanation": "Cuối chu kỳ, bộ nhớ chết được trả an toàn về bộ cấp phát mimalloc mà không xảy ra data race hay use-after-free. Khi STW hoặc đợt dọn QSBR kết thúc, mọi luồng tiếp tục chạy song song tối đa trên các lõi CPU.",
+      "byMode": {
+        "biased-rc": {
+          "title": "Bước 5: Trả Đối tượng về mimalloc Heap & Tổng kết Biased RC",
+          "explanation": "Thread 2 gọi mi_free trả 0x7f9a00501200 về pool của mimalloc (hỗ trợ đa luồng gốc). Biased RC đã giúp 99% thao tác đơn luồng chạy ở tốc độ non-atomic mà vẫn an toàn tuyệt đối khi chia sẻ xuyên luồng.",
+          "t1State": "Đang chạy tác vụ mới",
+          "t2State": "mi_free(0x7f9a00501200) xong!",
+          "mesiState": "Clean & Safe",
+          "mesiTone": "ok",
+          "fields": {
+            "tid": "0x0000000000000000",
+            "flags": "FREED",
+            "mutex": "0x00",
+            "gc": "0x00",
+            "local": "0",
+            "shared": "0x0000000000000002",
+            "sharedDesc": "RECLAIMED"
+          },
+          "hl": [
+            "tid",
+            "flags",
+            "shared"
+          ],
+          "qsbr": {
+            "oldPtr": "0x7f9a00501200 -> mi_free",
+            "newPtr": "mimalloc free list",
+            "qState": "Hoàn tất vòng đời",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "Thu hồi bộ nhớ",
+              "mi_free(0x7f9a00501200)",
+              "mimalloc hỗ trợ free xuyên luồng"
+            ],
+            [
+              "Chi phí đường nhanh",
+              "0 atomic khi T1 sở hữu",
+              "Tránh LOCK XADD ở 95%+ thao tác"
+            ],
+            [
+              "An toàn đa luồng",
+              "Merge khi local == 0",
+              "Không bao giờ double-free hay leak"
+            ],
+            [
+              "Hỗ trợ 3.14t",
+              "PEP 703 / PEP 779",
+              "Chính thức ổn định song song đa lõi"
+            ]
+          ]
+        },
+        "qsbr-critical": {
+          "title": "Bước 5: Giải phóng Bảng Cũ QSBR & Đọc Song song trên Bảng Mới",
+          "explanation": "Hàng đợi QSBR giải phóng an toàn mảng 0x7f9a0040a000 về mimalloc sau khi Epoch #13 được xác nhận. Toàn bộ dict giờ phục vụ đồng thời nhiều luồng đọc không khóa trên mảng 0x7f9a00412000.",
+          "t1State": "Ghi tiếp trên 0x7f9a00412000",
+          "t2State": "Đọc lock-free 0x7f9a00412000",
+          "mesiState": "Parallel Lock-Free Reads",
+          "mesiTone": "ok",
+          "fields": {
+            "tid": "0x7f9a00101001",
+            "flags": "0x0001",
+            "mutex": "0x00 (UNLOCKED)",
+            "gc": "0x00",
+            "local": "1",
+            "shared": "0x0000000000000007",
+            "sharedDesc": "cnt=1 | SHARED(11)"
+          },
+          "hl": [
+            "local",
+            "shared"
+          ],
+          "qsbr": {
+            "oldPtr": "0x7f9a0040a000 [FREED!]",
+            "newPtr": "0x7f9a00412000 (active)",
+            "qState": "Reclaimed safely",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "Thu hồi QSBR",
+              "mi_free(0x7f9a0040a000)",
+              "Thực hiện sau Epoch #13 an toàn"
+            ],
+            [
+              "Bảng hoạt động",
+              "0x7f9a00412000 (16 slot)",
+              "Đọc lock-free, ghi dùng Critical Section"
+            ],
+            [
+              "Chống Use-After-Free",
+              "Đảm bảo 100%",
+              "Không luồng nào còn giữ con trỏ cũ"
+            ],
+            [
+              "Thông lượng đọc",
+              "Tăng tuyến tính theo lõi",
+              "Phù hợp bảng dict/module đọc nhiều"
+            ]
+          ]
+        },
+        "immortal-deferred": {
+          "title": "Bước 5: Thả STW — Tất cả Luồng Chạy tiếp Song song",
+          "explanation": "GC dọn các vòng tham chiếu và đối tượng deferred chết trên phân đoạn mimalloc rồi thả cờ STW để toàn bộ luồng tiếp tục. Tổ hợp 5 kỹ thuật của PEP 703 biến Python 3.14t thành runtime đa luồng thực thụ không còn nút thắt GIL.",
+          "t1State": "RESUMED (chạy song song)",
+          "t2State": "RESUMED (chạy song song)",
+          "mesiState": "Parallel Multi-Core Active",
+          "mesiTone": "ok",
+          "fields": {
+            "tid": "0x0000000000000000",
+            "flags": "0x0004 (DEF)",
+            "mutex": "0x00",
+            "gc": "0x00 (CLEARED)",
+            "local": "0 (deferred)",
+            "shared": "0x0000000000000007",
+            "sharedDesc": "ALIVE & SHARED"
+          },
+          "hl": [
+            "flags",
+            "gc"
+          ],
+          "qsbr": {
+            "oldPtr": "PyFunctionObject @ 0x7f9a00501200",
+            "newPtr": "GC cycle hoàn tất",
+            "qState": "Mọi luồng đã chạy lại",
+            "stw": "OFF"
+          },
+          "table": [
+            [
+              "Kết thúc STW",
+              "Thả toàn bộ luồng",
+              "Quay lại thực thi song song đa lõi"
+            ],
+            [
+              "Điều kiện ABI",
+              "C-ext phải khai báo Py_MOD_GIL_NOT_USED",
+              "Thiếu cờ này sẽ tự bật lại GIL toàn cục!"
+            ],
+            [
+              "Tác động bộ nhớ",
+              "PyObject 32B + mimalloc",
+              "Tăng RAM nhẹ đổi lấy multi-core scaling"
+            ],
+            [
+              "Tổng kết PEP 703",
+              "Biased+Immortal+Deferred+Mutex+QSBR",
+              "5 trụ cột an toàn bộ nhớ không GIL"
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}
+/* @LAB_DATA_END */;
+
+
+function renderSvg(svgEl, mode, step, st) {
+  const f = st.fields || {};
+  const hl = new Set(st.hl || []);
+  const toneColor = st.mesiTone === "err" ? "var(--err-fg)" : (st.mesiTone === "warn" ? "var(--warn-fg)" : "var(--ok-fg)");
+  const toneBg = st.mesiTone === "err" ? "var(--err-bg)" : (st.mesiTone === "warn" ? "var(--warn-bg)" : "var(--ok-bg)");
+
+  const boxStyle = (key) => hl.has(key)
+    ? { fill: "var(--accent-soft)", stroke: "var(--accent)", txt: "var(--accent)", w: 1.7 }
+    : { fill: "var(--card)", stroke: "var(--border)", txt: "var(--text)", w: 1.1 };
+
+  const sTid = boxStyle("tid");
+  const sFlg = boxStyle("flags");
+  const sMtx = boxStyle("mutex");
+  const sGc = boxStyle("gc");
+  const sLoc = boxStyle("local");
+  const sShr = boxStyle("shared");
+  const q = st.qsbr || {};
+  const stwCol = q.stw === "ACTIVE" ? "var(--err-fg)" : (q.stw === "PENDING" ? "var(--warn-fg)" : "var(--ok-fg)");
+  const stwBg = q.stw === "ACTIVE" ? "var(--err-bg)" : (q.stw === "PENDING" ? "var(--warn-bg)" : "var(--ok-bg)");
+
+  svgEl.innerHTML = `
+    <rect x="8" y="8" width="198" height="48" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.3"/>
+    <text x="16" y="24" font-size="8.4" font-weight="700" fill="var(--accent)">${esc(mode.t1Label)}</text>
+    <text x="16" y="42" font-size="7.8" fill="var(--text)">${esc(st.t1State)}</text>
+
+    <rect x="214" y="8" width="198" height="48" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1.3"/>
+    <text x="222" y="24" font-size="8.4" font-weight="700" fill="var(--text)">${esc(mode.t2Label)}</text>
+    <text x="222" y="42" font-size="7.8" fill="var(--muted)">${esc(st.t2State)}</text>
+
+    <rect x="8" y="62" width="404" height="24" rx="6" fill="${toneBg}" stroke="${toneColor}" stroke-width="1.1"/>
+    <text x="210" y="78" text-anchor="middle" font-size="9" font-weight="700" fill="${toneColor}">MESI / Runtime: ${esc(st.mesiState)}</text>
+
+    <text x="8" y="102" font-size="9.5" font-weight="700" fill="var(--accent)">PyObject 32B @ ${esc(LAB_DATA.consts.objAddr)} (PEP 703 Layout)</text>
+
+    <rect x="8" y="108" width="404" height="24" rx="6" fill="${sTid.fill}" stroke="${sTid.stroke}" stroke-width="${sTid.w}"/>
+    <text x="16" y="124" font-size="8.8" font-weight="700" fill="var(--muted)">+0x00 ob_tid (8B)</text>
+    <text x="404" y="124" text-anchor="end" font-size="9" font-weight="700" fill="${sTid.txt}">${esc(f.tid)}</text>
+
+    <rect x="8" y="136" width="198" height="24" rx="6" fill="${sFlg.fill}" stroke="${sFlg.stroke}" stroke-width="${sFlg.w}"/>
+    <text x="16" y="152" font-size="8.4" font-weight="700" fill="${sFlg.txt}">+0x08 flags (2B): ${esc(f.flags)}</text>
+
+    <rect x="214" y="136" width="198" height="24" rx="6" fill="${sMtx.fill}" stroke="${sMtx.stroke}" stroke-width="${sMtx.w}"/>
+    <text x="222" y="152" font-size="8.4" font-weight="700" fill="${sMtx.txt}">+0x0A mutex (1B): ${esc(f.mutex)}</text>
+
+    <rect x="8" y="164" width="198" height="24" rx="6" fill="${sGc.fill}" stroke="${sGc.stroke}" stroke-width="${sGc.w}"/>
+    <text x="16" y="180" font-size="8.4" font-weight="700" fill="${sGc.txt}">+0x0B gc (1B): ${esc(f.gc)}</text>
+
+    <rect x="214" y="164" width="198" height="24" rx="6" fill="${sLoc.fill}" stroke="${sLoc.stroke}" stroke-width="${sLoc.w}"/>
+    <text x="222" y="180" font-size="8.4" font-weight="700" fill="${sLoc.txt}">+0x0C ref_local: ${esc(f.local)}</text>
+
+    <rect x="8" y="192" width="404" height="25" rx="6" fill="${sShr.fill}" stroke="${sShr.stroke}" stroke-width="${sShr.w}"/>
+    <text x="16" y="208" font-size="8.6" font-weight="700" fill="var(--muted)">+0x10 ob_ref_shared</text>
+    <text x="404" y="208" text-anchor="end" font-size="8.2" font-weight="700" fill="${sShr.txt}">${esc(f.shared)} (${esc(f.sharedDesc)})</text>
+
+    <rect x="8" y="221" width="404" height="22" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+    <text x="16" y="236" font-size="8.6" font-weight="700" fill="var(--muted)">+0x18 ob_type (8B)</text>
+    <text x="404" y="236" text-anchor="end" font-size="8.6" fill="var(--text)">PyTypeObject* (container/func)</text>
+
+    <rect x="8" y="250" width="404" height="88" rx="8" fill="var(--code-bg)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="16" y="268" font-size="9.2" font-weight="700" fill="var(--code-fg)">QSBR Queue &amp; mimalloc / Stop-The-World GC</text>
+    <rect x="318" y="256" width="86" height="18" rx="4" fill="${stwBg}" stroke="${stwCol}" stroke-width="1"/>
+    <text x="361" y="268" text-anchor="middle" font-size="8.2" font-weight="700" fill="${stwCol}">STW: ${esc(q.stw)}</text>
+    <text x="16" y="288" font-size="8.7" fill="var(--code-fg)">Old ptr: ${esc(q.oldPtr)}</text>
+    <text x="16" y="306" font-size="8.7" fill="var(--code-fg)">New/Heap: ${esc(q.newPtr)}</text>
+    <text x="16" y="324" font-size="8.7" font-weight="700" fill="var(--warn-fg)">Trạng thái: ${esc(q.qState)}</text>
+  `;
+}
+
+
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const root = document.documentElement;
+  const t = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cv = t.cssVars && typeof t.cssVars === "object" ? t.cssVars : {};
+  const mode = payload.colorMode || t.colorMode || "light";
+  root.dataset.colorMode = mode;
+
+  for (const [k, v] of Object.entries(cv)) {
+    if (typeof k === "string" && k.startsWith("--") && typeof v === "string" && v) {
+      root.style.setProperty(k, v);
+    }
+  }
+
+  const pick = (cssKeys, tokenKeys) => {
+    for (const k of cssKeys) {
+      if (typeof cv[k] === "string" && cv[k]) return cv[k];
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    for (const k of tokenKeys) {
+      if (typeof t[k] === "string" && t[k]) return t[k];
+    }
+    return "";
+  };
+
+  const map = {
+    "--bg": pick(["--bg-base", "--bg"], ["bgBase", "bg"]),
+    "--surface": pick(["--bg-surface", "--surface"], ["bgSurface", "surface"]),
+    "--card": pick(["--bg-card", "--bg-elevated", "--card"], ["bgCard", "card"]),
+    "--text": pick(["--text-primary", "--text"], ["textPrimary", "text"]),
+    "--muted": pick(["--text-muted", "--text-secondary", "--muted"], ["textMuted", "muted"]),
+    "--accent": pick(["--accent"], ["accent"]),
+    "--accent-soft": pick(["--accent-soft"], ["accentSoft"]),
+    "--border": pick(["--border-strong", "--border-subtle", "--border"], ["borderStrong", "border"]),
+    "--code-bg": pick(["--code-bg"], ["codeBg"]),
+    "--code-fg": pick(["--code-text", "--code-fg"], ["codeText", "codeFg"])
+  };
+
+  for (const [varName, val] of Object.entries(map)) {
+    if (val) root.style.setProperty(varName, val);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+(function init() {
+  document.getElementById("lab-title").textContent = LAB_DATA.title;
+  document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+
+  let modeIdx = 0;
+  let stepIdx = 0;
+
+  const modeBar = document.getElementById("mode-bar");
+  const modeNote = document.getElementById("mode-note");
+  const stepBadge = document.getElementById("step-badge");
+  const btnPrev = document.getElementById("btn-prev");
+  const btnNext = document.getElementById("btn-next");
+  const btnReset = document.getElementById("btn-reset");
+  const explainTitle = document.getElementById("explain-title");
+  const explainText = document.getElementById("explain-text");
+  const tbody = document.getElementById("state-tbody");
+  const svgEl = document.getElementById("lab-svg");
+
+  function renderModes() {
+    modeBar.innerHTML = LAB_DATA.modes.map((m, i) =>
+      `<button type="button" class="mode-btn${i === modeIdx ? " is-active" : ""}" data-mode="${i}" aria-pressed="${i === modeIdx}">${esc(m.label)}</button>`
+    ).join("");
+    modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeIdx = Number(btn.dataset.mode);
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    const mode = LAB_DATA.modes[modeIdx];
+    const step = LAB_DATA.steps[stepIdx];
+    const st = (step.byMode && step.byMode[mode.id]) ? step.byMode[mode.id] : step;
+
+    renderModes();
+    modeNote.textContent = mode.note || "";
+    stepBadge.textContent = `Bước ${step.step}/${LAB_DATA.steps.length}`;
+    btnPrev.disabled = stepIdx === 0;
+    btnNext.disabled = stepIdx === LAB_DATA.steps.length - 1;
+
+    explainTitle.textContent = st.title || step.title;
+    explainText.textContent = st.explanation || step.explanation;
+
+    const rows = Array.isArray(st.table) ? st.table : [];
+    tbody.innerHTML = rows.map((r) =>
+      `<tr><td class="mono">${esc(r[0])}</td><td class="mono">${esc(r[1])}</td><td class="mono">${esc(r[2])}</td></tr>`
+    ).join("");
+
+    renderSvg(svgEl, mode, step, st);
+  }
+
+  btnPrev.addEventListener("click", () => {
+    if (stepIdx > 0) { stepIdx -= 1; renderAll(); }
+  });
+  btnNext.addEventListener("click", () => {
+    if (stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+  btnReset.addEventListener("click", () => {
+    stepIdx = 0;
+    renderAll();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && stepIdx > 0) { stepIdx -= 1; renderAll(); }
+    if (e.key === "ArrowRight" && stepIdx < LAB_DATA.steps.length - 1) { stepIdx += 1; renderAll(); }
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+})();
+
+  </script>
+</body>
+</html>

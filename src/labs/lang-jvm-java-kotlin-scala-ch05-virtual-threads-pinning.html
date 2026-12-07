@@ -1,0 +1,1399 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Loom: Virtual Thread Mount/Unmount, StackChunk &amp; Carrier Pinning</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.13);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.13);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.14);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.14);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.11);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+
+.mode-btn:hover {
+  border-color: var(--accent);
+}
+
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.badge.accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+.mode-summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 8px 0;
+}
+
+.svg-frame {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.svg-frame svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.step-counter {
+  flex: 1 1 80px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.explain-text {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.code-pill {
+  display: block;
+  width: 100%;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--surface-alt);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+tr:last-child td {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+
+    <section class="mode-bar" id="modeBar" aria-label="Chế độ tương tác"></section>
+
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge" id="modeBadge"></span>
+        <span class="badge" id="stepStatusBadge"></span>
+      </div>
+      <p class="mode-summary" id="modeSummary"></p>
+      <div class="svg-frame">
+        <svg id="diagram" viewBox="0 0 460 330" role="img" aria-label="Minh họa trực quan JVM"></svg>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btnPrev">← Trước</button>
+      <div class="step-counter" id="stepCounter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btnNext">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btnReset">Đặt lại</button>
+    </nav>
+
+    <section class="explain-card">
+      <h2 class="explain-title" id="stepTitle"></h2>
+      <p class="explain-text" id="stepExplain"></p>
+      <code class="code-pill" id="stepCode"></code>
+    </section>
+
+    <section class="table-card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Thông số</th>
+              <th>Giá trị / Hex</th>
+              <th>Ý nghĩa Kỹ thuật</th>
+            </tr>
+          </thead>
+          <tbody id="stateRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Project Loom: Virtual Thread Mount/Unmount, StackChunk & Carrier Pinning",
+  "subtitle": "Theo dõi luồng M:N trên ForkJoinPool, sao chép 384 B khung stack thành StackChunk lên Heap, bẫy synchronized (Java 21–23) và JEP 491 (Java 24+)",
+  "modes": [
+    {
+      "id": "unmount",
+      "label": "Unmount Chuẩn (JEP 444)",
+      "badge": "StackChunk → Heap • 0 ms Nghẽn",
+      "tone": "ok",
+      "summary": "Gặp socket.read() / ReentrantLock: JVM chép 384 B frame thành StackChunk lên Heap, trả ngay Carrier Thread cho VT-3 chạy."
+    },
+    {
+      "id": "pin_jdk21",
+      "label": "Pinning synchronized (Java 21–23)",
+      "badge": "PINNED! 2/2 Carrier Bị Khóa",
+      "tone": "err",
+      "summary": "Trong Java 21–23, khóa synchronized gắn với OS Carrier TID: chặn I/O trong khối synchronized ghim cứng Carrier, gây đói luồng toàn cục!"
+    },
+    {
+      "id": "jep491_jdk24",
+      "label": "JEP 491 synchronized (Java 24+)",
+      "badge": "Unpin Monitor • Unmount Sạch",
+      "tone": "info",
+      "summary": "Java 24 (JEP 491) tách ObjectMonitor khỏi OS Thread: Virtual Thread vẫn giữ khóa synchronized khi unmount StackChunk lên Heap!"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Lập lịch M:N: Mount VT-1 & VT-2 lên ForkJoinPool",
+      "explanation": "ForkJoinPool (chế độ FIFO) duy trì 2 Carrier Threads tương ứng 2 lõi CPU. Hai Virtual Thread nhẹ được gắn (mount) lên 2 Carrier, còn VT-3 chờ sẵn trong hàng đợi.",
+      "byMode": {
+        "unmount": {
+          "explanation": "VT-1 chạy trên Carrier-0 (OS TID 1041) và VT-2 chạy trên Carrier-1 (OS TID 1042). VT-3 nằm gọn trong hàng đợi ForkJoinPool chỉ tốn 864 B trên Heap.",
+          "statusBadge": "2 Carrier bận • VT-3 chờ FIFO",
+          "statusTone": "info",
+          "codeLine": "Thread.startVirtualThread(task); // Carrier = ForkJoinPool (2 OS cores)",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "VT-1 (RUNNABLE)",
+              "tone": "ok",
+              "pinned": false
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "VT-2 (RUNNABLE)",
+              "tone": "ok",
+              "pinned": false
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-3",
+              "state": "QUEUED (864 B)",
+              "addr": "0x7F10_1800",
+              "lock": "Không",
+              "tone": "meta"
+            }
+          ],
+          "pinCount": "0 / 2",
+          "throughput": "2 tasks active",
+          "table": [
+            {
+              "k": "Mô hình ánh xạ",
+              "v": "M:N (3 VT / 2 Carrier OS)",
+              "note": "Carrier = Runtime.availableProcessors()"
+            },
+            {
+              "k": "Stack OS Thread",
+              "v": "2 × 1,048,576 B (2 MiB)",
+              "note": "Dùng chung cho mọi Virtual Thread"
+            },
+            {
+              "k": "Hàng đợi ForkJoinPool",
+              "v": "[VT-3]",
+              "note": "Chỉ 864 B/VT (nhẹ hơn OS stack ~1.213 lần)"
+            }
+          ]
+        },
+        "pin_jdk21": {
+          "explanation": "VT-1 và VT-2 mount lên Carrier-0 & Carrier-1 và cùng đi vào khối synchronized(guard). Trên Java 21–23, ObjectMonitor ghi chủ sở hữu là OS Thread ID (TID 1041, 1042) và tăng pinCount = 1!",
+          "statusBadge": "synchronized → pinCount = 1",
+          "statusTone": "warn",
+          "codeLine": "synchronized (guard) { socket.read(); } // JDK 21-23: Monitor gắn OS TID!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "VT-1 [sync: pin=1]",
+              "tone": "warn",
+              "pinned": true
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "VT-2 [sync: pin=1]",
+              "tone": "warn",
+              "pinned": true
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-3",
+              "state": "QUEUED (864 B)",
+              "addr": "0x7F10_1800",
+              "lock": "Không",
+              "tone": "meta"
+            }
+          ],
+          "pinCount": "2 / 2 (pin=1)",
+          "throughput": "2 tasks (nguy cơ pin)",
+          "table": [
+            {
+              "k": "Chủ sở hữu ObjectMonitor",
+              "v": "OS TID 1041 & 1042",
+              "note": "Java 21–23 trói monitor vào platform thread"
+            },
+            {
+              "k": "Biến đếm pinCount",
+              "v": "1 trên cả VT-1 & VT-2",
+              "note": "Cấm Continuation.yield() tháo stack"
+            },
+            {
+              "k": "Hàng đợi ForkJoinPool",
+              "v": "[VT-3]",
+              "note": "Đang chờ Carrier trống"
+            }
+          ]
+        },
+        "jep491_jdk24": {
+          "explanation": "VT-1 và VT-2 cũng đi vào khối synchronized(guard) trên Carrier-0 & Carrier-1. Điểm đột phá của Java 24 (JEP 491) là ObjectMonitor trỏ thẳng tới đối tượng VirtualThread, giữ pinCount = 0!",
+          "statusBadge": "JEP 491: sync nhưng pinCount = 0",
+          "statusTone": "ok",
+          "codeLine": "synchronized (guard) { socket.read(); } // JDK 24+: Monitor gắn VirtualThread!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "VT-1 [sync: pin=0]",
+              "tone": "ok",
+              "pinned": false
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "VT-2 [sync: pin=0]",
+              "tone": "ok",
+              "pinned": false
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-3",
+              "state": "QUEUED (864 B)",
+              "addr": "0x7F10_1800",
+              "lock": "Không",
+              "tone": "meta"
+            }
+          ],
+          "pinCount": "0 / 2 (JEP 491)",
+          "throughput": "2 tasks active",
+          "table": [
+            {
+              "k": "Chủ sở hữu ObjectMonitor",
+              "v": "VirtualThread #1 & #2",
+              "note": "Tách rời hoàn toàn khỏi OS TID 1041/1042"
+            },
+            {
+              "k": "Biến đếm pinCount",
+              "v": "0 (chỉ pin nếu gọi JNI/FFI)",
+              "note": "Cho phép unmount sạch sẽ ngay trong synchronized"
+            },
+            {
+              "k": "Hàng đợi ForkJoinPool",
+              "v": "[VT-3]",
+              "note": "Sẵn sàng chiếm Carrier ngay khi VT-1 I/O"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Gặp Tác vụ Chặn I/O (socket.read / LockSupport.park)",
+      "explanation": "Cả VT-1 lẫn VT-2 cùng gọi socket.read() chờ dữ liệu mạng phản hồi sau 200 ms. JVM kiểm tra điều kiện tại điểm chặn để quyết định có được phép tháo khỏi Carrier hay không.",
+      "byMode": {
+        "unmount": {
+          "explanation": "VT-1 và VT-2 gọi socket.read() (không giữ synchronized, chỉ dùng ReentrantLock hoặc không khóa). JVM gọi Continuation.yield(), thấy pinCount == 0 nên kích hoạt quy trình Unmount.",
+          "statusBadge": "Continuation.yield() Hợp lệ",
+          "statusTone": "info",
+          "codeLine": "int n = socket.getInputStream().read(buf); // -> Poller + Continuation.yield()",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "VT-1 → yielding...",
+              "tone": "accent",
+              "pinned": false
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "VT-2 → yielding...",
+              "tone": "accent",
+              "pinned": false
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-3",
+              "state": "QUEUED (864 B)",
+              "addr": "0x7F10_1800",
+              "lock": "Không",
+              "tone": "meta"
+            }
+          ],
+          "pinCount": "0 / 2",
+          "throughput": "Đang chuẩn bị Unmount",
+          "table": [
+            {
+              "k": "Điểm chặn JDK",
+              "v": "NioSocketImpl / Poller",
+              "note": "Đăng ký FD vào epoll / kqueue / IOCP"
+            },
+            {
+              "k": "Kiểm tra pinCount",
+              "v": "0 (an toàn tuyệt đối)",
+              "note": "ReentrantLock hỗ trợ virtual thread nguyên bản"
+            },
+            {
+              "k": "Hành động kế tiếp",
+              "v": "Freeze stack -> Heap",
+              "note": "Không chặn luồng hệ điều hành"
+            }
+          ]
+        },
+        "pin_jdk21": {
+          "explanation": "VT-1 và VT-2 gọi socket.read() trong khi khung stack vẫn đang nắm giữ Monitor của synchronized. Continuation.yield() kiểm tra thấy pinCount = 1 nên từ chối tháo stack!",
+          "statusBadge": "CẢNH BÁO: yield() BỊ TỪ CHỐI!",
+          "statusTone": "err",
+          "codeLine": "// Continuation.yield() FAIL: pinCount == 1 -> LockSupport.park() chặn OS Thread!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "VT-1 [PINNED I/O!]",
+              "tone": "err",
+              "pinned": true
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "VT-2 [PINNED I/O!]",
+              "tone": "err",
+              "pinned": true
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-3",
+              "state": "BỊ CHẶN TRONG QUEUE!",
+              "addr": "0x7F10_1800",
+              "lock": "Chờ vô vọng",
+              "tone": "err"
+            }
+          ],
+          "pinCount": "2 / 2 (BỊ GHIM!)",
+          "throughput": "0 Carrier trống!",
+          "table": [
+            {
+              "k": "Kiểm tra yield()",
+              "v": "THẤT BẠI (pinned == true)",
+              "note": "Không thể dời OS-owned monitor lên Heap"
+            },
+            {
+              "k": "Hành động rơi về",
+              "v": "OS pthread_cond_wait / park",
+              "note": "Carrier-0 & Carrier-1 ngủ cứng theo I/O!"
+            },
+            {
+              "k": "Sự kiện chẩn đoán",
+              "v": "jdk.VirtualThreadPinned",
+              "note": "Bắt được qua JFR hoặc -Djdk.tracePinnedThreads=full"
+            }
+          ]
+        },
+        "jep491_jdk24": {
+          "explanation": "Dù đang nằm sâu trong khối synchronized(guard), VT-1 và VT-2 vẫn báo pinCount = 0 khi gọi socket.read(). JVM gọi Continuation.yield() thành công rực rỡ!",
+          "statusBadge": "JEP 491: yield() Thành công!",
+          "statusTone": "ok",
+          "codeLine": "// Java 24+: yield() thành công ngay cả trong synchronized(guard)!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "VT-1 → yielding (sync)",
+              "tone": "accent",
+              "pinned": false
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "VT-2 → yielding (sync)",
+              "tone": "accent",
+              "pinned": false
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-3",
+              "state": "QUEUED (864 B)",
+              "addr": "0x7F10_1800",
+              "lock": "Không",
+              "tone": "meta"
+            }
+          ],
+          "pinCount": "0 / 2 (Unpinned)",
+          "throughput": "Đang Unmount cùng khóa",
+          "table": [
+            {
+              "k": "Kiểm tra yield()",
+              "v": "THÀNH CÔNG (pinCount == 0)",
+              "note": "synchronized không còn ghim Carrier Thread"
+            },
+            {
+              "k": "Khóa guard",
+              "v": "Vẫn thuộc về VT-1 / VT-2",
+              "note": "Các VT khác chờ guard sẽ park không ghim"
+            },
+            {
+              "k": "Pinning còn lại",
+              "v": "Chỉ khung JNI / FFI native",
+              "note": "Không thể sao chép C stack lên Java Heap"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Unmount StackChunk lên Heap vs Ghim Chặt Carrier",
+      "explanation": "JVM sao chép phần stack frame đang dùng thành đối tượng StackChunk trên Heap (quản lý bởi ZGC/G1) và giải phóng Carrier Thread — trừ trường hợp bị ghim.",
+      "byMode": {
+        "unmount": {
+          "explanation": "Khung stack 384 B của VT-1 và VT-2 được đóng băng thành 2 đối tượng StackChunk trên Heap (tổng 864 B mỗi VT). Cả Carrier-0 lẫn Carrier-1 lập tức trống trơn và sẵn sàng nhận việc mới!",
+          "statusBadge": "2/2 Carrier Rảnh • 2 StackChunk",
+          "statusTone": "ok",
+          "codeLine": "// Copy 384 B stack frames -> StackChunk trên Heap; Carrier-0 & 1 = FREE!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "RẢNH (FREE)",
+              "tone": "ok",
+              "pinned": false
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "RẢNH (FREE)",
+              "tone": "ok",
+              "pinned": false
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-1 StackChunk",
+              "state": "PARKED (864 B)",
+              "addr": "0x7F10_2040",
+              "lock": "epoll FD#7",
+              "tone": "info"
+            },
+            {
+              "id": "VT-2 StackChunk",
+              "state": "PARKED (864 B)",
+              "addr": "0x7F10_2400",
+              "lock": "epoll FD#9",
+              "tone": "info"
+            },
+            {
+              "id": "VT-3",
+              "state": "QUEUED (864 B)",
+              "addr": "0x7F10_1800",
+              "lock": "Sẵn sàng",
+              "tone": "ok"
+            }
+          ],
+          "pinCount": "0 / 2",
+          "throughput": "2/2 Carrier sẵn sàng!",
+          "table": [
+            {
+              "k": "VT-1 trên Heap",
+              "v": "StackChunk@0x7F10_2040 (864 B)",
+              "note": "480 B metadata + 384 B khung stack"
+            },
+            {
+              "k": "Carrier-0 & Carrier-1",
+              "v": "FREE (0% bị ghim)",
+              "note": "Sẵn sàng bốc VT-3 từ ForkJoinPool"
+            },
+            {
+              "k": "Quản lý bởi GC",
+              "v": "ZGC / G1 quét bình thường",
+              "note": "Co giãn linh hoạt, không chết 1 MiB/luồng"
+            }
+          ]
+        },
+        "pin_jdk21": {
+          "explanation": "Carrier-0 và Carrier-1 bị ghim chết (PINNED) chờ I/O 200 ms trên nhân OS, không thể tạo StackChunk. Dù chỉ có 2 Carrier bị ghim nhưng bằng đúng số lõi CPU, toàn bộ 100% bể Carrier đã tê liệt!",
+          "statusBadge": "NGHẼN 100% CARRIER (2/2 Pinned)",
+          "statusTone": "err",
+          "codeLine": "// BUG: 2/2 Carrier bị ghim bởi synchronized! StackChunk = KHÔNG THỂ TẠO!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "GHIM CỨNG (VT-1)",
+              "tone": "err",
+              "pinned": true
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "GHIM CỨNG (VT-2)",
+              "tone": "err",
+              "pinned": true
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-3",
+              "state": "ĐÓI LUỒNG (0 Carrier!)",
+              "addr": "0x7F10_1800",
+              "lock": "Chờ 200 ms!",
+              "tone": "err"
+            }
+          ],
+          "pinCount": "2 / 2 (STARVATION!)",
+          "throughput": "0 req/s (Đứng hình!)",
+          "table": [
+            {
+              "k": "Trạng thái Carrier",
+              "v": "2/2 PINNED vào VT-1 & VT-2",
+              "note": "Mất sạch công suất tính toán CPU"
+            },
+            {
+              "k": "Tác động lên VT-3",
+              "v": "Chết đói (Thread Starvation)",
+              "note": "Dù VT-3 chỉ tính toán thuần CPU cũng không được chạy"
+            },
+            {
+              "k": "Cách sửa ở JDK 21",
+              "v": "Đổi synchronized -> ReentrantLock",
+              "note": "Hoặc nâng cấp lên Java 24+ (JEP 491)"
+            }
+          ]
+        },
+        "jep491_jdk24": {
+          "explanation": "VT-1 và VT-2 sao chép 384 B khung stack vào Heap StackChunk@0x7F10_2040 và 0x7F10_2400 cùng thông tin đang giữ ObjectMonitor. Cả 2 Carrier trở lại trạng thái RẢNH tức thì!",
+          "statusBadge": "2/2 Carrier Rảnh (Giữ Monitor trên Heap)",
+          "statusTone": "ok",
+          "codeLine": "// JEP 491: Unmount StackChunk (vẫn giữ Monitor!) -> Carrier-0 & 1 = FREE!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "RẢNH (FREE)",
+              "tone": "ok",
+              "pinned": false
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "RẢNH (FREE)",
+              "tone": "ok",
+              "pinned": false
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-1 StackChunk",
+              "state": "PARKED (864 B)",
+              "addr": "0x7F10_2040",
+              "lock": "Giữ sync + FD#7",
+              "tone": "ok"
+            },
+            {
+              "id": "VT-2 StackChunk",
+              "state": "PARKED (864 B)",
+              "addr": "0x7F10_2400",
+              "lock": "Giữ sync + FD#9",
+              "tone": "ok"
+            },
+            {
+              "id": "VT-3",
+              "state": "QUEUED (864 B)",
+              "addr": "0x7F10_1800",
+              "lock": "Sẵn sàng",
+              "tone": "ok"
+            }
+          ],
+          "pinCount": "0 / 2",
+          "throughput": "2/2 Carrier sẵn sàng!",
+          "table": [
+            {
+              "k": "VT-1 StackChunk",
+              "v": "0x7F10_2040 (864 B)",
+              "note": "Vẫn sở hữu ObjectMonitor của synchronized"
+            },
+            {
+              "k": "Carrier-0 & Carrier-1",
+              "v": "FREE (0% bị ghim)",
+              "note": "Giải phóng ngay sau vài trăm nano-giây"
+            },
+            {
+              "k": "Tính đúng đắn khóa",
+              "v": "Bảo toàn loại trừ tương hỗ",
+              "note": "Không luồng nào chen vào được khối synchronized"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Carrier Phục vụ VT-3 Trong Khi I/O Đang Chờ Kernel",
+      "explanation": "Trong lúc kernel OS theo dõi socket qua epoll/kqueue/IOCP, Carrier Thread trống lập tức kéo VT-3 (và hàng nghìn tác vụ khác) từ ForkJoinPool lên chạy.",
+      "byMode": {
+        "unmount": {
+          "explanation": "Carrier-0 bốc VT-3 từ hàng đợi và chạy xong ngay lập tức với 0 ms chờ đợi! Cùng lúc đó hàng trăm nghìn Virtual Thread chờ I/O chỉ nằm êm dưới dạng StackChunk trên Heap.",
+          "statusBadge": "VT-3 Chạy Ngay trên Carrier-0!",
+          "statusTone": "ok",
+          "codeLine": "// Carrier-0 chạy VT-3 (0 ms wait) trong khi epoll chờ VT-1 & VT-2!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "VT-3 (RUNNING!)",
+              "tone": "ok",
+              "pinned": false
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "RẢNH / Bốc VT-4",
+              "tone": "ok",
+              "pinned": false
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-1 StackChunk",
+              "state": "PARKED (864 B)",
+              "addr": "0x7F10_2040",
+              "lock": "epoll chờ...",
+              "tone": "info"
+            },
+            {
+              "id": "VT-2 StackChunk",
+              "state": "PARKED (864 B)",
+              "addr": "0x7F10_2400",
+              "lock": "epoll chờ...",
+              "tone": "info"
+            }
+          ],
+          "pinCount": "0 / 2",
+          "throughput": "100% CPU hiệu dụng",
+          "table": [
+            {
+              "k": "Độ trễ chờ của VT-3",
+              "v": "0 ms (chạy tức thì)",
+              "note": "Không bị I/O của VT-1/VT-2 ngáng đường"
+            },
+            {
+              "k": "Chi phí 100.000 VT đang chờ",
+              "v": "~86.4 MB Heap",
+              "note": "So với 100 GB nếu dùng 100k OS thread!"
+            },
+            {
+              "k": "Quy tắc bộ nhớ",
+              "v": "Dùng ScopedValue (không ThreadLocal)",
+              "note": "Tránh nhân bản 100k bản sao ByteBuffer"
+            }
+          ]
+        },
+        "pin_jdk21": {
+          "explanation": "Tại mốc 100 ms, VT-1 và VT-2 vẫn đang ghim cứng Carrier-0 & Carrier-1 chờ gói tin mạng. VT-3 nằm bất động trong hàng đợi, thông lượng hệ thống tụt về 0 dù CPU nhàn rỗi 100%!",
+          "statusBadge": "T=100ms: VT-3 Vẫn Đói Luồng!",
+          "statusTone": "err",
+          "codeLine": "// T=100ms: CPU 0% sử dụng nhưng 0 Carrier chạy được VT-3!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "PINNED (chờ net...)",
+              "tone": "err",
+              "pinned": true
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "PINNED (chờ net...)",
+              "tone": "err",
+              "pinned": true
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-3",
+              "state": "CHỜ 100ms+ (ĐÓI!)",
+              "addr": "0x7F10_1800",
+              "lock": "Không có Carrier",
+              "tone": "err"
+            }
+          ],
+          "pinCount": "2 / 2 (Tê liệt)",
+          "throughput": "0 tasks/s (CPU idle 100%!)",
+          "table": [
+            {
+              "k": "Mức sử dụng CPU thực",
+              "v": "~0% (ngủ trên syscall)",
+              "note": "CPU rảnh nhưng không ai bốc hàng đợi"
+            },
+            {
+              "k": "Độ trễ của VT-3",
+              "v": ">= 200 ms (bị cộng dồn)",
+              "note": "Tạo đuôi trễ P99 cực xấu ở tải cao"
+            },
+            {
+              "k": "Hệ quả tệ hơn",
+              "v": "Pool VT càng vô nghĩa",
+              "note": "Loom biến ngược thành pool 2 thread cổ điển"
+            }
+          ]
+        },
+        "jep491_jdk24": {
+          "explanation": "Nhờ JEP 491, Carrier-0 bốc ngay VT-3 lên thực thi với 0 ms trễ dù VT-1 và VT-2 vẫn đang giữ khóa synchronized trên Heap. (Nếu VT-4 gọi cùng synchronized(guard), nó cũng park sạch sẽ không ghim Carrier!).",
+          "statusBadge": "JEP 491: VT-3 Chạy Ngay (0 ms)!",
+          "statusTone": "ok",
+          "codeLine": "// Carrier-0 chạy VT-3 (0 ms wait) trong khi VT-1 giữ monitor ở Heap!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "VT-3 (RUNNING!)",
+              "tone": "ok",
+              "pinned": false
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "RẢNH / Bốc VT-4",
+              "tone": "ok",
+              "pinned": false
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-1 StackChunk",
+              "state": "PARKED (864 B)",
+              "addr": "0x7F10_2040",
+              "lock": "Giữ sync + epoll",
+              "tone": "ok"
+            },
+            {
+              "id": "VT-2 StackChunk",
+              "state": "PARKED (864 B)",
+              "addr": "0x7F10_2400",
+              "lock": "Giữ sync + epoll",
+              "tone": "ok"
+            }
+          ],
+          "pinCount": "0 / 2",
+          "throughput": "100% CPU hiệu dụng",
+          "table": [
+            {
+              "k": "Độ trễ chờ của VT-3",
+              "v": "0 ms (chạy tức thì)",
+              "note": "Thư viện cũ dùng synchronized tự động hết nghẽn"
+            },
+            {
+              "k": "Tải CPU & Thông lượng",
+              "v": "Tối đa hóa 2/2 lõi CPU",
+              "note": "Không cần viết lại JDBC/logging sang ReentrantLock"
+            },
+            {
+              "k": "Ngoại lệ duy nhất",
+              "v": "Khung JNI / FFI upcall",
+              "note": "Chỉ hàm C nắm C-stack mới còn ghim Carrier"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "epoll Đánh thức & Remount StackChunk (Có thể khác Carrier!)",
+      "explanation": "Khi dữ liệu socket về, luồng Poller chuyển Virtual Thread từ PARKED sang RUNNABLE và đẩy vào ForkJoinPool. Virtual Thread nạp lại StackChunk lên bất kỳ Carrier nào đang rảnh.",
+      "byMode": {
+        "unmount": {
+          "explanation": "Socket FD#7 báo sẵn sàng: VT-1 không nhất thiết phải quay về Carrier-0 mà được mount lên Carrier-1 đang rảnh! 384 B StackChunk giải nén lại vào stack và mã chạy tiếp y hệt đồng bộ tuyến tính.",
+          "statusBadge": "Remount VT-1 → Carrier-1 (Hoàn tất)",
+          "statusTone": "ok",
+          "codeLine": "// epoll ready FD#7 -> VT-1 remount lên Carrier-1 -> return response;",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "VT-3 (Đã xong!)",
+              "tone": "ok",
+              "pinned": false
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "VT-1 (REMOUNTED!)",
+              "tone": "info",
+              "pinned": false
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-2 StackChunk",
+              "state": "PARKED (864 B)",
+              "addr": "0x7F10_2400",
+              "lock": "Đang chờ FD#9",
+              "tone": "info"
+            }
+          ],
+          "pinCount": "0 / 2",
+          "throughput": "VT-3 xong + VT-1 tiếp tục!",
+          "table": [
+            {
+              "k": "Thay đổi Carrier (Work-Stealing)",
+              "v": "VT-1: Carrier-0 -> Carrier-1",
+              "note": "ThreadLocal nguy hiểm, ScopedValue an toàn"
+            },
+            {
+              "k": "Phục hồi StackChunk",
+              "v": "Nạp lại 384 B từ 0x7F10_2040",
+              "note": "Chạy tiếp dòng lệnh ngay sau socket.read()"
+            },
+            {
+              "k": "Tổng kết hiệu năng",
+              "v": "0 ms lãng phí Carrier",
+              "note": "Hàng triệu kết nối đồng thời chỉ bằng Heap"
+            }
+          ]
+        },
+        "pin_jdk21": {
+          "explanation": "Sau 200 ms dài đằng đẵng, socket.read() của VT-1 mới trả về và thoát khối synchronized, gỡ ghim Carrier-0. Lúc này VT-3 mới được nhấc từ hàng đợi ra chạy — chậm trễ trọn vẹn 200 ms!",
+          "statusBadge": "Thoát Pin sau 200 ms (Trễ P99!)",
+          "statusTone": "warn",
+          "codeLine": "// Sau 200 ms: VT-1 thoát synchronized -> Carrier-0 mới rảnh cho VT-3!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "VT-3 (Trễ 200ms!)",
+              "tone": "warn",
+              "pinned": false
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "VT-2 (Vẫn PINNED)",
+              "tone": "err",
+              "pinned": true
+            }
+          ],
+          "heapChunks": [],
+          "pinCount": "1 / 2 (vừa xả 1)",
+          "throughput": "Nghẽn đuôi trễ P99 = 200 ms",
+          "table": [
+            {
+              "k": "Độ trễ chịu trận của VT-3",
+              "v": "+200 ms chờ I/O của VT-1",
+              "note": "Phá hỏng lợi thế của Virtual Threads"
+            },
+            {
+              "k": "Nguyên nhân gốc rễ",
+              "v": "synchronized trên Java 21–23",
+              "note": "Monitor gắn chặt với OS TID"
+            },
+            {
+              "k": "Khuyến nghị 2026",
+              "v": "Lên JDK 24+ (JEP 491) / ReentrantLock",
+              "note": "Loại bỏ hoàn toàn bẫy pinning từ Java code"
+            }
+          ]
+        },
+        "jep491_jdk24": {
+          "explanation": "epoll báo FD#7 sẵn sàng; VT-1 remount lên Carrier-1 đang rảnh, thực thi phần còn lại và nhả ObjectMonitor bình thường khi thoát khỏi synchronized. Cả VT-3 lẫn VT-1 đều hoàn thành không hề nghẽn!",
+          "statusBadge": "Remount & Nhả Monitor Sạch!",
+          "statusTone": "ok",
+          "codeLine": "// VT-1 remount lên Carrier-1 -> thoát synchronized -> nhả Monitor!",
+          "carriers": [
+            {
+              "id": "Carrier-0",
+              "tid": "TID 1041",
+              "vt": "VT-3 (Đã xong!)",
+              "tone": "ok",
+              "pinned": false
+            },
+            {
+              "id": "Carrier-1",
+              "tid": "TID 1042",
+              "vt": "VT-1 (Xong & Nhả Sync)",
+              "tone": "ok",
+              "pinned": false
+            }
+          ],
+          "heapChunks": [
+            {
+              "id": "VT-2 StackChunk",
+              "state": "PARKED (864 B)",
+              "addr": "0x7F10_2400",
+              "lock": "Giữ sync + FD#9",
+              "tone": "info"
+            }
+          ],
+          "pinCount": "0 / 2",
+          "throughput": "0 ms Pinning • Thông lượng đỉnh",
+          "table": [
+            {
+              "k": "Di chuyển giữa Carrier",
+              "v": "VT-1: Carrier-0 -> Carrier-1",
+              "note": "JEP 491 nhả khóa đúng từ bất kỳ Carrier nào"
+            },
+            {
+              "k": "Độ trễ của VT-3",
+              "v": "0 ms (đã hoàn thành trước!)",
+              "note": "Nhanh hơn JDK 21 pinning đúng 200 ms"
+            },
+            {
+              "k": "Kết luận Java 24–25",
+              "v": "synchronized an toàn với Loom",
+              "note": "Không cần rewrite thư viện legacy chỉ để tránh pin"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function toneColors(tone) {
+  switch (tone) {
+    case "ok": return { fill: "var(--ok-bg)", stroke: "var(--ok)", text: "var(--ok)" };
+    case "warn": return { fill: "var(--warn-bg)", stroke: "var(--warn)", text: "var(--warn)" };
+    case "err": return { fill: "var(--err-bg)", stroke: "var(--err)", text: "var(--err)" };
+    case "info": return { fill: "var(--info-bg)", stroke: "var(--info)", text: "var(--info)" };
+    case "accent": return { fill: "var(--accent-soft)", stroke: "var(--accent)", text: "var(--accent)" };
+    case "meta": return { fill: "var(--surface-alt)", stroke: "var(--border)", text: "var(--muted)" };
+    default: return { fill: "var(--surface)", stroke: "var(--border)", text: "var(--text)" };
+  }
+}
+
+function clipText(s, maxLen) {
+  const str = String(s || "");
+  return str.length > maxLen ? str.slice(0, maxLen - 1) + "…" : str;
+}
+
+const state = { modeIdx: 0, stepIdx: 0 };
+
+function renderShell() {
+  const mode = LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+  const steps = LAB_DATA.steps;
+  if (state.stepIdx >= steps.length) state.stepIdx = steps.length - 1;
+  if (state.stepIdx < 0) state.stepIdx = 0;
+  const stepObj = steps[state.stepIdx];
+  const mData = stepObj.byMode[mode.id];
+
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn ${idx === state.modeIdx ? "active" : ""}" data-mode="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.getAttribute("data-mode"));
+      state.stepIdx = 0;
+      renderShell();
+    });
+  });
+
+  const modeBadge = document.getElementById("modeBadge");
+  modeBadge.textContent = mode.badge;
+  modeBadge.className = "badge " + (mode.tone || "info");
+
+  const stBadge = document.getElementById("stepStatusBadge");
+  stBadge.textContent = mData.statusBadge;
+  stBadge.className = "badge " + (mData.statusTone || "info");
+
+  document.getElementById("modeSummary").textContent = mode.summary;
+
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1}/${steps.length}`;
+  document.getElementById("btnPrev").disabled = state.stepIdx === 0;
+  document.getElementById("btnNext").disabled = state.stepIdx === steps.length - 1;
+
+  document.getElementById("stepTitle").textContent = stepObj.title;
+  document.getElementById("stepExplain").textContent = mData.explanation || stepObj.explanation;
+  document.getElementById("stepCode").textContent = mData.codeLine || "";
+
+  renderDiagram(mode, stepObj, mData);
+
+  const tbody = document.getElementById("stateRows");
+  tbody.innerHTML = (mData.table || []).map((r) =>
+    `<tr><td class="mono"><strong>${escHtml(r.k)}</strong></td><td class="mono">${escHtml(r.v)}</td><td>${escHtml(r.note)}</td></tr>`
+  ).join("");
+}
+
+document.getElementById("btnPrev").addEventListener("click", () => {
+  if (state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+});
+document.getElementById("btnNext").addEventListener("click", () => {
+  if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.stepIdx = 0;
+  renderShell();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" && state.stepIdx > 0) { state.stepIdx -= 1; renderShell(); }
+  else if (e.key === "ArrowRight" && state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx += 1; renderShell(); }
+});
+
+
+function renderDiagram(mode, stepObj, m) {
+  const svg = document.getElementById("diagram");
+  const out = [];
+
+  out.push(`<rect x="8" y="8" width="444" height="34" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="29" font-size="11" font-weight="700" fill="var(--text)">OS CARRIER THREADS</text>`);
+  out.push(`<text x="242" y="29" font-size="11" font-weight="700" fill="var(--text)">HEAP (StackChunk)</text>`);
+  const hdrPinColor = m.pinCount.startsWith("0") ? "var(--ok)" : "var(--err)";
+  out.push(`<text x="442" y="29" font-size="10.5" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${hdrPinColor}">Pin: ${escHtml(clipText(m.pinCount, 14))}</text>`);
+
+  // Left: Carrier Threads
+  out.push(`<rect x="8" y="48" width="206" height="224" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  let cy = 58;
+  (m.carriers || []).forEach((c) => {
+    const tc = toneColors(c.tone);
+    const sw = c.pinned ? "2.2" : "1.4";
+    out.push(`<rect x="16" y="${cy}" width="190" height="96" rx="8" fill="${tc.fill}" stroke="${tc.stroke}" stroke-width="${sw}"/>`);
+    out.push(`<text x="24" y="${cy + 19}" font-size="11.5" font-weight="700" fill="var(--text)">${escHtml(c.id)}</text>`);
+    out.push(`<text x="198" y="${cy + 19}" font-size="9.5" font-family="var(--font-mono)" text-anchor="end" fill="var(--muted)">${escHtml(c.tid)}</text>`);
+    out.push(`<text x="24" y="${cy + 36}" font-size="9.5" fill="var(--muted)">OS Stack: 1 MiB (cố định)</text>`);
+    out.push(`<rect x="24" y="${cy + 46}" width="174" height="38" rx="6" fill="var(--surface)" stroke="${tc.stroke}" stroke-width="1.2"/>`);
+    out.push(`<text x="111" y="${cy + 69}" font-size="11" font-weight="700" font-family="var(--font-mono)" text-anchor="middle" fill="${tc.text}">${escHtml(clipText(c.vt, 22))}</text>`);
+    cy += 106;
+  });
+
+  // Middle directional arrow between Carrier & Heap
+  const anyPinned = (m.carriers || []).some((c) => c.pinned);
+  const midColor = anyPinned ? "var(--err)" : "var(--accent)";
+  out.push(`<line x1="216" y1="150" x2="240" y2="150" stroke="${midColor}" stroke-width="2.4" ${anyPinned ? 'stroke-dasharray="3 3"' : ''}/>`);
+  out.push(`<polygon points="237,145 244,150 237,155" fill="${midColor}"/>`);
+  out.push(`<polygon points="221,145 214,150 221,155" fill="${midColor}"/>`);
+
+  // Right: Heap StackChunks & Queue
+  out.push(`<rect x="244" y="48" width="208" height="224" rx="9" fill="var(--surface)" stroke="var(--border)"/>`);
+  const chunks = m.heapChunks || [];
+  if (!chunks.length) {
+    out.push(`<rect x="254" y="122" width="188" height="62" rx="8" fill="var(--surface-alt)" stroke="var(--border)"/>`);
+    out.push(`<text x="348" y="150" font-size="11" font-weight="700" text-anchor="middle" fill="var(--muted)">Không có VT chờ /</text>`);
+    out.push(`<text x="348" y="168" font-size="11" font-weight="700" text-anchor="middle" fill="var(--muted)">Carrier vừa giải phóng</text>`);
+  } else {
+    let hy = 58;
+    const hGap = 8;
+    const hh = 64;
+    chunks.forEach((hc) => {
+      const tc = toneColors(hc.tone);
+      out.push(`<rect x="252" y="${hy}" width="192" height="${hh}" rx="7" fill="${tc.fill}" stroke="${tc.stroke}" stroke-width="1.4"/>`);
+      out.push(`<text x="260" y="${hy + 18}" font-size="11" font-weight="700" fill="var(--text)">${escHtml(clipText(hc.id, 17))}</text>`);
+      out.push(`<text x="436" y="${hy + 18}" font-size="9.5" font-family="var(--font-mono)" text-anchor="end" fill="var(--muted)">${escHtml(hc.addr)}</text>`);
+      out.push(`<text x="260" y="${hy + 37}" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${tc.text}">${escHtml(clipText(hc.state, 24))}</text>`);
+      out.push(`<text x="260" y="${hy + 53}" font-size="9.5" fill="var(--muted)">Trạng thái: ${escHtml(clipText(hc.lock, 22))}</text>`);
+      hy += hh + hGap;
+    });
+  }
+
+  // Bottom Status Strip
+  out.push(`<rect x="8" y="278" width="444" height="44" rx="8" fill="var(--surface)" stroke="var(--border)"/>`);
+  out.push(`<text x="18" y="304" font-size="11" font-weight="700" fill="var(--text)">Carrier bị ghim: <tspan fill="${hdrPinColor}" font-family="var(--font-mono)">${escHtml(m.pinCount)}</tspan></text>`);
+  out.push(`<text x="442" y="304" font-size="11" font-weight="700" font-family="var(--font-mono)" text-anchor="end" fill="${hdrPinColor}">${escHtml(clipText(m.throughput, 28))}</text>`);
+
+  svg.innerHTML = out.join("");
+}
+
+renderShell();
+window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+  </script>
+</body>
+</html>

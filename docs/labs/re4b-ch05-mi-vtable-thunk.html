@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab: Đa kế thừa C++ & Non-Virtual Thunk</title>
+  <style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --surface-alt: #EFE8DA;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.14);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-text: #F4EFE6;
+  --ok: #2D6A4F;
+  --ok-bg: rgba(45, 106, 79, 0.14);
+  --warn: #B45309;
+  --warn-bg: rgba(180, 83, 9, 0.15);
+  --err: #B91C1C;
+  --err-bg: rgba(185, 28, 28, 0.15);
+  --info: #1D4ED8;
+  --info-bg: rgba(29, 78, 216, 0.12);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mode-btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.mode-btn:hover { border-color: var(--accent); }
+.mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.stage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+}
+.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.badge.err { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+.badge.accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.insn-bar {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--code-bg);
+  color: var(--code-text);
+  padding: 8px 10px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.svg-wrap {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px;
+  margin-bottom: 8px;
+}
+svg {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.controls-group {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+}
+.ctrl-btn {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FAF6EF;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 82px;
+  text-align: center;
+}
+.explain-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.explain-title {
+  margin: 0 0 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.explain-body {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.state-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  overflow-x: auto;
+}
+.state-title {
+  margin: 0 0 6px 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+th, td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+th {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 700;
+}
+td.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+tr:last-child td { border-bottom: none; }
+@media (max-width: 420px) {
+  .lab-shell { padding: 8px; }
+  .ctrl-btn { padding: 8px 10px; font-size: 12.5px; }
+}
+</style>
+</head>
+<body>
+  <main class="lab-shell">
+    <header class="lab-header">
+      <h1 class="lab-title" id="labTitle"></h1>
+      <p class="lab-subtitle" id="labSubtitle"></p>
+    </header>
+    <nav class="mode-bar" id="modeBar" aria-label="Chế độ tương tác"></nav>
+    <section class="stage-card">
+      <div class="stage-meta">
+        <span class="badge accent" id="modeBadge"></span>
+        <span class="badge info" id="stepBadge"></span>
+      </div>
+      <div class="insn-bar" id="insnBar"></div>
+      <div class="svg-wrap">
+        <svg id="diagram" viewBox="0 0 480 295" role="img" aria-label="Bố cục 40 byte SolidBox, hai bảng VTable và điều chỉnh con trỏ this trong Non-Virtual Thunk"></svg>
+      </div>
+      <div class="controls-bar">
+        <div class="controls-group">
+          <button type="button" class="ctrl-btn" id="prevBtn">← Trước</button>
+          <span class="step-counter" id="stepCounter">Bước 1 / 5</span>
+          <button type="button" class="ctrl-btn primary" id="nextBtn">Tiếp →</button>
+        </div>
+        <button type="button" class="ctrl-btn" id="resetBtn">Đặt lại</button>
+      </div>
+    </section>
+    <section class="explain-card">
+      <h2 class="explain-title" id="explainTitle"></h2>
+      <p class="explain-body" id="explainBody"></p>
+    </section>
+    <section class="state-card">
+      <h3 class="state-title" id="stateTitle">Trạng thái Chi tiết</h3>
+      <table id="stateTable"></table>
+    </section>
+  </main>
+  <script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Đa kế thừa C++: VTable Kép & Non-Virtual Thunk (_ZThn24_)",
+  "subtitle": "Theo dõi con trỏ this dịch +0x18 khi ép kiểu sang SolidObject* rồi bị Thunk trừ ngược -24 byte trước khi vào hàm",
+  "layout": [
+    {
+      "off": "+0x00",
+      "size": "8B",
+      "field": "vptr_primary",
+      "val": "vtable[0]",
+      "kind": "vptr1"
+    },
+    {
+      "off": "+0x08",
+      "size": "4B",
+      "field": "Box::width",
+      "val": "3",
+      "kind": "box"
+    },
+    {
+      "off": "+0x0C",
+      "size": "4B",
+      "field": "Box::height",
+      "val": "4",
+      "kind": "box"
+    },
+    {
+      "off": "+0x10",
+      "size": "4B",
+      "field": "Box::depth",
+      "val": "5",
+      "kind": "box"
+    },
+    {
+      "off": "+0x14",
+      "size": "4B",
+      "field": "[padding]",
+      "val": "4B đệm",
+      "kind": "pad"
+    },
+    {
+      "off": "+0x18",
+      "size": "8B",
+      "field": "vptr_secondary",
+      "val": "vtable[1]",
+      "kind": "vptr2"
+    },
+    {
+      "off": "+0x20",
+      "size": "4B",
+      "field": "SolidObject::density",
+      "val": "2",
+      "kind": "solid"
+    },
+    {
+      "off": "+0x24",
+      "size": "4B",
+      "field": "SolidBox::extra_id",
+      "val": "99",
+      "kind": "derived"
+    }
+  ],
+  "vtables": {
+    "itanium": {
+      "primaryAddr": "0x404010",
+      "primaryMeta": "-0x10: off-to-top = 0 | -0x08: &typeinfo",
+      "primarySlots": [
+        "+0x00: Box::get_volume()",
+        "+0x08: SolidBox::get_weight()"
+      ],
+      "secondaryAddr": "0x404048",
+      "secondaryMeta": "-0x10: off-to-top = -24 | -0x08: &typeinfo",
+      "secondarySlots": [
+        "+0x00: SolidObject::get_density()",
+        "+0x08: _ZThn24_...get_weight()"
+      ]
+    },
+    "msvc": {
+      "primaryAddr": "0x140014010",
+      "primaryMeta": "-0x08: &SolidBox::RTTI_Locator",
+      "primarySlots": [
+        "+0x00: Box::get_volume()",
+        "+0x08: SolidBox::get_weight()"
+      ],
+      "secondaryAddr": "0x140014048",
+      "secondaryMeta": "-0x08: &RTTI_Locator (disp=0x18)",
+      "secondarySlots": [
+        "+0x00: SolidObject::get_density()",
+        "+0x08: get_weight`adjustor{24}'"
+      ]
+    }
+  },
+  "modes": [
+    {
+      "id": "itanium-solid",
+      "label": "GCC/Clang: SolidObject* (_ZThn24_)",
+      "badge": "Itanium ABI x64 · RDI - 24",
+      "vtableKind": "itanium",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Khởi tạo đối tượng SolidBox 40 byte tại 0x602000",
+          "insn": "SolidBox* sb = new SolidBox(3, 4, 5, 2, 99);",
+          "explanation": "Constructor ghi hai con trỏ vtable riêng biệt: vptr_primary (0x404010) ở +0x00 và vptr_secondary (0x404048) ở +0x18. Do các trường int của Box kết thúc ở +0x14, trình biên dịch chèn 4 byte padding (+0x14..+0x17) để vptr_secondary căn chỉnh 8 byte.",
+          "thisReg": "RDI (sb)",
+          "thisVal": "0x602000",
+          "thisOff": "+0x00",
+          "thisPtrIdx": 0,
+          "activeVtable": "none",
+          "activeSlot": -1,
+          "activeFields": [
+            0,
+            5
+          ],
+          "thunkDelta": "0",
+          "retVal": "-",
+          "pcTarget": "Constructor"
+        },
+        {
+          "step": 2,
+          "title": "Ép kiểu sang SolidObject* cộng lệch +0x18",
+          "insn": "lea rax, [rdi+0x18] ; test rdi, rdi ; cmovnz rdi, rax",
+          "explanation": "Khi ép kiểu sang lớp cơ sở thứ hai SolidObject* p, mã máy cộng +24 (0x18) byte để RDI trỏ đúng tới đầu subobject SolidObject tại 0x602018. Nhánh kiểm tra test rdi, rdi đi kèm để giữ con trỏ nullptr không bị biến thành 0x000018.",
+          "thisReg": "RDI (p)",
+          "thisVal": "0x602018",
+          "thisOff": "+0x18",
+          "thisPtrIdx": 5,
+          "activeVtable": "none",
+          "activeSlot": -1,
+          "activeFields": [
+            5
+          ],
+          "thunkDelta": "+24 (+0x18)",
+          "retVal": "-",
+          "pcTarget": "p = sb + 0x18"
+        },
+        {
+          "step": 3,
+          "title": "Gọi ảo p->get_weight() qua vptr_secondary",
+          "insn": "mov rax, [rdi] ; call qword ptr [rax+8]",
+          "explanation": "Lệnh gọi ảo đọc vptr_secondary tại [0x602018] lấy bảng phụ 0x404048 rồi nhảy vào slot +0x08 (0x401200). Trong Itanium ABI, ô [-0x10] phía trên vptr phụ lưu sẵn offset-to-top = -24 (0xFFFFFFFFFFFFFFE8) cho dynamic_cast.",
+          "thisReg": "RDI (p)",
+          "thisVal": "0x602018",
+          "thisOff": "+0x18",
+          "thisPtrIdx": 5,
+          "activeVtable": "secondary",
+          "activeSlot": 1,
+          "activeFields": [
+            5
+          ],
+          "thunkDelta": "Vào Thunk",
+          "retVal": "-",
+          "pcTarget": "0x401200 (_ZThn24_)"
+        },
+        {
+          "step": 4,
+          "title": "Non-Virtual Thunk lùi con trỏ this đi -24 byte",
+          "insn": "sub rdi, 24 ; jmp SolidBox::get_weight",
+          "explanation": "Tại 0x401200, non-virtual thunk _ZThn24_NK8SolidBox10get_weightEv thực hiện sub rdi, 24 kéo this từ 0x602018 lùi về gốc 0x602000. Lệnh JMP nhảy thẳng sang thân hàm thực sự mà không tạo khung stack phụ.",
+          "thisReg": "RDI (this)",
+          "thisVal": "0x602000",
+          "thisOff": "+0x00",
+          "thisPtrIdx": 0,
+          "activeVtable": "thunk",
+          "activeSlot": 1,
+          "activeFields": [
+            0,
+            5
+          ],
+          "thunkDelta": "-24 (-0x18)",
+          "retVal": "-",
+          "pcTarget": "0x401180 (get_weight)"
+        },
+        {
+          "step": 5,
+          "title": "Đọc chính xác mọi trường và trả về 120",
+          "insn": "mov eax, [rdi+8] ... imul [rdi+0x20]",
+          "explanation": "Nhờ RDI đã về 0x602000, SolidBox::get_weight() đọc đúng width/height/depth (+0x08..+0x10) và density (+0x20) tính 3*4*5*2 = 120. Nếu thiếu bước thunk, hàm sẽ đọc lệch 24 byte sang vùng nhớ ngoài đối tượng.",
+          "thisReg": "RDI (this)",
+          "thisVal": "0x602000",
+          "thisOff": "+0x00",
+          "thisPtrIdx": 0,
+          "activeVtable": "primary",
+          "activeSlot": -1,
+          "activeFields": [
+            1,
+            2,
+            3,
+            6
+          ],
+          "thunkDelta": "Đã hiệu chỉnh",
+          "retVal": "RAX = 120",
+          "pcTarget": "ret (120)"
+        }
+      ]
+    },
+    {
+      "id": "msvc-solid",
+      "label": "MSVC x64: SolidObject* (adjustor{24})",
+      "badge": "MSVC x64 ABI · RCX - 18h",
+      "vtableKind": "msvc",
+      "steps": [
+        {
+          "step": 1,
+          "title": "Constructor MSVC x64 gán hai vftable",
+          "insn": "mov [rcx], vftable_1 ; mov [rcx+18h], vftable_2",
+          "explanation": "Theo quy ước MSVC x64, con trỏ this nằm trong thanh ghi RCX (0x602000). Constructor ghi vftable chính tại +0x00 và vftable phụ tại +0x18 ngay sau 4 byte đệm căn chỉnh.",
+          "thisReg": "RCX (sb)",
+          "thisVal": "0x602000",
+          "thisOff": "+0x00",
+          "thisPtrIdx": 0,
+          "activeVtable": "none",
+          "activeSlot": -1,
+          "activeFields": [
+            0,
+            5
+          ],
+          "thunkDelta": "0",
+          "retVal": "-",
+          "pcTarget": "Constructor"
+        },
+        {
+          "step": 2,
+          "title": "Upcast RCX sang SolidObject* (+18h)",
+          "insn": "lea rax, [rcx+18h] ; test rcx, rcx ; cmovnz rcx, rax",
+          "explanation": "Ép kiểu sang SolidObject* cộng thêm 0x18 (24 byte) vào RCX để trỏ tới subobject thứ hai tại 0x602018. Khác Itanium ABI, vftable của MSVC không lưu offset-to-top ở -0x10 mà đặt con trỏ RTTI Locator ở -0x08.",
+          "thisReg": "RCX (p)",
+          "thisVal": "0x602018",
+          "thisOff": "+0x18",
+          "thisPtrIdx": 5,
+          "activeVtable": "none",
+          "activeSlot": -1,
+          "activeFields": [
+            5
+          ],
+          "thunkDelta": "+24 (+0x18)",
+          "retVal": "-",
+          "pcTarget": "p = sb + 0x18"
+        },
+        {
+          "step": 3,
+          "title": "Gọi [rax+8] tới [thunk]: adjustor{24}",
+          "insn": "mov rax, [rcx] ; call qword ptr [rax+8]",
+          "explanation": "Mã máy đọc vptr_secondary tại [0x602018] rồi gọi slot +0x08 (0x140011200). Trong IDA Pro/PDB của MSVC, hàm cầu nối này mang tên đặc trưng SolidBox::get_weight`adjustor{24}'.",
+          "thisReg": "RCX (p)",
+          "thisVal": "0x602018",
+          "thisOff": "+0x18",
+          "thisPtrIdx": 5,
+          "activeVtable": "secondary",
+          "activeSlot": 1,
+          "activeFields": [
+            5
+          ],
+          "thunkDelta": "Vào adjustor",
+          "retVal": "-",
+          "pcTarget": "0x140011200 (adjustor{24})"
+        },
+        {
+          "step": 4,
+          "title": "Thunk MSVC thực hiện sub rcx, 18h",
+          "insn": "sub rcx, 18h ; jmp ?get_weight@SolidBox@@UEBAHXZ",
+          "explanation": "Lệnh sub rcx, 18h (0x18 = 24) kéo thanh ghi RCX từ 0x602018 trở về đúng gốc 0x602000. Sau đó JMP đuôi chuyển thẳng vào thân hàm ?get_weight@SolidBox@@UEBAHXZ.",
+          "thisReg": "RCX (this)",
+          "thisVal": "0x602000",
+          "thisOff": "+0x00",
+          "thisPtrIdx": 0,
+          "activeVtable": "thunk",
+          "activeSlot": 1,
+          "activeFields": [
+            0,
+            5
+          ],
+          "thunkDelta": "-24 (-0x18)",
+          "retVal": "-",
+          "pcTarget": "0x140011180 (get_weight)"
+        },
+        {
+          "step": 5,
+          "title": "Truy xuất trường từ RCX=0x602000 trả về 120",
+          "insn": "mov eax, [rcx+8] ... imul [rcx+20h]",
+          "explanation": "Với RCX trở về 0x602000, hàm nhân chính xác các trường +0x08..+0x10 và +0x20 để trả về EAX = 120. Khi dịch ngược nhị phân bị strip, giá trị 0x18 trong adjustor tiết lộ ngay kích thước subobject thứ nhất.",
+          "thisReg": "RCX (this)",
+          "thisVal": "0x602000",
+          "thisOff": "+0x00",
+          "thisPtrIdx": 0,
+          "activeVtable": "primary",
+          "activeSlot": -1,
+          "activeFields": [
+            1,
+            2,
+            3,
+            6
+          ],
+          "thunkDelta": "Đã hiệu chỉnh",
+          "retVal": "EAX = 120",
+          "pcTarget": "ret (120)"
+        }
+      ]
+    },
+    {
+      "id": "box-primary",
+      "label": "Box* (+0x00 · Không cần Thunk)",
+      "badge": "Lớp cơ sở #1 · Độ lệch 0 byte",
+      "vtableKind": "itanium",
+      "steps": [
+        {
+          "step": 1,
+          "title": "SolidBox dùng chung vptr_primary tại +0x00",
+          "insn": "SolidBox* sb = new SolidBox(3, 4, 5, 2, 99);",
+          "explanation": "Lớp cơ sở đầu tiên (Box) nằm ngay ở offset +0x00 nên chia sẻ luôn con trỏ vptr_primary với lớp dẫn xuất SolidBox. Nhờ vậy góc nhìn Box* và SolidBox* có địa chỉ đầu đối tượng trùng khớp tại 0x602000.",
+          "thisReg": "RDI (sb)",
+          "thisVal": "0x602000",
+          "thisOff": "+0x00",
+          "thisPtrIdx": 0,
+          "activeVtable": "none",
+          "activeSlot": -1,
+          "activeFields": [
+            0
+          ],
+          "thunkDelta": "0",
+          "retVal": "-",
+          "pcTarget": "Constructor"
+        },
+        {
+          "step": 2,
+          "title": "Ép kiểu sang Box* giữ nguyên con trỏ (+0x00)",
+          "insn": "Box* b = static_cast<Box*>(sb); // 0 lệnh cộng",
+          "explanation": "Khác với SolidObject* cần cộng +0x18, ép kiểu sang Box* không làm đổi giá trị thanh ghi RDI (độ lệch 0 byte). Ngay cả khi sb == nullptr, con trỏ kết quả vẫn là 0x0 mà không cần lệnh kiểm tra điều kiện.",
+          "thisReg": "RDI (b)",
+          "thisVal": "0x602000",
+          "thisOff": "+0x00",
+          "thisPtrIdx": 0,
+          "activeVtable": "none",
+          "activeSlot": -1,
+          "activeFields": [
+            0
+          ],
+          "thunkDelta": "0 (Không cộng)",
+          "retVal": "-",
+          "pcTarget": "b = sb (+0x00)"
+        },
+        {
+          "step": 3,
+          "title": "Tra vptr_primary tại [0x602000]",
+          "insn": "mov rax, [rdi] ; call qword ptr [rax+0]",
+          "explanation": "Lời gọi b->get_volume() đọc vptr_primary (0x404010) tại +0x00 và gọi slot +0x00. Ô offset-to-top ở [-0x10] của bảng chính mang giá trị 0 vì vị trí này chính là đầu khối nhớ SolidBox.",
+          "thisReg": "RDI (b)",
+          "thisVal": "0x602000",
+          "thisOff": "+0x00",
+          "thisPtrIdx": 0,
+          "activeVtable": "primary",
+          "activeSlot": 0,
+          "activeFields": [
+            0
+          ],
+          "thunkDelta": "Không qua Thunk",
+          "retVal": "-",
+          "pcTarget": "0x401120 (get_volume)"
+        },
+        {
+          "step": 4,
+          "title": "Nhảy thẳng vào hàm thật (0 Thunk)",
+          "insn": "; Không tồn tại lệnh sub rdi, K",
+          "explanation": "Vì con trỏ this đã đứng sẵn ở 0x602000, slot trong vtable chính trỏ thẳng tới Box::get_volume() mà không cần cầu nối thunk. Đây là lý do trong mã máy ta chỉ gặp non-virtual thunk ở các lớp cơ sở từ thứ 2 trở đi.",
+          "thisReg": "RDI (this)",
+          "thisVal": "0x602000",
+          "thisOff": "+0x00",
+          "thisPtrIdx": 0,
+          "activeVtable": "primary",
+          "activeSlot": 0,
+          "activeFields": [
+            1,
+            2,
+            3
+          ],
+          "thunkDelta": "0 (Gọi thẳng)",
+          "retVal": "-",
+          "pcTarget": "0x401120 (get_volume)"
+        },
+        {
+          "step": 5,
+          "title": "Nhân width*height*depth trả về 60",
+          "insn": "mov eax, [rdi+8] ; imul [rdi+0Ch] ; imul [rdi+10h]",
+          "explanation": "Hàm nhân trực tiếp ba trường +0x08, +0x0C và +0x10 trả về thể tích RAX = 3*4*5 = 60. Tương tự, gọi sb->get_weight() qua con trỏ SolidBox* cũng đi bằng bảng chính để tránh bước thunk.",
+          "thisReg": "RDI (this)",
+          "thisVal": "0x602000",
+          "thisOff": "+0x00",
+          "thisPtrIdx": 0,
+          "activeVtable": "primary",
+          "activeSlot": 0,
+          "activeFields": [
+            1,
+            2,
+            3
+          ],
+          "thunkDelta": "0",
+          "retVal": "RAX = 60",
+          "pcTarget": "ret (60)"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Khởi tạo đối tượng SolidBox 40 byte tại 0x602000",
+      "insn": "SolidBox* sb = new SolidBox(3, 4, 5, 2, 99);",
+      "explanation": "Constructor ghi hai con trỏ vtable riêng biệt: vptr_primary (0x404010) ở +0x00 và vptr_secondary (0x404048) ở +0x18. Do các trường int của Box kết thúc ở +0x14, trình biên dịch chèn 4 byte padding (+0x14..+0x17) để vptr_secondary căn chỉnh 8 byte.",
+      "thisReg": "RDI (sb)",
+      "thisVal": "0x602000",
+      "thisOff": "+0x00",
+      "thisPtrIdx": 0,
+      "activeVtable": "none",
+      "activeSlot": -1,
+      "activeFields": [
+        0,
+        5
+      ],
+      "thunkDelta": "0",
+      "retVal": "-",
+      "pcTarget": "Constructor"
+    },
+    {
+      "step": 2,
+      "title": "Ép kiểu sang SolidObject* cộng lệch +0x18",
+      "insn": "lea rax, [rdi+0x18] ; test rdi, rdi ; cmovnz rdi, rax",
+      "explanation": "Khi ép kiểu sang lớp cơ sở thứ hai SolidObject* p, mã máy cộng +24 (0x18) byte để RDI trỏ đúng tới đầu subobject SolidObject tại 0x602018. Nhánh kiểm tra test rdi, rdi đi kèm để giữ con trỏ nullptr không bị biến thành 0x000018.",
+      "thisReg": "RDI (p)",
+      "thisVal": "0x602018",
+      "thisOff": "+0x18",
+      "thisPtrIdx": 5,
+      "activeVtable": "none",
+      "activeSlot": -1,
+      "activeFields": [
+        5
+      ],
+      "thunkDelta": "+24 (+0x18)",
+      "retVal": "-",
+      "pcTarget": "p = sb + 0x18"
+    },
+    {
+      "step": 3,
+      "title": "Gọi ảo p->get_weight() qua vptr_secondary",
+      "insn": "mov rax, [rdi] ; call qword ptr [rax+8]",
+      "explanation": "Lệnh gọi ảo đọc vptr_secondary tại [0x602018] lấy bảng phụ 0x404048 rồi nhảy vào slot +0x08 (0x401200). Trong Itanium ABI, ô [-0x10] phía trên vptr phụ lưu sẵn offset-to-top = -24 (0xFFFFFFFFFFFFFFE8) cho dynamic_cast.",
+      "thisReg": "RDI (p)",
+      "thisVal": "0x602018",
+      "thisOff": "+0x18",
+      "thisPtrIdx": 5,
+      "activeVtable": "secondary",
+      "activeSlot": 1,
+      "activeFields": [
+        5
+      ],
+      "thunkDelta": "Vào Thunk",
+      "retVal": "-",
+      "pcTarget": "0x401200 (_ZThn24_)"
+    },
+    {
+      "step": 4,
+      "title": "Non-Virtual Thunk lùi con trỏ this đi -24 byte",
+      "insn": "sub rdi, 24 ; jmp SolidBox::get_weight",
+      "explanation": "Tại 0x401200, non-virtual thunk _ZThn24_NK8SolidBox10get_weightEv thực hiện sub rdi, 24 kéo this từ 0x602018 lùi về gốc 0x602000. Lệnh JMP nhảy thẳng sang thân hàm thực sự mà không tạo khung stack phụ.",
+      "thisReg": "RDI (this)",
+      "thisVal": "0x602000",
+      "thisOff": "+0x00",
+      "thisPtrIdx": 0,
+      "activeVtable": "thunk",
+      "activeSlot": 1,
+      "activeFields": [
+        0,
+        5
+      ],
+      "thunkDelta": "-24 (-0x18)",
+      "retVal": "-",
+      "pcTarget": "0x401180 (get_weight)"
+    },
+    {
+      "step": 5,
+      "title": "Đọc chính xác mọi trường và trả về 120",
+      "insn": "mov eax, [rdi+8] ... imul [rdi+0x20]",
+      "explanation": "Nhờ RDI đã về 0x602000, SolidBox::get_weight() đọc đúng width/height/depth (+0x08..+0x10) và density (+0x20) tính 3*4*5*2 = 120. Nếu thiếu bước thunk, hàm sẽ đọc lệch 24 byte sang vùng nhớ ngoài đối tượng.",
+      "thisReg": "RDI (this)",
+      "thisVal": "0x602000",
+      "thisOff": "+0x00",
+      "thisPtrIdx": 0,
+      "activeVtable": "primary",
+      "activeSlot": -1,
+      "activeFields": [
+        1,
+        2,
+        3,
+        6
+      ],
+      "thunkDelta": "Đã hiệu chỉnh",
+      "retVal": "RAX = 120",
+      "pcTarget": "ret (120)"
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+function applyThemeTokens(payload) {
+  if (!payload || typeof payload !== "object") return;
+  const tokens = payload.tokens && typeof payload.tokens === "object" ? payload.tokens : payload;
+  const cssVars = tokens.cssVars && typeof tokens.cssVars === "object" ? tokens.cssVars : {};
+  const root = document.documentElement.style;
+  const pick = (...keys) => {
+    for (const k of keys) {
+      if (cssVars[k]) return cssVars[k];
+      if (tokens[k]) return tokens[k];
+    }
+    return null;
+  };
+  const bg = pick("--bg-base", "--bg", "bgBase", "bg");
+  const surface = pick("--bg-surface", "--bg-card", "--surface", "bgSurface", "bgCard", "surface");
+  const surfaceAlt = pick("--bg-elevated", "--bg-card", "bgElevated", "bgCard");
+  const text = pick("--text-primary", "--text", "textPrimary", "text");
+  const muted = pick("--text-muted", "--text-secondary", "--muted", "textMuted", "textSecondary", "muted");
+  const accent = pick("--accent", "accent");
+  const border = pick("--border-strong", "--border-subtle", "--border", "borderStrong", "borderSubtle", "border");
+  const codeBg = pick("--code-bg", "codeBg");
+  const codeText = pick("--code-text", "codeText");
+  if (bg) root.setProperty("--bg", bg);
+  if (surface) root.setProperty("--surface", surface);
+  if (surfaceAlt) root.setProperty("--surface-alt", surfaceAlt);
+  if (text) root.setProperty("--text", text);
+  if (muted) root.setProperty("--muted", muted);
+  if (accent) root.setProperty("--accent", accent);
+  if (border) root.setProperty("--border", border);
+  if (codeBg) root.setProperty("--code-bg", codeBg);
+  if (codeText) root.setProperty("--code-text", codeText);
+
+  const colorMode = payload.colorMode || tokens.colorMode;
+  if (colorMode === "dark") {
+    root.setProperty("--ok", "#52B788");
+    root.setProperty("--ok-bg", "rgba(82, 183, 136, 0.16)");
+    root.setProperty("--warn", "#F59E0B");
+    root.setProperty("--warn-bg", "rgba(245, 158, 11, 0.16)");
+    root.setProperty("--err", "#F87171");
+    root.setProperty("--err-bg", "rgba(248, 113, 113, 0.18)");
+    root.setProperty("--info", "#60A5FA");
+    root.setProperty("--info-bg", "rgba(96, 165, 250, 0.16)");
+  } else if (colorMode === "light") {
+    root.setProperty("--ok", "#2D6A4F");
+    root.setProperty("--ok-bg", "rgba(45, 106, 79, 0.13)");
+    root.setProperty("--warn", "#B45309");
+    root.setProperty("--warn-bg", "rgba(180, 83, 9, 0.14)");
+    root.setProperty("--err", "#B91C1C");
+    root.setProperty("--err-bg", "rgba(185, 28, 28, 0.14)");
+    root.setProperty("--info", "#1D4ED8");
+    root.setProperty("--info-bg", "rgba(29, 78, 216, 0.11)");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "TECHDOCS_THEME") {
+    applyThemeTokens(e.data);
+  }
+});
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let state = { modeIdx: 0, stepIdx: 0 };
+
+function currentMode() {
+  return LAB_DATA.modes[state.modeIdx] || LAB_DATA.modes[0];
+}
+
+function currentSteps() {
+  const m = currentMode();
+  return Array.isArray(m.steps) && m.steps.length ? m.steps : LAB_DATA.steps;
+}
+
+function initShell() {
+  document.getElementById("labTitle").textContent = LAB_DATA.title;
+  document.getElementById("labSubtitle").textContent = LAB_DATA.subtitle;
+  const modeBar = document.getElementById("modeBar");
+  modeBar.innerHTML = LAB_DATA.modes.map((m, idx) =>
+    `<button type="button" class="mode-btn${idx === 0 ? " active" : ""}" data-mode-idx="${idx}">${escHtml(m.label)}</button>`
+  ).join("");
+  modeBar.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.modeIdx = Number(btn.dataset.modeIdx);
+      state.stepIdx = 0;
+      renderAll();
+    });
+  });
+
+  document.getElementById("prevBtn").addEventListener("click", () => {
+    if (state.stepIdx > 0) { state.stepIdx--; renderAll(); }
+  });
+  document.getElementById("nextBtn").addEventListener("click", () => {
+    const steps = currentSteps();
+    if (state.stepIdx < steps.length - 1) { state.stepIdx++; renderAll(); }
+  });
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    state.stepIdx = 0;
+    renderAll();
+  });
+
+  renderAll();
+  window.parent?.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+}
+
+function renderAll() {
+  const mode = currentMode();
+  const steps = currentSteps();
+  const st = steps[state.stepIdx] || steps[0];
+
+  document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx === state.modeIdx);
+  });
+
+  document.getElementById("prevBtn").disabled = state.stepIdx <= 0;
+  document.getElementById("nextBtn").disabled = state.stepIdx >= steps.length - 1;
+  document.getElementById("stepCounter").textContent = `Bước ${state.stepIdx + 1} / ${steps.length}`;
+  document.getElementById("explainTitle").textContent = `Bước ${st.step}: ${st.title}`;
+  document.getElementById("explainBody").textContent = st.explanation;
+
+  renderSpecific(mode, st);
+}
+
+
+function renderSpecific(mode, st) {
+  document.getElementById("modeBadge").textContent = mode.badge;
+  const stBadge = document.getElementById("stepBadge");
+  stBadge.textContent = st.pcTarget;
+  stBadge.className = "badge " + (st.activeVtable === "thunk" ? "warn" : (st.step === 5 ? "ok" : "info"));
+  document.getElementById("insnBar").textContent = st.insn;
+
+  const vt = LAB_DATA.vtables[mode.vtableKind || "itanium"];
+  const svg = document.getElementById("diagram");
+
+  const rowH = 26;
+  const rowGap = 4;
+  const startY = 38;
+  const leftRows = LAB_DATA.layout.map((f, idx) => {
+    const y = startY + idx * (rowH + rowGap);
+    const isThis = idx === st.thisPtrIdx;
+    const isHl = st.activeFields.includes(idx);
+    let fill = "var(--surface)";
+    let stroke = "var(--border)";
+    let sw = "1.2";
+    let dash = "";
+    if (f.kind === "pad") {
+      fill = "var(--surface-alt)";
+      dash = "4 2";
+    }
+    if (isHl) {
+      fill = f.kind === "vptr2" ? "var(--warn-bg)" : (f.kind === "vptr1" ? "var(--info-bg)" : "var(--ok-bg)");
+      stroke = f.kind === "vptr2" ? "var(--warn)" : (f.kind === "vptr1" ? "var(--info)" : "var(--ok)");
+      sw = "1.8";
+    }
+    if (isThis) {
+      stroke = "var(--accent)";
+      sw = "2.2";
+    }
+    const thisTag = isThis
+      ? `<rect x="160" y="${y + 4}" width="46" height="18" rx="4" fill="var(--accent)"/><text x="183" y="${y + 16}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FAF6EF" font-family="var(--font-mono)">this</text>`
+      : `<text x="204" y="${y + 16}" text-anchor="end" font-size="9.5" font-weight="600" fill="var(--muted)" font-family="var(--font-mono)">${escHtml(f.val)}</text>`;
+
+    return `
+      <rect x="10" y="${y}" width="202" height="${rowH}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${dash ? `stroke-dasharray="${dash}"` : ""}/>
+      <text x="16" y="${y + 16}" font-size="9.5" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">${escHtml(f.off)}</text>
+      <text x="56" y="${y + 16}" font-size="10" font-weight="600" fill="var(--text)">${escHtml(f.field)}</text>
+      ${thisTag}
+    `;
+  }).join("");
+
+  const pActive = st.activeVtable === "primary";
+  const sActive = st.activeVtable === "secondary" || st.activeVtable === "thunk";
+  const tActive = st.activeVtable === "thunk";
+
+  const pArrowStroke = pActive ? "var(--info)" : "var(--border)";
+  const pArrowW = pActive ? "2.2" : "1.2";
+  const sArrowStroke = sActive ? "var(--warn)" : "var(--border)";
+  const sArrowW = sActive ? "2.2" : "1.2";
+
+  const yVptr1 = startY + 0 * (rowH + rowGap) + rowH / 2;
+  const yVptr2 = startY + 5 * (rowH + rowGap) + rowH / 2;
+
+  const thunkText = mode.id === "box-primary"
+    ? "Gọi thẳng Box::get_volume()"
+    : (mode.id === "msvc-solid" ? "sub rcx, 18h ; jmp get_weight" : "sub rdi, 24 ; jmp get_weight");
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arrAccent" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+        <polygon points="0 0, 7 3.5, 0 7" fill="var(--accent)"/>
+      </marker>
+      <marker id="arrInfo" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+        <polygon points="0 0, 7 3.5, 0 7" fill="var(--info)"/>
+      </marker>
+      <marker id="arrWarn" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+        <polygon points="0 0, 7 3.5, 0 7" fill="var(--warn)"/>
+      </marker>
+      <marker id="arrMuted" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+        <polygon points="0 0, 7 3.5, 0 7" fill="var(--border)"/>
+      </marker>
+    </defs>
+
+    <rect x="10" y="8" width="460" height="24" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
+    <text x="20" y="23" font-size="10.5" font-weight="700" fill="var(--accent)" font-family="var(--font-mono)">${escHtml(st.thisReg)} = ${escHtml(st.thisVal)} (${escHtml(st.thisOff)})</text>
+    <text x="460" y="23" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">Độ lệch: ${escHtml(st.thunkDelta)}</text>
+
+    ${leftRows}
+
+    <path d="M214 ${yVptr1} C234 ${yVptr1}, 234 74, 254 74" fill="none" stroke="${pArrowStroke}" stroke-width="${pArrowW}" marker-end="url(#${pActive ? "arrInfo" : "arrMuted"})"/>
+    <path d="M214 ${yVptr2} C234 ${yVptr2}, 234 188, 254 188" fill="none" stroke="${sArrowStroke}" stroke-width="${sArrowW}" marker-end="url(#${sActive ? "arrWarn" : "arrMuted"})"/>
+
+    <rect x="256" y="38" width="214" height="94" rx="8" fill="${pActive ? "var(--info-bg)" : "var(--surface)"}" stroke="${pActive ? "var(--info)" : "var(--border)"}" stroke-width="${pActive ? "2" : "1.3"}"/>
+    <text x="264" y="53" font-size="10" font-weight="700" fill="var(--info)" font-family="var(--font-mono)">VTable Chính (${escHtml(vt.primaryAddr)})</text>
+    <text x="264" y="68" font-size="8.8" fill="var(--muted)" font-family="var(--font-mono)">${escHtml(vt.primaryMeta)}</text>
+    <rect x="262" y="75" width="202" height="23" rx="5" fill="${pActive && st.activeSlot === 0 ? "var(--surface)" : "var(--bg)"}" stroke="${pActive && st.activeSlot === 0 ? "var(--info)" : "var(--border)"}" stroke-width="1"/>
+    <text x="268" y="90" font-size="9.5" font-weight="600" fill="var(--text)" font-family="var(--font-mono)">${escHtml(vt.primarySlots[0])}</text>
+    <rect x="262" y="102" width="202" height="23" rx="5" fill="var(--bg)" stroke="var(--border)" stroke-width="1"/>
+    <text x="268" y="117" font-size="9.5" font-weight="600" fill="var(--text)" font-family="var(--font-mono)">${escHtml(vt.primarySlots[1])}</text>
+
+    <rect x="256" y="142" width="214" height="94" rx="8" fill="${sActive ? "var(--warn-bg)" : "var(--surface)"}" stroke="${sActive ? "var(--warn)" : "var(--border)"}" stroke-width="${sActive ? "2" : "1.3"}"/>
+    <text x="264" y="157" font-size="10" font-weight="700" fill="var(--warn)" font-family="var(--font-mono)">VTable Phụ (${escHtml(vt.secondaryAddr)})</text>
+    <text x="264" y="172" font-size="8.8" fill="var(--muted)" font-family="var(--font-mono)">${escHtml(vt.secondaryMeta)}</text>
+    <rect x="262" y="179" width="202" height="23" rx="5" fill="var(--bg)" stroke="var(--border)" stroke-width="1"/>
+    <text x="268" y="194" font-size="9.5" font-weight="600" fill="var(--text)" font-family="var(--font-mono)">${escHtml(vt.secondarySlots[0])}</text>
+    <rect x="262" y="206" width="202" height="23" rx="5" fill="${sActive && st.activeSlot === 1 ? "var(--surface)" : "var(--bg)"}" stroke="${sActive && st.activeSlot === 1 ? "var(--warn)" : "var(--border)"}" stroke-width="${sActive && st.activeSlot === 1 ? "1.6" : "1"}"/>
+    <text x="268" y="221" font-size="9.5" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${escHtml(vt.secondarySlots[1])}</text>
+
+    <rect x="256" y="246" width="214" height="42" rx="8" fill="${tActive ? "var(--accent-soft)" : (st.step === 5 ? "var(--ok-bg)" : "var(--surface)")}" stroke="${tActive ? "var(--accent)" : (st.step === 5 ? "var(--ok)" : "var(--border)")}" stroke-width="${tActive || st.step === 5 ? "2" : "1.3"}"/>
+    <text x="264" y="262" font-size="9.5" font-weight="700" fill="${tActive ? "var(--accent)" : "var(--muted)"}">${tActive ? "NON-VIRTUAL THUNK" : (st.step === 5 ? "KẾT QUẢ TRẢ VỀ" : "CẦU NỐI THUNK")}</text>
+    <text x="264" y="278" font-size="10" font-weight="700" fill="var(--text)" font-family="var(--font-mono)">${st.step === 5 ? escHtml(st.retVal + " | this=0x602000") : escHtml(thunkText)}</text>
+  `;
+
+  document.getElementById("stateTitle").textContent = "Bảng Trạng thái Con trỏ & VTable";
+  document.getElementById("stateTable").innerHTML = `
+    <thead><tr><th>Tham số / Thanh ghi</th><th>Giá trị</th><th>Vai trò trong bước</th></tr></thead>
+    <tbody>
+      <tr><td>Con trỏ this (${escHtml(st.thisReg)})</td><td class="mono">${escHtml(st.thisVal)}</td><td>Độ lệch hiện tại so với đầu SolidBox: ${escHtml(st.thisOff)}</td></tr>
+      <tr><td>Điều chỉnh độ lệch</td><td class="mono">${escHtml(st.thunkDelta)}</td><td>Cơ chế khớp góc nhìn SolidObject* (+0x18) và SolidBox* (+0x00)</td></tr>
+      <tr><td>VTable / Đích thực thi</td><td class="mono">${escHtml(st.pcTarget)}</td><td>Bảng hàm ảo kích hoạt: ${escHtml(st.activeVtable)}</td></tr>
+      <tr><td>Giá trị trả về</td><td class="mono">${escHtml(st.retVal)}</td><td>${mode.id === "box-primary" ? "width(3)*height(4)*depth(5) = 60" : "get_volume(60) * density(2) = 120"}</td></tr>
+    </tbody>
+  `;
+}
+
+initShell();
+  </script>
+</body>
+</html>
