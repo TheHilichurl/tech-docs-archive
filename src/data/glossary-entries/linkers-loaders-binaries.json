@@ -1,0 +1,541 @@
+{
+  "category": "Biên dịch & Runtime/VM",
+  "terms": [
+    {
+      "id": "relocatable-object-file",
+      "term": "Tệp Đối tượng Khả Tái định vị (Object File)",
+      "en": "Relocatable Object File (.o / .obj / ET_REL)",
+      "aliases": [
+        "Object File",
+        "Relocatable Object File",
+        "ET_REL",
+        "tệp đối tượng"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Sản phẩm trung gian do trình biên dịch và trình hợp dịch xuất ra từ từng tệp mã nguồn riêng lẻ (.o trên Linux/macOS, .obj trên Windows). Tệp này đã chứa mã máy trong .text nhưng mọi tham chiếu tới hàm hoặc biến ở tệp khác vẫn để trống (00 00 00 00) kèm danh sách chỉ dẫn để trình liên kết vá sau.",
+      "analogy": "Giống từng phòng lắp ghép đã đúc sẵn tường và đi sẵn đường ống điện nội bộ, nhưng đầu dây nối ra mạng lưới tổng của cả tòa nhà vẫn để chờ đánh số để thợ tổng nối sau.",
+      "deepDive": "Tệp ET_REL chỉ chứa Section Header Table (Shdr) mà không có Program Header Table (Phdr) và thiếu hàm khởi động _start nên nhân hệ điều hành không thể thực thi trực tiếp.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.00",
+        "book": "linkers-loaders-binaries",
+        "chapter": "00"
+      }
+    },
+    {
+      "id": "elf-program-header-segments",
+      "term": "Bảng Tiêu đề Chương trình ELF (Program Header Table)",
+      "en": "ELF Program Header Table (Elf64_Phdr · PT_LOAD)",
+      "aliases": [
+        "Program Header",
+        "Program Header Table",
+        "Elf64_Phdr",
+        "PT_LOAD",
+        "PT_INTERP",
+        "PT_DYNAMIC",
+        "PT_GNU_RELRO",
+        "PT_GNU_STACK"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Bảng mô tả góc nhìn thực thi (Execution View) của tệp ELF, chỉ dẫn trực tiếp cho nhân hệ điều hành cách ánh xạ tệp từ đĩa vào bộ nhớ ảo. Các mục Elf64_Phdr gom những section có cùng quyền truy cập (R--, R-X, RW-) thành các Segment PT_LOAD và khai báo vị trí trình nạp động PT_INTERP hay vùng bảo vệ PT_GNU_RELRO.",
+      "analogy": "Nếu tệp nhị phân là một kiện hàng đóng sẵn, Program Header chính là phiếu vận đơn ghi rõ kiện nào đặt lên kệ chỉ đọc, kiện nào lên kệ thực thi để thủ kho OS xếp thẳng vào RAM.",
+      "deepDive": "Mỗi đoạn PT_LOAD bắt buộc thỏa mãn đồng dư p_offset ≡ p_vaddr (mod 0x1000) để nhân Linux ánh xạ zero-copy bằng mmap; ngoài ra phần chênh lệch p_memsz - p_filesz tự động khởi tạo thành trang 0x00 cho vùng .bss.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.01",
+        "book": "linkers-loaders-binaries",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "elf-section-header-table",
+      "term": "Bảng Tiêu đề Phân đoạn ELF (Section Header & SHT_NOBITS)",
+      "en": "ELF Section Header Table (Elf64_Shdr / .symtab / .dynsym)",
+      "aliases": [
+        "Section Header",
+        "Section Header Table",
+        "Elf64_Shdr",
+        "SHT_NOBITS",
+        ".symtab",
+        ".dynsym"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Bảng mô tả góc nhìn liên kết (Linking View) phân loại nội dung tệp ELF theo vai trò lập trình như .text, .rodata, .data, .bss, .symtab và .debug_info. Section Header phục vụ trình liên kết tĩnh, trình gỡ lỗi và công cụ phân tích nhị phân, nhưng hoàn toàn không cần thiết để nhân Linux chạy một tệp thực thi.",
+      "analogy": "Giống mục lục chi tiết theo từng đề mục trong sách dành cho biên tập viên và người nghiên cứu, còn máy in (hệ điều hành) chỉ cần kích thước từng xấp trang giấy (Program Header) để đóng gáy.",
+      "deepDive": "Section mang kiểu SHT_NOBITS (như .bss) chiếm 0 byte trên đĩa; trong khi .symtab chứa ký hiệu gỡ lỗi có thể bị lệnh strip xóa sạch, còn .dynsym gắn cờ SHF_ALLOC phải nằm lại trong RAM phục vụ liên kết động.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.01",
+        "book": "linkers-loaders-binaries",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "pe-coff-binary-format",
+      "term": "Định dạng Thực thi Windows PE/COFF (PE32+)",
+      "en": "Windows Portable Executable & COFF Format (PE / PE32+)",
+      "aliases": [
+        "PE Format",
+        "PE32+",
+        "COFF",
+        "IMAGE_SECTION_HEADER",
+        "DataDirectory",
+        "e_lfanew"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Định dạng nhị phân chuẩn của hệ điều hành Windows cho tệp .exe, .dll, .sys (kế thừa từ chuẩn đối tượng COFF .obj). Một tệp PE khởi đầu bằng DOS Header chứa e_lfanew trỏ tới chữ ký \"PE\\0\\0\", tiếp nối bởi COFF Header, Optional Header chứa DataDirectory[16] và bảng các Section.",
+      "analogy": "Giống chiếc hộp lồng hai lớp truyền thống: vỏ ngoài mang nhãn MS-DOS cổ xưa để máy cũ đọc hiểu lời từ chối, bên trong mới mở ra bảng điều khiển PE32+ hiện đại cho Windows Loader.",
+      "deepDive": "Khác với ELF tách rời Shdr và Phdr, PE dùng chung bảng IMAGE_SECTION_HEADER với hai đơn vị căn chỉnh khác nhau (FileAlignment 0x200 trên đĩa và SectionAlignment 0x1000 trong RAM), còn DataDirectory[16] định vị Export, Import, Exception (.pdata) và Reloc.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.01",
+        "book": "linkers-loaders-binaries",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "rva-relative-virtual-address",
+      "term": "RVA",
+      "en": "Relative Virtual Address (PE ImageBase & File Offset Mapping)",
+      "aliases": [
+        "RVA",
+        "Relative Virtual Address",
+        "ImageBase",
+        "FileAlignment",
+        "SectionAlignment"
+      ],
+      "caseSensitive": true,
+      "category": "Bộ nhớ & OS",
+      "summary": "Độ lệch tính bằng byte từ địa chỉ nạp gốc ImageBase của tệp PE/DLL trong bộ nhớ ảo tới một hàm, biến hoặc bảng dữ liệu bên trong (VA = ImageBase + RVA). Vì căn chỉnh trang trong RAM (0x1000) khác căn chỉnh sector trên đĩa (0x200), mọi RVA muốn tìm đúng byte trên đĩa phải tra section chứa nó và tính FileOffset = PointerToRawData + (RVA - VirtualAddress).",
+      "analogy": "Giống chỉ dẫn 'tầng 4, phòng cách cầu thang 10 bước' thay vì ghi địa chỉ số nhà mặt đường cố định — nhờ vậy dù tòa nhà (DLL) được xây ở khu đất nào (ASLR), sơ đồ bên trong vẫn giữ nguyên.",
+      "deepDive": "Nhờ dùng RVA 32-bit cho toàn bộ Import/Export/Exception Directories, Windows Loader có thể dời ImageBase của DLL khi ASLR va chạm mà không cần cập nhật phần lớn các bảng siêu dữ liệu nội bộ.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.01",
+        "book": "linkers-loaders-binaries",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "macho-binary-format",
+      "term": "Định dạng Nhị phân Apple Mach-O & Fat Binary",
+      "en": "Apple Mach-O Format, Load Commands & Universal Fat Binary",
+      "aliases": [
+        "Mach-O",
+        "Load Commands",
+        "LC_SEGMENT_64",
+        "LC_CODE_SIGNATURE",
+        "Fat Binary",
+        "LC_DYLD_CHAINED_FIXUPS"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Định dạng nhị phân gốc của macOS và iOS thay thế cặp bảng Phdr/Shdr tách rời của ELF bằng chuỗi Load Commands nối tiếp ngay sau mach_header_64 (như LC_SEGMENT_64 lồng sẵn section_64 con, LC_LOAD_DYLIB, LC_MAIN). Định dạng mở rộng Universal/Fat Binary (magic 0xCAFEBABE) cho phép đóng gói nhiều kiến trúc (x86_64 và arm64) vào chung một tệp.",
+      "analogy": "Giống tệp hồ sơ có gáy xoắn với các thẻ đánh dấu nối đuôi nhau không giới hạn, cho phép kẹp chung bản hướng dẫn tiếng Anh lẫn tiếng Nhật vào chung một bìa mà hệ điều hành mở đúng trang khớp CPU.",
+      "deepDive": "Trên chip Apple Silicon (arm64/arm64e), nhân XNU bắt buộc mọi trang mã thực thi phải có hàm băm SHA-256 hợp lệ bên trong lệnh LC_CODE_SIGNATURE (kể cả tệp biên dịch cục bộ cũng phải qua ký ad-hoc).",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.01",
+        "book": "linkers-loaders-binaries",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "weak-symbol-tentative",
+      "term": "Ký hiệu Mạnh, Yếu & Định nghĩa Tạm (Weak Symbol / -fno-common)",
+      "en": "Strong Symbols, Weak Symbols & Tentative Definitions (-fno-common)",
+      "aliases": [
+        "Weak Symbol",
+        "Strong Symbol",
+        "Tentative Definition",
+        "STB_WEAK",
+        "SHN_COMMON",
+        "-fno-common"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Hệ thống phân hạng ưu tiên của trình liên kết khi gặp nhiều ký hiệu trùng tên giữa các tệp .o: định nghĩa hàm hoặc biến khởi tạo tường minh là Strong (trùng hai Strong gây lỗi multiple definition), còn ký hiệu gắn __attribute__((weak)) cho phép định nghĩa Strong từ bên ngoài ghi đè không báo lỗi.",
+      "analogy": "Giống giá trị mặc định trong bản thiết kế dự phòng (Weak): nếu người dùng không tự lắp bộ phận riêng, máy dùng linh kiện mặc định; nếu người dùng tự viết một hàm cùng tên (Strong), bản chính thức thắng tuyệt đối.",
+      "deepDive": "Từ GCC 10 và Clang 11 (chuẩn 2026), cờ -fno-common loại bỏ kiểu ký hiệu COMMON cho biến toàn cục C chưa khởi tạo không extern, chuyển thành Strong trong .bss để phát hiện lỗi trùng lặp ngay lúc link.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.02",
+        "book": "linkers-loaders-binaries",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "static-archive-scan-order",
+      "term": "Thư viện Lưu trữ Tĩnh & Quy tắc Quét Trái-Phải (.a)",
+      "en": "Static Archive (.a) & Left-to-Right Linker Scan Order",
+      "aliases": [
+        "Static Archive",
+        "ranlib",
+        "--start-group",
+        "--whole-archive"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Tệp thư viện tĩnh (.a tạo bằng ar) đóng gói nhiều tệp .o thành một kho kèm bảng mục lục ký hiệu. Khi liên kết cổ điển (GNU ld), linker chỉ quét danh sách đối số từ trái sang phải đúng một lượt và chỉ rút từ tệp .a những thành viên .o đáp ứng các ký hiệu đang bị thiếu (Undefined) tại thời điểm duyệt tới nó.",
+      "analogy": "Giống người thợ cầm danh sách vật tư còn thiếu đi dọc một băng chuyền một chiều: khi đi ngang qua kho .a mà chưa phát sinh nhu cầu món nào, người đó lướt qua luôn và không quay lại.",
+      "deepDive": "Đặt -lfoo trước main.o trên dòng lệnh gây lỗi undefined reference; hai thư viện .a phụ thuộc vòng tròn phải đặt trong cặp cờ --start-group ... --end-group (trong khi lld/mold giữ chỉ mục toàn cục trong RAM nên không kẹt thứ tự).",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.02",
+        "book": "linkers-loaders-binaries",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "cpp-name-mangling-itanium",
+      "term": "Biến đổi Tên Ký hiệu C++ (Name Mangling & Itanium ABI)",
+      "en": "C++ Name Mangling & Demangling (Itanium C++ ABI)",
+      "aliases": [
+        "Name Mangling",
+        "Itanium C++ ABI",
+        "c++filt",
+        "demangling"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Kỹ thuật mã hóa không gian tên (namespace), tên lớp và kiểu tham số vào tên ký hiệu phẳng (ví dụ _ZN4math4Vec23dotEii) để trình liên kết vốn chỉ biết so sánh chuỗi ký tự phân biệt được các hàm C++ nạp chồng trùng tên hoặc thể hiện template.",
+      "analogy": "Giống quy tắc đặt mã định danh hành khách ghi kèm họ tên, số hiệu chuyến bay và hạng ghế thành một chuỗi duy nhất để hệ thống băng chuyền hành lý phẳng không nhận nhầm hai người trùng tên.",
+      "deepDive": "Trên Linux/macOS chuẩn Itanium ABI, tên mangle luôn bắt đầu bằng _Z; để xuất ký hiệu thuần tương thích C hoặc dlsym không bị đổi tên, lập trình viên phải bọc khai báo trong extern \"C\".",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.02",
+        "book": "linkers-loaders-binaries",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "relocation-entry-patching",
+      "term": "Bản ghi Tái định vị & Công thức Vá Địa chỉ (Relocation Entry)",
+      "en": "ELF Relocation Entries (Elf64_Rela / R_X86_64_PC32 / R_X86_64_PLT32)",
+      "aliases": [
+        "Relocation",
+        "Relocation Entry",
+        "Elf64_Rela",
+        "R_X86_64_PC32",
+        "R_X86_64_PLT32",
+        "R_RISCV_PCREL_HI20",
+        "tái định vị địa chỉ"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Cấu trúc chỉ dẫn dài 24 byte (Elf64_Rela) do trình hợp dịch sinh ra trong tệp .o, đánh dấu chính xác vị trí r_offset đang để trống (00 00 00 00), ký hiệu đích S và hằng số bù A. Khi gộp các section thành tệp hoàn chỉnh, linker tính giá trị mới (như S + A - P cho PC-relative) rồi ghi đè trực tiếp vào mã máy.",
+      "analogy": "Giống các mảnh giấy nhớ dán trên bản thảo ghi 'trang này nhắc tới Chương X — nhớ điền số trang chính xác sau khi đóng quyển hoàn chỉnh'.",
+      "deepDive": "Trên x86-64, addend A thường bằng -4 vì thanh ghi %rip lúc CPU thực thi trỏ tới đầu lệnh kế tiếp (ngay sau trường displacement 4 byte cần vá); trên RISC-V, cặp HI20/LO12 phải cộng bù 0x800 để triệt tiêu mở rộng dấu âm của addi.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.02",
+        "book": "linkers-loaders-binaries",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "linker-relaxation-mechanism",
+      "term": "Kỹ thuật Co gọn Mã lúc Liên kết (Linker Relaxation)",
+      "en": "Linker Relaxation (R_RISCV_RELAX & R_X86_64_REX_GOTPCRELX)",
+      "aliases": [
+        "Linker Relaxation",
+        "R_RISCV_RELAX",
+        "R_X86_64_REX_GOTPCRELX",
+        "TLS Relaxation"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Kỹ thuật tối ưu hóa trong đó trình liên kết không chỉ điền số vào ô trống mà còn trực tiếp rút gọn hoặc thay đổi opcode lệnh máy khi biết khoảng cách thực tế nhỏ hơn dự tính bi quan của compiler. Ví dụ: biến cặp auipc+jalr (8 byte) của RISC-V thành một lệnh jal (4 byte) hoặc đổi mov qua GOT thành lea trên x86-64.",
+      "analogy": "Giống việc lúc thi công thực tế thấy hai tòa nhà nằm ngay sát nhau, kỹ sư rút ngắn đường ống vòng qua trạm trung chuyển thành đường ống thẳng đi tắt một nhịp.",
+      "deepDive": "Khi RISC-V relaxation cắt bỏ 4 byte giữa section .text, toàn bộ địa chỉ phía sau bị trượt lên trên nên linker phải cập nhật lại mọi bản ghi relocation, bảng ký hiệu và .eh_frame qua nhiều lượt.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.02",
+        "book": "linkers-loaders-binaries",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "lto-thin-lto",
+      "term": "LTO",
+      "en": "Link-Time Optimization (Full LTO & ThinLTO Bitcode)",
+      "aliases": [
+        "LTO",
+        "ThinLTO",
+        "Full LTO",
+        "Link-Time Optimization"
+      ],
+      "caseSensitive": true,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Chế độ biên dịch toàn chương trình (-flto) trong đó các tệp .o tạm thời lưu mã trung gian (LLVM Bitcode hoặc GCC GIMPLE) thay vì mã máy thực thụ. Chỉ tới bước liên kết, toàn bộ mô-đun mới nhìn thấy nhau để thực hiện nội tuyến hàm (inlining) xuyên tệp, xóa mã chết toàn cục và devirtualization trước khi sinh mã máy.",
+      "analogy": "Thay vì từng phân xưởng tự hàn kín từng cụm máy rồi mới ghép lại, các xưởng gửi bản thiết kế CAD sang xưởng lắp ráp trung tâm để gộp chung các chi tiết thừa và tối ưu luồng vận hành toàn hệ thống.",
+      "deepDive": "ThinLTO (-flto=thin) tránh điểm nghẽn RAM và đơn luồng của Full LTO bằng cách phát hành bản tóm tắt gọn (module summary) để lập đồ thị gọi hàm toàn cục trước rồi chạy song song quá trình codegen trên nhiều lõi CPU.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.02",
+        "book": "linkers-loaders-binaries",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "pe-eat-export-forwarding",
+      "term": "EAT",
+      "en": "PE Export Address Table (EAT) & Export Forwarding",
+      "aliases": [
+        "EAT",
+        "Export Address Table",
+        "IMAGE_EXPORT_DIRECTORY",
+        "Export Forwarding"
+      ],
+      "caseSensitive": true,
+      "category": "Bộ nhớ & OS",
+      "summary": "Bảng xuất hàm của tệp Windows DLL (DataDirectory[0]) liên kết ba mảng RVA song song — AddressOfFunctions, AddressOfNames (đã sắp xếp tăng dần) và AddressOfNameOrdinals — cho phép Windows Loader và GetProcAddress tra cứu hàm theo tên trong thời gian O(log N) hoặc theo số thứ tự Ordinal.",
+      "analogy": "Giống quầy tiếp tân thư viện ba cột tra cứu: bảng tên xếp chữ cái A-Z dẫn ra mã kệ 16-bit, rồi mã kệ trỏ thẳng vào tọa độ vị trí thực tế của cuốn sách.",
+      "deepDive": "Nếu RVA trong AddressOfFunctions rơi vào bên trong chính vùng Export Directory, Windows nhận diện đó là chuỗi Export Forwarding (như KERNEL32.HeapAlloc -> NTDLL.RtlAllocateHeap) và tự động nạp tiếp DLL đích.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.03",
+        "book": "linkers-loaders-binaries",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "dt-gnu-hash-rpath-versioning",
+      "term": "Tra cứu Động Nhanh DT_GNU_HASH, RPATH/RUNPATH & Symbol Versioning",
+      "en": "DT_GNU_HASH Bloom Filter, DT_RPATH/DT_RUNPATH & ELF Symbol Versioning",
+      "aliases": [
+        "DT_GNU_HASH",
+        "DT_RUNPATH",
+        "DT_RPATH",
+        "Symbol Versioning",
+        "$ORIGIN"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Bộ ba cơ chế quản lý phân giải thư viện động của ELF: DT_GNU_HASH tích hợp bộ lọc Bloom 64-bit 2-hash để bác bỏ tức thì các ký hiệu không tồn tại trong .so mà không cần đọc chuỗi; DT_RUNPATH ($ORIGIN) chỉ định thư mục tìm thư viện di động mà không phá quyền ưu tiên của LD_LIBRARY_PATH; còn Symbol Versioning (.gnu.version_r) gắn phiên bản ABI như GLIBC_2.34 vào từng ký hiệu.",
+      "analogy": "DT_GNU_HASH giống bảo vệ cầm máy quét thẻ từ kiểm tra tức thì trước khi lục hồ sơ giấy; còn Symbol Versioning giống nhãn năm sản xuất trên từng linh kiện để không lắp nhầm phụ tùng đời mới vào máy đời cũ.",
+      "deepDive": "DT_RPATH đã lỗi thời vì nó đứng trước LD_LIBRARY_PATH và lan truyền sang thư viện con; các công cụ hiện đại dùng DT_RUNPATH kèm -Wl,--enable-new-dtags hoặc patchelf --set-rpath.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.03",
+        "book": "linkers-loaders-binaries",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "auxiliary-vector-auxv",
+      "term": "Vector Bổ trợ Tiến trình (Auxiliary Vector — auxv)",
+      "en": "Linux Kernel ELF Auxiliary Vector (AT_ENTRY / AT_PHDR / AT_RANDOM)",
+      "aliases": [
+        "Auxiliary Vector",
+        "auxv",
+        "AT_ENTRY",
+        "AT_PHDR",
+        "AT_RANDOM",
+        "AT_SECURE"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Mảng các cặp khóa-giá trị 16 byte (Elf64_auxv_t) do hàm nhân load_elf_binary đặt sẵn lên đỉnh ngăn xếp ngay dưới envp khi thực thi execve(), dùng để truyền thông tin vị trí bộ nhớ thật của chương trình (AT_PHDR, AT_ENTRY, AT_BASE), kích thước trang (AT_PAGESZ) và 16 byte ngẫu nhiên (AT_RANDOM) cho trình liên kết động ld-linux.so.",
+      "analogy": "Giống túi hồ sơ niêm phong mà nhân hệ điều hành đặt sẵn trên bàn làm việc của trình nạp ld-linux ngay lúc mới tỉnh dậy, giúp nó biết chương trình chính được đặt ở đâu mà không phải quay lại hỏi nhân.",
+      "deepDive": "Bạn có thể soi trực tiếp bảng này bằng LD_SHOW_AUXV=1; cờ AT_SECURE=1 báo hiệu tiến trình có đặc quyền SUID/Capabilities khiến ld-linux vô hiệu hóa LD_PRELOAD và LD_LIBRARY_PATH.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.04",
+        "book": "linkers-loaders-binaries",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "ld-preload-interposition",
+      "term": "Chèn Ký hiệu Động LD_PRELOAD & Nạp Động Runtime (dlopen)",
+      "en": "LD_PRELOAD Symbol Interposition & Runtime Dynamic Loading (dlopen/dlsym)",
+      "aliases": [
+        "LD_PRELOAD",
+        "Symbol Interposition",
+        "RTLD_NEXT",
+        "dlopen",
+        "dlsym"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Cơ chế cho phép trình liên kết động nạp một thư viện chia sẻ chỉ định qua biến môi trường LD_PRELOAD đứng trước toàn bộ cây phụ thuộc DT_NEEDED theo thứ tự tìm kiếm chiều rộng, từ đó đánh chặn mọi lời gọi tới hàm chuẩn như malloc hoặc open mà không cần biên dịch lại tệp nhị phân; hàm bọc gọi tiếp hàm gốc qua dlsym(RTLD_NEXT, ...).",
+      "analogy": "Giống việc đặt một nhân viên lễ tân riêng ngay trước cửa chính: mọi bưu kiện gửi cho lễ tân tòa nhà đều đi qua tay người này kiểm tra/ghi sổ trước khi chuyển tiếp vào quầy gốc.",
+      "deepDive": "Ký hiệu biên dịch với visibility hidden hoặc -Wl,-Bsymbolic bị gắn trực tiếp nội bộ nên không thể bị LD_PRELOAD chặn; ngoài ra dlopen(RTLD_NOW) ép phân giải tức thì để bắt lỗi thiếu hàm ngay lúc nạp plugin.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.04",
+        "book": "linkers-loaders-binaries",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "thread-local-storage-pt-tls",
+      "term": "Lưu trữ Cục bộ Luồng (Thread-Local Storage & 4 Mô hình TLS)",
+      "en": "Thread-Local Storage (PT_TLS, .tdata/.tbss & TLSDESC)",
+      "aliases": [
+        "Thread-Local Storage",
+        "PT_TLS",
+        "TLSDESC",
+        ".tdata",
+        ".tbss",
+        "__tls_get_addr"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Kỹ thuật cấp phát bản sao biến riêng tư cho từng luồng hệ điều hành (__thread trong C, thread_local trong C++), sử dụng đoạn khuôn mẫu PT_TLS làm bản gốc để nhân bản cho mỗi luồng mới và truy cập nhanh thông qua thanh ghi phần cứng riêng của từng luồng (%fs trên x86-64 Linux, tpidr_el0 trên ARM64, tp trên RISC-V).",
+      "analogy": "Giống tủ đồ cá nhân đánh cùng một mã số ngăn cho mọi nhân viên: dù tất cả dùng chung bản thiết kế mã lệnh gọi 'mở ngăn số 8', mỗi nhân viên (luồng) lại mở đúng tủ riêng gắn với thẻ tên (%fs) của mình.",
+      "deepDive": "Trình biên dịch chọn giữa 4 mô hình Local Exec, Initial Exec, Local Dynamic và General Dynamic theo tốc độ giảm dần; chuẩn hiện đại TLSDESC thay thế __tls_get_addr giúp truy cập TLS trong .so động nhanh gần như truy cập trực tiếp.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.04",
+        "book": "linkers-loaders-binaries",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "dt-relr-packed-relocations",
+      "term": "Bảng Nén Tái định vị Tương đối DT_RELR & -static-pie",
+      "en": "Relative Relocation Packing (DT_RELR) & Static-PIE",
+      "aliases": [
+        "DT_RELR",
+        "R_X86_64_RELATIVE",
+        "-static-pie",
+        "Relative Relocation"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Chuẩn nén bảng tái định vị tương đối PIE hiện đại (bật bởi -Wl,-z,pack-relative-relocs), thay thế hàng triệu bản ghi R_X86_64_RELATIVE cồng kềnh 24 byte (dùng cho vtable C++ và mảng con trỏ tĩnh) bằng mảng địa chỉ nền và bitmap bitmask 64-bit, giúp thu gọn tới hơn 90% kích thước phần siêu dữ liệu tái định vị khởi động.",
+      "analogy": "Thay vì viết 63 tờ phiếu báo bưu phẩm riêng lẻ cho 63 căn hộ nằm liền nhau trên một dãy phố, người phát thư chỉ cầm một tờ danh sách đánh dấu 63 ô vuông tick chọn.",
+      "deepDive": "DT_RELR hỗ trợ rộng rãi trên glibc 2.36+, musl 1.2.4+, lld và mold; trong khi -static-pie tạo ra tệp ELF tĩnh hoàn toàn không PT_INTERP nhưng mang e_type = ET_DYN để tự vá R_X86_64_RELATIVE theo ASLR lúc khởi động.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.04",
+        "book": "linkers-loaders-binaries",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "windows-loader-lock-delayload",
+      "term": "Khóa Trình nạp Windows (LdrpLoaderLock) & Nạp Trễ Delay-Load",
+      "en": "Windows Loader Lock (ntdll!LdrpLoadDll) & Delay-Load DLLs",
+      "aliases": [
+        "Loader Lock",
+        "LdrpLoaderLock",
+        "LdrpLoadDll",
+        "Delay-Load",
+        "__delayLoadHelper2"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Cơ chế đồng bộ hóa toàn tiến trình mà ntdll.dll nắm giữ trong suốt quá trình nạp DLL, vá bảng IAT/.reloc và thực thi hàm DllMain(DLL_PROCESS_ATTACH). Vì mọi lời gọi LoadLibrary hoặc lấy thông tin module đều tranh chấp khóa này, việc tạo luồng và chờ đồng bộ bên trong DllMain sẽ gây bế tắc deadlock vĩnh viễn.",
+      "analogy": "Giống chiếc khóa cửa duy nhất giữ trật tự khi một nhân viên mới đang nhập khẩu vào công ty: nếu nhân viên đó đứng ngay trong phòng nhân sự và đòi gọi một người khác từ ngoài cũng phải đi qua đúng cánh cửa đang khóa đó thì cả hai kẹt cứng mãi mãi.",
+      "deepDive": "Với các DLL nặng ít dùng, cờ liên kết /DELAYLOAD đẩy mục nhập sang DataDirectory[13] để __delayLoadHelper2 chỉ gọi LoadLibrary khi hàm thực sự được gọi lần đầu.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.04",
+        "book": "linkers-loaders-binaries",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "dwarf-debugging-format",
+      "term": "DWARF",
+      "en": "DWARF Debugging Format (DIEs, .debug_abbrev, .debug_line & Split DWARF)",
+      "aliases": [
+        "DWARF",
+        ".debug_info",
+        ".debug_abbrev",
+        ".debug_line",
+        "Split DWARF",
+        "debuginfod",
+        "Build-ID"
+      ],
+      "caseSensitive": true,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Định dạng thông tin gỡ lỗi chuẩn trên ELF và Mach-O lưu cây thực thể DIE (.debug_info tách khuôn mẫu ở .debug_abbrev), máy trạng thái nén bytecode ánh xạ dòng nguồn (.debug_line) và phạm vi thanh ghi của biến tối ưu (.debug_loclists). Có thể cắt bỏ bằng strip và tra cứu lại tự động từ xa theo mã băm NT_GNU_BUILD_ID qua máy chủ debuginfod.",
+      "analogy": "Giống bản vẽ hoàn công chi tiết kèm chú thích từng sợi dây điện và ống nước bên trong bức tường đã trát vữa (mã máy tối ưu -O2), có thể cất riêng trong kho lưu trữ Build-ID và gọi về khi cần sửa chữa.",
+      "deepDive": "Chuẩn Split DWARF (-gsplit-dwarf) của DWARF 5 đẩy phần dữ liệu nặng ra các tệp .dwo/.dwp để giải phóng trình liên kết khỏi gánh nặng sao chép hàng gigabyte section debug.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.05",
+        "book": "linkers-loaders-binaries",
+        "chapter": "05"
+      }
+    },
+    {
+      "id": "pdb-program-database",
+      "term": "PDB",
+      "en": "Windows Program Database (PDB / CodeView RSDS)",
+      "aliases": [
+        "PDB",
+        "Program Database",
+        "CodeView",
+        "RSDS",
+        "Symbol Server"
+      ],
+      "caseSensitive": true,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Định dạng tệp gỡ lỗi tách rời tiêu chuẩn trên Windows chứa toàn bộ kiểu dữ liệu, ký hiệu nội bộ và số dòng nguồn dưới cấu trúc container đa luồng MSF. Bản thân tệp PE chỉ giữ một bản ghi CodeView nhỏ (chữ ký \"RSDS\" + GUID 16 byte + Age) trong vùng .rdata để WinDbg hoặc Visual Studio tải đúng tệp PDB khớp phiên bản.",
+      "analogy": "Giống mã vạch định danh duy nhất gắn trên hộp thuốc: dù hộp được sản xuất ở đâu, phần mềm tra cứu chỉ cần quét cặp GUID+Age là tải về đúng tờ hướng dẫn sử dụng chi tiết khớp từng bản build.",
+      "deepDive": "Nhờ tách hoàn toàn PDB ngay ở bước liên kết, tệp .exe/.dll Windows phát hành thương mại luôn gọn nhẹ mà không cần qua bước strip hậu kỳ như ELF.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.05",
+        "book": "linkers-loaders-binaries",
+        "chapter": "05"
+      }
+    },
+    {
+      "id": "eh-frame-cfi-pdata-sframe",
+      "term": "Bảng Tháo dỡ Ngăn xếp (.eh_frame CFI / .pdata / .sframe)",
+      "en": "Call Frame Information (.eh_frame CIE/FDE, Windows .pdata & Linux .sframe)",
+      "aliases": [
+        ".eh_frame",
+        "eh_frame",
+        "CIE",
+        "FDE",
+        "LSDA",
+        ".pdata",
+        ".xdata",
+        ".sframe"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Siêu dữ liệu bắt buộc giữ lại trong bộ nhớ chạy (SHF_ALLOC) ngay cả trên bản phát hành strip --strip-all, mô tả quy tắc tính Canonical Frame Address (CFA) và vị trí lưu Return Address cho phép trình gỡ lỗi và ngoại lệ C++/Rust lội ngược ngăn xếp ngay cả khi biên dịch tắt Frame Pointer (-fomit-frame-pointer).",
+      "analogy": "Giống sơ đồ thang thoát hiểm dán cố định ở mỗi tầng nhà: dù nhân viên đi thang máy tắt không nhớ đường lên, người cứu hộ (unwinder) chỉ cần tra bảng từng tầng là đi ngược ra ngoài an toàn mà không tốn sức lúc làm việc bình thường.",
+      "deepDive": "Linux dùng cấu trúc CIE/FDE và LSDA (.gcc_except_table) cho Itanium Zero-Cost Exceptions (đang tiến tới bảng phẳng O(1) .sframe cho perf); Windows x64 dùng mảng tìm kiếm nhị phân 12-byte RUNTIME_FUNCTION trong .pdata/.xdata.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.05",
+        "book": "linkers-loaders-binaries",
+        "chapter": "05"
+      }
+    },
+    {
+      "id": "parallel-linkers-mold-wild",
+      "term": "Trình Liên kết Song song Hiện đại (lld · mold · wild)",
+      "en": "Modern Parallel Linkers (LLVM lld · mold · wild Linker)",
+      "aliases": [
+        "mold Linker",
+        "wild Linker",
+        "mold",
+        "lld",
+        "Identical Code Folding"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Thế hệ trình liên kết hiệu năng cao thay thế kiến trúc đơn luồng của GNU ld: LLVM lld dùng bảng băm đa luồng và hỗ trợ ThinLTO gốc; mold tối đa hóa song song hóa bằng bảng băm lock-free CAS, gộp chuỗi kiểu Map-Reduce kèm cộng tiền tố và ghi đồng thời vào tệp ánh xạ mmap; còn wild hướng tới liên kết gia tăng (incremental) chỉ vá lại các tệp .o thay đổi.",
+      "analogy": "Nếu GNU ld giống một kế toán viên ngồi ghép hàng nghìn tờ hóa đơn tuần tự từng tờ một, mold giống cả một đội 32 người cùng phân loại, cộng dồn và đóng sổ song song trên cùng một mặt bàn lớn.",
+      "deepDive": "Nhờ thuật toán Identical Code Folding (ICF) và kiến trúc lock-free, mold rút ngắn thời gian liên kết dự án C++/Rust hàng trăm MB từ hơn 30 giây xuống còn ~1 giây.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.06",
+        "book": "linkers-loaders-binaries",
+        "chapter": "06"
+      }
+    },
+    {
+      "id": "bolt-post-link-optimization",
+      "term": "BOLT",
+      "en": "LLVM BOLT Post-Link Binary Layout Optimizer",
+      "aliases": [
+        "BOLT",
+        "LLVM BOLT",
+        "Post-Link Optimization",
+        "--emit-relocs"
+      ],
+      "caseSensitive": true,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Công cụ tối ưu hóa hậu liên kết (Binary Optimization and Layout Tool) mở trực tiếp tệp ELF hoàn chỉnh đã gắn --emit-relocs, kết hợp dữ liệu hồ sơ nhánh nhảy phần cứng thực tế (Intel LBR / perf) để chia tách mã nóng/lạnh (-split-functions) và sắp xếp lại các khối cơ bản sao cho đường chạy nóng nằm khít trong L1i Cache và iTLB.",
+      "analogy": "Giống việc sau khi siêu thị khai trương và theo dõi camera dòng khách thực tế, quản lý dời toàn bộ mặt hàng bán chạy nhất từ khắp các dãy nhà kho về xếp sát ngay cửa ra vào để khách không phải đi vòng.",
+      "deepDive": "BOLT giúp cải thiện 10%–20% thông lượng cho các hệ thống hyperscale khổng lồ (Clang, HHVM, MySQL, Chromium) đồng thời tự động cập nhật toàn vẹn .eh_frame và DWARF sau khi xáo trộn mã máy.",
+      "seeAlso": {
+        "label": "Linkers & Binaries · Ch.06",
+        "book": "linkers-loaders-binaries",
+        "chapter": "06"
+      }
+    }
+  ]
+}

@@ -1,0 +1,395 @@
+{
+  "category": "Biên dịch & Runtime/VM",
+  "terms": [
+    {
+      "id": "browser-renderer-process-sandbox",
+      "term": "Tiến trình Renderer & Hộp cát Trình duyệt (Renderer Process & Sandbox)",
+      "en": "Browser Process, Renderer Process & OS Sandbox",
+      "aliases": [
+        "Renderer Process",
+        "Browser Process",
+        "Renderer Sandbox",
+        "Mojo IPC",
+        "AppContainer"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Kiến trúc tách biệt tiến trình điều phối đặc quyền (Browser Process) khỏi tiến trình phân tích HTML/CSS và thực thi JavaScript không tin cậy (Renderer Process). Toàn bộ lời gọi hệ thống đọc đĩa hoặc mở socket từ Renderer đều bị khóa ở tầng nhân qua seccomp-bpf, Windows AppContainer hay macOS Seatbelt và phải đi qua kênh Mojo IPC được kiểm soát quyền.",
+      "analogy": "Giống nhân viên giao dịch ngồi trong buồng kính bọc thép chỉ nói chuyện qua ống thư ký duyệt (Mojo IPC): dù kẻ xấu có khống chế được người bên trong buồng kính, họ vẫn không có chìa khóa mở két sắt đĩa cứng hay cổng mạng bên ngoài.",
+      "deepDive": "Chromium gắn khóa cứng request_initiator_origin_lock vào thực thể URLLoaderFactory ở Network Process để ngăn một Renderer đã bị chiếm quyền giả mạo thông điệp IPC đòi truy cập Origin khác.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.01",
+        "book": "browser-web-internals",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "site-isolation-oopif",
+      "term": "Cô lập Trang theo Tiến trình & Khung nhúng Ngoài Tiến trình (Site Isolation & OOPIF)",
+      "en": "Site Isolation & Out-of-Process Iframe (OOPIF)",
+      "aliases": [
+        "Site Isolation",
+        "OOPIF",
+        "Out-of-Process Iframe",
+        "Out-of-Process Iframes",
+        "Origin-Agent-Cluster",
+        "Opaque Response Blocking"
+      ],
+      "caseSensitive": false,
+      "category": "Mạng & Bảo mật",
+      "summary": "Cơ chế ép mỗi tiến trình Renderer chỉ được phép chứa tài liệu của một Site hoặc một Origin duy nhất, đồng thời tách mọi thẻ iframe chéo nguồn sang tiến trình hệ điều hành riêng biệt (OOPIF). Nhờ không nằm chung không gian địa chỉ ảo, mã JavaScript độc hại không thể lợi dụng lỗ hổng suy đoán CPU như Spectre để đọc trộm RAM của trang khác.",
+      "analogy": "Thay vì cho các công ty thuê chung một sàn văn phòng mở ngăn bằng rèm vải mỏng, tòa nhà xây hẳn tường bê tông riêng cho từng công ty và tách luôn quầy lễ tân khách mời sang phòng khác.",
+      "deepDive": "Kết hợp cùng Opaque Response Blocking (ORB) tại Network Process, các phản hồi JSON/HTML chéo nguồn không bật CORS bị hủy bỏ trước khi chạm vào bộ nhớ Renderer, đánh đổi khoảng 10–15% dung lượng RAM trên máy tính.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.01",
+        "book": "browser-web-internals",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "dom-document-object-model",
+      "term": "Cây Đối tượng Tài liệu (DOM — Document Object Model)",
+      "en": "Document Object Model (DOM)",
+      "aliases": [
+        "DOM",
+        "DOM Tree",
+        "HTML Parser",
+        "DOMContentLoaded"
+      ],
+      "caseSensitive": true,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Cấu trúc dữ liệu dạng cây trong bộ nhớ do bộ phân tích HTML của trình duyệt dựng lên từ dòng byte văn bản, vừa đại diện cho phân cấp thẻ tài liệu vừa đóng vai trò giao diện lập trình để JavaScript đọc và chỉnh sửa nội dung trang. Quá trình dựng DOM diễn ra theo luồng truyền phát nhưng sẽ bị dừng khựng nếu gặp thẻ script đồng bộ không có defer hay async.",
+      "analogy": "Giống bản mô hình khung sườn Lego được lắp dần ngay khi từng toa nguyên liệu HTML vừa cập bến, đồng thời gắn sẵn các khớp nối để thợ sửa chữa JavaScript có thể tháo lắp trực tiếp.",
+      "deepDive": "Mỗi thao tác chèn hoặc xóa nút DOM không vẽ ngay lên màn hình mà chỉ làm bẩn cây kết xuất; lạm dụng sửa DOM rời rạc kèm đọc tọa độ hình học sẽ kích hoạt Layout Thrashing tốn kém.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.02",
+        "book": "browser-web-internals",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "cssom-render-tree",
+      "term": "Cây Quy tắc Kiểu dáng (CSSOM) & Cây Dựng hình (Render Tree)",
+      "en": "CSS Object Model (CSSOM) & Render Tree",
+      "aliases": [
+        "CSSOM",
+        "Render Tree",
+        "Layout Tree",
+        "Style Recalculation"
+      ],
+      "caseSensitive": true,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "CSSOM là cây biểu diễn toàn bộ quy tắc kiểu CSS đã phân giải độ ưu tiên và tính kế thừa, được kết hợp với DOM thông qua pha Style Recalculation (khớp selector từ phải sang trái) để tạo thành Render Tree. Chỉ những phần tử thực sự chiếm diện tích hiển thị mới xuất hiện trong Render Tree, còn nút mang display: none bị loại bỏ hoàn toàn.",
+      "analogy": "DOM là danh sách các căn phòng trong bản thiết kế, CSSOM là quyển quy chuẩn sơn tường và nội thất, còn Render Tree là danh mục thi công thực tế đã loại bỏ các phòng kho bị gạch xóa không xây.",
+      "deepDive": "CSSOM mang tính chặn hiển thị lẫn chặn thực thi script đứng sau nó vì JavaScript có thể truy vấn getComputedStyle() bất kỳ lúc nào trong lúc đang phân tích tài liệu.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.02",
+        "book": "browser-web-internals",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "speculative-preload-scanner",
+      "term": "Trình Quét Tải Trước Suy đoán (Speculative Preload Scanner)",
+      "en": "Speculative Preload Scanner",
+      "aliases": [
+        "Preload Scanner",
+        "Speculative Preload Scanner",
+        "Parser-Blocking",
+        "fetchpriority"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Bộ quét nhẹ chạy song song trong trình duyệt để nhìn lướt qua dòng byte HTML thô phía sau điểm dừng mỗi khi bộ phân tích DOM chính bị chặn bởi thẻ script đồng bộ. Nhờ phát hiện sớm thẻ link CSS, font, script hoặc ảnh chính, Preload Scanner đẩy ngay các yêu cầu tải xuống Network Process để không lãng phí băng thông mạng.",
+      "analogy": "Giống người phụ bếp đọc trước thực đơn trong lúc bếp trưởng đang bận chờ một nguyên liệu đặc biệt, tranh thủ gọi trước thịt cá và gia vị cho các món sau lên bàn chuẩn bị sẵn.",
+      "deepDive": "Preload Scanner không chạy JavaScript nên không thể phát hiện các ảnh hero được chèn động bởi SPA phía client; gắn trực tiếp thẻ img trong HTML kèm fetchpriority='high' giúp rút ngắn mạnh LCP.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.02",
+        "book": "browser-web-internals",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "critical-rendering-path",
+      "term": "Đường ống Kết xuất Cốt lõi (Critical Rendering Path)",
+      "en": "Critical Rendering Path (CRP)",
+      "aliases": [
+        "Critical Rendering Path",
+        "Display List",
+        "Display Lists",
+        "GPU Rasterization"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Chuỗi năm công đoạn nối tiếp nhau biến các byte HTML, CSS và JavaScript thành điểm ảnh trên màn hình: dựng DOM và CSSOM, tính toán kiểu dáng (Style), tính hình học hộp (Layout), ghi danh sách lệnh vẽ (Paint) và chia ô rasterize ghép lớp trên GPU (Composite). Tối ưu từng mắt xích giúp giảm thời gian trắng màn hình và giữ khung hình mượt ở 60 hoặc 120 Hz.",
+      "analogy": "Giống dây chuyền lắp ráp ô tô từ bản vẽ kỹ thuật đến xe lăn bánh: khâu trước chậm trễ hoặc phải tháo ra lắp lại sẽ đẩy toàn bộ dây chuyền trễ hẹn giao xe đúng giờ.",
+      "deepDive": "Trình duyệt cố gắng chỉ chạy đủ các pha cần thiết cho từng thay đổi CSS: đổi màu chữ bỏ qua Layout, còn đổi transform trên lớp GPU bỏ qua cả Layout lẫn Paint.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.02",
+        "book": "browser-web-internals",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "layout-thrashing-forced-reflow",
+      "term": "Layout Thrashing & Ép Tính Bố cục Đồng bộ (Forced Synchronous Layout)",
+      "en": "Layout Thrashing & Forced Synchronous Layout",
+      "aliases": [
+        "Layout Thrashing",
+        "Forced Synchronous Layout",
+        "Reflow",
+        "Forced Reflow"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Hiện tượng hiệu năng suy giảm nghiêm trọng khi JavaScript đọc lặp đi lặp lại các thuộc tính hình học như offsetHeight hay getBoundingClientRect() ngay sau khi vừa ghi thay đổi DOM/CSS trong cùng một vòng lặp. Hành động đọc ngay khi cây bố cục đang bẩn ép Main Thread hủy bỏ cơ chế gom nhóm và tính lại toàn bộ tọa độ hình học ngay lập tức nhiều lần liên tiếp.",
+      "analogy": "Giống việc mỗi lần kê xong một cái ghế trong hội trường lại bắt kiến trúc sư đo lại toàn bộ sơ đồ phòng từ đầu trước khi kê tiếp cái ghế thứ hai, thay vì kê xong hết một lượt rồi đo một lần.",
+      "deepDive": "Chỉ cần tách riêng toàn bộ phép đọc kích thước vào một lô trước khi thực hiện mọi phép ghi DOM (batch read/write) hoặc chuyển sang transform là có thể giảm hàng trăm lần reflow xuống còn 0–1 lần.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.02",
+        "book": "browser-web-internals",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "gpu-compositor-thread-layers",
+      "term": "Luồng Kết hợp GPU & Lớp Đồ họa (Compositor Thread & Layers)",
+      "en": "Compositor Thread & GPU Composite Layers",
+      "aliases": [
+        "Compositor Thread",
+        "Compositor",
+        "Composite Layer",
+        "Compositor Layer",
+        "will-change"
+      ],
+      "caseSensitive": false,
+      "category": "Đồng thời & Đa luồng",
+      "summary": "Luồng chuyên trách bên trong Renderer Process hoạt động tách biệt với luồng chính JS để chia giao diện thành các lớp đồ họa và ô lưới (tiles) rasterized sẵn trong VRAM, sau đó ghép chúng lại bằng ma trận GPU theo đúng nhịp quét màn hình VSync. Các thay đổi transform và opacity trên lớp đã thăng cấp chạy hoàn toàn trên Compositor nên vẫn mượt 60–120 FPS dù luồng chính đang bận.",
+      "analogy": "Giống các tờ phim vẽ hoạt hình trong suốt xếp chồng lên nhau: để nhân vật chạy ngang màn hình, họa sĩ chỉ cần trượt tấm phim chứa nhân vật thay vì vẽ lại cả phông nền núi non ở mỗi khung hình.",
+      "deepDive": "Lạm dụng will-change: transform trên hàng trăm phần tử tạo ra bùng nổ lớp GPU, ngốn hàng chục đến hàng trăm MB VRAM trên thiết bị di động màn hình độ phân giải cao.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.02",
+        "book": "browser-web-internals",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "raf-vsync-scheduler-yield",
+      "term": "Đồng bộ Nhịp Khung hình rAF & Nhường Luồng scheduler.yield()",
+      "en": "requestAnimationFrame (rAF) & scheduler.yield()",
+      "aliases": [
+        "requestAnimationFrame",
+        "requestIdleCallback",
+        "scheduler.yield",
+        "Long Animation Frames",
+        "VSync"
+      ],
+      "caseSensitive": false,
+      "category": "Đồng thời & Đa luồng",
+      "summary": "requestAnimationFrame đăng ký hàm chạy đúng vào cửa sổ dựng hình trước Style và Layout theo nhịp VSync của màn hình (16,67 ms ở 60 Hz hoặc 8,33 ms ở 120 Hz). Khi phải xử lý tác vụ JS nặng trên luồng chính, scheduler.yield() nhường quyền điều khiển cho trình duyệt xử lý nhập liệu người dùng và sơn lại màn hình rồi quay lại chạy tiếp ở đầu hàng đợi ưu tiên.",
+      "analogy": "Nếu setTimeout(0) giống việc rời hàng xếp lại từ cuối dãy sau khi nhường chỗ, thì scheduler.yield() giống đặt thẻ giữ chỗ ngay đầu hàng để chỉ nhường cho xe cứu thương tương tác và khung hình đi qua trước.",
+      "deepDive": "Long Animation Frames API (LoAF) giúp đo chính xác những kịch bản khiến cả pha JS lẫn Presentation Delay kéo dài vượt ngưỡng 50 ms làm giảm chỉ số INP.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.03",
+        "book": "browser-web-internals",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "web-workers-transferable-sab",
+      "term": "Web Workers, Transferable & SharedArrayBuffer",
+      "en": "Web Workers, Transferable Objects & SharedArrayBuffer",
+      "aliases": [
+        "Web Worker",
+        "Web Workers",
+        "Dedicated Worker",
+        "AudioWorklet",
+        "Transferable",
+        "Structured Clone",
+        "SharedArrayBuffer",
+        "OffscreenCanvas"
+      ],
+      "caseSensitive": false,
+      "category": "Đồng thời & Đa luồng",
+      "summary": "Cơ chế cấp cho ứng dụng web các luồng hệ điều hành thực thụ chạy song song bên ngoài luồng chính để tính toán nặng hoặc xử lý âm thanh, đồ họa OffscreenCanvas mà không làm đơ giao diện. Dữ liệu lớn nên truyền qua Transferable (chuyển quyền sở hữu bộ nhớ O(1)) hoặc SharedArrayBuffer khi trang bật Cross-Origin Isolation (COOP/COEP) thay vì sao chép Structured Clone O(N).",
+      "analogy": "Structured Clone giống phô-tô toàn bộ tập hồ sơ dày để đưa sang phòng bên cạnh, còn Transferable giống đưa thẳng chìa khóa tủ hồ sơ gốc cho phòng kia (và bạn tự động mất quyền mở tủ đó).",
+      "deepDive": "Từ sau Spectre, trình duyệt chỉ mở khóa SharedArrayBuffer và Atomics khi window.crossOriginIsolated === true thông qua cặp HTTP header Cross-Origin-Opener-Policy và Cross-Origin-Embedder-Policy.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.03",
+        "book": "browser-web-internals",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "same-site-etld-psl",
+      "term": "Ranh giới Same-Site, eTLD+1 & Public Suffix List",
+      "en": "Same-Site Boundary, eTLD+1 & Public Suffix List",
+      "aliases": [
+        "Same-Site",
+        "Public Suffix List",
+        "eTLD+1",
+        "Schemeful Same-Site",
+        "Fetch Metadata"
+      ],
+      "caseSensitive": false,
+      "category": "Mạng & Bảo mật",
+      "summary": "Khái niệm phân vùng bảo mật rộng hơn Same-Origin, được trình duyệt dùng để kiểm soát cookie SameSite và header Fetch Metadata (Sec-Fetch-Site). Hai URL được coi là Same-Site khi có cùng giao thức (scheme) và cùng tên miền đăng ký cấp cao nhất có hiệu lực (eTLD+1) tra cứu từ Public Suffix List, bất kể có khác subdomain hay số cổng.",
+      "analogy": "Nếu Same-Origin là quy tắc từng phòng riêng trong tòa nhà (khác phòng là không được đọc tài liệu của nhau), thì Same-Site là quy tắc toàn bộ khu đất của cùng một công ty (hai tòa nhà A và B chung công ty vẫn gửi thư nội bộ cho nhau được).",
+      "deepDive": "Public Suffix List bảo đảm các nền tảng cho phép người dùng tạo tên miền phụ miễn phí như github.io hay pages.dev không bị gộp thành một Site chung gây rò rỉ cookie chéo tài khoản.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.04",
+        "book": "browser-web-internals",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "indexeddb-object-store",
+      "term": "IndexedDB (Cơ sở Dữ liệu Giao dịch Phía Khách)",
+      "en": "IndexedDB Transactional Object Store",
+      "aliases": [
+        "IndexedDB",
+        "IDBKeyRange",
+        "Object Store"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Cơ sở dữ liệu NoSQL nhúng chạy hoàn toàn bất đồng bộ ngay trong trình duyệt, hỗ trợ giao dịch ACID, lưu trữ đối tượng Structured Clone/Blob dung lượng lớn và truy vấn phạm vi nhanh qua chỉ mục B-tree/LSM. IndexedDB thay thế hoàn toàn localStorage đồng bộ vốn dễ làm treo luồng chính và bị giới hạn ở vài megabyte chuỗi UTF-16.",
+      "analogy": "Nếu localStorage giống một tờ giấy nhớ dán ngay trên bàn làm việc buộc bạn dừng mọi việc để đọc lại từ đầu mỗi khi mở sổ, thì IndexedDB giống một kho lưu trữ có thủ thư riêng làm việc ngầm dưới tầng hầm và sắp sẵn mục lục tra cứu.",
+      "deepDive": "Mỗi giao dịch IndexedDB tự động commit ngay khi kết thúc lượt Event Loop hiện tại nếu không còn yêu cầu DB mới, nên tuyệt đối không chèn await fetch() vào giữa vòng đời một transaction.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.05",
+        "book": "browser-web-internals",
+        "chapter": "05"
+      }
+    },
+    {
+      "id": "opfs-origin-private-fs",
+      "term": "OPFS (Origin Private File System)",
+      "en": "Origin Private File System (OPFS)",
+      "aliases": [
+        "OPFS",
+        "Origin Private File System",
+        "FileSystemSyncAccessHandle"
+      ],
+      "caseSensitive": true,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Hệ thống tệp ảo riêng tư gắn chặt với từng Origin trên đĩa cứng máy khách, ẩn khỏi giao diện duyệt file thông thường và được tối ưu hóa cho tốc độ đọc ghi nhị phân theo offset. Bên trong Web Worker, OPFS cấp tay cầm đồng bộ FileSystemSyncAccessHandle giúp các ứng dụng WebAssembly như SQLite hoặc trình dựng video đạt hiệu năng gần tương đương ổ cứng bản địa.",
+      "analogy": "Giống việc trình duyệt cấp riêng cho mỗi ứng dụng web một ngăn ổ cứng SSD riêng tư để ghi thẳng các trang byte nhị phân mà không phải đóng gói thành đối tượng JavaScript qua thủ tục tuần tự hóa rườm rà.",
+      "deepDive": "OPFS chia sẻ chung hạn mức dung lượng Origin Quota cùng IndexedDB và Cache Storage, đòi hỏi gọi handle.close() trong khối finally để tránh khóa tệp giữa các Worker.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.05",
+        "book": "browser-web-internals",
+        "chapter": "05"
+      }
+    },
+    {
+      "id": "service-worker-cache-storage",
+      "term": "Service Worker & Kho Bộ đệm Cache Storage",
+      "en": "Service Worker Lifecycle & Cache Storage API",
+      "aliases": [
+        "Service Worker",
+        "Service Workers",
+        "Cache Storage",
+        "skipWaiting",
+        "Navigation Preload",
+        "Stale-While-Revalidate",
+        "Opaque Response"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Worker chạy theo sự kiện nằm giữa trang web và mạng, sử dụng Cache Storage API lưu cặp Request/Response HTTP để phục vụ ứng dụng ngoại tuyến và tăng tốc phản hồi tức thì. Vòng đời Service Worker chuyển qua các pha install, waiting và activate giúp tránh xung đột tài nguyên giữa các tab phiên bản cũ và mới.",
+      "analogy": "Giống một trạm điều phối bưu kiện riêng đặt ngay trước cửa nhà: thư quen thuộc có sẵn bản sao trong kho Cache Storage được giao ngay sau 1 ms, đồng thời trạm tự liên hệ nhà cung cấp để đổi bản mới ngầm phía sau (Stale-While-Revalidate).",
+      "deepDive": "Cẩn trọng tuyệt đối với Opaque Response (status 0 từ no-cors) vì trình duyệt cộng độn khoảng 7 MB quota cho mỗi bản ghi để chống lộ kích thước dữ liệu chéo nguồn, và luôn xóa cache cũ theo tiền tố rõ ràng trong pha activate.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.05",
+        "book": "browser-web-internals",
+        "chapter": "05"
+      }
+    },
+    {
+      "id": "lcp-largest-contentful-paint",
+      "term": "LCP (Largest Contentful Paint)",
+      "en": "Largest Contentful Paint (LCP)",
+      "aliases": [
+        "LCP",
+        "Largest Contentful Paint",
+        "Core Web Vitals"
+      ],
+      "caseSensitive": true,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Chỉ số Core Web Vital đo tốc độ tải trang cảm nhận thông qua thời điểm phần tử hình ảnh hoặc khối văn bản lớn nhất bên trong khung nhìn ban đầu hoàn tất pha sơn pixel (mục tiêu <= 2,5 giây ở phân vị p75). LCP được cấu thành từ bốn đoạn nối tiếp: TTFB, độ trễ phát hiện tài nguyên, thời gian tải dữ liệu và độ trễ render trên luồng chính.",
+      "analogy": "Không đo lúc xe tải rời kho hay lúc mới đặt viên gạch nền đầu tiên, LCP đo đúng khoảnh khắc biển hiệu chính lớn nhất trước mặt cửa hàng được treo xong và bật đèn sáng.",
+      "deepDive": "Đưa ảnh anh hùng (hero image) trực tiếp vào HTML server với fetchpriority='high' và tránh chèn bằng JS hay đặt loading='lazy' giúp cắt giảm triệt để độ trễ tải và render.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.06",
+        "book": "browser-web-internals",
+        "chapter": "06"
+      }
+    },
+    {
+      "id": "inp-interaction-to-next-paint",
+      "term": "INP (Interaction to Next Paint)",
+      "en": "Interaction to Next Paint (INP)",
+      "aliases": [
+        "INP",
+        "Interaction to Next Paint",
+        "Input Delay",
+        "Presentation Delay"
+      ],
+      "caseSensitive": true,
+      "category": "Đồng thời & Đa luồng",
+      "summary": "Chỉ số Core Web Vital chính thức thay thế FID từ năm 2024 để đánh giá độ phản hồi tương tác của ứng dụng web xuyên suốt toàn bộ phiên truy cập (mục tiêu <= 200 ms). INP đo tổng cộng cả ba pha: Input Delay (chờ luồng chính rảnh), Processing Duration (chạy event handler) và Presentation Delay (tính Style, Layout, Paint tới khung hình mới).",
+      "analogy": "Khác với FID chỉ bấm giờ xem lễ tân có kịp quay sang nghe câu hỏi đầu tiên hay không, INP bấm giờ từ lúc khách cất tiếng hỏi cho tới khi nhận được tờ hóa đơn hoàn chỉnh trên tay ở lượt phục vụ chậm nhất trong ngày.",
+      "deepDive": "Tối ưu INP đòi hỏi triệt tiêu Long Tasks trên 50 ms bằng scheduler.yield(), tránh Layout Thrashing và thu gọn kích thước DOM hiển thị nhờ content-visibility: auto.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.06",
+        "book": "browser-web-internals",
+        "chapter": "06"
+      }
+    },
+    {
+      "id": "cls-cumulative-layout-shift",
+      "term": "CLS (Cumulative Layout Shift)",
+      "en": "Cumulative Layout Shift (CLS)",
+      "aliases": [
+        "CLS",
+        "Cumulative Layout Shift",
+        "Impact Fraction",
+        "Distance Fraction"
+      ],
+      "caseSensitive": true,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Chỉ số Core Web Vital đo mức độ ổn định thị giác của trang web dựa trên tổng điểm các lần phần tử hiển thị bất ngờ bị đẩy trượt vị trí ngoài ý muốn (mục tiêu <= 0,10). Điểm dịch chuyển mỗi khung hình bằng tích của Impact Fraction (tỷ lệ diện tích khung nhìn bị ảnh hưởng) nhân với Distance Fraction (tỷ lệ quãng đường dịch chuyển).",
+      "analogy": "Giống cảm giác đang chuẩn bị bấm nút xác nhận trên màn hình thì bỗng có một tấm băng-rôn chèn ngang từ trên xuống làm cả nút chạy tụt đi chỗ khác khiến bạn bấm nhầm nút hủy.",
+      "deepDive": "Luôn giữ sẵn kích thước qua thuộc tính width/height hoặc aspect-ratio cho ảnh/quảng cáo và chỉ tạo chuyển động bằng CSS transform trên Compositor để giữ CLS ở mức gần 0.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.06",
+        "book": "browser-web-internals",
+        "chapter": "06"
+      }
+    },
+    {
+      "id": "speculation-rules-chips-2026",
+      "term": "Speculation Rules, View Transitions & Cookie Phân vùng CHIPS",
+      "en": "Speculation Rules API, View Transitions & CHIPS Partitioned Cookies",
+      "aliases": [
+        "Speculation Rules",
+        "View Transitions",
+        "View Transitions API",
+        "CHIPS",
+        "Partitioned Cookies",
+        "WebGPU"
+      ],
+      "caseSensitive": false,
+      "category": "Mạng & Bảo mật",
+      "summary": "Bộ chuẩn nền tảng Web 2026 cho phép kết xuất ngầm trước trang kế tiếp (prerender qua Speculation Rules) kết hợp hiệu ứng biến hình mượt mà giữa các trang (View Transitions), tính toán đồ họa/AI song song qua WebGPU và phân vùng cookie bên thứ ba theo trang chủ quản (CHIPS Partitioned) để bảo vệ quyền riêng tư.",
+      "analogy": "Speculation Rules giống mở sẵn cửa phòng họp kế tiếp trước khi khách bước tới ngưỡng cửa, View Transitions là cầu nối trượt êm giữa hai phòng, còn CHIPS là két khóa riêng cho từng đối tác tại mỗi chi nhánh.",
+      "deepDive": "Trang được prerender nhận header Sec-Purpose: prefetch;prerender và phải đợi sự kiện prerenderingchange khi document.prerendering chuyển sang false mới được ghi nhận số liệu lượt xem.",
+      "seeAlso": {
+        "label": "Browser Internals · Ch.06",
+        "book": "browser-web-internals",
+        "chapter": "06"
+      }
+    }
+  ]
+}

@@ -1,0 +1,2024 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>B+ Tree Split & Latch Crabbing</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.81rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-family: var(--font-mono);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-mono { font-family: var(--font-mono); }
+.svg-sans { font-family: var(--font-sans); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">DATABASE INTERNALS · B+ TREE ENGINE LAB</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+  <div class="mode-note">
+    <span class="mode-badge" id="mode-badge"></span>
+    <span id="mode-note-text"></span>
+  </div>
+
+  <section class="stage-card" aria-label="Mô phỏng tương tác">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+    </div>
+
+    <svg id="diagram" class="diagram" viewBox="0 0 560 364" role="img" aria-label="Sơ đồ trạng thái kỹ thuật"></svg>
+
+    <div class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box" aria-live="polite"></div>
+
+    <div class="pills-grid" id="pills-grid"></div>
+
+    <table class="state-table" aria-label="Bảng thông số trạng thái">
+      <tbody id="state-table"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "B+ Tree Split (Copy-Up / Push-Up) & Latch Crabbing",
+  "subtitle": "So sánh trực tiếp chuỗi xin/nhả Latch (Bi quan X-Latch vs Lạc quan S-Latch + Retry) khi chèn các khóa 12, 45 (tràn 2 tầng) và 28 trên cây max_keys=3.",
+  "modes": [
+    {
+      "id": "pessimistic",
+      "label": "Latch Crabbing Bi quan (X-Latch từ Root)",
+      "badge": "PESSIMISTIC (Top-Down X-Latch)",
+      "note": "Mọi lệnh ghi đều phải xin X-Latch ngay trên Root trước khi biết con có an toàn không, gây nghẽn toàn bộ luồng đọc tại Root ở bước đầu."
+    },
+    {
+      "id": "optimistic",
+      "label": "Latch Crabbing Lạc quan (S-Latch + Retry)",
+      "badge": "OPTIMISTIC (S-Latch Path + Retry)",
+      "note": "Luồng ghi đi qua các nút trong chỉ bằng S-Latch (cho phép nhiều luồng song song), chỉ xin X-Latch ở lá; hiếm khi lá đầy mới thử lại bằng Bi quan."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "byMode": {
+        "pessimistic": {
+          "title": "Bước 1: insert(12) vào P2 — Bi quan xin X-Latch(P1) trước",
+          "explanation": "Cây khởi đầu có P1 đầy [20,40,60] và P2 an toàn [10,15]. Ở chế độ Bi quan, luồng phải xin X-Latch ngay tại Root P1, xuống xin X-Latch(P2), thấy P2 an toàn (2 < 3) mới nhả X-Latch(P1) và chèn 12.",
+          "op": "insert(12) -> P2 [10, 12, 15]",
+          "latchesHeld": "X(P1) -> X(P1)+X(P2) -> release X(P1) -> X(P2)",
+          "rootBlocking": "CÓ (X-Latch trên P1)",
+          "retries": "0 lần",
+          "totalRootXLatch": 1,
+          "verdict": "SAFE LEAF · CHÈN XONG (ĐÃ KHÓA ROOT)",
+          "isWarning": false,
+          "highlight": [
+            "P1",
+            "P2"
+          ],
+          "latchMap": {
+            "P1": "X -> Free",
+            "P2": "X (Write 12)"
+          },
+          "levels": [
+            [
+              {
+                "id": "P1",
+                "is_leaf": false,
+                "keys": [
+                  20,
+                  40,
+                  60
+                ],
+                "children": [
+                  "P2",
+                  "P3",
+                  "P4",
+                  "P5"
+                ],
+                "next": null,
+                "safe_insert": false
+              }
+            ],
+            [
+              {
+                "id": "P2",
+                "is_leaf": true,
+                "keys": [
+                  10,
+                  12,
+                  15
+                ],
+                "children": [
+                  "R10",
+                  "R12",
+                  "R15"
+                ],
+                "next": "P3",
+                "safe_insert": false
+              },
+              {
+                "id": "P3",
+                "is_leaf": true,
+                "keys": [
+                  20,
+                  25
+                ],
+                "children": [
+                  "R20",
+                  "R25"
+                ],
+                "next": "P4",
+                "safe_insert": true
+              },
+              {
+                "id": "P4",
+                "is_leaf": true,
+                "keys": [
+                  40,
+                  50,
+                  55
+                ],
+                "children": [
+                  "R40",
+                  "R50",
+                  "R55"
+                ],
+                "next": "P5",
+                "safe_insert": false
+              },
+              {
+                "id": "P5",
+                "is_leaf": true,
+                "keys": [
+                  60,
+                  70
+                ],
+                "children": [
+                  "R60",
+                  "R70"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ]
+          ],
+          "table": [
+            {
+              "k": "Thao tác & Khóa chèn",
+              "v": "insert(12) vào lá P2 (trước khi chèn có 2/3 khóa)"
+            },
+            {
+              "k": "Trình tự Latch (Bi quan)",
+              "v": "Acquire X(P1) -> Acquire X(P2) -> Safe! Release X(P1)"
+            },
+            {
+              "k": "Xung đột tại Root P1",
+              "v": "Chặn toàn bộ S-Latch đọc tại Root trong lúc dò P1->P2"
+            },
+            {
+              "k": "Số lần Retry / Root X-Latch",
+              "v": "0 retry | Tích lũy Root X-Latch = 1"
+            }
+          ]
+        },
+        "optimistic": {
+          "title": "Bước 1: insert(12) vào P2 — Lạc quan đi S-Latch(P1), 0 khóa ghi Root",
+          "explanation": "Ở chế độ Lạc quan, luồng chỉ xin S-Latch(P1) để dẫn đường xuống P2 rồi xin X-Latch(P2) và nhả ngay S-Latch(P1). Vì P2 còn chỗ trống (2 < 3), khóa 12 được chèn thành công ngay mà không hề chặn luồng đọc tại Root!",
+          "op": "insert(12) -> P2 [10, 12, 15]",
+          "latchesHeld": "S(P1) -> S(P1)+X(P2) -> release S(P1) -> X(P2)",
+          "rootBlocking": "KHÔNG (Chỉ dùng S-Latch)",
+          "retries": "0 lần",
+          "totalRootXLatch": 0,
+          "verdict": "OPTIMISTIC HIT · KHÔNG KHÓA ROOT",
+          "isWarning": false,
+          "highlight": [
+            "P1",
+            "P2"
+          ],
+          "latchMap": {
+            "P1": "S -> Free",
+            "P2": "X (Write 12)"
+          },
+          "levels": [
+            [
+              {
+                "id": "P1",
+                "is_leaf": false,
+                "keys": [
+                  20,
+                  40,
+                  60
+                ],
+                "children": [
+                  "P2",
+                  "P3",
+                  "P4",
+                  "P5"
+                ],
+                "next": null,
+                "safe_insert": false
+              }
+            ],
+            [
+              {
+                "id": "P2",
+                "is_leaf": true,
+                "keys": [
+                  10,
+                  12,
+                  15
+                ],
+                "children": [
+                  "R10",
+                  "R12",
+                  "R15"
+                ],
+                "next": "P3",
+                "safe_insert": false
+              },
+              {
+                "id": "P3",
+                "is_leaf": true,
+                "keys": [
+                  20,
+                  25
+                ],
+                "children": [
+                  "R20",
+                  "R25"
+                ],
+                "next": "P4",
+                "safe_insert": true
+              },
+              {
+                "id": "P4",
+                "is_leaf": true,
+                "keys": [
+                  40,
+                  50,
+                  55
+                ],
+                "children": [
+                  "R40",
+                  "R50",
+                  "R55"
+                ],
+                "next": "P5",
+                "safe_insert": false
+              },
+              {
+                "id": "P5",
+                "is_leaf": true,
+                "keys": [
+                  60,
+                  70
+                ],
+                "children": [
+                  "R60",
+                  "R70"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ]
+          ],
+          "table": [
+            {
+              "k": "Thao tác & Khóa chèn",
+              "v": "insert(12) vào lá P2 (trước khi chèn có 2/3 khóa)"
+            },
+            {
+              "k": "Trình tự Latch (Lạc quan)",
+              "v": "Acquire S(P1) -> Acquire X(P2) -> Release S(P1)"
+            },
+            {
+              "k": "Xung đột tại Root P1",
+              "v": "0% nghẽn! Hàng trăm luồng đọc vẫn đi qua P1 song song"
+            },
+            {
+              "k": "Số lần Retry / Root X-Latch",
+              "v": "0 retry | Tích lũy Root X-Latch = 0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "byMode": {
+        "pessimistic": {
+          "title": "Bước 2: insert(45) gặp P4 ĐẦY [40,50,55] — Phải giữ chặt X-Latch(P1)",
+          "explanation": "Luồng xin X-Latch(P1), xuống xin X-Latch(P4). Vì P1 đang đầy (3/3 = unsafe) và P4 cũng đầy (3/3 = unsafe), luồng KHÔNG ĐƯỢC nhả X-Latch(P1) mà phải giữ đồng thời cả X(P1) + X(P4) để chuẩn bị tách cây.",
+          "op": "insert(45) -> P4 TRÀN [40,45,50,55]",
+          "latchesHeld": "X(P1) + X(P4) (GIỮ ĐỒNG THỜI)",
+          "rootBlocking": "CÓ (Giữ X(P1) suốt quá trình Split)",
+          "retries": "0 lần",
+          "totalRootXLatch": 2,
+          "verdict": "UNSAFE! GIỮ X(P1) + X(P4)",
+          "isWarning": true,
+          "highlight": [
+            "P1",
+            "P4"
+          ],
+          "latchMap": {
+            "P1": "X (HELD!)",
+            "P4": "X (FULL 3/3)"
+          },
+          "levels": [
+            [
+              {
+                "id": "P1",
+                "is_leaf": false,
+                "keys": [
+                  20,
+                  40,
+                  60
+                ],
+                "children": [
+                  "P2",
+                  "P3",
+                  "P4",
+                  "P5"
+                ],
+                "next": null,
+                "safe_insert": false
+              }
+            ],
+            [
+              {
+                "id": "P2",
+                "is_leaf": true,
+                "keys": [
+                  10,
+                  12,
+                  15
+                ],
+                "children": [
+                  "R10",
+                  "R12",
+                  "R15"
+                ],
+                "next": "P3",
+                "safe_insert": false
+              },
+              {
+                "id": "P3",
+                "is_leaf": true,
+                "keys": [
+                  20,
+                  25
+                ],
+                "children": [
+                  "R20",
+                  "R25"
+                ],
+                "next": "P4",
+                "safe_insert": true
+              },
+              {
+                "id": "P4",
+                "is_leaf": true,
+                "keys": [
+                  40,
+                  50,
+                  55
+                ],
+                "children": [
+                  "R40",
+                  "R50",
+                  "R55"
+                ],
+                "next": "P5",
+                "safe_insert": false
+              },
+              {
+                "id": "P5",
+                "is_leaf": true,
+                "keys": [
+                  60,
+                  70
+                ],
+                "children": [
+                  "R60",
+                  "R70"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ]
+          ],
+          "table": [
+            {
+              "k": "Đường đi xuống lá",
+              "v": "45 >= 40 và < 60 -> chọn con thứ 3 (P4)"
+            },
+            {
+              "k": "Trạng thái an toàn",
+              "v": "P1 đầy (3/3) -> UNSAFE | P4 đầy (3/3) -> UNSAFE"
+            },
+            {
+              "k": "Trình tự Latch hiện giữ",
+              "v": "Giữ đồng thời X(P1) + X(P4) (từ trên xuống -> 0 Deadlock)"
+            },
+            {
+              "k": "Số lần Retry / Root X-Latch",
+              "v": "0 retry | Tích lũy Root X-Latch = 2"
+            }
+          ]
+        },
+        "optimistic": {
+          "title": "Bước 2: insert(45) gặp P4 ĐẦY -> Lạc quan thất bại, Restart Bi quan!",
+          "explanation": "Luồng lạc quan đi S-Latch(P1) rồi xin X-Latch(P4), nhưng phát hiện P4 đã đầy 3/3 nên không thể tự tách lá khi thiếu X-Latch trên cha P1. Luồng lập tức nhả sạch mọi Latch và khởi động lại từ gốc theo chế độ Bi quan (X(P1) + X(P4)).",
+          "op": "insert(45) -> P4 FULL -> ABORT & RESTART!",
+          "latchesHeld": "S(P1)+X(P4) -> Release All -> X(P1)+X(P4)",
+          "rootBlocking": "RETRY (Chuyển sang Bi quan 1 lần)",
+          "retries": "1 lần (Ca hiếm Split)",
+          "totalRootXLatch": 1,
+          "verdict": "RETRY! LÁ ĐẦY -> CHUYỂN BI QUAN",
+          "isWarning": true,
+          "highlight": [
+            "P1",
+            "P4"
+          ],
+          "latchMap": {
+            "P1": "S->Free->X!",
+            "P4": "X (Retry)"
+          },
+          "levels": [
+            [
+              {
+                "id": "P1",
+                "is_leaf": false,
+                "keys": [
+                  20,
+                  40,
+                  60
+                ],
+                "children": [
+                  "P2",
+                  "P3",
+                  "P4",
+                  "P5"
+                ],
+                "next": null,
+                "safe_insert": false
+              }
+            ],
+            [
+              {
+                "id": "P2",
+                "is_leaf": true,
+                "keys": [
+                  10,
+                  12,
+                  15
+                ],
+                "children": [
+                  "R10",
+                  "R12",
+                  "R15"
+                ],
+                "next": "P3",
+                "safe_insert": false
+              },
+              {
+                "id": "P3",
+                "is_leaf": true,
+                "keys": [
+                  20,
+                  25
+                ],
+                "children": [
+                  "R20",
+                  "R25"
+                ],
+                "next": "P4",
+                "safe_insert": true
+              },
+              {
+                "id": "P4",
+                "is_leaf": true,
+                "keys": [
+                  40,
+                  50,
+                  55
+                ],
+                "children": [
+                  "R40",
+                  "R50",
+                  "R55"
+                ],
+                "next": "P5",
+                "safe_insert": false
+              },
+              {
+                "id": "P5",
+                "is_leaf": true,
+                "keys": [
+                  60,
+                  70
+                ],
+                "children": [
+                  "R60",
+                  "R70"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ]
+          ],
+          "table": [
+            {
+              "k": "Lần thử 1 (Lạc quan)",
+              "v": "S(P1) -> X(P4) -> Phát hiện P4 đầy 3/3 -> Nhả toàn bộ!"
+            },
+            {
+              "k": "Lần thử 2 (Bi quan)",
+              "v": "Quay lại Root: Acquire X(P1) -> Acquire X(P4) để tách"
+            },
+            {
+              "k": "Tần suất thực tế (Fanout 700)",
+              "v": "Chỉ ~0.14% thao tác insert phải Retry như bước này"
+            },
+            {
+              "k": "Số lần Retry / Root X-Latch",
+              "v": "1 retry | Tích lũy Root X-Latch = 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "byMode": {
+        "pessimistic": {
+          "title": "Bước 3: Leaf Split (Copy-Up) — Tách P4 thành P4 [40,45] & P6 [50,55]",
+          "explanation": "P4 tràn 4 khóa [40,45,50,55] được cắt đôi tại mid=2 thành P4 [40,45] và lá mới P6 [50,55], nối con trỏ sibling P4 -> P6 -> P5. Khóa đầu tiên của lá mới là 50 được SAO CHÉP (Copy-Up) lên P1 (vẫn giữ nguyên 50 bên trong P6!).",
+          "op": "Copy-Up(50) từ P6 lên P1 (50 vẫn ở P6!)",
+          "latchesHeld": "X(P1) + X(P4) + X(P6)",
+          "rootBlocking": "CÓ (P1 tạm tràn 4 khóa)",
+          "retries": "0 lần",
+          "totalRootXLatch": 2,
+          "verdict": "LEAF SPLIT (COPY-UP 50)",
+          "isWarning": true,
+          "highlight": [
+            "P1",
+            "P4",
+            "P6"
+          ],
+          "latchMap": {
+            "P1": "X (OVERFLOW 4)",
+            "P4": "X [40,45]",
+            "P6": "X [50,55]"
+          },
+          "levels": [
+            [
+              {
+                "id": "P1",
+                "is_leaf": false,
+                "keys": [
+                  20,
+                  40,
+                  50,
+                  60
+                ],
+                "children": [
+                  "P2",
+                  "P3",
+                  "P4",
+                  "P6",
+                  "P5"
+                ],
+                "next": null,
+                "safe_insert": false
+              }
+            ],
+            [
+              {
+                "id": "P2",
+                "is_leaf": true,
+                "keys": [
+                  10,
+                  12,
+                  15
+                ],
+                "children": [
+                  "R10",
+                  "R12",
+                  "R15"
+                ],
+                "next": "P3",
+                "safe_insert": false
+              },
+              {
+                "id": "P3",
+                "is_leaf": true,
+                "keys": [
+                  20,
+                  25
+                ],
+                "children": [
+                  "R20",
+                  "R25"
+                ],
+                "next": "P4",
+                "safe_insert": true
+              },
+              {
+                "id": "P4",
+                "is_leaf": true,
+                "keys": [
+                  40,
+                  45
+                ],
+                "children": [
+                  "R40",
+                  "R45"
+                ],
+                "next": "P6",
+                "safe_insert": true
+              },
+              {
+                "id": "P6",
+                "is_leaf": true,
+                "keys": [
+                  50,
+                  55
+                ],
+                "children": [
+                  "R50",
+                  "R55"
+                ],
+                "next": "P5",
+                "safe_insert": true
+              },
+              {
+                "id": "P5",
+                "is_leaf": true,
+                "keys": [
+                  60,
+                  70
+                ],
+                "children": [
+                  "R60",
+                  "R70"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ]
+          ],
+          "table": [
+            {
+              "k": "Quy tắc Leaf Split",
+              "v": "Cắt đôi tại mid=2 -> P4=[40,45], P6=[50,55], P4.next=P6"
+            },
+            {
+              "k": "Copy-Up lên P1",
+              "v": "Sao chép khóa 50 lên P1 -> P1 tạm có [20, 40, 50, 60] (TRÀN!)"
+            },
+            {
+              "k": "Bất biến Lá",
+              "v": "Khóa 50 VẪN NẰM ở lá P6 để bảo toàn 100% dữ liệu tầng lá"
+            },
+            {
+              "k": "Latch đang giữ",
+              "v": "X(P1) + X(P4) + X(P6) -> Đủ điều kiện tách tiếp P1"
+            }
+          ]
+        },
+        "optimistic": {
+          "title": "Bước 3: Leaf Split (Copy-Up) — Đang chạy lượt Restart Bi quan",
+          "explanation": "Trong lượt chạy lại Bi quan hiếm hoi này, P4 được tách đôi thành P4 [40,45] và P6 [50,55] với liên kết anh em P4 -> P6 -> P5. Khóa 50 được Copy-Up lên P1 (vẫn giữ 50 ở P6) làm P1 tràn 4/3 khóa.",
+          "op": "Copy-Up(50) từ P6 lên P1 (50 vẫn ở P6!)",
+          "latchesHeld": "X(P1) + X(P4) + X(P6)",
+          "rootBlocking": "CÓ (Đang ở pha Retry Bi quan)",
+          "retries": "1 lần",
+          "totalRootXLatch": 1,
+          "verdict": "LEAF SPLIT (COPY-UP 50)",
+          "isWarning": true,
+          "highlight": [
+            "P1",
+            "P4",
+            "P6"
+          ],
+          "latchMap": {
+            "P1": "X (OVERFLOW 4)",
+            "P4": "X [40,45]",
+            "P6": "X [50,55]"
+          },
+          "levels": [
+            [
+              {
+                "id": "P1",
+                "is_leaf": false,
+                "keys": [
+                  20,
+                  40,
+                  50,
+                  60
+                ],
+                "children": [
+                  "P2",
+                  "P3",
+                  "P4",
+                  "P6",
+                  "P5"
+                ],
+                "next": null,
+                "safe_insert": false
+              }
+            ],
+            [
+              {
+                "id": "P2",
+                "is_leaf": true,
+                "keys": [
+                  10,
+                  12,
+                  15
+                ],
+                "children": [
+                  "R10",
+                  "R12",
+                  "R15"
+                ],
+                "next": "P3",
+                "safe_insert": false
+              },
+              {
+                "id": "P3",
+                "is_leaf": true,
+                "keys": [
+                  20,
+                  25
+                ],
+                "children": [
+                  "R20",
+                  "R25"
+                ],
+                "next": "P4",
+                "safe_insert": true
+              },
+              {
+                "id": "P4",
+                "is_leaf": true,
+                "keys": [
+                  40,
+                  45
+                ],
+                "children": [
+                  "R40",
+                  "R45"
+                ],
+                "next": "P6",
+                "safe_insert": true
+              },
+              {
+                "id": "P6",
+                "is_leaf": true,
+                "keys": [
+                  50,
+                  55
+                ],
+                "children": [
+                  "R50",
+                  "R55"
+                ],
+                "next": "P5",
+                "safe_insert": true
+              },
+              {
+                "id": "P5",
+                "is_leaf": true,
+                "keys": [
+                  60,
+                  70
+                ],
+                "children": [
+                  "R60",
+                  "R70"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ]
+          ],
+          "table": [
+            {
+              "k": "Quy tắc Leaf Split",
+              "v": "Cắt đôi tại mid=2 -> P4=[40,45], P6=[50,55], P4.next=P6"
+            },
+            {
+              "k": "Copy-Up lên P1",
+              "v": "Sao chép khóa 50 lên P1 -> P1 tạm có [20, 40, 50, 60] (TRÀN!)"
+            },
+            {
+              "k": "Bất biến Lá",
+              "v": "Khóa 50 VẪN NẰM ở lá P6 để bảo toàn 100% dữ liệu tầng lá"
+            },
+            {
+              "k": "Số lần Retry / Root X-Latch",
+              "v": "1 retry | Tích lũy Root X-Latch = 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "byMode": {
+        "pessimistic": {
+          "title": "Bước 4: Internal Split (Push-Up 50) -> Sinh Root mới P8 [50] (3 tầng)",
+          "explanation": "Nút trong P1 tràn [20,40,50,60] tách tại mid=2: giữ P1=[20,40] (trỏ P2,P3,P4), tạo P7=[60] (trỏ P6,P5), và ĐẨY HẲN khóa 50 (Push-Up — xóa khỏi P1 và P7!) lên làm Root mới P8 [50]. Sau đó nhả sạch toàn bộ X-Latch.",
+          "op": "Push-Up(50) -> Root Mới P8 [50] (Cao 3 tầng)",
+          "latchesHeld": "X(P8)+X(P1)+X(P7) -> Release All",
+          "rootBlocking": "ĐÃ NHẢ SẠCH LATCH",
+          "retries": "0 lần",
+          "totalRootXLatch": 2,
+          "verdict": "INTERNAL SPLIT · CÂY LÊN 3 TẦNG",
+          "isWarning": false,
+          "highlight": [
+            "P8",
+            "P1",
+            "P7"
+          ],
+          "latchMap": {
+            "P8": "NEW ROOT [50]",
+            "P1": "Internal [20,40]",
+            "P7": "Internal [60]"
+          },
+          "levels": [
+            [
+              {
+                "id": "P8",
+                "is_leaf": false,
+                "keys": [
+                  50
+                ],
+                "children": [
+                  "P1",
+                  "P7"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ],
+            [
+              {
+                "id": "P1",
+                "is_leaf": false,
+                "keys": [
+                  20,
+                  40
+                ],
+                "children": [
+                  "P2",
+                  "P3",
+                  "P4"
+                ],
+                "next": null,
+                "safe_insert": true
+              },
+              {
+                "id": "P7",
+                "is_leaf": false,
+                "keys": [
+                  60
+                ],
+                "children": [
+                  "P6",
+                  "P5"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ],
+            [
+              {
+                "id": "P2",
+                "is_leaf": true,
+                "keys": [
+                  10,
+                  12,
+                  15
+                ],
+                "children": [
+                  "R10",
+                  "R12",
+                  "R15"
+                ],
+                "next": "P3",
+                "safe_insert": false
+              },
+              {
+                "id": "P3",
+                "is_leaf": true,
+                "keys": [
+                  20,
+                  25
+                ],
+                "children": [
+                  "R20",
+                  "R25"
+                ],
+                "next": "P4",
+                "safe_insert": true
+              },
+              {
+                "id": "P4",
+                "is_leaf": true,
+                "keys": [
+                  40,
+                  45
+                ],
+                "children": [
+                  "R40",
+                  "R45"
+                ],
+                "next": "P6",
+                "safe_insert": true
+              },
+              {
+                "id": "P6",
+                "is_leaf": true,
+                "keys": [
+                  50,
+                  55
+                ],
+                "children": [
+                  "R50",
+                  "R55"
+                ],
+                "next": "P5",
+                "safe_insert": true
+              },
+              {
+                "id": "P5",
+                "is_leaf": true,
+                "keys": [
+                  60,
+                  70
+                ],
+                "children": [
+                  "R60",
+                  "R70"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ]
+          ],
+          "table": [
+            {
+              "k": "Quy tắc Internal Split",
+              "v": "P1=[20,40], P7=[60]; khóa giữa 50 bị ĐẨY HẲN lên P8 (Push-Up)"
+            },
+            {
+              "k": "Khác biệt với Copy-Up",
+              "v": "Khóa 50 KHÔNG còn xuất hiện trong P1 hay P7 (chỉ nằm ở P8)"
+            },
+            {
+              "k": "Cấu trúc Cây Mới",
+              "v": "3 tầng: P8 [50] -> (P1 [20,40], P7 [60]) -> 5 lá (P2,P3,P4,P6,P5)"
+            },
+            {
+              "k": "Tổng Root X-Latch đến đây",
+              "v": "2 lần (mọi lệnh ghi đều chạm X-Latch trên Root!)"
+            }
+          ]
+        },
+        "optimistic": {
+          "title": "Bước 4: Internal Split (Push-Up 50) -> Sinh Root mới P8 [50] & Xong Retry",
+          "explanation": "Nhờ giữ X-Latch(P1) từ pha Restart, luồng tách P1 thành P1=[20,40] và P7=[60], đẩy hẳn khóa 50 (Push-Up) lên Root mới P8 [50] rồi nhả toàn bộ Latch. Từ đây trở đi, mọi lệnh ghi tiếp theo lại chạy Lạc quan không khóa Root!",
+          "op": "Push-Up(50) -> Root Mới P8 [50] (Cao 3 tầng)",
+          "latchesHeld": "X(P8)+X(P1)+X(P7) -> Release All",
+          "rootBlocking": "ĐÃ NHẢ SẠCH LATCH",
+          "retries": "1 lần",
+          "totalRootXLatch": 1,
+          "verdict": "INTERNAL SPLIT · HOÀN TẤT RETRY",
+          "isWarning": false,
+          "highlight": [
+            "P8",
+            "P1",
+            "P7"
+          ],
+          "latchMap": {
+            "P8": "NEW ROOT [50]",
+            "P1": "Internal [20,40]",
+            "P7": "Internal [60]"
+          },
+          "levels": [
+            [
+              {
+                "id": "P8",
+                "is_leaf": false,
+                "keys": [
+                  50
+                ],
+                "children": [
+                  "P1",
+                  "P7"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ],
+            [
+              {
+                "id": "P1",
+                "is_leaf": false,
+                "keys": [
+                  20,
+                  40
+                ],
+                "children": [
+                  "P2",
+                  "P3",
+                  "P4"
+                ],
+                "next": null,
+                "safe_insert": true
+              },
+              {
+                "id": "P7",
+                "is_leaf": false,
+                "keys": [
+                  60
+                ],
+                "children": [
+                  "P6",
+                  "P5"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ],
+            [
+              {
+                "id": "P2",
+                "is_leaf": true,
+                "keys": [
+                  10,
+                  12,
+                  15
+                ],
+                "children": [
+                  "R10",
+                  "R12",
+                  "R15"
+                ],
+                "next": "P3",
+                "safe_insert": false
+              },
+              {
+                "id": "P3",
+                "is_leaf": true,
+                "keys": [
+                  20,
+                  25
+                ],
+                "children": [
+                  "R20",
+                  "R25"
+                ],
+                "next": "P4",
+                "safe_insert": true
+              },
+              {
+                "id": "P4",
+                "is_leaf": true,
+                "keys": [
+                  40,
+                  45
+                ],
+                "children": [
+                  "R40",
+                  "R45"
+                ],
+                "next": "P6",
+                "safe_insert": true
+              },
+              {
+                "id": "P6",
+                "is_leaf": true,
+                "keys": [
+                  50,
+                  55
+                ],
+                "children": [
+                  "R50",
+                  "R55"
+                ],
+                "next": "P5",
+                "safe_insert": true
+              },
+              {
+                "id": "P5",
+                "is_leaf": true,
+                "keys": [
+                  60,
+                  70
+                ],
+                "children": [
+                  "R60",
+                  "R70"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ]
+          ],
+          "table": [
+            {
+              "k": "Quy tắc Internal Split",
+              "v": "P1=[20,40], P7=[60]; khóa giữa 50 bị ĐẨY HẲN lên P8 (Push-Up)"
+            },
+            {
+              "k": "Khác biệt với Copy-Up",
+              "v": "Khóa 50 KHÔNG còn xuất hiện trong P1 hay P7 (chỉ nằm ở P8)"
+            },
+            {
+              "k": "Cấu trúc Cây Mới",
+              "v": "3 tầng: P8 [50] -> (P1 [20,40], P7 [60]) -> 5 lá (P2,P3,P4,P6,P5)"
+            },
+            {
+              "k": "Tổng Root X-Latch đến đây",
+              "v": "Chỉ 1 lần (tiết kiệm 50% ngay cả trong chuỗi toàn cây đầy!)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "byMode": {
+        "pessimistic": {
+          "title": "Bước 5: insert(28) vào P3 trên cây 3 tầng — Bi quan lại khóa X(P8)",
+          "explanation": "Dù lá P3 còn chỗ trống [20,25], chế độ Bi quan vẫn phải xin X-Latch trên Root mới P8 [50] trước, xuống P1 thấy an toàn (2 < 3) mới nhả P8, rồi xuống P3. Qua 3 thao tác, Bi quan đã khóa X-Latch tại Root tới 3/3 lần!",
+          "op": "insert(28) -> P3 [20, 25, 28]",
+          "latchesHeld": "X(P8)->X(P1)(free P8)->X(P3)(free P1)",
+          "rootBlocking": "CÓ (3/3 lệnh ghi khóa X trên Root!)",
+          "retries": "0 lần",
+          "totalRootXLatch": 3,
+          "verdict": "TỔNG ROOT X-LATCH: 3/3 (NGHẼN!)",
+          "isWarning": true,
+          "highlight": [
+            "P8",
+            "P1",
+            "P3"
+          ],
+          "latchMap": {
+            "P8": "X -> Free",
+            "P1": "X -> Free",
+            "P3": "X (Write 28)"
+          },
+          "levels": [
+            [
+              {
+                "id": "P8",
+                "is_leaf": false,
+                "keys": [
+                  50
+                ],
+                "children": [
+                  "P1",
+                  "P7"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ],
+            [
+              {
+                "id": "P1",
+                "is_leaf": false,
+                "keys": [
+                  20,
+                  40
+                ],
+                "children": [
+                  "P2",
+                  "P3",
+                  "P4"
+                ],
+                "next": null,
+                "safe_insert": true
+              },
+              {
+                "id": "P7",
+                "is_leaf": false,
+                "keys": [
+                  60
+                ],
+                "children": [
+                  "P6",
+                  "P5"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ],
+            [
+              {
+                "id": "P2",
+                "is_leaf": true,
+                "keys": [
+                  10,
+                  12,
+                  15
+                ],
+                "children": [
+                  "R10",
+                  "R12",
+                  "R15"
+                ],
+                "next": "P3",
+                "safe_insert": false
+              },
+              {
+                "id": "P3",
+                "is_leaf": true,
+                "keys": [
+                  20,
+                  25,
+                  28
+                ],
+                "children": [
+                  "R20",
+                  "R25",
+                  "R28"
+                ],
+                "next": "P4",
+                "safe_insert": false
+              },
+              {
+                "id": "P4",
+                "is_leaf": true,
+                "keys": [
+                  40,
+                  45
+                ],
+                "children": [
+                  "R40",
+                  "R45"
+                ],
+                "next": "P6",
+                "safe_insert": true
+              },
+              {
+                "id": "P6",
+                "is_leaf": true,
+                "keys": [
+                  50,
+                  55
+                ],
+                "children": [
+                  "R50",
+                  "R55"
+                ],
+                "next": "P5",
+                "safe_insert": true
+              },
+              {
+                "id": "P5",
+                "is_leaf": true,
+                "keys": [
+                  60,
+                  70
+                ],
+                "children": [
+                  "R60",
+                  "R70"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ]
+          ],
+          "table": [
+            {
+              "k": "Đường đi P8 -> P1 -> P3",
+              "v": "28 < 50 (trái P8) -> 20 <= 28 < 40 (giữa P1) -> P3"
+            },
+            {
+              "k": "Trình tự Latch (Bi quan)",
+              "v": "X(P8) -> X(P1) [P1 an toàn, nhả P8] -> X(P3) [nhả P1]"
+            },
+            {
+              "k": "Hiệu năng Đa nhân",
+              "v": "MỌI lệnh insert phải xếp hàng qua X-Latch tại Root P8!"
+            },
+            {
+              "k": "Tổng kết 3 lệnh (12, 45, 28)",
+              "v": "Root X-Latch = 3/3 (100%) | Retry = 0"
+            }
+          ]
+        },
+        "optimistic": {
+          "title": "Bước 5: insert(28) vào P3 — Lạc quan qua P8 & P1 bằng S-Latch",
+          "explanation": "Chế độ Lạc quan đi xuyên qua P8 và P1 bằng S-Latch (chia sẻ song song hoàn toàn cho mọi luồng!), chỉ xin X-Latch đúng tại lá đích P3 và chèn 28 thành công. Trên cây thực fanout ~700, Lạc quan tránh được 99.8% khóa X-Latch ở tầng trên!",
+          "op": "insert(28) -> P3 [20, 25, 28]",
+          "latchesHeld": "S(P8)->S(P1)->X(P3) (0 X-Latch ở trên!)",
+          "rootBlocking": "KHÔNG (Chỉ 1/3 ca Split chạm Root!)",
+          "retries": "1 lần (chỉ ở Bước 2)",
+          "totalRootXLatch": 1,
+          "verdict": "TỔNG ROOT X-LATCH: 1/3 (TỐI ƯU!)",
+          "isWarning": false,
+          "highlight": [
+            "P8",
+            "P1",
+            "P3"
+          ],
+          "latchMap": {
+            "P8": "S -> Free",
+            "P1": "S -> Free",
+            "P3": "X (Write 28)"
+          },
+          "levels": [
+            [
+              {
+                "id": "P8",
+                "is_leaf": false,
+                "keys": [
+                  50
+                ],
+                "children": [
+                  "P1",
+                  "P7"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ],
+            [
+              {
+                "id": "P1",
+                "is_leaf": false,
+                "keys": [
+                  20,
+                  40
+                ],
+                "children": [
+                  "P2",
+                  "P3",
+                  "P4"
+                ],
+                "next": null,
+                "safe_insert": true
+              },
+              {
+                "id": "P7",
+                "is_leaf": false,
+                "keys": [
+                  60
+                ],
+                "children": [
+                  "P6",
+                  "P5"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ],
+            [
+              {
+                "id": "P2",
+                "is_leaf": true,
+                "keys": [
+                  10,
+                  12,
+                  15
+                ],
+                "children": [
+                  "R10",
+                  "R12",
+                  "R15"
+                ],
+                "next": "P3",
+                "safe_insert": false
+              },
+              {
+                "id": "P3",
+                "is_leaf": true,
+                "keys": [
+                  20,
+                  25,
+                  28
+                ],
+                "children": [
+                  "R20",
+                  "R25",
+                  "R28"
+                ],
+                "next": "P4",
+                "safe_insert": false
+              },
+              {
+                "id": "P4",
+                "is_leaf": true,
+                "keys": [
+                  40,
+                  45
+                ],
+                "children": [
+                  "R40",
+                  "R45"
+                ],
+                "next": "P6",
+                "safe_insert": true
+              },
+              {
+                "id": "P6",
+                "is_leaf": true,
+                "keys": [
+                  50,
+                  55
+                ],
+                "children": [
+                  "R50",
+                  "R55"
+                ],
+                "next": "P5",
+                "safe_insert": true
+              },
+              {
+                "id": "P5",
+                "is_leaf": true,
+                "keys": [
+                  60,
+                  70
+                ],
+                "children": [
+                  "R60",
+                  "R70"
+                ],
+                "next": null,
+                "safe_insert": true
+              }
+            ]
+          ],
+          "table": [
+            {
+              "k": "Đường đi P8 -> P1 -> P3",
+              "v": "28 < 50 (trái P8) -> 20 <= 28 < 40 (giữa P1) -> P3"
+            },
+            {
+              "k": "Trình tự Latch (Lạc quan)",
+              "v": "S(P8) -> S(P1) [nhả P8] -> X(P3) [nhả P1] -> Chèn 28!"
+            },
+            {
+              "k": "Hiệu năng Đa nhân",
+              "v": "Nhanh hơn 10x–50x trên CPU 64 nhân (kết hợp B-Link/OLC)"
+            },
+            {
+              "k": "Tổng kết 3 lệnh (12, 45, 28)",
+              "v": "Root X-Latch = 1/3 (33%; thực tế < 0.2%) | Retry = 1"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function () {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  function notifyReady() {
+    try {
+      if (window.parent && window.parent.postMessage) {
+        window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+      }
+    } catch (err) {}
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var svgElNode = document.getElementById("diagram");
+  var SVG_NS = svgElNode.namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) el.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function addArrowDefs(svg) {
+    var defs = svgEl("defs", {});
+    function mk(id, color) {
+      var m = svgEl("marker", {
+        id: id, viewBox: "0 0 10 10", refX: "8", refY: "5",
+        markerWidth: "5.5", markerHeight: "5.5", orient: "auto-start-reverse"
+      });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mk("arr-muted", "var(--muted)"));
+    defs.appendChild(mk("arr-accent", "var(--accent)"));
+    defs.appendChild(mk("arr-blue", "var(--blue)"));
+    svg.appendChild(defs);
+  }
+
+  function getPills(mode, st) {
+    return [
+      { k: "Thao tác", v: st.op },
+      { k: "Khóa Root", v: st.rootBlocking },
+      { k: "Số lần Retry", v: st.retries },
+      { k: "Root X-Latch", v: String(st.totalRootXLatch) + " lần" }
+    ];
+  }
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addArrowDefs(svg);
+
+    var isWarn = !!st.isWarning;
+    svg.appendChild(svgEl("text", { x: 16, y: 22, fill: "var(--muted)", "font-size": 10, "font-weight": 700, class: "svg-mono" }, "B+ TREE (max_keys=3)"));
+    svg.appendChild(svgEl("rect", {
+      x: 248, y: 8, width: 296, height: 22, rx: 11,
+      fill: isWarn ? "var(--warn-soft)" : "var(--ok-soft)",
+      stroke: isWarn ? "var(--warn)" : "var(--ok)", "stroke-width": 1.3
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 396, y: 22, "text-anchor": "middle",
+      fill: isWarn ? "var(--warn)" : "var(--ok)",
+      "font-size": 9.1, "font-weight": 700, class: "svg-mono"
+    }, st.verdict));
+
+    var levels = st.levels || [];
+    var coords = {};
+    var nLvls = levels.length;
+
+    // Position nodes cleanly per level
+    levels.forEach(function (lvl, li) {
+      var count = lvl.length;
+      var y = (nLvls === 2) ? (li === 0 ? 52 : 162) : (li === 0 ? 48 : (li === 1 ? 114 : 186));
+      var h = (nLvls === 2) ? (li === 0 ? 46 : 52) : (li === 0 ? 38 : (li === 1 ? 42 : 48));
+      var maxW = count === 1 ? 220 : (count === 2 ? 176 : 96);
+      var gap = count <= 2 ? 42 : 11;
+      var totalW = count * maxW + (count - 1) * gap;
+      var startX = (560 - totalW) / 2;
+      lvl.forEach(function (nd, ni) {
+        var nx = startX + ni * (maxW + gap);
+        coords[nd.id] = { x: nx, y: y, w: maxW, h: h, nd: nd };
+      });
+    });
+
+    // Draw parent->child edges first
+    levels.forEach(function (lvl) {
+      lvl.forEach(function (nd) {
+        if (nd.is_leaf) return;
+        var p = coords[nd.id];
+        nd.children.forEach(function (cid) {
+          var c = coords[cid];
+          if (!c) return;
+          svg.appendChild(svgEl("line", {
+            x1: p.x + p.w / 2, y1: p.y + p.h,
+            x2: c.x + c.w / 2, y2: c.y - 2,
+            stroke: "var(--muted)", "stroke-width": 1.3,
+            "marker-end": "url(#arr-muted)"
+          }));
+        });
+      });
+    });
+
+    // Draw leaf sibling links
+    var leaves = levels[levels.length - 1] || [];
+    for (var i = 0; i < leaves.length - 1; i++) {
+      var a = coords[leaves[i].id];
+      var b = coords[leaves[i + 1].id];
+      if (leaves[i].next === leaves[i + 1].id && a && b) {
+        var ly = a.y + a.h / 2;
+        svg.appendChild(svgEl("line", {
+          x1: a.x + a.w, y1: ly, x2: b.x - 2, y2: ly,
+          stroke: "var(--blue)", "stroke-width": 1.4,
+          "marker-end": "url(#arr-blue)"
+        }));
+      }
+    }
+
+    // Draw nodes + latch pills
+    var hiSet = {};
+    (st.highlight || []).forEach(function (id) { hiSet[id] = true; });
+    var lmap = st.latchMap || {};
+
+    Object.keys(coords).forEach(function (id) {
+      var c = coords[id];
+      var nd = c.nd;
+      var isHi = !!hiSet[id];
+      var isOverflow = nd.keys.length > 3;
+      var fill = isOverflow ? "var(--danger-soft)" : (isHi ? "var(--accent-soft)" : (nd.is_leaf ? "var(--surface)" : "var(--blue-soft)"));
+      var stroke = isOverflow ? "var(--danger)" : (isHi ? "var(--accent)" : (nd.is_leaf ? "var(--border)" : "var(--blue)"));
+      var sw = isHi ? 2.2 : 1.3;
+
+      svg.appendChild(svgEl("rect", { x: c.x, y: c.y, width: c.w, height: c.h, rx: 7, fill: fill, stroke: stroke, "stroke-width": sw }));
+      var titleTxt = nd.id + (nd.is_leaf ? " (Leaf)" : " (Int)");
+      svg.appendChild(svgEl("text", { x: c.x + c.w / 2, y: c.y + 15, "text-anchor": "middle", fill: isHi ? stroke : "var(--muted)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, titleTxt));
+      var keysStr = "[" + nd.keys.join(",") + "]";
+      svg.appendChild(svgEl("text", { x: c.x + c.w / 2, y: c.y + c.h - 10, "text-anchor": "middle", fill: "var(--text)", "font-size": nd.keys.length >= 4 ? 9.1 : 10, "font-weight": 700, class: "svg-mono" }, keysStr));
+
+      if (lmap[id]) {
+        var bw = Math.min(c.w + 18, 108);
+        var bx = c.x + c.w / 2 - bw / 2;
+        var by = c.y - 12;
+        var isX = lmap[id].indexOf("X") !== -1 || lmap[id].indexOf("OVERFLOW") !== -1;
+        svg.appendChild(svgEl("rect", {
+          x: bx, y: by, width: bw, height: 15, rx: 7,
+          fill: isX ? "var(--accent)" : "var(--ok)",
+          stroke: "var(--card)", "stroke-width": 1
+        }));
+        svg.appendChild(svgEl("text", {
+          x: c.x + c.w / 2, y: by + 10.5, "text-anchor": "middle",
+          fill: "#FFFDF8", "font-size": 7.9, "font-weight": 700, class: "svg-mono"
+        }, lmap[id]));
+      }
+    });
+
+    // Bottom Latch Trace box
+    svg.appendChild(svgEl("rect", { x: 16, y: 254, width: 528, height: 96, rx: 9, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("text", { x: 28, y: 274, fill: "var(--accent)", "font-size": 9.8, "font-weight": 700, class: "svg-sans" }, "TRÌNH TỰ XIN / NHẢ LATCH & CHỈ SỐ ĐỒNG THỜI"));
+    svg.appendChild(svgEl("text", { x: 28, y: 295, fill: "var(--text)", "font-size": 10.2, "font-weight": 700, class: "svg-mono" }, "Op: " + st.op));
+    svg.appendChild(svgEl("text", { x: 28, y: 315, fill: "var(--blue)", "font-size": 9.8, "font-weight": 700, class: "svg-mono" }, "Latches: " + st.latchesHeld));
+    svg.appendChild(svgEl("text", { x: 28, y: 336, fill: isWarn ? "var(--warn)" : "var(--ok)", "font-size": 9.8, "font-weight": 700, class: "svg-mono" }, "Root X-Latch tích lũy: " + st.totalRootXLatch + " | Retries: " + st.retries));
+  }
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = LAB_DATA.steps;
+    var baseStep = steps[state.stepIdx];
+    var st = (baseStep.byMode && baseStep.byMode[mode.id]) ? baseStep.byMode[mode.id] : baseStep;
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note-text").textContent = mode.note;
+    document.getElementById("step-heading").textContent = st.title || baseStep.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation || baseStep.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () { state.modeIdx = idx; render(); });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    getPills(mode, st).forEach(function (item) {
+      var p = document.createElement("div"); p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = item.k;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = item.v;
+      p.appendChild(pk); p.appendChild(pv); pills.appendChild(p);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    (st.table || []).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td); tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () { if (state.stepIdx > 0) { state.stepIdx--; render(); } });
+  document.getElementById("btn-next").addEventListener("click", function () { if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); } });
+  document.getElementById("btn-reset").addEventListener("click", function () { state.stepIdx = 0; render(); });
+  render();
+})();
+</script>
+</body>
+</html>

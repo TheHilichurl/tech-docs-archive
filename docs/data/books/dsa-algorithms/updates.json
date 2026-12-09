@@ -1,0 +1,111 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Kỹ nghệ Giải thuật: Cổ điển → Thực tế Năm 2026",
+  "subtitle": "Kiểm định 6 trụ cột Cấu trúc Dữ liệu & Giải thuật kinh điển (CLRS / Jeff Erickson) trước thực tế phần cứng 2026: CPU Cache Line 64B, SIMD SwissTable, `vqsort`/`ips4o`, Learned Indexes và Đồ thị tỷ cạnh CSR.",
+  "pillars": [
+    {
+      "id": "big-o-to-cache-locality",
+      "title": "1. Mô hình RAM Cổ điển O(N) → Mô hình Bộ nhớ Phân cấp & Bố cục Thân thiện Cache",
+      "status": "evolved",
+      "statusLabel": "Big-O vẫn đúng về tiệm cận; Cache Miss quyết định 5–20× tốc độ thực",
+      "originalText": "Giáo trình giải thuật truyền thống sử dụng mô hình Random Access Machine (RAM) giả định mọi lần đọc ghi ô nhớ đều tốn đúng 1 đơn vị thời gian O(1), dẫn tới kết luận Linked List xóa O(1) hay Binary Search O(log N) luôn vượt trội tuần tự.",
+      "reality2026": "Trên CPU năm 2026 (DDR5 + L1d 32–64KB, dòng Cache 64 byte), độ trễ giữa L1 hit (~1 ns) và DRAM miss (~70–100 ns) chênh lệch tới 100×. Một mảng liên tiếp 32 phần tử quét tuyến tính hoặc tìm Eytzinger layout có thể nhanh hơn gấp bội cấu trúc con trỏ O(log N) do tận dụng trọn vẹn Hardware Prefetcher và tránh pointer chasing.",
+      "verdict": "Không bao giờ bỏ qua Big-O khi N tăng theo cấp số nhân, nhưng ở mức hệ thống thực chiến, bước nhảy đầu tiên luôn là giảm số Cache Miss (B-Tree/4-ary Heap/Flat Array/SoA/CSR) trước khi vội phức tạp hóa giải thuật."
+    },
+    {
+      "id": "balanced-trees-and-bplustree",
+      "title": "2. Cây Cân bằng Con trỏ (AVL / Red-Black) vs B+ Tree & Learned Indexes",
+      "status": "evolved",
+      "statusLabel": "Red-Black giữ vị trí trong nhân OS; trong RAM/DB ưu tiên B+ Tree & ART",
+      "originalText": "Cây nhị phân cân bằng (AVL, Red-Black Tree) từng là lựa chọn mặc định cho mọi cấu trúc map/set có thứ tự (std::map, TreeMap) bất chấp mỗi nút nằm rải rác trên Heap kèm 24–32 byte con trỏ.",
+      "reality2026": "Red-Black Tree vẫn không thể thay thế trong nhân Linux (EEVDF scheduler, quản lý vùng nhớ VMA) vì yêu cầu bất biến ổn định con trỏ (pointer stability) và không cấp phát lại khối lớn. Tuy nhiên cho dữ liệu lớn trên RAM/SSD, B+ Tree (như Abseil btree_map, B-Tree Rust), Adaptive Radix Tree (ART) và thậm chí Learned Indexes (cho workload chỉ-đọc tĩnh) vượt trội nhờ nhồi hàng chục khóa vào cùng Cache Line / trang 4KB–16KB.",
+      "verdict": "Chọn Red-Black/Treap khi cần ổn định địa chỉ nút hoặc thao tác Split/Merge tách ghép dải động; chọn B+ Tree / ART khi tối ưu thông lượng tra cứu và quét dải trên phần cứng thực tế."
+    },
+    {
+      "id": "hashing-chaining-to-swisstable",
+      "title": "3. Bảng Băm Separate Chaining → Robin Hood & SIMD SwissTable (H2 Metadata)",
+      "status": "evolved",
+      "statusLabel": "Separate Chaining lỗi thời trên RAM; SwissTable thành chuẩn công nghiệp",
+      "originalText": "Sách giáo khoa kinh điển dạy bảng băm chủ yếu qua Separate Chaining (mảng danh sách liên kết) hoặc Linear Probing cổ điển, đặt Load Factor an toàn thấp (~0.5–0.7) để tránh Primary Clustering.",
+      "reality2026": "Đến năm 2026, Abseil SwissTable, Rust `hashbrown` (std::collections::HashMap) và Go 1.24+ SwissMap đều áp dụng kiến trúc Open Addressing tách bảng Control Bytes H2 1-byte và dùng lệnh SIMD (`_mm_cmpeq_epi8` / NEON) dò đồng thời 16 ô trong một chu kỳ. Trong khi đó các bảng băm tối giản vẫn dùng Robin Hood Hashing với Backward-Shift Deletion ở Load Factor 87.5%.",
+      "verdict": "Separate Chaining chỉ còn phù hợp khi khóa lớn bắt buộc ổn định con trỏ (như std::unordered_map chuẩn C++ cũ). Mọi cấu trúc Hash Map hiệu năng cao 2026 đều đi theo hướng metadata byte + SIMD probing kết hợp hàm băm chống HashDoS (`SipHash` cho khóa ngoài, `rapidhash`/`wyhash` cho khóa tin cậy)."
+    },
+    {
+      "id": "dp-and-greedy-foundations",
+      "title": "4. Quy hoạch Động (DAG / Bitmask / Li Chao) & Chứng minh Tham lam",
+      "status": "valid",
+      "statusLabel": "Nền tảng toán học bất biến và còn nguyên giá trị tuyệt đối",
+      "originalText": "Các mô hình quy hoạch động trên DAG, Bitmask DP, tối ưu hóa bao lồi (CHT / Li Chao Tree), chia để trị DP và kỹ thuật chứng minh tham lam Exchange Argument được định hình từ nền tảng CLRS và thi đấu thuật toán.",
+      "reality2026": "Toàn bộ nền tảng toán học này hoàn toàn bất biến trong năm 2026 và xuất hiện trực tiếp trong biên dịch tối ưu lịch biểu (Compiler Register Allocation & Instruction Scheduling), giải thuật căn chỉnh chuỗi sinh học (Smith-Waterman SIMD), định tuyến mạng, tối ưu hóa chi phí truy vấn SQL (Dynamic Programming Join Ordering) và phân đoạn Token/Beam Search trong AI.",
+      "verdict": "Hiểu quy hoạch động qua lăng kính DAG và thành thạo chứng minh Exchange Argument giúp kỹ sư không bao giờ 'đoán mò' công thức tham lam sai lệch trên hệ thống production."
+    },
+    {
+      "id": "graphs-csr-and-flow",
+      "title": "5. Đồ thị Thực chiến: Biểu diễn CSR, Dijkstra / A* & Luồng Cực đại Dinic",
+      "status": "valid",
+      "statusLabel": "Giải thuật cốt lõi bất biến; đổi mới mạnh ở biểu diễn CSR & GPU/SIMD",
+      "originalText": "Dijkstra (Heap nhị phân), A*, Tarjan SCC và thuật toán Dinic (`O(E sqrt(V))` trên mạng đơn vị) được trình bày dựa trên danh sách kề (Adjacency List) bằng con trỏ hoặc vector lồng nhau.",
+      "reality2026": "Các giải thuật cổ điển vẫn là xương sống, nhưng trong hệ thống đồ thị quy mô tỷ cạnh 2026 (bản đồ định tuyến OSRM/Valhalla với Contraction Hierarchies, phân tích tĩnh phụ thuộc gói/call-graph), biểu diễn Compressed Sparse Row (CSR) là bắt buộc để loại bỏ pointer chasing. Đồng thời, bước tiến lý thuyết gần đây như giải thuật Max-Flow gần tuyến tính `O(m^{1+o(1)})` (Chen et al.) đặt dấu mốc toán học dù Dinic vẫn thắng tuyệt đối về tốc độ thực tế nhờ hằng số nhỏ.",
+      "verdict": "Thành thạo CSR + Binary/4-ary Heap cho Dijkstra/A*, Tarjan `disc/low` một lượt và Dinic với `ptr[]` là bộ kỹ năng giải quyết trọn vẹn 99% bài toán đồ thị công nghiệp."
+    },
+    {
+      "id": "sorting-simd-and-strings",
+      "title": "6. Sắp xếp Vector hóa (`vqsort` / `ips4o`), DSU & Chuỗi (KMP / Aho-Corasick / SA-IS)",
+      "status": "evolved",
+      "statusLabel": "Chuỗi & DSU giữ nguyên giá trị; Sorting bước sang kỷ nguyên Branchless SIMD",
+      "originalText": "Quicksort/Mergesort/Introsort được phân tích theo số phép so sánh tối thiểu `N log2 N` sử dụng nhánh rẽ `if (a < b)` truyền thống; các giải thuật chuỗi cổ điển như KMP, Aho-Corasick và Suffix Array là nền tảng xử lý văn bản.",
+      "reality2026": "DSU với Path Compression + Union by Size đạt `O(alpha(N))` và các otomata KMP/Aho-Corasick/Suffix Array vẫn giữ nguyên vị thế (lõi của Suricata IDS, Ripgrep/Regex DFA, nén zstd/bzip2 và sinh tin học FM-Index). Tuy nhiên, thuật toán sắp xếp hiệu năng cao năm 2026 (`Google Highway vqsort`, `ips4o`, `glidesort`, `driftsort` trong Rust) loại bỏ nhánh rẽ bằng mạng so sánh SIMD AVX-512/AVX2/SVE2, phân hoạch không nhánh và nhận diện mảng đã sắp một phần, đạt thông lượng cao gấp 5–10× `std::sort` cũ.",
+      "verdict": "Kỹ sư hiện đại vừa phải nắm chắc bất biến lý thuyết (`O(alpha(N))`, `pi[]`, `SA/LCP`) vừa biết khai thác cơ chế không nhánh (branchless) và SIMD khi cài đặt thư viện lõi."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "00",
+      "title": "Nhập môn Trực quan: Big-O vs Thực tại Phần cứng",
+      "originalTopic": "Giới thiệu độ phức tạp thời gian/không gian trên mô hình RAM chuẩn",
+      "status2026": "valid",
+      "modern2026": "Kết hợp Big-O với độ trễ L1/DRAM, dòng Cache 64B, Branch Predictor và benchmark định lượng ngay từ bước đầu"
+    },
+    {
+      "ch": "01",
+      "title": "Độ phức tạp, Khấu hao & Bố cục Thân thiện Cache",
+      "originalTopic": "Asymptotic notations, Aggregate/Accounting/Potential Method",
+      "status2026": "evolved",
+      "modern2026": "Mở rộng sang AoS vs SoA, Cache-Oblivious van Emde Boas layout, Small Buffer Optimization & Hardware Prefetcher"
+    },
+    {
+      "ch": "02",
+      "title": "Cây Cân bằng & Hàng đợi Ưu tiên",
+      "originalTopic": "AVL, Red-Black Tree, B+ Tree, Treap, Binary Heap & Floyd Heapify",
+      "status2026": "valid",
+      "modern2026": "Đối chiếu 4-ary/8-ary Heap, fanout B+ Tree cho trang 4KB–16KB và Adaptive Radix Tree (ART)"
+    },
+    {
+      "ch": "03",
+      "title": "Bảng Băm Hiện đại & Bộ lọc Xác suất",
+      "originalTopic": "Hash functions, Chaining vs Linear/Quadratic Probing, Bloom Filter",
+      "status2026": "evolved",
+      "modern2026": "Robin Hood Hashing (PSL + Backward-Shift), SIMD SwissTable (H1/H2 16B group), Cuckoo, XOR/Ribbon Filters & rapidhash"
+    },
+    {
+      "ch": "04",
+      "title": "Quy hoạch Động & Chứng minh Tham lam",
+      "originalTopic": "DAG DP, Bitmask DP, LIS O(N log N), CHT, Exchange Argument",
+      "status2026": "valid",
+      "modern2026": "Li Chao Tree, Rolling 1D Array tối ưu Cache L1, ứng dụng trong Join Planner & Register Allocation"
+    },
+    {
+      "ch": "05",
+      "title": "Giải thuật Đồ thị & Luồng Cực đại",
+      "originalTopic": "BFS/DFS, Dijkstra, A*, Bellman-Ford, Tarjan SCC, Dinic Max-Flow",
+      "status2026": "valid",
+      "modern2026": "Biểu diễn mảng phẳng CSR loại bỏ pointer chasing, Contraction Hierarchies & đối chiếu lý thuyết gần tuyến tính"
+    },
+    {
+      "ch": "06",
+      "title": "DSU, Giải thuật Chuỗi & Kỹ nghệ 2026",
+      "originalTopic": "Disjoint Set Union O(alpha(N)), KMP, Trie/Aho-Corasick, Suffix Array + Kasai",
+      "status2026": "evolved",
+      "modern2026": "SA-IS O(N), SIMD vectorized sorting (vqsort/ips4o/driftsort) & đánh giá B+ Tree vs Learned Indexes 2026"
+    }
+  ]
+}

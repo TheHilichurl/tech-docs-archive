@@ -1,0 +1,111 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Hệ thống Phân tán: Nền tảng DDIA → Thực tế Năm 2026",
+  "subtitle": "Kiểm định 6 trụ cột Hệ thống Phân tán (DDIA / MIT 6.824 / Raft) trước thực tế hạ tầng dữ liệu năm 2026: Hybrid Logical Clocks, Multi-Raft Auto-Sharding, TiKV/Spanner/CockroachDB, CDC Outbox và Kiểm thử Mô phỏng Tất định DST.",
+  "pillars": [
+    {
+      "id": "clocks-and-consistency-2026",
+      "title": "1. Đồng hồ Phân tán: Từ NTP Độc lập & CAP Đơn giản → TrueTime, HLC & PACELC",
+      "status": "evolved",
+      "statusLabel": "Lý thuyết CAP/FLP bất biến; HLC & PACELC là chuẩn thiết kế thực chiến 2026",
+      "originalText": "Sách giáo khoa cũ thường dừng ở khẩu hiệu 'chọn 2 trong 3 của CAP' và xem đồng hồ vật lý NTP như nguồn thời gian đầy đủ cho Last-Write-Wins (LWW) hoặc gán mốc giao dịch.",
+      "reality2026": "Đến năm 2026, các cơ sở dữ liệu NewSQL/Distributed SQL phân chia rõ hai trường phái: hạ tầng cloud độc quyền của Google dùng TrueTime (GPS + đồng hồ nguyên tử) để giữ Commit Wait 1–7 ms; còn hệ sinh thái mở (CockroachDB, YugabyteDB, TiKV) chuẩn hóa quanh Hybrid Logical Clocks (HLC) hoặc Timestamp Oracle (TSO) kết hợp định lý PACELC để tối ưu đồng thời Latency lúc mạng khỏe và Consistency lúc đứt mạng.",
+      "verdict": "Không bao giờ tin vào wall-clock NTP trần cho logic phân định thứ tự hay khóa phân tán; luôn dùng HLC/Lamport cho nhân quả và đánh giá kiến trúc bằng đủ 2 vế PA/EL vs PC/EC của PACELC."
+    },
+    {
+      "id": "replication-quorums-and-leaderless",
+      "title": "2. Sao chép & Quorum (Single-Leader · Multi-Leader · Dynamo W + R > N)",
+      "status": "valid",
+      "statusLabel": "Nguyên lý cốt lõi từ DDIA còn nguyên giá trị tuyệt đối",
+      "originalText": "Phân tích dị thường độ trễ sao chép (Read-Your-Writes, Monotonic Reads, Consistent Prefix), cạm bẫy mất dữ liệu của LWW và mô hình Leaderless Dynamo với Quorum W + R > N, Sloppy Quorum và Merkle Tree.",
+      "reality2026": "Toàn bộ mô hình trên giữ nguyên giá trị trong năm 2026 trên PostgreSQL Streaming/Logical Replication, Cassandra/ScyllaDB và DynamoDB. ScyllaDB và Cassandra 5.0 cải tiến mạnh Raft-based schema/topology management để loại bỏ lỗi chia tách metadata qua Gossip cũ, nhưng tầng dữ liệu vẫn vận hành đúng toán học W + R > N và Read Repair.",
+      "verdict": "Thành thạo 3 dị thường mức phiên của Follower lag và nhận diện bẫy race condition trong Quorum động vẫn là kỹ năng bắt buộc mọi kỹ sư Backend/Database phải nắm vững."
+    },
+    {
+      "id": "sharding-vnodes-and-multiraft",
+      "title": "3. Phân mảnh & Consistent Hashing → Range-based Multi-Raft & Serverless Elasticity",
+      "status": "evolved",
+      "statusLabel": "Consistent Hashing vnodes vẫn thống trị cache/ring; DB chuyển sang Multi-Raft Ranges",
+      "originalText": "Các hệ thống đời đầu (Dynamo, Cassandra, Riak) dùng Hash Ring với vnodes cố định cho dữ liệu và phân tách rõ Key-Range vs Hash Sharding.",
+      "reality2026": "Trong khi Redis Cluster, Memcached/Ketama và CDN vẫn dựa vào Consistent Hashing / Hash Slots, các cơ sở dữ liệu phân tán thế hệ 2026 (CockroachDB, TiKV, YugabyteDB, Spanner) hội tụ về kiến trúc Multi-Raft trên các dải khóa 64MB (Ranges/Regions/Tablets): mỗi dải nhỏ tự là một nhóm đồng thuận Raft riêng, hỗ trợ tự động tách (auto-split), di chuyển Leader theo điểm nóng và quét dải O(log N + K) mà không sợ hotspot cố định.",
+      "verdict": "Dùng Consistent Hashing + vnodes cho tầng stateless cache/routing/stream partitioning; dùng Dynamic Range Multi-Raft khi cần vừa bảo toàn quét dải vừa tự động tái cân bằng giao dịch ACID."
+    },
+    {
+      "id": "consensus-raft-and-fencing",
+      "title": "4. Đồng thuận Raft / Paxos & Bảo vệ Chống Zombie Leader (Fencing Tokens)",
+      "status": "valid",
+      "statusLabel": "Raft trở thành chuẩn công nghiệp thực tế cho điều phối và lưu trữ trạng thái",
+      "originalText": "Raft (Ongaro & Ousterhout, 2014) phân tách Leader Election, Log Replication và Safety (Figure 8) giúp thay thế phần lớn độ phức tạp cài đặt của Multi-Paxos trong etcd, Consul, CockroachDB, TiKV.",
+      "reality2026": "Năm 2026, Raft (và các tối ưu như Learner/Witness nodes, Joint Consensus, Batching/Pipelining AppendEntries, ReadIndex/LeaseRead và Async Disk Flush như TigerBeetle Viewstamped Replication) là xương sống của Kubernetes (`etcd`), Kafka (`KRaft` thay thế hoàn toàn ZooKeeper!), CockroachDB và TiKV. Bài học Fencing Token vẫn là tiêu chuẩn vàng chặn đứng thảm họa GC stop-the-world.",
+      "verdict": "Nắm chắc cơ chế Term, Log Completeness, quy tắc commit Figure 8 và Fencing Token là chìa khóa đọc hiểu mọi control plane phân tán hiện đại."
+    },
+    {
+      "id": "transactions-2pc-saga-outbox",
+      "title": "5. Giao dịch Phân tán: Chấm dứt XA Truyền thống → Replicated 2PC & Saga + CDC Outbox",
+      "status": "evolved",
+      "statusLabel": "XA blocking lỗi thời; Replicated 2PC (nội bộ DB) và Saga+CDC (liên dịch vụ) chiếm ưu thế",
+      "originalText": "Chuẩn X/Open XA dùng 2PC qua nhiều ứng dụng và cơ sở dữ liệu rời rạc, đối mặt thảm họa Coordinator crash blocking và nghẽn lock chéo.",
+      "reality2026": "Năm 2026, hầu như không hệ thống đám mây mới nào dùng XA 2PC ngang qua các microservice khác nhau. Thay vào đó: (1) bên trong một Distributed SQL DB thống nhất, 2PC được chạy an toàn nhờ Coordinator nằm trên nhóm Raft/Paxos; (2) giữa các microservice rời rạc, mô hình Saga (kèm Semantic Locks & Idempotency) kết hợp Transactional Outbox + Log-Based CDC (Debezium đọc WAL) là tiêu chuẩn sản xuất mặc định.",
+      "verdict": "Dùng Replicated 2PC khi mọi bảng nằm trong một Distributed SQL cluster; dùng Saga + Outbox CDC ngay khi giao dịch vắt qua nhiều bounded context hoặc API bên thứ ba."
+    },
+    {
+      "id": "dst-testing-and-crdts",
+      "title": "6. Gossip, CRDTs & Cách mạng Kiểm thử Mô phỏng Tất định (DST) Năm 2026",
+      "status": "evolved",
+      "statusLabel": "CRDTs bùng nổ với Local-First/Yjs; DST trở thành tiêu chuẩn vàng kiểm chứng phân tán",
+      "originalText": "Trước đây hệ thống phân tán được kiểm chứng chủ yếu bằng unit test đơn nút và test tích hợp bất định trên cụm Docker/VM với tỷ lệ tái hiện bug race condition cực thấp.",
+      "reality2026": "Cuộc cách mạng lớn nhất đến năm 2026 là sự phổ cập của Deterministic Simulation Testing (DST) — khởi nguồn từ FoundationDB, truyền cảm hứng cho TigerBeetle VOPR, Turso/Limbo, RisingWave và nền tảng hypervisor Antithesis: mô phỏng toàn cụm, mạng rớt gói, lệch đồng hồ và lỗi đĩa trong một vòng lặp đơn luồng tất định điều khiển bằng seed. Song song, CRDTs (Yjs, Automerge, Loro) trở thành nền tảng cho ứng dụng cộng tác thời gian thực và Local-First.",
+      "verdict": "Viết mã hệ thống phân tán năm 2026 không chỉ đúng trên giấy — thiết kế giao thức phải tách I/O & Clock để chạy được dưới DST và kiểm chứng hộp đen bằng Jepsen/Elle."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "00",
+      "title": "Nhập môn Tư duy: Lỗi Từng phần & Bản đồ Phân tán",
+      "originalTopic": "Chuyển dịch tư duy từ máy đơn fail-stop sang hệ thống phân tán đầy lỗi từng phần",
+      "status2026": "valid",
+      "modern2026": "Kèm 4 mô phỏng Python định lượng tức thì (Lamport, Quorum, Ring, Raft) và phân tích 8 Fallacies trong kỷ nguyên cloud-native"
+    },
+    {
+      "ch": "01",
+      "title": "Lỗi Mạng, Thời gian, Nhân quả & CAP/PACELC",
+      "originalTopic": "Asynchronous network, FLP, NTP, Lamport Clock, Vector Clocks, CAP & Linearizability",
+      "status2026": "evolved",
+      "modern2026": "Mở rộng sâu sang Google TrueTime, Hybrid Logical Clocks (HLC) và khung đánh đổi PACELC chuẩn 2026"
+    },
+    {
+      "ch": "02",
+      "title": "Sao chép Dữ liệu & Hệ thống Quorum",
+      "originalTopic": "Single-Leader, Multi-Leader, LWW trap, Dynamo W+R>N, Sloppy Quorum & Merkle Trees",
+      "status2026": "valid",
+      "modern2026": "Đầy đủ bất biến độ trễ mức phiên và phân tích edge-case không Linearizable dù W+R>N"
+    },
+    {
+      "ch": "03",
+      "title": "Phân mảnh Dữ liệu & Consistent Hashing",
+      "originalTopic": "Key-Range vs Hash Sharding, Consistent Hashing, vnodes, Local vs Global Index",
+      "status2026": "evolved",
+      "modern2026": "Đối chiếu Hash Ring với Dynamic Range Multi-Raft (TiKV/CockroachDB) và Watch Routing qua etcd"
+    },
+    {
+      "ch": "04",
+      "title": "Đồng thuận Phân tán: Raft & Paxos",
+      "originalTopic": "Leader Election, AppendEntries, Figure 8 Safety Bug, Split-Brain & Multi-Paxos",
+      "status2026": "valid",
+      "modern2026": "Kèm ReadIndex/LeaseRead, KRaft thay ZooKeeper và bài học Fencing Token chống Zombie Leader"
+    },
+    {
+      "ch": "05",
+      "title": "Giao dịch Phân tán: 2PC vs Saga & Outbox CDC",
+      "originalTopic": "Two-Phase Commit blocking, XA latency, Saga compensation & Outbox pattern",
+      "status2026": "evolved",
+      "modern2026": "Phân tích Replicated 2PC (Percolator/Spanner) và Log-Based CDC Debezium loại bỏ Dual-Write"
+    },
+    {
+      "ch": "06",
+      "title": "Gossip, CRDTs & Kiểm chứng Phân tán 2026",
+      "originalTopic": "Epidemic Gossip, SWIM, State/Op-based CRDTs (Counters, OR-Set, RGA)",
+      "status2026": "evolved",
+      "modern2026": "Tổng hợp kiến trúc Spanner/FoundationDB/TiKV/TigerBeetle và chuẩn kiểm thử DST + Jepsen/Elle 2026"
+    }
+  ]
+}

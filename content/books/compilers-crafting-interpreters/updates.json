@@ -1,0 +1,111 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Trình biên dịch & Máy ảo: Cổ điển (1973–2015) → Thực tế Năm 2026",
+  "subtitle": "Kiểm định 6 trụ cột kiến trúc Compiler & VM trước thực tại năm 2026: Hand-written Lexer + Pratt + Flattened AST, Bidirectional Type Checking, Braun SSA & CFG Turboshaft/Cranelift, Linear Scan + RegAlloc2, Tail-Call/NaN-Boxing VM và Copy-and-Patch JIT / MLIR.",
+  "pillars": [
+    {
+      "id": "frontend-scanner-pratt-flattened-ast",
+      "title": "1. Frontend: Từ Bộ sinh Parser Yacc/Bison & Pointer AST → Hand-Written Scanner + Pratt + Arena AST",
+      "status": "evolved",
+      "statusLabel": "Lý thuyết DFA/CFG giữ nguyên; kỹ nghệ triển khai xoay hẳn sang tốc độ Cache L1 và Recovery",
+      "originalText": "Sách giáo khoa kinh điển (Dragon Book) dành hàng trăm trang cho máy sinh parser tự động Lex/Flex, Yacc/Bison (LR(1)/LALR(1)), bảng trạng thái DFA hai chiều và cây AST cấp phát từng nút trên Heap (`new BinaryExpr(...)`).",
+      "reality2026": "Đến năm 2026, gần như toàn bộ trình biên dịch sản xuất lớn (Clang, GCC, rustc, Go, Zig, TypeScript/tsc, Oxc, Biome) đều dùng Lexer viết tay kết hợp SIMD tìm khoảng trắng/comment, Recursive Descent cho câu lệnh + **Pratt Parsing (`lbp`/`rbp`)** cho biểu thức, và lưu **Flattened Arena AST** (chỉ số 32-bit `NodeIndex` dạng SoA) cho khả năng phục hồi lỗi IDE (Error Recovery) và tốc độ duyệt nhanh gấp 3–10x.",
+      "verdict": "Hiểu vững DFA/CFG để không mắc bẫy mơ hồ ngữ pháp (Ambiguity/Dangling Else), nhưng khi xây dựng compiler thực tế luôn dùng Hand-written Lexer + String Interning + Pratt Parser + Arena AST."
+    },
+    {
+      "id": "type-inference-hm-to-bidirectional",
+      "title": "2. Hệ thống Kiểu: Từ Hindley–Milner Algorithm W Thuần túy → Bidirectional Checking + Constraint Solver",
+      "status": "evolved",
+      "statusLabel": "Robinson Unification & Occurs Check là lõi bất biến; kết hợp Bidirectional cho Trait/Subtyping",
+      "originalText": "Algorithm W kinh điển của Hindley–Milner suy luận kiểu toàn cục không cần chú thích cho ML/Haskell lõi, nhưng nhanh chóng mất tính quyết định (Undecidable) khi gặp Subtyping, Typeclasses/Traits hoặc Rank-N Polymorphism.",
+      "reality2026": "Các trình biên dịch hiện đại năm 2026 (Rust `rustc` trait solver thế hệ mới, Swift, TypeScript, Scala 3, Gleam) giữ nguyên Unification + Occurs Check ở lõi bộ giải ràng buộc, nhưng bao bọc bằng **Bidirectional Type Checking** (luân phiên `Synthesize ⇑` và `Check ⇓`) và yêu cầu ranh giới hàm công khai ghi tường minh kiểu để tối ưu biên dịch tăng dần (Incremental Compilation) và báo lỗi chính xác vị trí.",
+      "verdict": "Nắm chắc Robinson Unification, Occurs Check và Value Restriction làm nền tảng bất biến, rồi kết hợp Bidirectional Checking để mở rộng sang Trait/Generic thực tế."
+    },
+    {
+      "id": "ssa-cytron-to-braun-cfg-block-args",
+      "title": "3. Mid-end IR: Từ Sea-of-Nodes & Cytron Phi → Block-Argument SSA, Braun On-the-Fly & CFG IR",
+      "status": "evolved",
+      "statusLabel": "Bất biến SSA thống trị tuyệt đối; hình thái IR dịch chuyển khỏi Sea-of-Nodes",
+      "originalText": "Thập niên 1995–2018 chứng kiến sự thịnh hành của nút Phi cổ điển (Cytron Dominator + DF) và mô hình **Sea-of-Nodes** (HotSpot C2, V8 TurboFan) tháo rời phép toán khỏi Basic Block để tối ưu tổng quát.",
+      "reality2026": "Năm 2026, các IR hiện đại hàng đầu (MLIR, Cranelift, Swift SIL) chuẩn hóa **Block Arguments** thay nút `φ` để loại bỏ ngoại lệ ngữ nghĩa trên cạnh tới và giúp Splitting/Inlining mượt mà hơn; thuật toán **Braun (2013)** xây dựng SSA trực tiếp không cần Dominators trước ngày càng phổ biến cho JIT; đặc biệt V8 chuyển trọng tâm sang **CFG-based Maglev và Turboshaft** vì Sea-of-Nodes gây phân mảnh bộ nhớ con trỏ và chậm lập lịch.",
+      "verdict": "Hiểu sâu Dominators, Dominance Frontier và Phi để nắm bản chất SSA, đồng thời ưu tiên thiết kế IR theo Block Arguments trên nền CFG phẳng thân thiện bộ nhớ đệm."
+    },
+    {
+      "id": "regalloc-chaitin-to-regalloc2-linear-scan",
+      "title": "4. Cấp phát Thanh ghi: Đối đầu Graph Coloring vs Linear Scan → Hybrid Splitting & `regalloc2`",
+      "status": "evolved",
+      "statusLabel": "Liveness & Interference là nền tảng; bộ cấp phát lai kết hợp tốc độ Linear Scan và Splitting",
+      "originalText": "Lý thuyết cổ điển phân cực rạch ròi: Chaitin–Briggs Graph Coloring cho mã máy tối ưu nhưng chậm O(N^2), còn Linear Scan cực nhanh O(N log K) cho JIT nhưng spill thô bạo cả biến nóng.",
+      "reality2026": "Các bộ cấp phát sản xuất năm 2026 như **LLVM Greedy Register Allocator** (ưu tiên Live Range Splitting + Spill Weight thay vì tô màu toàn cục cứng nhắc) và **Cranelift `regalloc2`** (thuật toán Ion/Backtracking chạy trên SSA cho Wasmtime) dung hòa hai thế giới: biên dịch nhanh gần Linear Scan nhưng vẫn tách khoảng sống theo vòng lặp nóng và tái gán thanh ghi thông minh.",
+      "verdict": "Dùng Linear Scan (hoặc Ion) cho đường ống JIT cần độ trễ thấp; dùng Graph Coloring / Greedy Live-Range Splitting cho AOT hoặc Peak JIT."
+    },
+    {
+      "id": "vm-design-switch-to-tailcall-nanbox",
+      "title": "5. Bytecode VM: Từ `switch` Loop & Boxed Objects → Register VM, NaN-Boxing & `musttail` + PIC",
+      "status": "evolved",
+      "statusLabel": "Register VM & PIC giữ ngôi vương; C23/Clang tail-call giải phóng giới hạn dispatch C chuẩn",
+      "originalText": "Máy ảo cổ điển (CPython cũ, Ruby MRI cũ) dùng Stack VM thuần túy, bọc mọi số nguyên thành Object trên Heap và chạy vòng lặp `while (switch(*ip++))` chịu tỷ lệ đoán sai nhánh BTB rất cao.",
+      "reality2026": "Các runtime tốc độ cao năm 2026 kết hợp Register VM (LuaJIT, Luau, Dalvik) hoặc Stack VM có chuyên biệt hóa toán hạng (CPython 3.11+ Adaptive Interpreter), dùng **NaN-Boxing** (hoặc Pointer Compression 32-bit như V8 chống phình RAM khi bật LA57 5-level paging), điều phối bằng **Computed Goto** hoặc **`[[clang::musttail]]` Tail-Call Dispatch** (CPython 3.13/3.14), kết hợp **Polymorphic Inline Caching (PIC)** theo Object Shapes.",
+      "verdict": "Khi viết VM mới bằng C/C++/Rust năm 2026, ưu tiên Register bytecode + Tail-Call/Threaded dispatch + Inline Caching, và kiểm tra chặt giới hạn địa chỉ ảo 48-bit/57-bit nếu chọn NaN-Boxing."
+    },
+    {
+      "id": "jit-2026-copy-and-patch-cranelift-mlir",
+      "title": "6. Công nghệ JIT 2026: Tiered OSR/Deopt kết hợp Copy-and-Patch, Cranelift E-Graphs & MLIR",
+      "status": "evolved",
+      "statusLabel": "Từ một bộ JIT LLVM nặng nề sang tháp đa tầng siêu nhanh (Stencil -> E-Graphs -> Peak JIT)",
+      "originalText": "Nhiều dự án runtime trước đây cố nhúng nguyên khối LLVM để làm JIT, gặp rào cản khởi động chậm hàng trăm mili-giây và tốn hàng chục MB RAM chỉ để chạy lớp pass tối ưu.",
+      "reality2026": "Hệ sinh thái JIT năm 2026 phân tầng sắc nét: **Copy-and-Patch** (được CPython 3.13/3.14+ chọn làm JIT chính thức) tận dụng LLVM lúc build để tạo Stencil rồi ghép mã máy tại runtime trong micro-giây; **Cranelift** dùng **e-graphs (`egg`)** + `ISLE` đạt biên dịch nhanh gấp ~10x LLVM cho Wasmtime/Cloudflare Workers; còn **MLIR** hợp nhất biên dịch đa tầng cho cả CPU và bộ tăng tốc AI (PyTorch `torch.compile`, Triton, Mojo).",
+      "verdict": "Không bao giờ dùng LLVM làm Tier-1 JIT; áp dụng kiến trúc Tiered kết hợp Interpreter chuyên biệt hóa / Copy-and-Patch -> Mid-tier (Cranelift/Maglev) -> Peak JIT kèm OSR & Deopt Bailout."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "00",
+      "title": "Nhập môn Trực quan: Hành trình từ Mã nguồn tới Mã máy & Bytecode VM",
+      "originalTopic": "Tổng quan các pha Frontend -> Mid-end -> Backend & VM",
+      "status2026": "valid",
+      "modern2026": "Minh họa toàn trình `let x = a + b * 2;` qua Pratt AST, Register Bytecode, SSA Phi và NaN-Boxing bằng Python thực nghiệm"
+    },
+    {
+      "ch": "01",
+      "title": "Phân tích Từ vựng (Lexer) & Phân tích Cú pháp Pratt (lbp/rbp -> AST)",
+      "originalTopic": "DFA Scanner, CFG Ambiguity, Recursive Descent & AST Tree",
+      "status2026": "valid",
+      "modern2026": "Hand-written SIMD Scanner, String Interning, Pratt `nud`/`led` thay thế bảng LALR và Flattened Arena AST tối ưu L1 Cache"
+    },
+    {
+      "ch": "02",
+      "title": "Phân tích Ngữ nghĩa, Upvalue Closure & Suy luận Kiểu Hindley–Milner",
+      "originalTopic": "Symbol Table, Lexical Closures, Algorithm W & Unification",
+      "status2026": "valid",
+      "modern2026": "Open/Closed Upvalues vs Flat Closures chống space leak, Occurs Check, Value Restriction và Bidirectional Type Checking"
+    },
+    {
+      "ch": "03",
+      "title": "Biểu diễn Trung gian, Đồ thị CFG, Dominators & Dạng SSA (Phi Nodes)",
+      "originalTopic": "Three-Address Code, Dominators, Dominance Frontiers & Cytron SSA",
+      "status2026": "evolved",
+      "modern2026": "Thuật toán Braun on-the-fly SSA, Block Arguments (MLIR/Cranelift), MemorySSA và sự thoái trào của Sea-of-Nodes trên V8"
+    },
+    {
+      "ch": "04",
+      "title": "Tối ưu hóa Dataflow & Cấp phát Thanh ghi (Graph Coloring vs Linear Scan)",
+      "originalTopic": "Liveness, DCE, SCCP, GVN, LICM, Chaitin–Briggs & Linear Scan",
+      "status2026": "valid",
+      "modern2026": "Inlining + Escape Analysis (SROA), Iterated Coalescing, LLVM Greedy Splitting và Cranelift `regalloc2` Ion"
+    },
+    {
+      "ch": "05",
+      "title": "Máy ảo Bytecode (Stack vs Register), NaN-Boxing, Dispatch & Inline Caching",
+      "originalTopic": "Bytecode Encoding, Pointer Tagging, Computed Goto & IC",
+      "status2026": "evolved",
+      "modern2026": "Thách thức LA57/TBI với NaN-Boxing, `[[clang::musttail]]` Tail-Call Interpreter (CPython 3.13/3.14) và PIC theo Object Shapes"
+    },
+    {
+      "ch": "06",
+      "title": "Biên dịch JIT Đa tầng (OSR/Deopt) & Hạ tầng LLVM, Cranelift, MLIR, Copy-and-Patch 2026",
+      "originalTopic": "Baseline vs Tracing vs Method JIT, OSR & Deoptimization Guards",
+      "status2026": "evolved",
+      "modern2026": "W^X Dual-Mapping Apple Silicon, Cranelift e-graphs (`egg`), MLIR Dialects và Copy-and-Patch Stencil JIT"
+    }
+  ]
+}

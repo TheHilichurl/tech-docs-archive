@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Xuyên thấu NAT (ICE · STUN · TURN): Endpoint-Independent vs Symmetric NAT</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.81rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-family: var(--font-mono);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-mono { font-family: var(--font-mono); }
+.svg-sans { font-family: var(--font-sans); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 40%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">NAT TRAVERSAL · ICE / STUN / TURN LAB</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+  <div class="mode-note">
+    <span class="mode-badge" id="mode-badge"></span>
+    <span id="mode-note-text"></span>
+  </div>
+
+  <section class="stage-card" aria-label="Mô phỏng tương tác">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+    </div>
+
+    <svg id="diagram" class="diagram" viewBox="0 0 560 358" role="img" aria-label="Sơ đồ mô phỏng kỹ thuật"></svg>
+
+    <div class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box" aria-live="polite"></div>
+    <div class="pills-grid" id="pills-grid"></div>
+    <table class="state-table" aria-label="Bảng thông số trạng thái">
+      <tbody id="state-table"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Xuyên thấu NAT (ICE · STUN · TURN): Endpoint-Independent vs Symmetric NAT",
+  "subtitle": "Tính toán XOR-MAPPED-ADDRESS (Magic Cookie 0x2112A442), chấm điểm Candidate Pair RFC 8445 và theo dõi đục lỗ UDP thành công đối chiếu dự phòng TURN Relay.",
+  "meta": {
+    "xorA": {
+      "ip": "198.51.100.42",
+      "ipHex": "0xc633642a",
+      "port": 41200,
+      "portHex": "0xa0f0",
+      "xPortHex": "0x81e2",
+      "xIpHex": "0xe721c068",
+      "magicCookieHex": "0x2112a442"
+    },
+    "xorB": {
+      "ip": "203.0.113.80",
+      "ipHex": "0xcb007150",
+      "port": 60100,
+      "portHex": "0xeac4",
+      "xPortHex": "0xcbd6",
+      "xIpHex": "0xea12d512",
+      "magicCookieHex": "0x2112a442"
+    },
+    "prio": {
+      "host": 2130706431,
+      "prflx": 1862270975,
+      "srflx": 1694498815,
+      "relay": 16777215
+    },
+    "pairPrio": {
+      "host_host": 9151314442783293438,
+      "srflx_srflx": 7277816996924751870,
+      "srflx_relay": 72057593131958271,
+      "relay_relay": 72057589776515070
+    }
+  },
+  "modes": [
+    {
+      "id": "eim",
+      "label": "Cone / EIM NAT -> P2P Đục lỗ Thành công",
+      "badge": "EIM + APDF -> DIRECT P2P (SRFLX)",
+      "note": "NAT của Peer A và Peer B đều giữ cố định cổng ánh xạ cho mọi đích (Endpoint-Independent Mapping), nên đục lỗ chéo mở khóa bộ lọc APDF và thiết lập DTLS-SRTP trực tiếp."
+    },
+    {
+      "id": "sym",
+      "label": "Symmetric NAT (Cả 2 đầu) -> TURN Relay",
+      "badge": "APDM PORT RANDOMIZATION -> TURN RELAY",
+      "note": "Symmetric NAT đổi cổng công cộng mỗi khi Peer A và Peer B gửi sang đích khác nhau (41200 -> 49817), khiến gói đục lỗ bị drop và ICE buộc chuyển sang trạm TURN."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "byMode": {
+        "eim": {
+          "title": "Bước 1: Thu thập Host, STUN Binding (XOR-MAPPED-ADDRESS) & TURN",
+          "explanation": "Peer A gửi STUN Binding Request 20 byte tới :3478 và nhận XOR-MAPPED-ADDRESS (X-Port 0x81e2 ^ 0x2112 = 41200, X-IP 0xe721c068 -> 198.51.100.42). Do dùng EIM NAT, cổng 41200 này sẽ giữ nguyên khi gửi sang Peer B.",
+          "stage": "gather",
+          "natMapA": "192.168.1.10:50000 -> 198.51.100.42:41200",
+          "natMapB": "10.0.0.20:60000 -> 203.0.113.80:60100",
+          "activePair": "STUN/TURN Gather",
+          "verdict": "SRFLX A = 198.51.100.42:41200",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "STUN Magic Cookie",
+              "v": "0x2112a442"
+            },
+            {
+              "k": "X-Port XOR Giải mã",
+              "v": "0x81e2 -> 41200"
+            },
+            {
+              "k": "X-IP XOR Giải mã",
+              "v": "0xe721c068 -> 198.51.100.42"
+            },
+            {
+              "k": "Loại NAT A & B",
+              "v": "EIM + APDF (Giữ cổng)"
+            }
+          ],
+          "table": [
+            {
+              "k": "Host Candidate (type=126)",
+              "v": "192.168.1.10:50000 | prio = 2,130,706,431"
+            },
+            {
+              "k": "Srflx Candidate (type=100)",
+              "v": "198.51.100.42:41200 | prio = 1,694,498,815"
+            },
+            {
+              "k": "Relay Candidate (type=0)",
+              "v": "203.0.113.99:55100 | prio = 16,777,215"
+            },
+            {
+              "k": "Giải mã STUN 20B Header",
+              "v": "Type=0x0101, Cookie=0x2112A442, Attr=0x0020"
+            }
+          ]
+        },
+        "sym": {
+          "title": "Bước 1: Thu thập STUN — Bẫy Ảo ảnh Cổng trên Symmetric NAT",
+          "explanation": "Peer A hỏi máy chủ STUN và cũng nhận được địa chỉ phản chiếu 198.51.100.42:41200 (X-Port 0x81e2). Tuy nhiên vì cả A và B đứng sau Symmetric NAT (APDM), con số cổng 41200 này chỉ có giá trị duy nhất khi nói chuyện với máy chủ STUN :3478!",
+          "stage": "gather",
+          "natMapA": "-> STUN: 198.51.100.42:41200 (riêng!)",
+          "natMapB": "-> STUN: 203.0.113.80:60100 (riêng!)",
+          "activePair": "STUN/TURN Gather",
+          "verdict": "SRFLX CHỈ DÙNG CHO STUN :3478",
+          "isWarn": true,
+          "pills": [
+            {
+              "k": "STUN Magic Cookie",
+              "v": "0x2112a442"
+            },
+            {
+              "k": "Port báo bởi STUN",
+              "v": "41200 (Dùng cho :3478)"
+            },
+            {
+              "k": "TURN Allocate Port",
+              "v": "203.0.113.99:55100"
+            },
+            {
+              "k": "Loại NAT A & B",
+              "v": "Symmetric (APDM + APDF)"
+            }
+          ],
+          "table": [
+            {
+              "k": "Host Candidate (type=126)",
+              "v": "192.168.1.10:50000 | prio = 2,130,706,431"
+            },
+            {
+              "k": "Srflx Candidate (type=100)",
+              "v": "198.51.100.42:41200 (Sẽ đổi khi đổi đích!)"
+            },
+            {
+              "k": "Relay Candidate (type=0)",
+              "v": "203.0.113.99:55100 | prio = 16,777,215"
+            },
+            {
+              "k": "Quyền TURN Allocate",
+              "v": "Lifetime=600s + CreatePermission"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "byMode": {
+        "eim": {
+          "title": "Bước 2: Trao đổi SDP & Sắp xếp Candidate Pairs (RFC 8445)",
+          "explanation": "Hai bên trao đổi ứng viên qua WebSocket Signaling và tính Pair Priority 64-bit theo công thức 2^32*min(G,D)+2*max(G,D)+c. Nhờ min(G,D), cặp (srflx, srflx) đạt 7,277,816,996,924,751,870, xếp cao gấp 100 triệu lần so với cặp dính tới relay (72,057,589,776,515,070).",
+          "stage": "sort",
+          "natMapA": "192.168.1.10:50000 -> 198.51.100.42:41200",
+          "natMapB": "10.0.0.20:60000 -> 203.0.113.80:60100",
+          "activePair": "Pair #1: host<->host | #2: srflx<->srflx",
+          "verdict": "CHECKLIST SORTED (SRFLX >> RELAY)",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "#1 host<->host",
+              "v": "9,151,314,442,783,293,438"
+            },
+            {
+              "k": "#2 srflx<->srflx",
+              "v": "7,277,816,996,924,751,870"
+            },
+            {
+              "k": "#3 srflx<->relay",
+              "v": "72,057,593,131,958,271"
+            },
+            {
+              "k": "#4 relay<->relay",
+              "v": "72,057,589,776,515,070"
+            }
+          ],
+          "table": [
+            {
+              "k": "Công thức Priority",
+              "v": "(2^24)*type_pref + (2^8)*local_pref + (256-comp)"
+            },
+            {
+              "k": "Cặp #1 (host <-> host)",
+              "v": "PairPrio = 9,151,314,442,783,293,438 (Khác LAN -> timeout)"
+            },
+            {
+              "k": "Cặp #2 (srflx <-> srflx)",
+              "v": "PairPrio = 7,277,816,996,924,751,870 (Thử P2P trực tiếp!)"
+            },
+            {
+              "k": "Cặp #4 (relay <-> relay)",
+              "v": "PairPrio = 72,057,589,776,515,070 (Dự phòng cuối)"
+            }
+          ]
+        },
+        "sym": {
+          "title": "Bước 2: Trao đổi SDP & Sắp xếp Checklist (Cả 2 chế độ giống nhau)",
+          "explanation": "ICE luôn bắt đầu bằng cùng một thuật toán sắp xếp RFC 8445 vì trước khi thử bắn gói, Peer A chưa hề biết Peer B là Symmetric NAT. Cặp (srflx, srflx) với Pair Priority 7,277,816,996,924,751,870 vẫn được đưa lên thử trước với nhịp pacing 20-50 ms.",
+          "stage": "sort",
+          "natMapA": "STUN: 198.51.100.42:41200",
+          "natMapB": "STUN: 203.0.113.80:60100",
+          "activePair": "Check #2: srflx<->srflx (sẽ thử trước)",
+          "verdict": "CHECKLIST SORTED -> TESTING SRFLX",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "#1 host<->host",
+              "v": "9,151,314,442,783,293,438"
+            },
+            {
+              "k": "#2 srflx<->srflx",
+              "v": "7,277,816,996,924,751,870"
+            },
+            {
+              "k": "#3 srflx<->relay",
+              "v": "72,057,593,131,958,271"
+            },
+            {
+              "k": "#4 relay<->relay",
+              "v": "72,057,589,776,515,070"
+            }
+          ],
+          "table": [
+            {
+              "k": "Cặp #1 (host <-> host)",
+              "v": "192.168.1.10 <-> 10.0.0.20 (Thất bại khác LAN)"
+            },
+            {
+              "k": "Cặp #2 (srflx <-> srflx)",
+              "v": "198.51.100.42:41200 <-> 203.0.113.80:60100"
+            },
+            {
+              "k": "Cặp #4 (relay <-> relay)",
+              "v": "203.0.113.99:55100 (Đang chờ nếu #2+#3 rớt)"
+            },
+            {
+              "k": "Pacing Interval Ta",
+              "v": "50 ms / cặp ứng viên (Tránh bão UDP)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "byMode": {
+        "eim": {
+          "title": "Bước 3: Đục lỗ Lượt đi (Outbound Punching Mở khóa Bộ lọc APDF)",
+          "explanation": "Peer A bắn STUN Check từ cổng 41200 tới 203.0.113.80:60100. Gói này bị NAT B vứt bỏ vì B chưa gửi tới A, NHƯNG quan trọng hơn: nó ghi vào bảng trạng thái của NAT A rằng cho phép 203.0.113.80:60100 gửi ngược vào cổng 41200!",
+          "stage": "punch",
+          "natMapA": "MỞ LỖ cho 203.0.113.80:60100 -> :41200",
+          "natMapB": "Drop gói đầu của A (Chưa mở lỗ cho A)",
+          "activePair": "A -> B (Mở cửa NAT A)",
+          "verdict": "NAT A HOLE PUNCHED (:41200)",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "Cổng nguồn A ra ngoài",
+              "v": "41200 (Không đổi!)"
+            },
+            {
+              "k": "Trạng thái NAT A",
+              "v": "Mở cho 203.0.113.80:60100"
+            },
+            {
+              "k": "Trạng thái NAT B",
+              "v": "DROP gói đầu (APDF lọc)"
+            },
+            {
+              "k": "Kết quả lượt đi",
+              "v": "Chờ Peer B bắn chéo lại"
+            }
+          ],
+          "table": [
+            {
+              "k": "Gói STUN Check (A -> B)",
+              "v": "Src=198.51.100.42:41200 -> Dst=203.0.113.80:60100"
+            },
+            {
+              "k": "Phản ứng của NAT A",
+              "v": "Tạo state cho phép 203.0.113.80:60100 đi vào"
+            },
+            {
+              "k": "Phản ứng của NAT B",
+              "v": "DROP vì trong bảng NAT B chưa có 198.51.100.42:41200"
+            },
+            {
+              "k": "ICE State",
+              "v": "IN_PROGRESS (Chờ chiều ngược lại)"
+            }
+          ]
+        },
+        "sym": {
+          "title": "Bước 3: Symmetric NAT Cấp Cổng Ngẫu nhiên Mới (41200 -> 49817)!",
+          "explanation": "Thảm họa xảy ra khi Peer A bắn gói STUN Check tới Peer B (203.0.113.80:60100): vì đích khác với STUN :3478, Symmetric NAT A lập tức cấp cổng mới 49817 thay vì 41200! Đồng thời Symmetric NAT B cũng đổi cổng mới khi bắn lại A.",
+          "stage": "punch",
+          "natMapA": "ĐỔI CỔNG! 41200 -> 49817",
+          "natMapB": "ĐỔI CỔNG! 60100 -> 63412",
+          "activePair": "Port Mismatch (49817 != 41200)",
+          "verdict": "PORT CHANGED: 41200 -> 49817",
+          "isWarn": true,
+          "pills": [
+            {
+              "k": "Cổng Peer B đang bắn vào",
+              "v": "41200 (Từ SDP cũ)"
+            },
+            {
+              "k": "Cổng thật NAT A vừa mở",
+              "v": "49817 (Khác hoàn toàn!)"
+            },
+            {
+              "k": "Cổng thật NAT B vừa mở",
+              "v": "63412 (Khác 60100!)"
+            },
+            {
+              "k": "Xác suất đục lỗ trúng",
+              "v": "~0% (Sai cả 2 đầu)"
+            }
+          ],
+          "table": [
+            {
+              "k": "Gói thực tế từ NAT A",
+              "v": "Src=198.51.100.42:49817 -> 203.0.113.80:60100 (DROP ở B)"
+            },
+            {
+              "k": "Gói thực tế từ NAT B",
+              "v": "Src=203.0.113.80:63412 -> 198.51.100.42:41200 (DROP ở A)"
+            },
+            {
+              "k": "Lý do không sinh prflx",
+              "v": "Không có bên nào nhận được gói để học cổng mới!"
+            },
+            {
+              "k": "ICE State",
+              "v": "FAILED cặp srflx -> Rút xuống TURN Relay"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "byMode": {
+        "eim": {
+          "title": "Bước 4: Đục lỗ Chiều Ngược & Xác nhận Cặp Thành công (USE-CANDIDATE)",
+          "explanation": "Peer B gửi STUN Check tới 198.51.100.42:41200 qua cổng 60100: gói này XUYÊN THỦNG NAT A trơn tru nhờ lỗ đã mở ở Bước 3, đồng thời mở cửa NAT B! Peer A trả lời Success + USE-CANDIDATE, chốt cặp P2P trực tiếp.",
+          "stage": "connected",
+          "natMapA": "THÔNG SUỐT <-> 203.0.113.80:60100",
+          "natMapB": "THÔNG SUỐT <-> 198.51.100.42:41200",
+          "activePair": "NOMINATED: 198.51.100.42:41200 <-> 203.0.113.80:60100",
+          "verdict": "ICE SUCCEEDED — P2P NOMINATED!",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "Cặp được chọn",
+              "v": "srflx <-> srflx (Direct)"
+            },
+            {
+              "k": "Xuyên NAT A & B",
+              "v": "Thành công 2 chiều"
+            },
+            {
+              "k": "Cờ chốt ICE",
+              "v": "USE-CANDIDATE"
+            },
+            {
+              "k": "Chi phí TURN Server",
+              "v": "0 Mbps (Đóng Allocate!)"
+            }
+          ],
+          "table": [
+            {
+              "k": "Gói B -> A (Xuyên NAT A)",
+              "v": "203.0.113.80:60100 -> 198.51.100.42:41200 (ACCEPT!)"
+            },
+            {
+              "k": "Gói A -> B (Xuyên NAT B)",
+              "v": "198.51.100.42:41200 -> 203.0.113.80:60100 (ACCEPT!)"
+            },
+            {
+              "k": "Cặp chiến thắng",
+              "v": "PairPrio = 7,277,816,996,924,751,870"
+            },
+            {
+              "k": "Bước kế tiếp",
+              "v": "Bắt tay DTLS Fingerprint + TLS-Exporter -> SRTP"
+            }
+          ]
+        },
+        "sym": {
+          "title": "Bước 4: Chuyển tiếp Dự phòng qua Trạm TURN Relay (ChannelBind 0x4000)",
+          "explanation": "Do các cặp trực tiếp hết hạn (timeout), ICE chuyển xuống cặp #4 đi qua máy chủ TURN (203.0.113.99:55100). Cả Peer A và Peer B đều chủ động mở kết nối từ trong ra tới IP:Port cố định của TURN, gọi ChannelBind gắn kênh 0x4000 chỉ tốn 4 byte tiêu đề.",
+          "stage": "relay",
+          "natMapA": "A (198.51.100.42:49910) -> TURN :55100",
+          "natMapB": "B (203.0.113.80:63500) -> TURN :55100",
+          "activePair": "NOMINATED RELAY: 203.0.113.99:55100",
+          "verdict": "FALLBACK TO TURN RELAY (100% WORK)",
+          "isWarn": true,
+          "pills": [
+            {
+              "k": "Cặp được chọn",
+              "v": "relay <-> relay (TURN)"
+            },
+            {
+              "k": "ChannelBind ID",
+              "v": "0x4000 (Chỉ +4B header)"
+            },
+            {
+              "k": "Tại sao luôn thông?",
+              "v": "Cả 2 gửi từ trong ra IP TURN"
+            },
+            {
+              "k": "Tải băng thông TURN",
+              "v": "Gánh 100% lưu lượng 2 chiều"
+            }
+          ],
+          "table": [
+            {
+              "k": "Kết nối Peer A -> TURN",
+              "v": "Outbound tới 203.0.113.99:3478/443 (Mọi NAT cho phép!)"
+            },
+            {
+              "k": "Kết nối Peer B -> TURN",
+              "v": "Outbound tới 203.0.113.99:3478/443 (Mọi NAT cho phép!)"
+            },
+            {
+              "k": "ChannelData Overhead",
+              "v": "4 byte (ChannelNumber 0x4000 + Length)"
+            },
+            {
+              "k": "Tường lửa khắt khe",
+              "v": "Chuyển TURN-over-TLS cổng 443 nếu chặn UDP"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "byMode": {
+        "eim": {
+          "title": "Bước 5: Truyền Media DTLS-SRTP & Dồn kênh RFC 7983 Trực tiếp",
+          "explanation": "Cả STUN Consent Freshness (mỗi 5s giữ lỗ NAT), DTLS-SRTP (mã hóa video/audio AES-GCM) và SCTP DataChannel đều dồn chung vào đúng 1 socket UDP vừa đục lỗ nhờ kiểm tra byte đầu tiên (RFC 7983). Độ trễ P2P đạt tối ưu và chi phí máy chủ bằng 0.",
+          "stage": "media",
+          "natMapA": "P2P Direct ~18 ms RTT",
+          "natMapB": "RFC 7983 Mux (STUN/DTLS/RTP)",
+          "activePair": "DTLS-SRTP + SCTP Active (Direct)",
+          "verdict": "DIRECT P2P · 18ms RTT · $0 RELAY",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "Độ trễ khứ hồi RTT",
+              "v": "~18 ms (Đường thẳng P2P)"
+            },
+            {
+              "k": "Byte 0 RFC 7983",
+              "v": "0..3 STUN | 20..63 DTLS | 128..191 RTP"
+            },
+            {
+              "k": "Consent Freshness",
+              "v": "STUN keepalive mỗi 5s"
+            },
+            {
+              "k": "Chi phí Egress Relay",
+              "v": "0 GB/giờ"
+            }
+          ],
+          "table": [
+            {
+              "k": "Phân loại gói (Byte đầu)",
+              "v": "STUN [0..3] | DTLS/SCTP [20..63] | SRTP [128..191]"
+            },
+            {
+              "k": "Bảo mật DTLS-SRTP",
+              "v": "Xác thực SHA-256 Fingerprint trong SDP + AES-GCM"
+            },
+            {
+              "k": "Giữ lỗ NAT CGNAT",
+              "v": "STUN Consent Check mỗi 5 giây (RFC 7675)"
+            },
+            {
+              "k": "Chi phí 1 giờ Call 2Mbps",
+              "v": "0 GB truyền qua máy chủ Cloud"
+            }
+          ]
+        },
+        "sym": {
+          "title": "Bước 5: Truyền Media qua TURN Relay — Đánh đổi Độ trễ & Chi phí Egress",
+          "explanation": "Lưu lượng DTLS-SRTP vẫn được mã hóa đầu-cuối (TURN không giải mã được nội dung!), nhưng mọi gói tin phải đi vòng qua máy chủ TURN làm RTT tăng từ ~18 ms lên ~65 ms. Một cuộc gọi 2 Mbps trong 1 giờ tiêu tốn ~1.8 GB băng thông hai chiều trên máy chủ TURN.",
+          "stage": "media",
+          "natMapA": "Via TURN ~65 ms RTT",
+          "natMapB": "E2E Encrypted (TURN Blind)",
+          "activePair": "DTLS-SRTP via TURN (E2E Encrypted)",
+          "verdict": "TURN RELAY · 65ms RTT · 1.8GB/HR",
+          "isWarn": true,
+          "pills": [
+            {
+              "k": "Độ trễ khứ hồi RTT",
+              "v": "~65 ms (Đi vòng qua TURN)"
+            },
+            {
+              "k": "Quyền riêng tư",
+              "v": "TURN không đọc được SRTP!"
+            },
+            {
+              "k": "Băng thông TURN 1h",
+              "v": "~1.8 GB (2Mbps x 2 chiều)"
+            },
+            {
+              "k": "Tỷ lệ cần TURN (2026)",
+              "v": "~10–15% (Di động/Enterprise)"
+            }
+          ],
+          "table": [
+            {
+              "k": "Độ trễ phát sinh",
+              "v": "RTT(A->TURN) + RTT(TURN->B) (~65 ms)"
+            },
+            {
+              "k": "Mã hóa đầu-cuối",
+              "v": "DTLS-SRTP giữa A và B (TURN chỉ đẩy bytes)"
+            },
+            {
+              "k": "Chi phí Egress (2Mbps)",
+              "v": "~0.9 GB vào + ~0.9 GB ra = 1.8 GB / giờ"
+            },
+            {
+              "k": "Tối ưu 2026",
+              "v": "Đặt TURN PoP theo vùng + IPv6 dual-stack"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function () {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  function notifyReady() {
+    try {
+      if (window.parent && window.parent.postMessage) {
+        window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+      }
+    } catch (_) {}
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var svgElNode = document.getElementById("diagram");
+  var SVG_NS = svgElNode.namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) el.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function addArrowDefs(svg) {
+    var defs = svgEl("defs", {});
+    function mk(id, color) {
+      var m = svgEl("marker", {
+        id: id, viewBox: "0 0 10 10", refX: "8", refY: "5",
+        markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse"
+      });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mk("arr-ok", "var(--ok)"));
+    defs.appendChild(mk("arr-danger", "var(--danger)"));
+    defs.appendChild(mk("arr-blue", "var(--blue)"));
+    defs.appendChild(mk("arr-accent", "var(--accent)"));
+    defs.appendChild(mk("arr-muted", "var(--muted)"));
+    svg.appendChild(defs);
+  }
+
+  function drawHeaderStrip(svg, leftTxt, verdict, isWarn, isGood) {
+    svg.appendChild(svgEl("text", { x: 14, y: 22, fill: "var(--muted)", "font-size": 9.8, "font-weight": 700, class: "svg-mono" }, leftTxt));
+    var fill = isWarn ? "var(--danger-soft)" : (isGood ? "var(--ok-soft)" : "var(--accent-soft)");
+    var stroke = isWarn ? "var(--danger)" : (isGood ? "var(--ok)" : "var(--accent)");
+    svg.appendChild(svgEl("rect", { x: 318, y: 8, width: 228, height: 22, rx: 11, fill: fill, stroke: stroke, "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("text", { x: 432, y: 22, "text-anchor": "middle", fill: stroke, "font-size": 8.9, "font-weight": 700, class: "svg-mono" }, verdict));
+  }
+
+  function drawBox(svg, x, y, w, h, title, line2, tone, dashed) {
+    var fill = "var(--surface)";
+    var stroke = "var(--border)";
+    var sw = 1.3;
+    var tCol = "var(--blue)";
+    if (tone === "danger") { fill = "var(--danger-soft)"; stroke = "var(--danger)"; sw = 2.0; tCol = "var(--danger)"; }
+    else if (tone === "ok") { fill = "var(--ok-soft)"; stroke = "var(--ok)"; sw = 2.0; tCol = "var(--ok)"; }
+    else if (tone === "accent") { fill = "var(--accent-soft)"; stroke = "var(--accent)"; sw = 2.0; tCol = "var(--accent)"; }
+    else if (tone === "blue") { fill = "var(--blue-soft)"; stroke = "var(--blue)"; sw = 1.8; tCol = "var(--blue)"; }
+    var attrs = { x: x, y: y, width: w, height: h, rx: 8, fill: fill, stroke: stroke, "stroke-width": sw };
+    if (dashed) attrs["stroke-dasharray"] = "5 3";
+    svg.appendChild(svgEl("rect", attrs));
+    svg.appendChild(svgEl("text", { x: x + 9, y: y + 17, fill: tCol, "font-size": 9.8, "font-weight": 700, class: "svg-mono" }, title));
+    if (line2) {
+      svg.appendChild(svgEl("text", { x: x + 9, y: y + 34, fill: "var(--text)", "font-size": 9.2, "font-weight": 600, class: "svg-mono" }, line2));
+    }
+  }
+
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addArrowDefs(svg);
+
+    var m = LAB_DATA.meta;
+    var isSym = mode.id === "sym";
+    drawHeaderStrip(svg, "ICE RFC 8445 | Cookie " + m.xorA.magicCookieHex, st.verdict, !!st.isWarn, !st.isWarn && (st.stage === "connected" || st.stage === "media"));
+
+    // Top Center: STUN & TURN Servers
+    var stunTone = st.stage === "gather" ? "accent" : "normal";
+    var turnTone = (isSym && (st.stage === "relay" || st.stage === "media")) ? "warn" : "normal";
+    drawBox(svg, 136, 40, 138, 46, "STUN Server", "198.51.100.2:3478", stunTone, false);
+    drawBox(svg, 286, 40, 144, 46, "TURN Relay", "203.0.113.99:55100", turnTone, false);
+
+    // Peers & NATs
+    var natATone = isSym && st.stage !== "gather" && st.stage !== "sort" ? "danger" : (st.stage === "connected" || st.stage === "media" ? "ok" : "blue");
+    var natBTone = natATone;
+    drawBox(svg, 14, 114, 156, 46, "Peer A (Private)", "192.168.1.10:50000", "blue", false);
+    drawBox(svg, 390, 114, 156, 46, "Peer B (Private)", "10.0.0.20:60000", "blue", false);
+
+    drawBox(svg, 14, 174, 156, 52, isSym ? "NAT A (Symmetric)" : "NAT A (EIM+APDF)", isSym && (st.stage === "punch" || st.stage === "relay" || st.stage === "media") ? "Port: 41200->49817" : "198.51.100.42:41200", natATone, false);
+    drawBox(svg, 390, 174, 156, 52, isSym ? "NAT B (Symmetric)" : "NAT B (EIM+APDF)", isSym && (st.stage === "punch" || st.stage === "relay" || st.stage === "media") ? "Port: 60100->63412" : "203.0.113.80:60100", natBTone, false);
+
+    // Connections
+    if (st.stage === "gather") {
+      svg.appendChild(svgEl("path", { d: "M 92 174 L 185 88", fill: "none", stroke: "var(--accent)", "stroke-width": 2.2, "marker-end": "url(#arr-accent)" }));
+      svg.appendChild(svgEl("path", { d: "M 468 174 L 225 88", fill: "none", stroke: "var(--accent)", "stroke-width": 2.2, "marker-end": "url(#arr-accent)" }));
+      svg.appendChild(svgEl("text", { x: 280, y: 124, "text-anchor": "middle", fill: "var(--accent)", "font-size": 8.9, "font-weight": 700, class: "svg-mono" }, "STUN Binding -> XOR-MAPPED-ADDRESS"));
+    } else if (st.stage === "punch") {
+      if (!isSym) {
+        svg.appendChild(svgEl("line", { x1: 170, y1: 194, x2: 386, y2: 194, stroke: "var(--accent)", "stroke-width": 2.3, "marker-end": "url(#arr-accent)" }));
+        svg.appendChild(svgEl("text", { x: 280, y: 186, "text-anchor": "middle", fill: "var(--accent)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "A:41200 -> B:60100 (Mở lỗ NAT A!)"));
+      } else {
+        svg.appendChild(svgEl("line", { x1: 170, y1: 192, x2: 374, y2: 192, stroke: "var(--danger)", "stroke-dasharray": "5 3", "stroke-width": 2.1, "marker-end": "url(#arr-danger)" }));
+        svg.appendChild(svgEl("line", { x1: 390, y1: 214, x2: 186, y2: 214, stroke: "var(--danger)", "stroke-dasharray": "5 3", "stroke-width": 2.1, "marker-end": "url(#arr-danger)" }));
+        svg.appendChild(svgEl("text", { x: 280, y: 182, "text-anchor": "middle", fill: "var(--danger)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "DROP! A dùng :49817 != :41200"));
+        svg.appendChild(svgEl("text", { x: 280, y: 230, "text-anchor": "middle", fill: "var(--danger)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "DROP! B dùng :63412 != :60100"));
+      }
+    } else if (st.stage === "connected" || (st.stage === "media" && !isSym)) {
+      svg.appendChild(svgEl("line", { x1: 170, y1: 194, x2: 386, y2: 194, stroke: "var(--ok)", "stroke-width": 2.4, "marker-end": "url(#arr-ok)" }));
+      svg.appendChild(svgEl("line", { x1: 390, y1: 214, x2: 174, y2: 214, stroke: "var(--ok)", "stroke-width": 2.4, "marker-end": "url(#arr-ok)" }));
+      svg.appendChild(svgEl("text", { x: 280, y: 186, "text-anchor": "middle", fill: "var(--ok)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, st.stage === "media" ? "DTLS-SRTP + SCTP Direct (~18ms)" : "Xuyên NAT 2 chiều -> USE-CANDIDATE!"));
+    } else if (st.stage === "relay" || (st.stage === "media" && isSym)) {
+      svg.appendChild(svgEl("path", { d: "M 100 174 L 320 88", fill: "none", stroke: "var(--warn)", "stroke-width": 2.4, "marker-end": "url(#arr-accent)" }));
+      svg.appendChild(svgEl("path", { d: "M 390 88 L 468 174", fill: "none", stroke: "var(--warn)", "stroke-width": 2.4, "marker-end": "url(#arr-accent)" }));
+      svg.appendChild(svgEl("text", { x: 280, y: 138, "text-anchor": "middle", fill: "var(--warn)", "font-size": 8.9, "font-weight": 700, class: "svg-mono" }, st.stage === "media" ? "SRTP qua TURN Channel 0x4000 (~65ms)" : "Chuyển tiếp qua TURN Relay :55100"));
+    }
+
+    // Bottom Cards: Priority & NAT State
+    svg.appendChild(svgEl("line", { x1: 14, y1: 244, x2: 546, y2: 244, stroke: "var(--border)", "stroke-width": 1 }));
+    svg.appendChild(svgEl("text", { x: 14, y: 264, fill: "var(--text)", "font-size": 9.8, "font-weight": 700, class: "svg-sans" }, "Thông số Ứng viên ICE (RFC 8445) & Ánh xạ NAT Thực tế"));
+
+    var card2Sub = isSym
+      ? (st.stage === "gather" || st.stage === "sort" ? "41200 (STUN only)" : "41200 -> 49817 (Đổi!)")
+      : "41200 (Giữ cố định)";
+    var card3Sub = isSym
+      ? (st.stage === "relay" || st.stage === "media" ? "TURN 203.0.113.99" : (st.stage === "punch" ? "DROP -> Fallback TURN" : "srflx > relay (RFC8445)"))
+      : (st.stage === "connected" || st.stage === "media" ? "P2P Direct DTLS-SRTP" : "srflx > relay (RFC8445)");
+    drawBox(svg, 14, 276, 170, 68, "host / srflx / relay", "TypePref: 126 / 100 / 0", st.stage === "sort" ? "accent" : "normal", false);
+    drawBox(svg, 195, 276, 170, 68, "Port Ngoài NAT A", card2Sub, isSym && st.isWarn ? "danger" : "normal", false);
+    drawBox(svg, 376, 276, 170, 68, "Đường đi Chọn lọc", card3Sub, st.isWarn ? "danger" : (st.stage === "connected" || st.stage === "media" ? "ok" : "blue"), false);
+  }
+
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = LAB_DATA.steps;
+    var baseStep = steps[state.stepIdx];
+    var st = (baseStep.byMode && baseStep.byMode[mode.id]) ? baseStep.byMode[mode.id] : baseStep;
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note-text").textContent = mode.note;
+    document.getElementById("step-heading").textContent = st.title || baseStep.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation || baseStep.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    (st.pills || []).forEach(function (item) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = item.k;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = item.v;
+      p.appendChild(pk); p.appendChild(pv);
+      pills.appendChild(p);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    (st.table || []).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

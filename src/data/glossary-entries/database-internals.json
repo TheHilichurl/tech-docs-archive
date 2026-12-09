@@ -1,0 +1,492 @@
+{
+  "category": "Cơ sở dữ liệu & Hệ thống",
+  "terms": [
+    {
+      "id": "flash-translation-layer-ftl",
+      "term": "FTL (Flash Translation Layer & Erase Block)",
+      "en": "Flash Translation Layer (FTL), Erase Block & ZNS SSD",
+      "aliases": [
+        "FTL",
+        "Flash Translation Layer",
+        "Erase Block",
+        "ZNS SSD",
+        "Zoned Namespaces"
+      ],
+      "caseSensitive": true,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Lớp firmware vi điều khiển bên trong ổ SSD duy trì bảng ánh xạ địa chỉ khối logic (LBA) sang trang chip NAND vật lý, vì Flash không thể ghi đè tại chỗ mà phải xóa trọn cả khối lớn gọi là Erase Block (2–16 MB). Khi SSD đầy, bộ thu gom rác nội bộ (SSD GC) phải chép lại các trang sống sang khối mới trước khi xóa khối cũ, gây ra Khuếch đại Ghi phần cứng (WAF).",
+      "analogy": "Giống bảng phấn khổng lồ bắt buộc phải lau sạch trọn cả cột mới được viết lại một dòng ở giữa — muốn sửa 1 câu phải chép toàn bộ các câu còn dùng sang cột trống kế bên rồi mới xóa sạch cột cũ.",
+      "deepDive": "Chuẩn ZNS SSD và FDP năm 2026 mở trực tiếp quyền phân vùng tuần tự cho Storage Engine, giúp hạ Write Amplification của chip NAND xuống gần 1.0 và loại bỏ giật độ trễ đuôi do GC ngầm.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.01",
+        "book": "database-internals",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "double-buffering-direct-io",
+      "term": "Bộ đệm Kép & Direct I/O (Double Buffering vs O_DIRECT)",
+      "en": "OS Page Cache Double Buffering & O_DIRECT",
+      "aliases": [
+        "Double Buffering",
+        "O_DIRECT",
+        "Direct I/O",
+        "OS Page Cache",
+        "bộ đệm kép"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Khi cơ sở dữ liệu đọc/ghi tệp bằng lời gọi POSIX thông thường, hệ điều hành lưu bản sao trong OS Page Cache trước khi chép tiếp vào Buffer Pool của DB — gây lãng phí gấp đôi RAM (Double Buffering) và đánh mất quyền kiểm soát thứ tự xả trang an toàn cho WAL. Bật cờ O_DIRECT cho phép DMA truyền thẳng giữa ổ NVMe và bộ nhớ Buffer Pool trong User Space.",
+      "analogy": "Thay vì chuyển hàng từ xe tải (NVMe) vào kho trung chuyển công cộng (OS Page Cache) rồi mới khiêng sang kho riêng của công ty (Buffer Pool), O_DIRECT mở thẳng cổng đưa xe tải vào kho riêng.",
+      "deepDive": "O_DIRECT buộc địa chỉ con trỏ bộ nhớ đệm, offset trong tệp và độ dài truyền phải căn chỉnh đúng bội số sector (512B hoặc 4KB), thường kết hợp với hàng đợi bất đồng bộ io_uring năm 2026.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.01",
+        "book": "database-internals",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "torn-page-doublewrite-fpw",
+      "term": "Trang Xé Nửa, Doublewrite Buffer & Full-Page Writes",
+      "en": "Torn Page Protection (Doublewrite Buffer / Full-Page Writes & CRC32C)",
+      "aliases": [
+        "Torn Page",
+        "Doublewrite Buffer",
+        "Full-Page Writes",
+        "Full-Page Image",
+        "CRC32C",
+        "trang bị xé nửa"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Trang dữ liệu của cơ sở dữ liệu rộng 8–16 KB trong khi phần cứng đĩa truyền thống chỉ bảo đảm ghi nguyên tử từng sector 512B–4KB, nên mất điện giữa chừng có thể tạo ra trang hỏng nửa cũ nửa mới (Torn Page). Để phòng chống kết hợp kiểm tra mã CRC32C, MySQL InnoDB dùng vùng Doublewrite Buffer còn PostgreSQL dùng Full-Page Writes ghi trọn ảnh trang vào WAL ở lần sửa đầu sau mỗi Checkpoint.",
+      "analogy": "Giống chụp ảnh nguyên trang sách vào sổ nhật ký (FPW) hoặc chép nháp ra bảng phụ (Doublewrite) trước khi xóa sửa trang chính — nếu cúp điện làm rách trang chính thì lấy bản sao nguyên vẹn đắp lại ngay.",
+      "deepDive": "Trên phần cứng NVMe hỗ trợ Atomic Write 16KB kết hợp Linux RWF_ATOMIC và tụ điện PLP năm 2026, DB có thể tắt Doublewrite để giảm 30–50% lưu lượng ghi SSD mà vẫn an toàn.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.01",
+        "book": "database-internals",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "latch-crabbing-lock-coupling",
+      "term": "Chốt Cua Latch Crabbing (Lock Coupling)",
+      "en": "Latch Crabbing (Pessimistic vs Optimistic Lock Coupling)",
+      "aliases": [
+        "Latch Crabbing",
+        "Lock Coupling",
+        "Optimistic Lock Coupling",
+        "S-Latch",
+        "X-Latch",
+        "OLC"
+      ],
+      "caseSensitive": false,
+      "category": "Đồng thời & Đa luồng",
+      "summary": "Giao thức điều phối khóa bộ nhớ vật lý (Latch) theo một chiều duy nhất từ gốc xuống lá trên cây B+ Tree nhằm ngăn các luồng giẫm chân nhau lúc tách/gộp trang mà tuyệt đối không bao giờ gây Deadlock. Phiên bản Bi quan giữ X-Latch nút cha cho tới khi chắc chắn nút con an toàn; phiên bản Lạc quan đi xuyên bằng S-Latch (hoặc không khóa qua Version Counter trong OLC) và chỉ xin X-Latch ở lá.",
+      "analogy": "Giống người leo thang nắm chắc tay vịn bậc trên trước khi bước xuống bậc dưới rồi mới buông tay trên — khi biết chắc bậc dưới rộng rãi an toàn thì buông bậc trên ngay cho người sau đi.",
+      "deepDive": "Nhờ xác suất tràn trang lá ở fanout ~700 chỉ khoảng 0.14%, Optimistic Latch Crabbing loại bỏ tới >99.8% nút nghẽn X-Latch tại Root Page so với bản Bi quan.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.02",
+        "book": "database-internals",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "b-link-tree-lehman-yao",
+      "term": "Cây B-Link Tree (Lehman–Yao High-Key & Right-Link)",
+      "en": "B-Link Tree (High-Key & Right-Sibling Link)",
+      "aliases": [
+        "B-Link Tree",
+        "High-Key",
+        "Right-Link",
+        "Lehman-Yao"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Biến thể B+ Tree của Lehman và Yao bổ sung khóa trần High-Key và con trỏ Right-Link trỏ sang trang anh em bên phải ở MỌI tầng nút (cả nút trong lẫn lá). Nhờ bất biến nút tách luôn đẩy phần khóa lớn hơn sang trang mới bên phải, luồng đọc được phép nhả Latch nút cha TRƯỚC KHI xin Latch nút con mà vẫn đuổi kịp khóa qua Right-Link nếu nút con vừa bị tách giữa chừng.",
+      "analogy": "Giống đi tìm phòng trong tòa nhà vừa được chia đôi ngăn phòng mới bên phải: vừa mở cửa phòng cũ thấy biển ghi 'phòng này chỉ chứa tới số 25, số lớn hơn mời sang cửa bên phải (Right-Link)', bạn đi ngang sang là thấy ngay.",
+      "deepDive": "PostgreSQL nbtree triển khai trực tiếp thuật toán B-Link Tree ở mức sản xuất, cho phép hàng trăm luồng đọc/ghi duyệt cây song song mà chỉ giữ tối đa 1 Latch mỗi thời điểm.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.02",
+        "book": "database-internals",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "prefix-compression-suffix-truncation",
+      "term": "Nén Tiền tố & Cắt Đuôi Khóa (Prefix Compression & Suffix Truncation)",
+      "en": "Prefix Compression & Suffix Truncation in B+ Tree Pages",
+      "aliases": [
+        "Prefix Compression",
+        "Suffix Truncation",
+        "Restart Points",
+        "nén tiền tố khóa"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Hai kỹ thuật nén khóa giữ nguyên khả năng tìm kiếm nhị phân bên trong các trang chỉ mục B+ Tree và khối SSTable. Suffix Truncation rút gọn khóa phân tách ở nút trong xuống chỉ còn phần tiền tố tối thiểu đủ phân biệt hai nhánh lá; Prefix Compression chỉ lưu phần đuôi khác biệt so với điểm neo Restart Point định kỳ trong trang.",
+      "analogy": "Thay vì viết đầy đủ cả địa chỉ 'https://api.example.com/v1/users/101' ở mọi dòng mục lục, ta chỉ ghi đoạn đầu chung một lần rồi các dòng sau chỉ ghi '/102', '/103' — vừa gọn trang vừa tăng gấp bội số nhánh trên một nút.",
+      "deepDive": "Giảm kích thước khóa ở nút trong giúp tăng hệ số nhánh (fanout) của B+ Tree lên 2–5 lần khi khóa là chuỗi URL, UUID hoặc khóa ghép nhiều cột.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.02",
+        "book": "database-internals",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "rum-conjecture-amplification",
+      "term": "Giả thuyết RUM (Read – Update – Memory Conjecture)",
+      "en": "The RUM Conjecture (Read, Update/Write & Memory/Space Amplification)",
+      "aliases": [
+        "RUM Conjecture",
+        "Read Amplification",
+        "Space Amplification",
+        "Giả thuyết RUM",
+        "khuếch đại đọc",
+        "khuếch đại không gian"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Định luật đánh đổi căn bản của mọi cấu trúc dữ liệu lưu trữ: giữa ba trục chi phí gồm Khuếch đại Đọc (Read Amplification), Khuếch đại Ghi (Update/Write Amplification) và Khuếch đại Không gian (Space/Memory Amplification), bạn có thể tối ưu tối đa hai trục nhưng chắc chắn phải trả giá ở trục thứ ba.",
+      "analogy": "Giống quy tắc sắp kho sách: muốn cất sách cực nhanh (Update thấp) và tốn ít chỗ (Space thấp) thì vứt chồng lên nhau nhưng lúc tìm lại cực chậm (Read cao); muốn tìm nhanh lẫn cất nhanh thì phải nhân bản nhiều mục lục (tốn Space).",
+      "deepDive": "B+ Tree tối ưu Read (1–4 I/O) nhưng chịu Update/Write cao khi ghi ngẫu nhiên; Leveled LSM-Tree tối ưu Read và Space (~1.1x) nhưng trả Write Amplification ~20x; Size-Tiered LSM-Tree tối ưu Write nhưng chịu Space đỉnh 2.0x và Read cao.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.03",
+        "book": "database-internals",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "compaction-leveled-tiered-fifo",
+      "term": "Chiến lược Compaction: Leveled vs Size-Tiered vs FIFO",
+      "en": "LSM Compaction Strategies (Leveled, Size-Tiered & FIFO)",
+      "aliases": [
+        "Leveled Compaction",
+        "Size-Tiered Compaction",
+        "FIFO Compaction",
+        "Universal Compaction",
+        "k-way Merge"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Các chiến lược chạy nền quyết định thời điểm và cách gộp các tệp SSTable trong LSM-Tree bằng thuật toán trộn k-way. Size-Tiered gộp các tệp đồng cỡ nên ghi cực nhanh nhưng ngốn gấp đôi đĩa lúc gộp tầng đáy; Leveled chia tầng tăng gấp 10 lần với dải khóa không chồng lấn từ L1 trở đi giúp đọc nhanh và chỉ tốn ~10% chỗ dư; FIFO chỉ xóa tệp cũ nhất cho dữ liệu có TTL.",
+      "analogy": "Size-Tiered giống gom từng 4 tập hồ sơ cùng độ dày nhập thành 1 tập lớn hơn (ít chép lại nhưng lúc nhập cuốn dày nhất cần chỗ bàn trống gấp đôi); Leveled giống xếp hồ sơ vào tủ A–Z tuyệt đối không trùng vần giữa các ngăn.",
+      "deepDive": "RocksDB và Pebble năm 2026 thường cấu hình Rate Limiter cho Compaction nền hoặc dùng mô hình lai Tiered ở tầng trên kết hợp Leveled ở tầng đáy.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.03",
+        "book": "database-internals",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "tombstone-range-deletion",
+      "term": "Bản ghi Bia mộ & Bẫy Xóa Khoảng (Tombstone & Range Tombstone)",
+      "en": "Point Tombstones, Range Tombstones & Tombstone Tsunami",
+      "aliases": [
+        "Tombstone",
+        "Point Tombstone",
+        "Range Tombstone",
+        "Tombstone Tsunami",
+        "bản ghi bia mộ"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Do SSTable trên đĩa là tệp bất biến, thao tác DELETE trong LSM-Tree không xóa vật lý ngay mà ghi thêm một bản ghi đánh dấu xóa gọi là Tombstone để che khuất giá trị cũ ở tầng sâu hơn. Nếu xóa hàng triệu khóa liên tiếp bằng Point Tombstone, truy vấn quét dải có thể bị treo do phải duyệt qua toàn bộ bia mộ trước khi chạm khóa sống đầu tiên; Range Tombstone giải quyết bằng 1 bản ghi phạm vi [start, end) cho phép nhảy tắt.",
+      "analogy": "Vì không được xé trang sổ cái đã niêm phong, bạn viết giấy ghi chú 'ĐÃ HỦY' dán lên trên — nếu có 1 triệu tờ giấy hủy nối đuôi nhau, người đọc tìm 10 dòng còn hiệu lực phải lật qua hết 1 triệu tờ hủy đó nếu thiếu Range Tombstone.",
+      "deepDive": "Một Tombstone chỉ có thể bị xóa vĩnh viễn để thu hồi dung lượng đĩa khi quá trình Compaction đẩy nó xuống chạm tận tầng sâu nhất có thể chứa khóa cũ (Bottommost Level).",
+      "seeAlso": {
+        "label": "DB Internals · Ch.03",
+        "book": "database-internals",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "wisckey-kv-separation",
+      "term": "Tách Key-Value trong LSM-Tree (WiscKey / BlobDB)",
+      "en": "WiscKey Key-Value Separation & RocksDB BlobDB",
+      "aliases": [
+        "WiscKey",
+        "BlobDB",
+        "Key-Value Separation",
+        "vLog",
+        "tách Key-Value"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Kỹ thuật tối ưu LSM-Tree cho dữ liệu có giá trị lớn (512B–16KB như JSON hoặc Vector Embeddings): chỉ sắp xếp và Compaction các khóa nhỏ cùng con trỏ 16-byte bên trong cây SSTable, còn phần Value lớn được ghi nối đuôi một lần duy nhất vào tệp Blob/vLog riêng biệt. Nhờ vậy cây LSM thu nhỏ 10–50 lần và triệt tiêu việc chép lại phần Value nặng nề qua nhiều tầng Compaction.",
+      "analogy": "Thay vì đóng nguyên cả thùng hàng nặng vài cân vào mỗi lần sắp xếp lại tủ hồ sơ thư viện, thủ thư cất thùng hàng vào kho riêng một lần rồi chỉ sắp xếp các tấm thẻ mục lục mỏng ghi số kệ.",
+      "deepDive": "WiscKey / RocksDB BlobDB giảm Write Amplification xuống chỉ còn ~2–4x nhưng đánh đổi thêm 1 lần nhảy đọc I/O sang tệp Blob khi truy vấn quét dải cần đọc nội dung Value.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.03",
+        "book": "database-internals",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "buffer-pool-frame-pin-dirty",
+      "term": "Bộ đệm Trang Buffer Pool (Frame, Pin Count & Dirty Flag)",
+      "en": "Buffer Pool Manager (Frame Table, Page Table, Pin Count & Dirty Flag)",
+      "aliases": [
+        "Buffer Pool",
+        "Buffer Pool Manager",
+        "Pin Count",
+        "Dirty Flag",
+        "Page Directory",
+        "Shared Buffers"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Vùng RAM được DBMS tự cấp phát thành mảng các khung nhớ (Frames) khớp kích thước trang đĩa và bảng băm Page Table ánh xạ PageID sang FrameID. Mỗi khung mang biến đếm Pin Count (chỉ khi pin_count == 0 mới đủ điều kiện bị đuổi khỏi RAM) và cờ Dirty Flag (báo trang đã sửa đổi và bắt buộc phải kiểm tra luật WAL + ghi trả đĩa trước khi thay thế).",
+      "analogy": "Giống bàn làm việc có đúng N khay tài liệu: Pin Count là số nhân viên đang kẹp tay giữ tờ hồ sơ không cho dọn đi, còn Dirty Flag là dấu mực đỏ báo tờ này đã sửa bút chì nên trước khi cất trả tủ phải lưu chính thức lại.",
+      "deepDive": "Khác với Page Directory bền vững trên đĩa, Page Table chỉ tồn tại tạm trong RAM và thường được chia thành hàng chục phân vùng khóa (Buffered Pool Instances) để tránh nghẽn đa nhân.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.04",
+        "book": "database-internals",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "buffer-replacement-clock-lruk-s3fifo",
+      "term": "Chính sách Thay thế Bộ đệm (Clock, LRU-K & S3-FIFO)",
+      "en": "Scan-Resistant Buffer Replacement (Clock-Sweep, LRU-K & S3-FIFO)",
+      "aliases": [
+        "Sequential Flooding",
+        "Clock-Sweep",
+        "LRU-K",
+        "LRU-2",
+        "S3-FIFO",
+        "Scan Pollution"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Thuật toán LRU truyền thống dễ sụp đổ vì hiện tượng Sequential Flooding — khi một truy vấn quét toàn bảng đọc mỗi trang đúng 1 lần lại đá bay toàn bộ tập trang chỉ mục nóng khỏi RAM. Các giải pháp chống nhiễm bẩn quét tuần tự gồm Clock-Sweep (PostgreSQL), LRU-K xét lần chạm thứ K gần nhất (LRU-2), tách danh sách Young/Old (InnoDB) và S3-FIFO với 3 hàng đợi tĩnh không khóa danh sách.",
+      "analogy": "LRU như quy tắc 'ai vừa bước vào cửa là VIP' nên một đoàn khách đi ngang qua nhìn đúng 1 lần làm đuổi hết khách quen lâu năm; LRU-K và S3-FIFO bắt buộc khách phải quay lại ít nhất lần thứ 2 mới được thăng hạng vào khu VIP.",
+      "deepDive": "S3-FIFO (2023–2026) dùng Small FIFO (10%), Main FIFO (90%) và Ghost FIFO metadata giúp đạt tỷ lệ Hit ngang bằng LRU-K mà không phải giữ khóa Mutex toàn cục trên mỗi lần Cache Hit.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.04",
+        "book": "database-internals",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "pointer-swizzling-leanstore",
+      "term": "Hoán chuyển Con trỏ Pointer Swizzling (LeanStore / Umbra)",
+      "en": "Pointer Swizzling in Modern Buffer Pools",
+      "aliases": [
+        "Pointer Swizzling",
+        "LeanStore",
+        "Umbra",
+        "Unswizzle"
+      ],
+      "caseSensitive": false,
+      "category": "Bộ nhớ & OS",
+      "summary": "Kỹ thuật loại bỏ chi phí tra bảng băm Page Table và tăng/giảm Pin Count của Buffer Pool khi duyệt các nút cây B+ Tree đã nằm sẵn trên RAM. Nếu trang con đang có trong Buffer Pool, bit cao nhất của con trỏ 64-bit ở nút cha được bật để biến 63 bit còn lại thành con trỏ địa chỉ RAM trực tiếp; chỉ khi trang con bị đuổi ra đĩa mới chuyển ngược (unswizzle) về PageID.",
+      "analogy": "Giống việc lưu thẳng số máy lẻ nội bộ trên danh bạ bàn làm việc cho những đồng nghiệp ngồi cùng tầng thay vì mỗi lần gọi lại phải tra sổ tổng đài chung ở lễ tân.",
+      "deepDive": "Thực nghiệm từ LeanStore/Umbra cho thấy Pointer Swizzling kết hợp OLC giúp cắt giảm >50% tổng số chu kỳ CPU của Buffer Pool Manager khi truy cập dữ liệu vừa RAM.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.04",
+        "book": "database-internals",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "external-merge-sort-runs",
+      "term": "Sắp xếp Trộn Ngoài (External Merge Sort)",
+      "en": "External K-Way Merge Sort & Replacement Selection",
+      "aliases": [
+        "External Merge Sort",
+        "Sorted Run",
+        "Replacement Selection",
+        "Abbreviated Keys",
+        "sắp xếp trộn ngoài"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Thuật toán sắp xếp N trang dữ liệu lớn hơn nhiều so với số khung đệm RAM B khả dụng (work_mem). Pha đầu (Pass 0) sắp xếp từng cụm B trang trên RAM thành các Sorted Run trên đĩa (hoặc dài 2B nhờ Replacement Selection); các pha sau dùng Min-Heap và (B-1) khung đọc trộn K-way ra 1 khung ghi cho đến khi hợp nhất thành một chuỗi duy nhất.",
+      "analogy": "Giống xếp 1.000 thùng hồ sơ trong một căn phòng chỉ đặt vừa 10 thùng một lúc: xếp gọn từng lô 10 thùng mang ra hành lang (Sorted Runs), rồi mở cùng lúc 9 lô lấy từng tờ nhỏ nhất dồn vào thùng xuất số 10.",
+      "deepDive": "Tổng chi phí I/O chỉ là 2N * (1 + ceil(log_{B-1}(ceil(N/B)))) lượt đọc/ghi tuần tự; với work_mem 64MB (B=4096 trang 16KB), 100 GB dữ liệu được sắp xếp xong chỉ trong đúng 2 lượt duyệt.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.05",
+        "book": "database-internals",
+        "chapter": "05"
+      }
+    },
+    {
+      "id": "grace-hash-sort-merge-join",
+      "term": "Thuật toán Join Tràn Đĩa: Grace Hash Join & Sort-Merge Join",
+      "en": "Grace Hash Join, Sort-Merge Join & Block Nested Loop Join",
+      "aliases": [
+        "Grace Hash Join",
+        "Sort-Merge Join",
+        "Block Nested Loop Join",
+        "Hybrid Hash Join",
+        "Hash Skew"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Ba thuật toán nối bảng vật lý khi dữ liệu vượt quá RAM làm việc: Block Nested Loop đọc từng khối (B-2) trang của bảng ngoài để giảm lượt quét bảng trong; Grace Hash Join băm phân hoạch cả hai bảng bằng h1 thành (B-1) phân vùng đĩa rồi nạp từng cặp phân vùng khớp vào RAM băm bằng h2; Sort-Merge Join sắp xếp hai luồng và tiến hai con trỏ tuyến tính.",
+      "analogy": "Grace Hash Join giống chia hai đống thư khổng lồ vào 100 bao tải theo mã bưu điện (h1) rồi mới mang từng cặp bao cùng mã lên bàn đối chiếu (h2); Sort-Merge Join giống xếp cả hai đống theo thứ tự A–Z rồi dò song song một lượt.",
+      "deepDive": "Grace Hash Join tốn khoảng 3*(|R|+|S|) I/O nhưng suy biến khi khóa bị lệch (Hash Skew); Sort-Merge Join kháng lệch khóa tốt hơn và trả về kết quả đã sắp xếp sẵn cho ORDER BY/GROUP BY.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.05",
+        "book": "database-internals",
+        "chapter": "05"
+      }
+    },
+    {
+      "id": "volcano-vectorized-jit-execution",
+      "term": "Mô hình Thực thi: Volcano vs Vectorized SIMD & Data-Centric JIT",
+      "en": "Volcano Iterator, Vectorized Execution (DataChunk) & Push-based JIT",
+      "aliases": [
+        "Volcano Model",
+        "Volcano Iterator",
+        "Vectorized Execution",
+        "DataChunk",
+        "SelectionVector",
+        "Late Materialization"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Mô hình Volcano cổ điển kéo từng dòng một qua hàm ảo Next(), gây bùng nổ chi phí gọi hàm và vỡ L1i Cache khi quét hàng trăm triệu dòng. Động cơ Vectorized (DuckDB, ClickHouse, Velox) truyền từng lô DataChunk 1.024–2.048 giá trị theo cột kèm bitmask SelectionVector nằm trọn trong L1/L2 Cache để kích hoạt lệnh SIMD AVX2/AVX-512; còn Data-Centric JIT (Umbra/HyPer) đẩy dữ liệu qua mã máy biên dịch giữ nguyên trong thanh ghi.",
+      "analogy": "Volcano giống nhân viên bưu điện chạy xe máy chở từng lá thư một từ kho lên bàn xử lý; Vectorized giống xe tải chở trọn từng khay 1.024 lá thư cùng loại mã vùng để máy phân loại dập dấu hàng loạt một nhịp.",
+      "deepDive": "Kết hợp Late Materialization (chỉ lắp ghép đầy đủ các cột của dòng qua chỉ số SelectionVector sau khi đã lọc xong) giúp Vectorized Execution tăng tốc truy vấn OLAP gấp 10–100x.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.05",
+        "book": "database-internals",
+        "chapter": "05"
+      }
+    },
+    {
+      "id": "strict-2pl-deadlock-schemes",
+      "term": "Khóa Hai Pha Nghiêm ngặt (Strict 2PL) & Phòng chống Deadlock",
+      "en": "Strict Two-Phase Locking (2PL), Wait-For Graph, Wait-Die & Wound-Wait",
+      "aliases": [
+        "Strict 2PL",
+        "Two-Phase Locking",
+        "Wait-For Graph",
+        "Wait-Die",
+        "Wound-Wait",
+        "Intention Locks"
+      ],
+      "caseSensitive": false,
+      "category": "Đồng thời & Đa luồng",
+      "summary": "Giao thức kiểm soát đồng thời bi quan: giao dịch chỉ được xin khóa ở pha Tăng trưởng và bắt buộc giữ toàn bộ khóa ghi X-Lock đến tận lúc COMMIT/ABORT để triệt tiêu lỗi hủy dây chuyền (Cascading Aborts). Khi xảy ra bế tắc vòng tròn, Lock Manager phát hiện chu trình trên đồ thị Wait-For Graph hoặc phòng ngừa trước theo tuổi dấu thời gian bằng quy tắc Wait-Die và Wound-Wait.",
+      "analogy": "Wait-Die giống quy tắc 'người lớn tuổi hơn được đứng chờ người trẻ, còn người trẻ thấy người lớn đang giữ chỗ thì tự rút lui làm lại'; Wound-Wait thì ngược lại: 'người lớn tuổi mời thẳng người trẻ nhường chỗ ngay'.",
+      "deepDive": "Vì mọi cạnh chờ trong Wait-Die và Wound-Wait đều đi đơn điệu theo dấu thời gian TS(T), đồ thị chờ tuyệt đối không thể tạo thành chu trình Deadlock.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.06",
+        "book": "database-internals",
+        "chapter": "06"
+      }
+    },
+    {
+      "id": "optimistic-concurrency-control-occ",
+      "term": "OCC (Optimistic Concurrency Control)",
+      "en": "Optimistic Concurrency Control (Read / Validate / Write Phases)",
+      "aliases": [
+        "OCC",
+        "Optimistic Concurrency Control",
+        "Validation Phase",
+        "ReadSet",
+        "WriteSet"
+      ],
+      "caseSensitive": true,
+      "category": "Đồng thời & Đa luồng",
+      "summary": "Kiểm soát đồng thời Lạc quan tin rằng xung đột hiếm khi xảy ra nên bỏ qua hoàn toàn việc xin Lock lúc chạy. Giao dịch đọc vào vùng nhớ riêng (Read Phase, ghi nhận ReadSet/WriteSet), chỉ kiểm tra giao thoa với các giao dịch khác ngay trước khi COMMIT (Validation Phase) rồi mới chép ra kho chung (Write Phase).",
+      "analogy": "Giống lập trình viên kéo mã nguồn về máy riêng sửa thoải mái không cần khóa file, chỉ lúc mở Pull Request ghép vào nhánh chính (Validation) mới kiểm tra xem có ai vừa sửa trùng dòng đó hay không.",
+      "deepDive": "OCC đạt thông lượng rất cao khi ít xung đột, nhưng dễ sụp đổ vì hủy lặp liên tục (livelock) nếu hàng trăm luồng cùng cập nhật một bản ghi nóng như tồn kho Flash Sale.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.06",
+        "book": "database-internals",
+        "chapter": "06"
+      }
+    },
+    {
+      "id": "aries-crash-recovery-protocol",
+      "term": "ARIES (Steal/No-Force Crash Recovery Protocol)",
+      "en": "ARIES Crash Recovery (Analysis, Redo Repeating History & Undo)",
+      "aliases": [
+        "ARIES",
+        "Steal/No-Force",
+        "Repeating History",
+        "Fuzzy Checkpoint"
+      ],
+      "caseSensitive": true,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Thuật toán phục hồi sau mất điện chuẩn vàng cho Buffer Pool dùng chính sách Steal/No-Force: (1) pha Analysis quét từ Checkpoint dựng lại bảng giao dịch sống và bảng trang bẩn; (2) pha Redo lặp lại toàn bộ lịch sử (Repeating History) kể cả giao dịch chết để đưa mọi trang về đúng khoảnh khắc sập nguồn; (3) pha Undo hoàn tác các giao dịch chưa Commit.",
+      "analogy": "Giống kỹ sư hiện trường tua lại toàn bộ băng camera giám sát từ mốc kiểm kê gần nhất để khôi phục đúng bố cục căn phòng trước khi cúp điện (Redo), sau đó mới hủy bỏ từng bước các hồ sơ đang làm dở (Undo).",
+      "deepDive": "Nhờ Fuzzy Checkpoint không cần đóng băng hệ thống lúc ghi mốc kiểm tra và chính sách No-Force chỉ ép fsync() WAL khi Commit, ARIES vừa cho hiệu năng OLTP tối đa vừa bảo đảm 100% ACID.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.06",
+        "book": "database-internals",
+        "chapter": "06"
+      }
+    },
+    {
+      "id": "lsn-pagelsn-clr-recovery",
+      "term": "LSN & CLR (Log Sequence Number & Compensation Log Record)",
+      "en": "LSN, PageLSN, prevLSN, CLR & UndoNextLSN",
+      "aliases": [
+        "LSN",
+        "PageLSN",
+        "prevLSN",
+        "CLR",
+        "UndoNextLSN",
+        "Compensation Log Record"
+      ],
+      "caseSensitive": true,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "LSN là mã số tăng đơn điệu gắn cho mỗi bản ghi WAL và ghi vào header trang đĩa (PageLSN) để ARIES biết chính xác bản ghi nào đã xuống đĩa an toàn hay cần Redo. Khi pha Undo hoàn tác một thao tác, hệ thống ghi một bản ghi bù đắp CLR (Redo-Only) kèm con trỏ UndoNextLSN giúp quá trình phục hồi chịu lỗi ngay cả khi sập nguồn lần hai giữa chừng.",
+      "analogy": "LSN giống số thứ tự trang nhật ký dập dấu ngay lên hồ sơ chính (PageLSN) để không làm trùng thao tác; còn CLR giống biên lai 'Đã hoàn tác bước số 50, bước tiếp cần hoàn tác là 30 (UndoNextLSN)' giúp cúp điện lần nữa vẫn nối tiếp đúng chỗ.",
+      "deepDive": "Bất biến WAL cốt lõi luôn kiểm tra PageLSN <= flushed_wal_lsn trước khi Buffer Pool được phép xả bất kỳ trang bẩn nào xuống đĩa.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.06",
+        "book": "database-internals",
+        "chapter": "06"
+      }
+    },
+    {
+      "id": "dirty-page-active-txn-tables",
+      "term": "Bảng Trang Bẩn & Giao dịch Hoạt động (Dirty Page Table & ATT)",
+      "en": "Dirty Page Table (recLSN) & Active Transaction Table (lastLSN)",
+      "aliases": [
+        "Dirty Page Table",
+        "Active Transaction Table",
+        "recLSN",
+        "lastLSN"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Hai bảng trạng thái cốt lõi trên RAM và trong Checkpoint của thuật toán ARIES. Active Transaction Table (ATT) theo dõi mọi giao dịch chưa kết thúc kèm lastLSN mới nhất để làm điểm xuất phát cho pha Undo; Dirty Page Table (DPT) ghi danh sách các trang bẩn kèm recLSN đầu tiên làm mốc khởi đầu tối thiểu min(recLSN) cho pha Redo.",
+      "analogy": "ATT giống danh sách các khách hàng còn đang giao dịch dở lúc mất điện để thu hồi lại phiếu, còn DPT là danh sách các hồ sơ trên bàn chưa kịp cất vào tủ kèm thời điểm sớm nhất bắt đầu bị chỉnh sửa.",
+      "deepDive": "Cơ chế ghi nhận recLSN sớm nhất giúp pha Redo bỏ qua hàng gigabyte nhật ký WAL cũ mà các trang của nó đã được xả sạch xuống đĩa từ trước.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.06",
+        "book": "database-internals",
+        "chapter": "06"
+      }
+    },
+    {
+      "id": "disaggregated-storage-lakehouse",
+      "term": "Lưu trữ Tách rời & Lakehouse Mở (Disaggregated Storage & Apache Iceberg)",
+      "en": "Disaggregated WAL Storage (Aurora/Neon) & Apache Iceberg Lakehouse",
+      "aliases": [
+        "Disaggregated Storage",
+        "Pageserver",
+        "Apache Iceberg",
+        "Open Table Format",
+        "Deletion Vectors"
+      ],
+      "caseSensitive": false,
+      "category": "Cơ sở dữ liệu & Hệ thống",
+      "summary": "Kiến trúc lưu trữ đám mây năm 2026 tách rời tầng xử lý Compute khỏi tầng lưu trữ Storage qua mạng: trong Aurora và Neon, nút Compute chỉ gửi luồng bản ghi WAL LSN xuống cụm Pageserver tự áp dụng Redo liên tục để phục hồi dưới 1 giây và rẽ nhánh DB tức thì. Ở tầng phân tích OLAP, chuẩn mở Apache Iceberg quản lý các tệp cột Parquet trên S3 bằng Snapshot nguyên tử và Deletion Vectors.",
+      "analogy": "Thay vì mỗi đầu bếp tự ôm một tủ lạnh riêng nặng nề, nhà hàng tách riêng khu bếp tính toán (Compute) và kho lạnh trung tâm chia sẻ qua băng chuyền nhật ký WAL (Storage), giúp hỏng bếp thay bếp mới chỉ trong 1 giây.",
+      "deepDive": "Mô hình 'The Log IS the Database' triệt tiêu hoàn toàn bão ghi Full-Page Writes qua mạng và hợp nhất dữ liệu phân tích trên Object Storage chuẩn mở.",
+      "seeAlso": {
+        "label": "DB Internals · Ch.06",
+        "book": "database-internals",
+        "chapter": "06"
+      }
+    }
+  ]
+}

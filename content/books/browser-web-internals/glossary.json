@@ -1,0 +1,190 @@
+{
+  "categories": [
+    "Đa tiến trình & Hộp cát Trình duyệt",
+    "Đường ống Dựng hình & Event Loop",
+    "Bảo mật Nền tảng Web",
+    "Lưu trữ Ngoại tuyến & Hiệu năng 2026"
+  ],
+  "terms": [
+    {
+      "id": "browser-vs-renderer-process",
+      "term": "Browser Process vs Renderer Process & Mojo IPC",
+      "en": "Browser Process vs Renderer Process & Mojo IPC",
+      "category": "Đa tiến trình & Hộp cát Trình duyệt",
+      "chapters": ["00", "01"],
+      "status2026": "valid",
+      "summary": "Browser Process là tiến trình đặc quyền duy nhất sở hữu thanh địa chỉ, tệp đĩa và ủy quyền mạng/GPU, còn Renderer Process (chạy Blink/V8 hoặc WebContent) đảm nhiệm phân tích HTML/CSS/JS trong một hộp cát OS bị tước quyền truy cập trực tiếp tệp tin hay socket. Mọi yêu cầu đọc mạng, vẽ GPU hoặc lưu trữ đều phải đi qua kênh giao tiếp liên tiến trình Mojo IPC.",
+      "deepDive": "Mô hình tách tiến trình ngăn lỗi tràn bộ đệm trong bộ giải mã ảnh hay JIT của một tab làm sập toàn trình duyệt, đồng thời bảo đảm ngay cả khi kẻ tấn công chiếm được RCE bên trong Renderer thì lớp sandbox nhân HĐH vẫn chặn leo thang quyền."
+    },
+    {
+      "id": "renderer-sandbox-seccomp-appcontainer",
+      "term": "Hộp cát Renderer (Linux seccomp-bpf, Windows AppContainer, macOS Seatbelt)",
+      "en": "OS-Level Renderer Sandbox",
+      "category": "Đa tiến trình & Hộp cát Trình duyệt",
+      "chapters": ["01"],
+      "status2026": "valid",
+      "summary": "Lớp cô lập ở tầng nhân hệ điều hành áp đặt lên Renderer Process ngay trước khi nó phân tích byte HTML/JS đầu tiên từ Internet: Linux dùng seccomp-bpf chặn syscall và user/pid/network namespaces; Windows hạ token về Low Integrity / AppContainer kèm Win32k lockdown; macOS áp dụng hồ sơ Seatbelt.",
+      "deepDive": "Bất kỳ Renderer nào bị thỏa hiệp bộ nhớ đều không thể tự mở tệp `/etc/passwd` hay gọi `socket()` ra ngoài mà phải gửi thông điệp Mojo có kiểm tra quyền tới Browser/Network Process."
+    },
+    {
+      "id": "site-isolation-oopif-corb",
+      "term": "Site Isolation, OOPIF & Opaque Response Blocking (CORB/ORB)",
+      "en": "Site Isolation, Out-of-Process Iframe & ORB",
+      "category": "Đa tiến trình & Hộp cát Trình duyệt",
+      "chapters": ["01", "04"],
+      "status2026": "evolved",
+      "summary": "Site Isolation khóa mỗi Renderer Process chỉ phục vụ một Site duy nhất `(scheme + eTLD+1)` và tách mọi `<iframe>` khác site sang tiến trình riêng (OOPIF), khiến mã JS độc hại không thể dùng tấn công kênh kề Spectre đọc vùng RAM của nguồn khác. Đi kèm với đó, Network Process dùng CORB/ORB chặn ngay các phản hồi JSON/HTML khác nguồn trước khi chúng chạm vào không gian địa chỉ Renderer.",
+      "deepDive": "Năm 2026, header `Origin-Agent-Cluster: ?1` cho phép siết chặt ranh giới tiến trình xuống tới tận mức Origin thay vì chỉ Site, dù đánh đổi thêm khoảng 10–15% bộ nhớ RAM."
+    },
+    {
+      "id": "preload-scanner-parser-blocking",
+      "term": "Speculative Preload Scanner & Chặn phân tích HTML (Parser-Blocking)",
+      "en": "Speculative Preload Scanner & Parser-Blocking Scripts",
+      "category": "Đường ống Dựng hình & Event Loop",
+      "chapters": ["00", "02"],
+      "status2026": "valid",
+      "summary": "Thẻ `<script>` đồng bộ buộc bộ phân tích HTML dừng ngay dựng cây DOM để chờ tải và chạy xong script (thậm chí phải đợi CSSOM hoàn tất nếu có `<link rel='stylesheet'>` đứng trước). Để không lãng phí băng thông lúc luồng chính bị chặn, Preload Scanner quét trước chuỗi token HTML thô để xếp hàng tải song song ảnh, CSS và script có `defer`/`async`.",
+      "deepDive": "Đặt `<script defer>` hoặc `type='module'` tách quá trình tải song song khỏi việc dừng parser và bảo đảm thứ tự thực thi ngay trước sự kiện `DOMContentLoaded`."
+    },
+    {
+      "id": "dom-cssom-render-tree",
+      "term": "Cây DOM, CSSOM & Render/Layout Tree",
+      "en": "DOM, CSSOM & Render (Layout) Tree",
+      "category": "Đường ống Dựng hình & Event Loop",
+      "chapters": ["00", "02"],
+      "status2026": "valid",
+      "summary": "Trình duyệt phân tích HTML thành cây nút cấu trúc DOM và phân tích CSS thành cây quy tắc CSSOM, sau đó thực hiện Style Recalculation (khớp selector từ phải sang trái) và hợp nhất chúng thành Render/Layout Tree chỉ chứa những hộp thực sự cần vẽ lên màn hình.",
+      "deepDive": "Các phần tử mang `display: none` hay thẻ `<head>` bị loại hoàn toàn khỏi Render Tree, trong khi `visibility: hidden` hoặc `opacity: 0` vẫn giữ nguyên hộp hình học để chiếm chỗ khi tính Layout."
+    },
+    {
+      "id": "forced-synchronous-layout-thrashing",
+      "term": "Forced Synchronous Layout & Layout Thrashing",
+      "en": "Forced Synchronous Layout & Layout Thrashing",
+      "category": "Đường ống Dựng hình & Event Loop",
+      "chapters": ["00", "02"],
+      "status2026": "valid",
+      "summary": "Thông thường trình duyệt gom tất cả thay đổi style/DOM lại rồi mới tính Layout một lần vào cuối khung hình trước Paint. Nếu JavaScript đọc thuộc tính hình học (`offsetHeight`, `getBoundingClientRect()`, `getComputedStyle()`) ngay sau khi vừa ghi sửa đổi DOM trong một vòng lặp, trình duyệt buộc phải ép tính lại Layout đồng bộ nhiều lần liên tiếp — hiện tượng Layout Thrashing phá vỡ ngân sách 16,67 ms.",
+      "deepDive": "Kỹ thuật khắc phục triệt để là tách riêng pha đọc toàn bộ (batch reads) trước pha ghi (batch writes), hoặc chuyển sang thuộc tính Compositor-only như `transform` và `opacity`."
+    },
+    {
+      "id": "gpu-rasterization-compositor-thread",
+      "term": "Display List, GPU Tiling & Luồng Compositor (60/120 Hz)",
+      "en": "Display Lists, GPU Rasterization & Compositor Thread",
+      "category": "Đường ống Dựng hình & Event Loop",
+      "chapters": ["00", "02"],
+      "status2026": "evolved",
+      "summary": "Sau pha Paint ghi lại danh sách lệnh vẽ (Display List), từng lớp đồ họa được chia thành các ô (tiles) kích thước cố định để rasterize thành bitmap/texture trong VRAM GPU. Luồng Compositor độc lập trên mỗi xung VSync (16,67 ms ở 60 Hz hoặc 8,33 ms ở 120 Hz) ghép các lớp bằng ma trận biến đổi `transform` và `opacity` mà không cần chạy lại Layout hay Paint trên Main Thread.",
+      "deepDive": "Tuy nhiên lạm dụng `will-change: transform` tạo quá nhiều Composite Layers sẽ gây phình bộ nhớ VRAM GPU và đẩy thời gian hợp nhất (Layer Squashing/Commit) vượt quá ngưỡng khung hình."
+    },
+    {
+      "id": "microtask-drain-starvation",
+      "term": "Xả cạn Microtask Queue & Bẫy Đói Sự kiện (Microtask Starvation)",
+      "en": "Microtask Queue Drain & Starvation",
+      "category": "Đường ống Dựng hình & Event Loop",
+      "chapters": ["00", "03"],
+      "status2026": "valid",
+      "summary": "Theo đặc tả WHATWG HTML, ngay sau khi thực thi xong MỘT Macrotask trên Call Stack, Event Loop bắt buộc phải rút và chạy cạn sạch toàn bộ Microtask Queue (`Promise.then`, `queueMicrotask`, `MutationObserver`) — kể cả các microtask mới sinh ra ngay trong lúc xả — trước khi chuyển sang kiểm tra nhịp render VSync hay nhận Macrotask tiếp theo.",
+      "deepDive": "Chính quy tắc xả cạn toàn phần này khiến vòng lặp đệ quy `queueMicrotask` làm đóng băng hoàn toàn sự kiện chuột, bộ đếm `setTimeout` và vẽ khung hình `requestAnimationFrame`."
+    },
+    {
+      "id": "raf-vsync-scheduler-yield",
+      "term": "requestAnimationFrame (rAF), requestIdleCallback & scheduler.yield()",
+      "en": "Frame-Aligned Callbacks & Task Yielding",
+      "category": "Đường ống Dựng hình & Event Loop",
+      "chapters": ["03", "06"],
+      "status2026": "evolved",
+      "summary": "`requestAnimationFrame` (rAF) đăng ký hàm chạy đúng vào pha 'Update the Rendering' đồng bộ với nhịp quét màn hình VSync trước Style và Layout, trong khi `requestIdleCallback` chỉ chạy khi khung hình còn dư thời gian rỗi. Năm 2026, `scheduler.yield()` giải quyết bài toán chia nhỏ tác vụ dài (> 50 ms) mà vẫn giữ quyền ưu tiên chạy tiếp trước các tác vụ nền khác.",
+      "deepDive": "Khác với `setTimeout(fn, 0)` đẩy phần việc còn lại xuống cuối hàng đợi dễ bị script bên thứ ba chen ngang, `scheduler.yield()` tạo một điểm trả quyền ưu tiên để trình duyệt xử lý nhập liệu và sơn lại màn hình rồi mới tiếp tục."
+    },
+    {
+      "id": "web-workers-transferable-sab",
+      "term": "Web Workers: Structured Clone vs Transferable vs SharedArrayBuffer",
+      "en": "Web Workers, Transferable Objects & SharedArrayBuffer",
+      "category": "Đường ống Dựng hình & Event Loop",
+      "chapters": ["03", "04"],
+      "status2026": "evolved",
+      "summary": "Web Workers (Dedicated, Shared, AudioWorklet) cấp cho ứng dụng web luồng OS thật chạy tách biệt khỏi Main Thread mà không có quyền chạm DOM. Khi giao tiếp qua `postMessage`, sao chép mặc định dùng Structured Clone tốn $O(N)$, trong khi truyền `Transferable` (`ArrayBuffer`, `OffscreenCanvas`) chuyển quyền sở hữu con trỏ $O(1)$ và vô hiệu hóa buffer bên gửi; còn `SharedArrayBuffer` cho phép chia sẻ bộ nhớ thật kèm `Atomics`.",
+      "deepDive": "Sau lỗ hổng Spectre, mọi trình duyệt bắt buộc trang web phải bật Cross-Origin Isolation (`COOP: same-origin` + `COEP: require-corp` hoặc `credentialless`) mới mở khóa `SharedArrayBuffer` và bộ đếm thời gian độ phân giải cao."
+    },
+    {
+      "id": "sop-vs-same-site-scheme-host-port",
+      "term": "Same-Origin `(scheme, host, port)` vs Same-Site `(scheme, eTLD+1)`",
+      "en": "Same-Origin Policy vs Same-Site Boundary",
+      "category": "Bảo mật Nền tảng Web",
+      "chapters": ["00", "04"],
+      "status2026": "valid",
+      "summary": "Hai URL chỉ được xem là Same-Origin khi trùng khớp tuyệt đối cả 3 thành phần `(scheme, host, port)`, đóng vai trò ranh giới đọc bộ nhớ/DOM/API cốt lõi của SOP. Ngược lại, khái niệm Same-Site dùng cho Cookie `SameSite` và Fetch Metadata rộng hơn: chỉ cần khớp `scheme` và tên miền đăng ký `eTLD+1` tra cứu từ Public Suffix List (nên `a.example.com` và `b.example.com` là Same-Site nhưng Cross-Origin).",
+      "deepDive": "Nhầm lẫn giữa ranh giới Same-Site và Same-Origin là nguyên nhân hàng đầu khiến các miền phụ bị tin cậy quá mức khi triển khai cookie hoặc phân vùng lưu trữ."
+    },
+    {
+      "id": "cors-simple-vs-preflight-credentials",
+      "term": "CORS: Simple Request vs Preflight OPTIONS & Bẫy Credentials",
+      "en": "CORS Preflight & Credential Wildcard Rules",
+      "category": "Bảo mật Nền tảng Web",
+      "chapters": ["00", "04"],
+      "status2026": "valid",
+      "summary": "Mặc định SOP cho phép gửi hoặc nhúng tài nguyên chéo nguồn nhưng chặn đọc phản hồi; CORS mở ngoại lệ qua phản hồi header máy chủ. Yêu cầu dùng phương thức ngoài `GET/HEAD/POST`, đặt `Content-Type: application/json` hoặc mang header tùy chỉnh sẽ buộc trình duyệt gửi trước bản tin thăm dò `OPTIONS` (Preflight).",
+      "deepDive": "Đặc tả Fetch cấm tuyệt đối kết hợp `Access-Control-Allow-Origin: *` với `Access-Control-Allow-Credentials: true`, đồng thời máy chủ phản hồi Origin động bắt buộc phải trả kèm `Vary: Origin` để tránh đầu độc cache CDN."
+    },
+    {
+      "id": "csp-nonce-strict-dynamic-trusted-types",
+      "term": "CSP Level 3 (`nonce` · `strict-dynamic`) & Trusted Types",
+      "en": "Content Security Policy Level 3 & Trusted Types",
+      "category": "Bảo mật Nền tảng Web",
+      "chapters": ["04"],
+      "status2026": "evolved",
+      "summary": "CSP danh sách trắng tên miền cũ dễ bị vượt qua qua JSONP hoặc Open CDN; CSP Level 3 dùng mã mật mã dùng một lần `nonce` kết hợp `'strict-dynamic'` để tự động tin cậy các script con do script gốc tin cậy nạp động. Trusted Types (`require-trusted-types-for 'script'`) khóa luôn các sink DOM XSS như `element.innerHTML` ở runtime nếu không đi qua policy tạo đối tượng `TrustedHTML`.",
+      "deepDive": "Sự kết hợp `strict-dynamic` + `Trusted Types` đóng vai trò lớp giáp sâu chặn đứng phần lớn lỗi tiêm mã kịch bản DOM XSS ngay trên sản xuất."
+    },
+    {
+      "id": "cookie-security-flags-prefixes",
+      "term": "Cờ Cookie (`HttpOnly`, `Secure`, `SameSite`, `__Host-`, CHIPS)",
+      "en": "Cookie Attributes, Prefixes & Partitioned Cookies",
+      "category": "Bảo mật Nền tảng Web",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "`HttpOnly` ẩn cookie khỏi `document.cookie`, `Secure` chỉ truyền qua HTTPS, còn `SameSite=Lax/Strict/None` kiểm soát việc gửi cookie tự động từ ngữ cảnh chéo trang chống CSRF. Tiền tố `__Host-` bắt buộc có `Secure`, `Path=/` và cấm đặt thuộc tính `Domain`, ngăn chặn miền phụ chiếm quyền ghi đè cookie.",
+      "deepDive": "Đến năm 2026, thuộc tính `Partitioned` (CHIPS) gắn cookie bên thứ ba vào khóa kép `(top-level site, origin)` nhằm thay thế mô hình theo dõi liên trang cũ."
+    },
+    {
+      "id": "indexeddb-and-opfs",
+      "term": "IndexedDB & Origin Private File System (OPFS)",
+      "en": "IndexedDB Transactional Store & OPFS",
+      "category": "Lưu trữ Ngoại tuyến & Hiệu năng 2026",
+      "chapters": ["05"],
+      "status2026": "evolved",
+      "summary": "Khác với `localStorage` chạy đồng bộ trên luồng chính gây khóa giao diện và chỉ lưu chuỗi ~5–10 MB, IndexedDB là cơ sở dữ liệu NoSQL bất đồng bộ theo giao dịch ACID hỗ trợ đánh chỉ mục (B-tree/LSM), con trỏ và lưu thẳng đối tượng Structured Clone/Blob dung lượng lớn. OPFS cung cấp hệ thống tệp riêng tư hiệu năng cao cho ứng dụng WebAssembly và SQLite trên trình duyệt.",
+      "deepDive": "Trong Web Worker, `FileSystemSyncAccessHandle` của OPFS cho phép đọc/ghi nhị phân trực tiếp với độ trễ gần như native, vượt xa tốc độ tuần tự hóa của IndexedDB."
+    },
+    {
+      "id": "service-worker-lifecycle-swr",
+      "term": "Vòng đời Service Worker (`install -> waiting -> activate`) & Cache Storage",
+      "en": "Service Worker Lifecycle & Stale-While-Revalidate",
+      "category": "Lưu trữ Ngoại tuyến & Hiệu năng 2026",
+      "chapters": ["00", "05"],
+      "status2026": "valid",
+      "summary": "Service Worker là Worker điều hướng sự kiện độc lập đứng giữa trang web và mạng để chặn mọi sự kiện `fetch` qua Cache Storage API. Bản nâng cấp `v2` sẽ dừng ở pha `waiting` chừng nào các tab dùng `v1` vẫn còn mở để tránh xung đột mã JS tách mảnh; gọi `skipWaiting()` kèm xóa cache thiếu tiền tố an toàn có thể phá vỡ tab đang chạy.",
+      "deepDive": "Chiến lược `Stale-While-Revalidate` trả tức thì bản sao từ Cache Storage (~1–2 ms) đồng thời dùng `event.waitUntil()` tải ngầm bản mới để cập nhật cho lần truy cập kế tiếp."
+    },
+    {
+      "id": "core-web-vitals-lcp-inp-cls",
+      "term": "Core Web Vitals: LCP, INP & CLS",
+      "en": "Core Web Vitals (LCP, INP, CLS)",
+      "category": "Lưu trữ Ngoại tuyến & Hiệu năng 2026",
+      "chapters": ["06"],
+      "status2026": "evolved",
+      "summary": "Bộ ba chỉ số trải nghiệm người dùng thực tế năm 2026: LCP (<= 2,5 s) đo thời điểm phần tử nội dung lớn nhất trong viewport hiển thị xong; INP (<= 200 ms, thay thế FID từ 2024) đo toàn bộ chu trình Input Delay + Processing + Presentation Delay của tương tác tệ nhất phiên; CLS (<= 0,1) đo tổng độ dịch chuyển bố cục bất ngờ (`impact * distance`).",
+      "deepDive": "Cải thiện INP đòi hỏi soi Long Animation Frames (LoAF) và chia tác vụ JS dài bằng `scheduler.yield()`, trong khi tối ưu LCP kết hợp `fetchpriority='high'` và Speculation Rules `prerender`."
+    },
+    {
+      "id": "speculation-rules-view-transitions-webgpu",
+      "term": "Speculation Rules (`prerender`), View Transitions & WebGPU / WasmGC",
+      "en": "Speculation Rules API, View Transitions, WebGPU & WasmGC",
+      "category": "Lưu trữ Ngoại tuyến & Hiệu năng 2026",
+      "chapters": ["06"],
+      "status2026": "evolved",
+      "summary": "Bộ công nghệ định hình nền tảng Web 2026: Speculation Rules cho phép trình duyệt kết xuất ngầm (prerender) đường dẫn kế tiếp ngay trước khi người dùng nhấp chuột để LCP tiệm cận 0 ms; View Transitions API tạo hiệu ứng chuyển cảnh mượt mà giữa DOM cũ/mới hoặc MPA; còn WebGPU và WebAssembly GC đưa đồ họa tính toán song song và các ngôn ngữ có GC (Kotlin/Dart/Java) lên trình duyệt ở tốc độ gần bản địa.",
+      "deepDive": "Các trang đích prerender phải nhận diện header `Sec-Purpose: prefetch;prerender` và trì hoãn các tác vụ có tác dụng phụ cho tới khi `document.prerendering` chuyển sang `false`."
+    }
+  ]
+}

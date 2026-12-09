@@ -1,0 +1,190 @@
+{
+  "categories": [
+    "Cấu trúc Nhị phân (ELF / PE / Mach-O)",
+    "Liên kết Tĩnh & Tái định vị",
+    "Liên kết Động, GOT/PLT & IAT",
+    "Bộ nạp OS, TLS, Debug & 2026"
+  ],
+  "terms": [
+    {
+      "id": "elf-dual-view-shdr-phdr",
+      "term": "Góc nhìn Kép ELF (Section Header vs Program Header)",
+      "en": "ELF Dual View: Linking View (Shdr) vs Execution View (Phdr)",
+      "category": "Cấu trúc Nhị phân (ELF / PE / Mach-O)",
+      "chapters": ["00", "01"],
+      "status2026": "valid",
+      "summary": "Thiết kế hai bảng mô tả song song trong một tệp ELF: Section Header Table (Elf64_Shdr) nhóm dữ liệu theo logic lập trình (.text, .data, .bss) cho linker và trình dịch ngược, trong khi Program Header Table (Elf64_Phdr) gom các section cùng quyền truy cập (R--, R-X, RW-) thành các Segment PT_LOAD cho nhân OS ánh xạ bằng mmap.",
+      "deepDive": "Nhân Linux hoàn toàn bỏ qua Section Header khi nạp chương trình chạy (chỉ đọc Phdr), vì vậy một tệp ELF đã strip sạch Shdr vẫn chạy bình thường miễn Phdr và phân đoạn PT_DYNAMIC còn nguyên vẹn."
+    },
+    {
+      "id": "sht-nobits-bss",
+      "term": "SHT_NOBITS & Cơ chế Tiết kiệm Đĩa của .bss",
+      "en": "SHT_NOBITS Section & Zero-Fill .bss Segment Tail",
+      "category": "Cấu trúc Nhị phân (ELF / PE / Mach-O)",
+      "chapters": ["00", "01"],
+      "status2026": "valid",
+      "summary": "Kiểu section đặc biệt dành cho vùng biến toàn cục chưa khởi tạo (.bss): chiếm 0 byte trong tệp nhị phân trên đĩa nhưng lại làm tăng trường p_memsz lớn hơn p_filesz trong Program Header PT_LOAD (RW-), buộc nhân OS điền số 0 khi ánh xạ vào RAM.",
+      "deepDive": "Trên Windows PE, cơ chế tương ứng xảy ra khi trường VirtualSize của IMAGE_SECTION_HEADER lớn hơn SizeOfRawData; phần chênh lệch được Windows Loader cấp phát trang RAM chứa toàn byte 0x00."
+    },
+    {
+      "id": "pe-rva-file-offset",
+      "term": "Địa chỉ Ảo Tương đối PE (RVA) & Quy đổi File Offset",
+      "en": "PE Relative Virtual Address (RVA) & File Offset Mapping",
+      "category": "Cấu trúc Nhị phân (ELF / PE / Mach-O)",
+      "chapters": ["01", "04"],
+      "status2026": "valid",
+      "summary": "RVA là độ lệch tính bằng byte từ địa chỉ nạp ImageBase của tệp PE/DLL trong bộ nhớ ảo đến một mục tiêu bất kỳ (VA = ImageBase + RVA). Vì SectionAlignment trong RAM (thường 0x1000) khác FileAlignment trên đĩa (0x200), mọi RVA muốn tra ngược byte trên đĩa phải xác định section chứa nó rồi tính FileOffset = PointerToRawData + (RVA - VirtualAddress).",
+      "deepDive": "Định dạng PE lưu toàn bộ con trỏ trong Export Table, Import Table và Base Relocations dưới dạng RVA 32-bit thay vì VA tuyệt đối, giúp Windows Loader dịch chuyển ImageBase (ASLR rebase) mà không cần sửa phần lớn bảng siêu dữ liệu nội bộ."
+    },
+    {
+      "id": "macho-load-commands-signature",
+      "term": "Mach-O Load Commands, Fat Binary & LC_CODE_SIGNATURE",
+      "en": "Mach-O Load Commands, Universal Fat Binary & Code Signing",
+      "category": "Cấu trúc Nhị phân (ELF / PE / Mach-O)",
+      "chapters": ["01"],
+      "status2026": "evolved",
+      "summary": "Cấu trúc định dạng thực thi của macOS/iOS dùng danh sách các Load Commands nối tiếp ngay sau mach_header_64 (như LC_SEGMENT_64, LC_LOAD_DYLIB, LC_MAIN) thay cho bảng Phdr/Shdr tách rời của ELF. Fat Binary (0xCAFEBABE) đóng gói nhiều kiến trúc (x86_64 và arm64) vào một tệp duy nhất.",
+      "deepDive": "Trên Apple Silicon (arm64/arm64e), hạt nhân XNU từ chối nạp mã trang nếu thiếu cấu trúc băm trang SHA-256 hợp lệ trong LC_CODE_SIGNATURE — kể cả bản biên dịch cục bộ trên máy nhà phát triển cũng phải qua bước ad-hoc signing."
+    },
+    {
+      "id": "strong-weak-tentative-symbols",
+      "term": "Ký hiệu Mạnh, Yếu & Định nghĩa Tạm (-fno-common)",
+      "en": "Strong Symbols, Weak Symbols & Tentative Definitions",
+      "category": "Liên kết Tĩnh & Tái định vị",
+      "chapters": ["02"],
+      "status2026": "evolved",
+      "summary": "Quy tắc phân giải xung đột tên biến/hàm của linker: hàm có thân và biến toàn cục khởi tạo là Strong (hai Strong trùng tên gây lỗi multiple definition), biến chưa khởi tạo kiểu cũ là Common/Tentative, còn ký hiệu đánh dấu __attribute__((weak)) cho phép định nghĩa Strong từ thư viện người dùng ghi đè êm ái.",
+      "deepDive": "Từ GCC 10 và Clang 11 (chuẩn mặc định 2026), cờ -fno-common chấm dứt việc ngầm gộp các biến toàn cục chưa khởi tạo không có extern thành một symbol COMMON, đẩy thẳng chúng vào .bss thành Strong để bắt lỗi trùng lặp ngay lúc liên kết."
+    },
+    {
+      "id": "static-archive-scan-order",
+      "term": "Cơ chế Quét Một Chiều Thư viện Tĩnh (.a / ar)",
+      "en": "Static Archive (.a) Single Left-to-Right Scan Order",
+      "category": "Liên kết Tĩnh & Tái định vị",
+      "chapters": ["00", "02"],
+      "status2026": "valid",
+      "summary": "Khi liên kết tệp lưu trữ tĩnh libfoo.a (tập hợp các .o kèm bảng chỉ mục /), linker truyền thống chỉ quét danh sách đối số từ trái sang phải đúng một lượt và chỉ rút ra những .o đáp ứng một ký hiệu chưa định nghĩa (Undefined) đang tồn tại tại thời điểm duyệt tới libfoo.a.",
+      "deepDive": "Đặt -lfoo trước main.o khiến linker bỏ qua libfoo.a rồi mới gặp lời gọi foo() ở main.o dẫn tới lỗi undefined reference; giải pháp là đặt thư viện ở cuối dòng lệnh hoặc bọc cặp thư viện phụ thuộc chéo trong --start-group ... --end-group (trong khi mold tự động lặp phân giải không cần cờ này)."
+    },
+    {
+      "id": "relocation-entry-formulas",
+      "term": "Bản ghi Tái định vị & Công thức Vá (S + A - P)",
+      "en": "ELF Relocation Entries (Elf64_Rela) & Patching Formulas",
+      "category": "Liên kết Tĩnh & Tái định vị",
+      "chapters": ["00", "02"],
+      "status2026": "valid",
+      "summary": "Bản ghi Elf64_Rela (24 byte) do trình hợp dịch sinh ra đánh dấu chính xác vị trí r_offset trong section cần vá địa chỉ, ký hiệu mục tiêu r_info, và hằng số bù r_addend. Với phép nhảy/tham chiếu PC-relative trên x86-64 (R_X86_64_PC32 hoặc PLT32), linker ghi giá trị 32-bit bằng S + A - P.",
+      "deepDive": "Ký hiệu S là địa chỉ ảo cuối cùng của symbol, A là r_addend (thường -4 trên x86-64 vì RIP trỏ tới lệnh kế tiếp ngay sau trường displacement 4 byte), và P là địa chỉ ảo của chính 4 byte đang được vá."
+    },
+    {
+      "id": "linker-relaxation-and-lto",
+      "term": "Nới lỏng Mã Liên kết (Linker Relaxation) & ThinLTO",
+      "en": "Linker Relaxation & Link-Time Optimization (Full/ThinLTO)",
+      "category": "Liên kết Tĩnh & Tái định vị",
+      "chapters": ["02", "06"],
+      "status2026": "evolved",
+      "summary": "Linker Relaxation (nổi bật trên RISC-V và x86-64 GOTPCRELX) cho phép linker rút gọn cặp lệnh nạp địa chỉ 2 bước (như auipc+addi hoặc mov qua GOT) thành lệnh ngắn hơn khi khoảng cách bộ nhớ thực tế đã rõ. LTO lưu mã trung gian LLVM Bitcode/GIMPLE vào tệp .o để tối ưu hóa toàn cục xuyên file lúc liên kết.",
+      "deepDive": "ThinLTO khắc phục điểm nghẽn bộ nhớ và đơn luồng của Full LTO bằng cách chia quá trình tối ưu hóa hàm thành các bản tóm tắt gọn (module summaries) và chỉ nhập hàm cần inline song song trên nhiều nhân CPU."
+    },
+    {
+      "id": "pic-got-plt-mechanics",
+      "term": "Mã Độc lập Vị trí (PIC), GOT & PLT",
+      "en": "Position-Independent Code (PIC), Global Offset Table & Procedure Linkage Table",
+      "category": "Liên kết Động, GOT/PLT & IAT",
+      "chapters": ["03"],
+      "status2026": "valid",
+      "summary": "Kỹ thuật biên dịch (-fPIC) giúp phân đoạn mã .text của thư viện chia sẻ không bao giờ chứa địa chỉ tuyệt đối để hàng trăm tiến trình dùng chung một trang RAM R-X. Mọi truy cập biến toàn cục và hàm ngoại lai đi vòng qua trang dữ liệu riêng của từng tiến trình là GOT (RW-) dựa trên khoảng cách cố định tới RIP/PC.",
+      "deepDive": "Hàm ngoại lai dùng thêm trạm đệm PLT: lần gọi đầu tiên nhảy qua GOT[n] quay lại PLT[0] đẩy link_map (GOT[1]) và gọi _dl_runtime_resolve (GOT[2]) để điền địa chỉ thật vào GOT[n]; từ lần gọi thứ hai trở đi nhảy thẳng một nhịp không qua trình phân giải."
+    },
+    {
+      "id": "relro-partial-vs-full",
+      "term": "Cơ chế Bảo vệ RELRO (Partial vs Full BIND_NOW)",
+      "en": "Relocation Read-Only (Partial vs Full RELRO)",
+      "category": "Liên kết Động, GOT/PLT & IAT",
+      "chapters": ["03"],
+      "status2026": "evolved",
+      "summary": "Phân đoạn PT_GNU_RELRO chỉ định vùng chứa siêu dữ liệu nhạy cảm (.init_array, .fini_array, .dynamic, .got) sẽ được ld-linux khóa thành chỉ đọc (mprotect PROT_READ) ngay trước khi nhảy vào hàm main. Partial RELRO vẫn để .got.plt ghi được nhằm phục vụ Lazy Binding.",
+      "deepDive": "Full RELRO (-Wl,-z,relro,-z,now) ép trình nạp phân giải toàn bộ bảng GOT hàm ngoại lai ngay khi khởi động tiến trình (tốn thêm vài micro-giây khởi động), qua đó chuyển cả .got.plt sang PROT_READ, đóng hoàn toàn bề mặt ghi đè GOT."
+    },
+    {
+      "id": "pe-iat-eat-delay-load",
+      "term": "Bảng Nhập/Xuất PE (IAT / EAT) & Nạp Trễ (Delay-Load)",
+      "en": "PE Import Address Table (IAT), Export Address Table (EAT) & Delay-Load DLLs",
+      "category": "Liên kết Động, GOT/PLT & IAT",
+      "chapters": ["03"],
+      "status2026": "valid",
+      "summary": "Trong tệp Windows PE, IMAGE_IMPORT_DESCRIPTOR liên kết hai mảng song song: ILT (danh sách tên hàm/ordinal cần nhập) và IAT (mảng con trỏ được Windows Loader ghi đè bằng địa chỉ thực của hàm DLL ngay khi nạp). Ngược lại, EAT xuất hàm qua ba mảng song song hỗ trợ tra cứu theo tên hoặc số thứ tự Ordinal.",
+      "deepDive": "Khác với Lazy Binding mặc định của ELF, IAT chuẩn của PE được phân giải toàn bộ lúc khởi động; để đạt hiệu ứng tương tự Lazy Binding cho các DLL ít dùng, MSVC cung cấp cơ chế /DELAYLOAD gọi __delayLoadHelper2 ở lần truy cập đầu tiên."
+    },
+    {
+      "id": "execve-auxv-and-ld-interp",
+      "term": "load_elf_binary, PT_INTERP & Auxiliary Vector (auxv)",
+      "en": "Linux Kernel ELF Loader, PT_INTERP & Auxiliary Vector",
+      "category": "Bộ nạp OS, TLS, Debug & 2026",
+      "chapters": ["00", "04"],
+      "status2026": "valid",
+      "summary": "Khi tiến trình gọi execve(), hàm nhân load_elf_binary kiểm tra magic ELF, ánh xạ các đoạn PT_LOAD của chương trình vào không gian địa chỉ ảo, phát hiện PT_INTERP (/lib64/ld-linux-x86-64.so.2) thì ánh xạ thêm trình liên kết động và trao quyền điều khiển đầu tiên cho e_entry của ld-linux.",
+      "deepDive": "Nhân Linux đẩy mảng cặp khóa-giá trị Auxiliary Vector lên đỉnh ngăn xếp khởi tạo tiến trình (AT_PHDR, AT_PHNUM, AT_ENTRY, AT_BASE, AT_PAGESZ, AT_RANDOM 16 byte ngẫu nhiên) để ld-linux định vị chương trình chính và khởi tạo hạt giống stack canary/ASLR không cần gọi thêm syscall."
+    },
+    {
+      "id": "pie-aslr-and-dt-relr",
+      "term": "PIE (ET_DYN), ASLR & Bảng Nén Tái định vị DT_RELR",
+      "en": "Position-Independent Executable, ASLR & Relative Relocation Packing (DT_RELR)",
+      "category": "Bộ nạp OS, TLS, Debug & 2026",
+      "chapters": ["04", "06"],
+      "status2026": "evolved",
+      "summary": "Chương trình biên dịch với -fPIE tạo ra tệp ELF mang kiểu ET_DYN có base ảo bằng 0 để nhân Linux ngẫu nhiên hóa toàn bộ vùng mã thực thi (.text), dữ liệu và GOT vào vùng địa chỉ mới mỗi lần chạy (ASLR). DT_RELR là chuẩn nén mới mã hóa danh sách con trỏ nội bộ cần cộng thêm load_bias bằng bitmap bitmask thay vì bản ghi Elf64_Rela 24 byte.",
+      "deepDive": "DT_RELR (hỗ trợ rộng rãi từ glibc 2.36+, lld và mold) giảm kích thước bảng tái định vị R_X86_64_RELATIVE từ hàng megabyte xuống chỉ còn vài kilobyte trong các nhị phân C++/Rust khổng lồ như Chromium hay LLVM."
+    },
+    {
+      "id": "thread-local-storage-models",
+      "term": "Lưu trữ Cục bộ Luồng (TLS) & 4 Mô hình Truy cập",
+      "en": "Thread-Local Storage (PT_TLS) & TLS Access Models",
+      "category": "Bộ nạp OS, TLS, Debug & 2026",
+      "chapters": ["04"],
+      "status2026": "evolved",
+      "summary": "Cơ chế cấp phát bản sao biến riêng tư cho từng luồng hệ điều hành (__thread / thread_local) dựa trên khuôn mẫu PT_TLS (.tdata và .tbss) gắn vào thanh ghi phần cứng riêng mỗi luồng (%fs trên x86-64, tpidr_el0 trên ARM64, tp trên RISC-V).",
+      "deepDive": "Trình biên dịch chọn giữa 4 mô hình theo tốc độ giảm dần nhưng linh hoạt tăng dần: Local Exec (truy cập trực tiếp %fs:offset cho tệp thực thi chính), Initial Exec (qua 1 ô GOT tĩnh), Local Dynamic và General Dynamic (gọi __tls_get_addr hoặc TLSDESC cho thư viện dlopen động)."
+    },
+    {
+      "id": "ld-preload-and-loader-lock",
+      "term": "LD_PRELOAD Interposition & Bẫy Windows Loader Lock",
+      "en": "LD_PRELOAD Symbol Interposition & Windows Loader Lock Deadlock",
+      "category": "Bộ nạp OS, TLS, Debug & 2026",
+      "chapters": ["03", "04"],
+      "status2026": "valid",
+      "summary": "Trên Linux, biến môi trường LD_PRELOAD ép ld-linux nạp thư viện chỉ định trước mọi thư viện phụ thuộc khác trong bảng tìm kiếm ký hiệu theo chiều rộng, cho phép bọc chặn hàm chuẩn như malloc hoặc open rồi chuyển tiếp qua dlsym(RTLD_NEXT, ...). Trên Windows, ntdll!LdrpLoadDll nắm giữ khóa toàn cục LdrpLoaderLock trong lúc chạy hàm khởi tạo DllMain.",
+      "deepDive": "Do trình nạp giữ Loader Lock khi gọi DllMain, bất kỳ mã nào trong DllMain gọi LoadLibrary, tạo luồng mới chờ tín hiệu hoặc dùng đồng bộ chéo luồng đều dễ gây deadlock toàn tiến trình; trên Linux, biến thể tương tự LD_PRELOAD bị vô hiệu hóa khi tiến trình bật cờ AT_SECURE (SUID/capabilities)."
+    },
+    {
+      "id": "dwarf-die-and-line-machine",
+      "term": "Định dạng Gỡ lỗi DWARF (DIEs, .debug_abbrev & .debug_line)",
+      "en": "DWARF Debugging Format (DIE Tree, Abbrev & Line Number Program)",
+      "category": "Bộ nạp OS, TLS, Debug & 2026",
+      "chapters": ["05"],
+      "status2026": "valid",
+      "summary": "Chuẩn mô tả thông tin nguồn nằm trong các section .debug_* của ELF/Mach-O: .debug_info dựng cây phần tử DIE mô tả hàm, biến, kiểu dữ liệu theo khuôn mẫu tách biệt ở .debug_abbrev; còn .debug_line dùng máy trạng thái bytecode nén ánh xạ từng byte địa chỉ máy về số dòng tệp nguồn.",
+      "deepDive": "Khi biên dịch tối ưu -O2/-O3, một biến cục bộ di chuyển qua nhiều thanh ghi và khe stack khác nhau theo từng đoạn địa chỉ lệnh; bảng .debug_loclists lưu dãy phạm vi địa chỉ để GDB/LLDB vẫn soi được giá trị biến."
+    },
+    {
+      "id": "eh-frame-cfi-and-pdata",
+      "term": "Bảng Tháo dỡ Ngăn xếp .eh_frame (CFI) & Windows .pdata",
+      "en": "Call Frame Information (.eh_frame / CIE / FDE) & Windows PE .pdata/.xdata",
+      "category": "Bộ nạp OS, TLS, Debug & 2026",
+      "chapters": ["05"],
+      "status2026": "evolved",
+      "summary": "Thông tin siêu dữ liệu bất biến còn giữ lại ngay cả khi đã strip bảng gỡ lỗi, cho phép cơ chế ngoại lệ C++ (Itanium Zero-Cost Exceptions), Rust panic và bộ gỡ lỗi tính ngược địa chỉ trở về (Return Address) mà không cần thanh ghi Frame Pointer (%rbp). Linux dùng cấu trúc CIE/FDE của .eh_frame cùng LSDA, trong khi Windows x64 dùng bảng tìm kiếm nhị phân .pdata/.xdata.",
+      "deepDive": "Nhờ .eh_frame và .pdata, hàm chạy ở nhánh bình thường chịu 0 chu kỳ chi phí phụ cho việc xử lý ngoại lệ; nhưng từ 2023–2026 định dạng tối giản .sframe đang dần được đưa vào glibc/Linux kernel để profiler perf lấy stack trace siêu nhanh không cần giải mã DWARF bytecode phức tạp."
+    },
+    {
+      "id": "mold-wild-bolt-modern-2026",
+      "term": "Trình Liên kết Song song (lld / mold / wild) & Tối ưu hậu liên kết BOLT",
+      "en": "Parallel Linkers (LLVM lld, mold, wild) & Post-Link Optimizer (BOLT)",
+      "category": "Bộ nạp OS, TLS, Debug & 2026",
+      "chapters": ["02", "06"],
+      "status2026": "evolved",
+      "summary": "Thế hệ linker mới thay thế kiến trúc đơn luồng của GNU ld bằng giải thuật song song khóa-miễn (lock-free concurrent hash tables, map-reduce relocation và ICF song song trong lld/mold) hoặc liên kết gia tăng (wild). LLVM BOLT hoạt động sau khi liên kết xong, dùng dữ liệu hồ sơ phần cứng LBR để sắp xếp lại khối mã nóng trên ELF.",
+      "deepDive": "Với các dự án hàng chục triệu dòng mã như Chromium hay LLVM, mold rút thời gian liên kết từ 30–60 giây xuống dưới 1–2 giây, còn BOLT kết hợp cờ --emit-relocs giúp giảm mạnh lỗi L1i Cache/iTLB miss và cải thiện 10%–20% thông lượng máy chủ thực tế năm 2026."
+    }
+  ]
+}

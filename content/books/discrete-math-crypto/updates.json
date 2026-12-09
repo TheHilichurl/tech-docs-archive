@@ -1,0 +1,111 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Công nghệ 2026: Toán Rời rạc, Automata & Mật mã học",
+  "subtitle": "So sánh nền tảng lý thuyết MIT 6.042J, mật mã học kinh điển và thực tế triển khai giao thức bảo mật, động cơ Regex và chuẩn Hậu lượng tử NIST năm 2026.",
+  "pillars": [
+    {
+      "id": "automata-redos-defenses",
+      "title": "1. Động cơ Regex & Phòng thủ ReDoS: Từ Quay lui O(2^n) sang Thompson NFA & Memoization",
+      "status": "evolved",
+      "statusLabel": "Chuẩn công nghiệp chuyển mạnh sang tuyến tính O(nm)",
+      "originalText": "Các động cơ biểu thức chính quy phổ biến thập niên 2000–2010 (PCRE, Python `re`, JavaScript `RegExp`, .NET) dùng máy quay lui đệ quy để hỗ trợ backreference và lookaround, dễ rơi vào quay lui hàm mũ `O(2^n)` gây sập dịch vụ (ReDoS).",
+      "reality2026": "Năm 2026, hệ sinh thái hạ tầng an toàn mặc định ưu tiên động cơ Thompson NFA / DFA lai (RE2, Rust `regex`, Go `regexp`) bảo đảm giới hạn `O(nm)`. Những ngôn ngữ phải giữ ngữ nghĩa PCRE như .NET (`RegexOptions.NonBacktracking` dựa trên Symbolic Automata), V8 JavaScript (experimental linear engine / backtracking limits) và Python (`google-re2` / `regex` timeout) đã cung cấp chế độ phòng thủ hoặc cắt mạch, đồng thời các công cụ CI/CD quét tĩnh Regex phức tạp ngay lúc build.",
+      "verdict": "Hiểu sâu ranh giới DFA/NFA và Bổ đề Bơm không còn là bài tập lý thuyết đại học mà là kỹ năng trực tiếp ngăn sự cố mất khả năng sẵn sàng (Availability) ở tầng API Gateway và WAF."
+    },
+    {
+      "id": "classical-pkc-to-modern-ecc",
+      "title": "2. Mật mã Khóa Công khai Cổ điển: Thoái vị RSA/DSA & Chuẩn hóa Curve25519 / Ed25519",
+      "status": "evolved",
+      "statusLabel": "RSA còn ở di sản PKI; X25519/Ed25519 là mặc định trước PQC",
+      "originalText": "RSA-2048 với đệm PKCS#1 v1.5, Diffie–Hellman trên trường hữu hạn `Z_p^*` (2048-bit) và ECDSA trên đường cong NIST P-256 thống trị chứng chỉ web, SSH và giao thức mạng thời kỳ đầu.",
+      "reality2026": "RSA-2048 vẫn tồn tại ở chứng chỉ gốc PKI vì tương thích ngược, nhưng tuyệt đối không dùng đệm PKCS#1 v1.5 cho mã hóa do nguy cơ Bleichenbacher oracle và rò rỉ thời gian (Marvin Attack). Đối với trao đổi khóa và ký số cổ điển mới năm 2026, chuẩn mặc định là X25519 (Montgomery ladder hằng-thời gian) và Ed25519 (nonce tất định RFC 8032 loại bỏ thảm họa lộ khóa do tái sử dụng `k` như ECDSA trên PS3), đi kèm HKDF tách biệt ngữ cảnh khóa.",
+      "verdict": "Nguyên lý số học modulo, Euclid mở rộng và luật nhóm vẫn bất biến, nhưng mọi cài đặt thực chiến phải chọn thiết kế an toàn mặc định (safe-by-default) như Curve25519 và tránh xa Textbook RSA hay `k` ngẫu nhiên yếu."
+    },
+    {
+      "id": "aead-nonce-safety",
+      "title": "3. Mã hóa Đối xứng: Chuẩn mực AEAD & Kiểm soát Tuyệt đối Bài toán Nonce",
+      "status": "evolved",
+      "statusLabel": "Chấm dứt CBC/ECB rời rạc; mở rộng Nonce chống trùng lặp",
+      "originalText": "Các hệ thống cũ thường tự ghép AES-CBC với HMAC-SHA256 (dễ sai thứ tự thành MAC-then-Encrypt và dính Padding Oracle) hoặc dùng AES-GCM với nonce ngẫu nhiên 96-bit mà không tính đến ngưỡng Birthday `2^32` thông điệp.",
+      "reality2026": "Năm 2026, nguyên thủy mã hóa duy nhất được khuyến nghị là AEAD (`AES-256-GCM`, `ChaCha20-Poly1305`), và đặc biệt các biến thể kháng tái sử dụng nonce hoặc mở rộng nonce như `XChaCha20-Poly1305` (192-bit nonce an toàn cho sinh ngẫu nhiên thuần túy), `AES-GCM-SIV` (RFC 8452) và `AEGIS-128L` trong kết nối tốc độ cao. Mọi thiết kế giao thức mới đều coi việc ngăn trùng nonce trên `GF(2^128)` là bất biến sống còn.",
+      "verdict": "Không bao giờ tự lắp ráp mã hóa và xác thực thủ công; chọn AEAD phù hợp với cách quản lý nonce (bộ đếm tuần tự cho `AES-GCM` hoặc 192-bit `XChaCha20-Poly1305` cho nonce ngẫu nhiên)."
+    },
+    {
+      "id": "hash-evolution-blake3-sponge",
+      "title": "4. Hàm Băm & Cây Merkle: Từ Merkle–Damgård sang Keccak Sponge & BLAKE3 SIMD",
+      "status": "valid",
+      "statusLabel": "SHA-256 bền vững; SHA-3/SHAKE & BLAKE3 bứt phá",
+      "originalText": "SHA-1 bị phá vỡ va chạm thực tế (SHAttered 2017); SHA-256 thống trị TLS, Git và Bitcoin nhưng kiến trúc Merkle–Damgård vẫn mang nhược điểm Length Extension Attack nếu dùng sai làm MAC.",
+      "reality2026": "SHA-256 (có tập lệnh phần cứng SHA-NI / ARMv8 Crypto) vẫn an toàn và phổ biến trong PKI/Blockchain, nhưng Git đã hỗ trợ chuyển đổi sang SHA-256 và Certificate Transparency (RFC 9162) chuẩn hóa bằng chứng Merkle Tree tách biệt domain `0x00`/`0x01`. Đồng thời, họ Keccak/SHA-3 (đặc biệt XOF `SHAKE128`/`SHAKE256`) đóng vai trò xương sống cho ML-KEM/ML-DSA, còn `BLAKE3` tận dụng cây Merkle song song và AVX-512/NEON đạt thông lượng gấp nhiều lần SHA-256 cho kiểm chứng tệp và kho chứa nội dung.",
+      "verdict": "Hiểu sự khác biệt giữa Merkle–Damgård, Sponge và cây Merkle song song giúp kỹ sư chọn đúng hàm băm cho từng bài toán: chống Length Extension, XOF mở rộng vô hạn hay băm song song đa luồng."
+    },
+    {
+      "id": "post-quantum-nist-hybrid-2026",
+      "title": "5. Kỷ nguyên Hậu lượng tử NIST (2024–2026): ML-KEM, ML-DSA, SLH-DSA & Hybrid TLS",
+      "status": "evolved",
+      "statusLabel": "Chuẩn FIPS 203/204/205 đi vào triển khai sản xuất diện rộng",
+      "originalText": "Trong nhiều thập kỷ, nguy cơ máy tính lượng tử chạy thuật toán Shor phá vỡ hoàn toàn ECDH/ECDSA/RSA chỉ nằm ở mức nghiên cứu học thuật trong khi vòng thi NIST PQC còn đang lọc ứng viên.",
+      "reality2026": "Từ cuối năm 2024 sang 2026, NIST đã ban hành chính thức bộ ba chuẩn FIPS 203 (`ML-KEM` — Kyber), FIPS 204 (`ML-DSA` — Dilithium) và FIPS 205 (`SLH-DSA` — SPHINCS+), chuẩn bị thêm FIPS 206 (`FN-DSA` — Falcon). Trước mối đe dọa \"Harvest Now, Decrypt Later\", hầu hết trình duyệt lớn (Chrome, Firefox), Cloudflare, OpenSSL 3.5+ và OpenSSH 9.9+/10 mặc định bật cơ chế trao đổi khóa lai ghép `X25519MLKEM768` (`sntrup761x25519` trên SSH cũ hơn) trong TLS 1.3.",
+      "verdict": "Chuyển đổi sang Hậu lượng tử năm 2026 là bài toán Crypto-Agility: giao thức phải hỗ trợ khóa công khai và chữ ký kích thước kilobyte mà không đánh mất lớp phòng thủ cổ điển X25519."
+    },
+    {
+      "id": "constant-time-and-zk-2026",
+      "title": "6. Bằng chứng Không Tiết lộ (ZK) & Cuộc chiến Chống Kênh kề Thời gian",
+      "status": "valid",
+      "statusLabel": "Nguyên tắc hằng-thời gian là bắt buộc trước mọi tối ưu hóa CPU/LLVM",
+      "originalText": "Các cài đặt mật mã truyền thống từng chủ quan với rẽ nhánh phụ thuộc khóa bí mật hoặc tin rằng tối ưu hóa trình biên dịch không làm lộ thông tin thời gian.",
+      "reality2026": "Các trình biên dịch hiện đại (LLVM/GCC `-O2/-O3`) thường xuyên biến đổi phép toán bit hằng-thời gian thành lệnh rẽ nhánh nhanh hơn nhưng rò rỉ thời gian (lỗi KyberSlash là bài học đắt giá). Trong khi đó, trực giác Schnorr Sigma và biến đổi Fiat–Shamir đang mở rộng bùng nổ sang hệ thống chứng minh không tiết lộ cho danh tính số, bảo mật chuỗi cung ứng và mở rộng tính toán tin cậy.",
+      "verdict": "Một thuật toán toán học bất khả xâm phạm vẫn sụp đổ tức thì nếu rò rỉ 1 micro-giây thời gian qua nhánh điều kiện hoặc bộ nhớ cache; kiểm chứng hằng-thời gian bằng công cụ như `dudect` hoặc kiểm tra mã máy là yêu cầu không thể thiếu."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "00",
+      "title": "Nhập môn Trực quan & Bản đồ Kiến thức",
+      "originalTopic": "Kết nối cấu trúc rời rạc với máy trạng thái và quy trình mật mã đầu-cuối",
+      "status2026": "valid",
+      "modern2026": "5 thí nghiệm Python/OpenSSL trực tiếp + lộ trình 3 cấp độ và cảnh báo sai lầm kinh điển"
+    },
+    {
+      "ch": "01",
+      "title": "Logic, Quy nạp, Tổ hợp & Lý thuyết Đồ thị",
+      "originalTopic": "MIT 6.042J: Logic vị từ, quy nạp cấu trúc, Chuồng bồ câu, DAG/Hasse, đồ thị Euler/Hamilton",
+      "status2026": "valid",
+      "modern2026": "Ứng dụng trực tiếp vào định cỡ hàm băm/nonce (Birthday Bound `sqrt(2^n)`), Merkle-DAG & chứng minh bất biến"
+    },
+    {
+      "ch": "02",
+      "title": "Ngôn ngữ Hình thức, Automata & ReDoS",
+      "originalTopic": "Phân cấp Chomsky, DFA/NFA, Subset Construction, Thompson NFA, Bổ đề Bơm",
+      "status2026": "evolved",
+      "modern2026": "Giải phẫu bùng nổ ReDoS `O(2^n)` trong PCRE/JS/Python vs Thompson tuyến tính `O(nm)` (RE2, Rust `regex`, .NET NonBacktracking)"
+    },
+    {
+      "ch": "03",
+      "title": "Số học Modulo & Mật mã Khóa Công khai Cổ điển",
+      "originalTopic": "Euclid mở rộng, Euler phi(n), Fermat nhỏ, CRT, Diffie–Hellman, Textbook RSA",
+      "status2026": "valid",
+      "modern2026": "Bắt buộc RSA-OAEP/PSS thay PKCS#1 v1.5, phòng chống Bleichenbacher/Marvin & Bellcore Fault trên RSA-CRT"
+    },
+    {
+      "ch": "04",
+      "title": "Đường cong Elliptic, X25519, Ed25519 & HKDF",
+      "originalTopic": "Luật nhóm ECC trên F_p, Weierstrass vs Montgomery vs Twisted Edwards",
+      "status2026": "valid",
+      "modern2026": "Curve25519 Montgomery ladder hằng-thời gian, Ed25519 RFC 8032 chặn lộ `k` kiểu ECDSA PS3, HKDF Extract-then-Expand"
+    },
+    {
+      "ch": "05",
+      "title": "Đối xứng, AEAD, Hàm Băm & Merkle Tree",
+      "originalTopic": "ARX, AES-GCM, ChaCha20-Poly1305, SHA-256 vs SHA-3 Sponge, Merkle Tree",
+      "status2026": "evolved",
+      "modern2026": "Phân tích Forbidden Attack trên GF(2^128), mở rộng 192-bit XChaCha20/AES-GCM-SIV, BLAKE3 SIMD Merkle & RFC 9162 domain prefix"
+    },
+    {
+      "ch": "06",
+      "title": "Zero-Knowledge, Hậu lượng tử NIST & Kênh kề 2026",
+      "originalTopic": "Giao thức Schnorr Sigma, Fiat–Shamir, bài toán Lưới LWE, thực thi hằng-thời gian",
+      "status2026": "evolved",
+      "modern2026": "Triển khai FIPS 203/204/205 (ML-KEM/ML-DSA/SLH-DSA), Hybrid `X25519MLKEM768` trong TLS 1.3/SSH & phòng thủ compiler timing leaks"
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "id": "linkers-loaders-binaries",
+  "title": "Trình Liên kết, Bộ nạp & Cấu trúc Nhị phân (ELF / PE / Mach-O)",
+  "titleEn": "Linkers, Loaders & Binary Formats (ELF / PE / Mach-O)",
+  "author": "John R. Levine (Linkers and Loaders) · Dennis Andriesse (Practical Binary Analysis) · TechDocs Archive",
+  "publisher": "TechDocs Archive",
+  "publishedYear": 2026,
+  "analysisYear": 2026,
+  "type": "domain-guide",
+  "docKind": "domain-guide",
+  "level": "advanced",
+  "prerequisites": [
+    {
+      "priority": "required",
+      "book": "lang-c-cpp",
+      "chapters": [
+        "00"
+      ],
+      "label": "C/C++ & Biên dịch Nhiều File Nguồn",
+      "reason": "Hiểu extern, static, header và sự khác biệt giữa khai báo và định nghĩa là cơ sở cho Symbol Resolution."
+    },
+    {
+      "priority": "required",
+      "book": "computer-architecture-riscv",
+      "chapters": [
+        "00"
+      ],
+      "label": "Kiến trúc CPU, Địa chỉ & Chế độ Địa chỉ PC-Relative",
+      "reason": "Cần nắm địa chỉ hóa PC-relative (AUIPC/RIP-relative) và phân trang ảo để hiểu Relocation và PIE/ASLR."
+    },
+    {
+      "priority": "recommended",
+      "book": "compilers-crafting-interpreters",
+      "chapters": [
+        "00"
+      ],
+      "label": "Chuỗi Biên dịch & Sinh Mã Đối tượng",
+      "reason": "Kết nối mượt mà từ bước compiler phát ra object file (.o) sang linker hợp nhất thành file thực thi."
+    },
+    {
+      "priority": "recommended",
+      "book": "ostep",
+      "chapters": [
+        "01"
+      ],
+      "label": "Tiến trình, Không gian Địa chỉ & mmap",
+      "reason": "Hỗ trợ hiểu cách execve() và bộ nạp hệ điều hành ánh xạ các segment từ đĩa vào bộ nhớ ảo."
+    }
+  ],
+  "lang": "vi",
+  "tags": [
+    "#low-level",
+    "#reverse-engineering",
+    "#systems",
+    "#os-internals"
+  ],
+  "category": "Trình Liên kết, Bộ nạp & Nhị phân",
+  "pages": 176,
+  "sourceUrl": "https://linker.iecc.com/",
+  "summary": "Chuyên khảo hệ thống hóa toàn diện Trình Liên kết, Bộ nạp & Cấu trúc Tệp Nhị phân (ELF64, Windows PE/COFF, Apple Mach-O): từ hành trình biên dịch hai tệp C thành tệp đối tượng .o, phân giải ký hiệu (Strong/Weak, thứ tự lưu trữ .a, Name Mangling), vá tái định vị (S + A - P, R_X86_64_PC32/PLT32/GOTPCRELX, RISC-V Relaxation, ThinLTO), liên kết động PIC với GOT/PLT, RELRO, PE IAT/EAT và Delay-Load, quy trình nạp nhân execve()/LdrpLoadDll, PIE/ASLR/DT_RELR, Thread-Local Storage (TLS), gỡ lỗi DWARF/PDB và tháo dỡ ngăn xếp .eh_frame/.pdata không Frame Pointer, đến bộ công cụ phân tích nhị phân và các trình liên kết song song hiện đại năm 2026 (lld, mold, wild, BOLT, SFrame) — đóng vai trò cầu nối trực tiếp giữa cụm Trình biên dịch và cụm Dịch ngược/Hệ điều hành.",
+  "partDescriptions": {
+    "Phần 0: Bức tranh Toàn cảnh & Lộ trình": "Theo dõi hành trình End-to-End của hai tệp C (main.c, math.c) kết hợp libc.so từ lúc compiler sinh tệp đối tượng .o, qua linker hợp nhất và vá địa chỉ, đến khi nhân Linux nạp tiến trình và ld-linux.so phân giải ký hiệu lúc chạy — kèm bản đồ kiến thức, 5 lệnh tự kiểm chứng và nhận diện hiểu lầm kinh điển.",
+    "Phần 1: Giải phẫu Nhị phân & Liên kết Tĩnh/Động": "Bóc tách cấu trúc nhị phân trên đĩa của ELF64 (Ehdr, Shdr vs Phdr), Windows PE/COFF (RVA vs File Offset, DataDirectory) và Mach-O (Load Commands, Universal Binary, Code Signature); đi sâu quy trình liên kết tĩnh, thứ tự .a, toán học Relocation, Linker Relaxation/LTO và cơ chế liên kết động PIC, GOT/PLT, RELRO, PE IAT/EAT.",
+    "Phần 2: Nạp Hệ điều hành, DWARF/Unwinding & Hệ sinh thái 2026": "Giải phẫu hàm nhân load_elf_binary, Auxiliary Vector, ASLR/PIE/DT_RELR, LD_PRELOAD, mô hình Thread-Local Storage (TLS) và Windows Loader Lock; cấu trúc dữ liệu gỡ lỗi DWARF/PDB và tháo dỡ ngăn xếp zero-cost .eh_frame/.pdata; cùng quy trình thực chiến readelf/objdump/patchelf và bức tranh 2026 với mold, wild, BOLT và DT_GNU_HASH."
+  },
+  "hasGlossary": true,
+  "glossaryCount": 18,
+  "hasUpdates": true,
+  "totalWords": 33316,
+  "totalConcepts": 6,
+  "totalModern": 8,
+  "totalFigures": 0,
+  "chapters": [
+    {
+      "id": "00",
+      "shortLabel": "Ch.00",
+      "title": "Chương 0: Hành trình Nhị phân End-to-End — Từ Mã nguồn C đến Tiến trình Sống",
+      "titleEn": "Chapter 0: End-to-End Binary Journey — From C Source to Live Process",
+      "part": "Phần 0: Bức tranh Toàn cảnh & Lộ trình",
+      "status2026": "valid",
+      "wordCount": 4315,
+      "conceptCount": 0,
+      "modernCount": 0
+    },
+    {
+      "id": "01",
+      "shortLabel": "Ch.01",
+      "title": "Chương 1: Giải phẫu Định dạng Nhị phân — ELF64, Windows PE/COFF & Apple Mach-O",
+      "titleEn": "Chapter 1: Binary Formats Anatomy — ELF64, PE/COFF & Mach-O",
+      "part": "Phần 1: Giải phẫu Nhị phân & Liên kết Tĩnh/Động",
+      "status2026": "valid",
+      "wordCount": 4698,
+      "conceptCount": 1,
+      "modernCount": 1
+    },
+    {
+      "id": "02",
+      "shortLabel": "Ch.02",
+      "title": "Chương 2: Liên kết Tĩnh, Phân giải Ký hiệu, Tái định vị & LTO",
+      "titleEn": "Chapter 2: Static Linking, Symbol Resolution, Relocations & LTO",
+      "part": "Phần 1: Giải phẫu Nhị phân & Liên kết Tĩnh/Động",
+      "status2026": "evolved",
+      "wordCount": 5157,
+      "conceptCount": 1,
+      "modernCount": 1
+    },
+    {
+      "id": "03",
+      "shortLabel": "Ch.03",
+      "title": "Chương 3: Liên kết Động, PIC, GOT/PLT, RELRO & Bảng Nhập/Xuất PE (IAT/EAT)",
+      "titleEn": "Chapter 3: Dynamic Linking, PIC, GOT/PLT, RELRO & PE IAT/EAT",
+      "part": "Phần 1: Giải phẫu Nhị phân & Liên kết Tĩnh/Động",
+      "status2026": "evolved",
+      "wordCount": 5025,
+      "conceptCount": 1,
+      "modernCount": 1
+    },
+    {
+      "id": "04",
+      "shortLabel": "Ch.04",
+      "title": "Chương 4: Bộ nạp Hệ điều hành (execve / Windows Loader), ASLR, PIE & TLS",
+      "titleEn": "Chapter 4: OS Loaders (execve / Windows Loader), ASLR, PIE & TLS",
+      "part": "Phần 2: Nạp Hệ điều hành, DWARF/Unwinding & Hệ sinh thái 2026",
+      "status2026": "evolved",
+      "wordCount": 5050,
+      "conceptCount": 1,
+      "modernCount": 1
+    },
+    {
+      "id": "05",
+      "shortLabel": "Ch.05",
+      "title": "Chương 5: Siêu dữ liệu Gỡ lỗi (DWARF / PDB) & Tháo dỡ Ngăn xếp (.eh_frame / .pdata)",
+      "titleEn": "Chapter 5: Debug Information (DWARF / PDB) & Stack Unwinding (.eh_frame / .pdata)",
+      "part": "Phần 2: Nạp Hệ điều hành, DWARF/Unwinding & Hệ sinh thái 2026",
+      "status2026": "valid",
+      "wordCount": 4257,
+      "conceptCount": 1,
+      "modernCount": 2
+    },
+    {
+      "id": "06",
+      "shortLabel": "Ch.06",
+      "title": "Chương 6: Thực chiến Công cụ Phân tích Nhị phân & Cảnh quan Linker/Loader 2026",
+      "titleEn": "Chapter 6: Hands-On Binary Tooling & 2026 Linker/Loader Landscape",
+      "part": "Phần 2: Nạp Hệ điều hành, DWARF/Unwinding & Hệ sinh thái 2026",
+      "status2026": "evolved",
+      "wordCount": 4814,
+      "conceptCount": 1,
+      "modernCount": 2
+    }
+  ]
+}

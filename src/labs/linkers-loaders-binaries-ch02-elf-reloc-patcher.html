@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hợp nhất ELF Sections → Segments & Vá Tái định vị (S + A - P)</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.81rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-family: var(--font-mono);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-mono { font-family: var(--font-mono); }
+.svg-sans { font-family: var(--font-sans); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 40%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">STATIC LINKING · RELOCATION PATCHER LAB</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+  <div class="mode-note">
+    <span class="mode-badge" id="mode-badge"></span>
+    <span id="mode-note-text"></span>
+  </div>
+
+  <section class="stage-card" aria-label="Mô phỏng tương tác">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+    </div>
+
+    <svg id="diagram" class="diagram" viewBox="0 0 560 368" role="img" aria-label="Sơ đồ trạng thái kỹ thuật"></svg>
+
+    <div class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box"></div>
+    <div class="pills-grid" id="pills-grid"></div>
+    <table class="state-table" id="state-table"></table>
+  </section>
+</main>
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Hợp nhất ELF Sections → Segments & Vá Tái định vị (S + A - P)",
+  "subtitle": "Theo dõi quá trình ghép main.o + math.o từ Section sang Segment PT_LOAD và tính từng byte vá R_X86_64_PLT32 / R_X86_64_PC32.",
+  "modes": [
+    {
+      "id": "no-pie",
+      "label": "Static Fixed-Base (-no-pie)",
+      "badge": "ET_EXEC · Base 0x400000",
+      "note": "Địa chỉ ảo cố định từ 0x400000 (.text @ 0x401000, .data @ 0x403000); Linker tối ưu GOTPCRELX → lea."
+    },
+    {
+      "id": "pie",
+      "label": "Position-Independent (-fPIE)",
+      "badge": "ET_DYN · Base 0x000000",
+      "note": "Liên kết tương đối từ gốc 0x0 (.text @ 0x1100, .data @ 0x4000); bất biến khoảng cách giúp ASLR dịch chuyển tự do."
+    }
+  ],
+  "steps": [
+    {
+      "title": "Bước 1: Hai tệp .o (ET_REL) tách rời trước khi Link",
+      "explanation": "Trình biên dịch sinh main.o và math.o độc lập, chèn tạm 4 byte 00 00 00 00 tại các lệnh call add_scaled (+0x0F) và mov g_scale (+0x15). Cả hai tệp chỉ có Section Header Table (SHT) và danh sách bản ghi .rela.text, hoàn toàn chưa có Segment PT_LOAD.",
+      "byMode": {
+        "no-pie": {
+          "phase": "INPUT (.o)",
+          "textLayout": "main.o(0x40B) | math.o(0x20B)",
+          "relocFormula": "Chưa tính (00 00 00 00)",
+          "bytesHex": "e8 00 00 00 00 | 8b 15 00 00 00 00",
+          "activeTarget": "input",
+          "verdict": "ET_REL: Chưa chạy được",
+          "table": [
+            {
+              "k": "Kiểu tệp đầu vào",
+              "v": "ET_REL (e_phnum = 0, chỉ có SHT)"
+            },
+            {
+              "k": "main.o (.rela.text)",
+              "v": "+0x0F: R_X86_64_PLT32 (add_scaled - 4) | +0x15: R_X86_64_PC32 (g_scale - 4)"
+            },
+            {
+              "k": "math.o (.symtab)",
+              "v": "T add_scaled (+0x00 .text) | D g_scale (+0x00 .data)"
+            },
+            {
+              "k": "Mục tiêu đầu ra",
+              "v": "ET_EXEC tại base cố định 0x400000"
+            }
+          ]
+        },
+        "pie": {
+          "phase": "INPUT (.o)",
+          "textLayout": "main.o(0x40B) | math.o(0x20B)",
+          "relocFormula": "Chưa tính (00 00 00 00)",
+          "bytesHex": "e8 00 00 00 00 | 8b 15 00 00 00 00",
+          "activeTarget": "input",
+          "verdict": "ET_REL: Chưa chạy được",
+          "table": [
+            {
+              "k": "Kiểu tệp đầu vào",
+              "v": "ET_REL biên dịch với -fPIE (cấm địa chỉ tuyệt đối trong .text)"
+            },
+            {
+              "k": "main.o (.rela.text)",
+              "v": "+0x0F: R_X86_64_PLT32 (add_scaled - 4) | +0x15: R_X86_64_PC32 (g_scale - 4)"
+            },
+            {
+              "k": "math.o (.symtab)",
+              "v": "T add_scaled (+0x00 .text) | D g_scale (+0x00 .data)"
+            },
+            {
+              "k": "Mục tiêu đầu ra",
+              "v": "ET_DYN PIE tại gốc tương đối 0x000000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Bước 2: Section Merging & Quy hoạch Segments PT_LOAD",
+      "explanation": "Linker xếp chồng main.o(.text) rồi tới math.o(.text) vào Segment mã R-X, và đẩy math.o(.data) sang trang nhớ Segment dữ liệu RW-. Nhờ căn chỉnh 0x1000 thỏa mãn p_offset ≡ p_vaddr (mod 0x1000), mọi ký hiệu S lúc này đã chốt địa chỉ ảo chính xác.",
+      "byMode": {
+        "no-pie": {
+          "phase": "MERGE",
+          "textLayout": ".text @ 0x401000..0x40105F",
+          "relocFormula": "S_fn=0x401040 | S_var=0x403000",
+          "bytesHex": "Chốt địa chỉ S (chưa vá)",
+          "activeTarget": "merge",
+          "verdict": "S đã chốt: .text/.data tách trang",
+          "table": [
+            {
+              "k": "PT_LOAD[1] (R-X)",
+              "v": "vaddr=0x401000 | offset=0x1000 (0x1000 ≡ 0x401000 mod 0x1000)"
+            },
+            {
+              "k": "PT_LOAD[2] (RW-)",
+              "v": "vaddr=0x403000 | offset=0x3000 (.data chứa g_scale = 4)"
+            },
+            {
+              "k": "S (add_scaled)",
+              "v": "0x401000 + 0x40 = 0x401040"
+            },
+            {
+              "k": "S (g_scale)",
+              "v": "0x403000"
+            }
+          ]
+        },
+        "pie": {
+          "phase": "MERGE",
+          "textLayout": ".text @ 0x1100..0x115F",
+          "relocFormula": "S_fn=0x1140 | S_var=0x4000",
+          "bytesHex": "Chốt offset S (chưa vá)",
+          "activeTarget": "merge",
+          "verdict": "S đã chốt (tương đối từ 0x0)",
+          "table": [
+            {
+              "k": "PT_LOAD[1] (R-X)",
+              "v": "vaddr=0x1100 | offset=0x1100 (0x1100 ≡ 0x1100 mod 0x1000)"
+            },
+            {
+              "k": "PT_LOAD[3] (RW-)",
+              "v": "vaddr=0x4000 | offset=0x3000 (0x3000 ≡ 0x4000 mod 0x1000)"
+            },
+            {
+              "k": "S (add_scaled)",
+              "v": "0x1100 + 0x40 = 0x1140"
+            },
+            {
+              "k": "S (g_scale)",
+              "v": "0x4000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Bước 3: Vá R_X86_64_PLT32 cho lệnh call add_scaled",
+      "explanation": "Vì add_scaled nằm ngay trong cùng tệp thực thi, Linker giải quyết R_X86_64_PLT32 trực tiếp bằng công thức S + A - P mà không cần bệ phóng PLT. Giá trị 0x0000002D (Little-Endian 2d 00 00 00) giống hệt nhau ở cả -no-pie lẫn -fPIE vì khoảng cách giữa hai hàm bất biến.",
+      "byMode": {
+        "no-pie": {
+          "phase": "PATCH CALL",
+          "textLayout": "P = 0x401000 + 0x0F = 0x40100F",
+          "relocFormula": "0x401040 + (-4) - 0x40100F = 0x2D",
+          "bytesHex": "e8 2d 00 00 00 (call 0x401040)",
+          "activeTarget": "call",
+          "verdict": "Vá +0x0F = 2d 00 00 00",
+          "table": [
+            {
+              "k": "Vị trí vá P (Place)",
+              "v": "0x40100F (4 byte sau opcode e8)"
+            },
+            {
+              "k": "Ký hiệu S & Addend A",
+              "v": "S = 0x401040 | A = -4 (vì RIP kế tại 0x401013)"
+            },
+            {
+              "k": "Tính S + A - P",
+              "v": "0x0000002D (LE: 2d 00 00 00)"
+            },
+            {
+              "k": "Lệnh sau khi vá",
+              "v": "e8 2d 00 00 00  (call add_scaled)"
+            }
+          ]
+        },
+        "pie": {
+          "phase": "PATCH CALL",
+          "textLayout": "P = 0x1100 + 0x0F = 0x110F",
+          "relocFormula": "0x1140 + (-4) - 0x110F = 0x2D",
+          "bytesHex": "e8 2d 00 00 00 (call 0x1140)",
+          "activeTarget": "call",
+          "verdict": "Vá +0x0F = 2d 00 00 00 (Y hệt!)",
+          "table": [
+            {
+              "k": "Vị trí vá P (Place)",
+              "v": "0x110F (4 byte sau opcode e8)"
+            },
+            {
+              "k": "Ký hiệu S & Addend A",
+              "v": "S = 0x1140 | A = -4 (vì RIP kế tại 0x1113)"
+            },
+            {
+              "k": "Tính S + A - P",
+              "v": "0x0000002D (LE: 2d 00 00 00)"
+            },
+            {
+              "k": "Tính bất biến PIE",
+              "v": "Dù ASLR cộng thêm load_bias, hiệu (S - P) giữ nguyên 0x2D!"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Bước 4: Vá R_X86_64_PC32 tham chiếu biến toàn cục g_scale",
+      "explanation": "Lệnh mov edx, [rip+disp32] dài 6 byte (8b 15 + 4 byte disp32 tại P), nên khi CPU thực thi thì thanh ghi %rip đã tiến tới P + 4. Phép trừ S + (-4) - P tạo ra đúng khoảng cách từ lệnh kế tiếp tới biến g_scale trong phân đoạn RW-.",
+      "byMode": {
+        "no-pie": {
+          "phase": "PATCH DATA",
+          "textLayout": "P = 0x401015 | RIP_next = 0x401019",
+          "relocFormula": "0x403000 - 4 - 0x401015 = 0x1FE7",
+          "bytesHex": "8b 15 e7 1f 00 00",
+          "activeTarget": "data",
+          "verdict": "Vá +0x15 = e7 1f 00 00",
+          "table": [
+            {
+              "k": "Vị trí vá P & RIP_next",
+              "v": "P = 0x401015 | RIP_next = 0x401019"
+            },
+            {
+              "k": "Đích S (g_scale)",
+              "v": "0x403000 (.data trong PT_LOAD[2])"
+            },
+            {
+              "k": "Tính S + A - P",
+              "v": "0x00001FE7 (LE: e7 1f 00 00)"
+            },
+            {
+              "k": "Lệnh sau khi vá",
+              "v": "8b 15 e7 1f 00 00 (mov edx, [rip+0x1fe7])"
+            }
+          ]
+        },
+        "pie": {
+          "phase": "PATCH DATA",
+          "textLayout": "P = 0x1115 | RIP_next = 0x1119",
+          "relocFormula": "0x4000 - 4 - 0x1115 = 0x2EE7",
+          "bytesHex": "8b 15 e7 2e 00 00",
+          "activeTarget": "data",
+          "verdict": "Vá +0x15 = e7 2e 00 00",
+          "table": [
+            {
+              "k": "Vị trí vá P & RIP_next",
+              "v": "P = 0x1115 | RIP_next = 0x1119"
+            },
+            {
+              "k": "Đích S (g_scale)",
+              "v": "0x4000 (.data trong PT_LOAD[3])"
+            },
+            {
+              "k": "Tính S + A - P",
+              "v": "0x00002EE7 (LE: e7 2e 00 00)"
+            },
+            {
+              "k": "Lệnh sau khi vá",
+              "v": "8b 15 e7 2e 00 00 (mov edx, [rip+0x2ee7])"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Bước 5: Kiểm chứng CPU Runtime & Tối ưu GOTPCRELX Relaxation",
+      "explanation": "Lúc thực thi, CPU chỉ việc lấy thanh ghi %rip hiện hành cộng với disp32 vừa vá để trúng chính xác từng byte địa chỉ của add_scaled và g_scale. Ngoài ra, nếu có bản ghi R_X86_64_REX_GOTPCRELX cho symbol nội bộ, Linker còn sửa thẳng opcode 0x8B (mov) thành 0x8D (lea) để bỏ qua bước đọc GOT.",
+      "byMode": {
+        "no-pie": {
+          "phase": "VERIFY + RELAX",
+          "textLayout": "RIP_next + disp32 == S (100%)",
+          "relocFormula": "REX_GOTPCRELX: 48 8b -> 48 8d (lea)",
+          "bytesHex": "48 8d 05 e0 1f 00 00",
+          "activeTarget": "verify",
+          "verdict": "CPU Decode Khớp + Relaxed!",
+          "table": [
+            {
+              "k": "CPU giải mã call",
+              "v": "0x401013 + 0x2D = 0x401040 (Khớp S!)"
+            },
+            {
+              "k": "CPU giải mã mov g_scale",
+              "v": "0x401019 + 0x1FE7 = 0x403000 (Khớp S!)"
+            },
+            {
+              "k": "GOTPCRELX Relaxation",
+              "v": "Sửa opcode 48 8b 05 (mov [GOT]) -> 48 8d 05 (lea), bỏ 1 lần đọc RAM"
+            },
+            {
+              "k": "Tính toán lea mới",
+              "v": "disp32 = 0x403000 - 0x401020 = 0x1FE0 -> 0x403000"
+            }
+          ]
+        },
+        "pie": {
+          "phase": "VERIFY + ASLR",
+          "textLayout": "RIP_next + disp32 == S (mọi bias)",
+          "relocFormula": "ASLR +0x555555554000 -> ĐÚNG 100%",
+          "bytesHex": ".text R-X hoàn toàn sạch sẽ!",
+          "activeTarget": "verify",
+          "verdict": "PIE Sạch + Khớp mọi ASLR!",
+          "table": [
+            {
+              "k": "CPU giải mã call (tại bias 0x0)",
+              "v": "0x1113 + 0x2D = 0x1140 (Khớp S!)"
+            },
+            {
+              "k": "CPU giải mã mov (tại bias 0x0)",
+              "v": "0x1119 + 0x2EE7 = 0x4000 (Khớp S!)"
+            },
+            {
+              "k": "Khi Kernel đặt bias 0x555555554000",
+              "v": "0x555555555119 + 0x2EE7 = 0x555555558000 (đúng g_scale!)"
+            },
+            {
+              "k": "Tối ưu GOTPCRELX trên PIE",
+              "v": "Với symbol nội bộ non-interposable, vẫn Relax sang lea 48 8d 05!"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  function notifyReady() {
+    try {
+      if (window.parent && window.parent.postMessage) {
+        window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+      }
+    } catch (err) {}
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var svgElNode = document.getElementById("diagram");
+  var SVG_NS = svgElNode.namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) el.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function addArrowDefs(svg) {
+    var defs = svgEl("defs", {});
+    function mk(id, color) {
+      var m = svgEl("marker", {
+        id: id, viewBox: "0 0 10 10", refX: "8", refY: "5",
+        markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse"
+      });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mk("arr-ok", "var(--ok)"));
+    defs.appendChild(mk("arr-danger", "var(--danger)"));
+    defs.appendChild(mk("arr-blue", "var(--blue)"));
+    defs.appendChild(mk("arr-accent", "var(--accent)"));
+    defs.appendChild(mk("arr-muted", "var(--muted)"));
+    svg.appendChild(defs);
+  }
+
+  function getPills(mode, st) {
+    return [
+      { k: "Pha Liên kết", v: st.phase },
+      { k: "Bố cục .text", v: st.textLayout },
+      { k: "Công thức S+A-P", v: st.relocFormula },
+      { k: "Mã máy Byte", v: st.bytesHex }
+    ];
+  }
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addArrowDefs(svg);
+
+    var isPie = mode.id === "pie";
+    var act = st.activeTarget;
+    var callPatched = act === "call" || act === "data" || act === "verify";
+    var dataPatched = act === "data" || act === "verify";
+
+    svg.appendChild(svgEl("text", { x: 14, y: 24, fill: "var(--muted)", "font-size": 10.2, "font-weight": 700, class: "svg-mono" },
+      isPie ? "MODE: -fPIE (ET_DYN, Base 0x0)" : "MODE: -no-pie (ET_EXEC, Base 0x400000)"));
+
+    svg.appendChild(svgEl("rect", {
+      x: 328, y: 8, width: 218, height: 24, rx: 12,
+      fill: act === "verify" ? "var(--ok-soft)" : "var(--accent-soft)",
+      stroke: act === "verify" ? "var(--ok)" : "var(--accent)",
+      "stroke-width": 1.3
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 437, y: 24, "text-anchor": "middle",
+      fill: act === "verify" ? "var(--ok)" : "var(--accent)",
+      "font-size": 9.4, "font-weight": 700, class: "svg-mono"
+    }, st.verdict));
+
+    // Left: main.o & math.o (ET_REL)
+    svg.appendChild(svgEl("rect", {
+      x: 14, y: 46, width: 226, height: 122, rx: 8,
+      fill: act === "input" ? "var(--accent-soft)" : "var(--surface)",
+      stroke: act === "input" ? "var(--accent)" : "var(--border)",
+      "stroke-width": act === "input" ? 2 : 1.3
+    }));
+    svg.appendChild(svgEl("text", { x: 24, y: 65, fill: "var(--blue)", "font-size": 10.4, "font-weight": 700, class: "svg-mono" }, "main.o (ET_REL, 0x40B)"));
+    svg.appendChild(svgEl("text", { x: 24, y: 83, fill: "var(--muted)", "font-size": 9.4, class: "svg-mono" }, ".text @ +0x00 | .rela.text"));
+
+    svg.appendChild(svgEl("rect", {
+      x: 24, y: 94, width: 206, height: 28, rx: 5,
+      fill: act === "call" ? "var(--ok-soft)" : "var(--card)",
+      stroke: act === "call" ? "var(--ok)" : "var(--border)", "stroke-width": act === "call" ? 1.8 : 1
+    }));
+    svg.appendChild(svgEl("text", { x: 32, y: 112, fill: "var(--text)", "font-size": 9.2, "font-weight": 600, class: "svg-mono" },
+      "+0x0F: e8 00 00 00 00 (PLT32)"));
+
+    svg.appendChild(svgEl("rect", {
+      x: 24, y: 129, width: 206, height: 28, rx: 5,
+      fill: act === "data" ? "var(--ok-soft)" : "var(--card)",
+      stroke: act === "data" ? "var(--ok)" : "var(--border)", "stroke-width": act === "data" ? 1.8 : 1
+    }));
+    svg.appendChild(svgEl("text", { x: 32, y: 147, fill: "var(--text)", "font-size": 9.2, "font-weight": 600, class: "svg-mono" },
+      "+0x15: 8b 15 00 00 00 00 (PC32)"));
+
+    svg.appendChild(svgEl("rect", {
+      x: 14, y: 184, width: 226, height: 100, rx: 8,
+      fill: act === "input" ? "var(--accent-soft)" : "var(--surface)",
+      stroke: act === "input" ? "var(--accent)" : "var(--border)",
+      "stroke-width": act === "input" ? 2 : 1.3
+    }));
+    svg.appendChild(svgEl("text", { x: 24, y: 204, fill: "var(--blue)", "font-size": 10.4, "font-weight": 700, class: "svg-mono" }, "math.o (ET_REL)"));
+    svg.appendChild(svgEl("text", { x: 24, y: 226, fill: "var(--text)", "font-size": 9.4, class: "svg-mono" }, ".text (0x20B): T add_scaled"));
+    svg.appendChild(svgEl("text", { x: 24, y: 248, fill: "var(--text)", "font-size": 9.4, class: "svg-mono" }, ".data (0x04B): D g_scale = 4"));
+    svg.appendChild(svgEl("text", { x: 24, y: 270, fill: "var(--muted)", "font-size": 9.0, class: "svg-sans" }, "Cung cấp S cho main.o"));
+
+    // Middle Arrows
+    var showMerge = act !== "input";
+    svg.appendChild(svgEl("line", {
+      x1: 240, y1: 108, x2: 298, y2: 108,
+      stroke: showMerge ? "var(--accent)" : "var(--muted)",
+      "stroke-width": showMerge ? 2.2 : 1.4,
+      "marker-end": showMerge ? "url(#arr-accent)" : "url(#arr-muted)"
+    }));
+    svg.appendChild(svgEl("text", { x: 270, y: 98, "text-anchor": "middle", fill: "var(--muted)", "font-size": 8.8, class: "svg-mono" }, "Merge"));
+
+    svg.appendChild(svgEl("line", {
+      x1: 240, y1: 234, x2: 298, y2: 234,
+      stroke: showMerge ? "var(--accent)" : "var(--muted)",
+      "stroke-width": showMerge ? 2.2 : 1.4,
+      "marker-end": showMerge ? "url(#arr-accent)" : "url(#arr-muted)"
+    }));
+    svg.appendChild(svgEl("text", { x: 270, y: 224, "text-anchor": "middle", fill: "var(--muted)", "font-size": 8.8, class: "svg-mono" }, "Align"));
+
+    // Right: Linked Segments
+    var textBase = isPie ? "0x1100" : "0x401000";
+    var addVa = isPie ? "0x1140" : "0x401040";
+    var dataVa = isPie ? "0x4000" : "0x403000";
+    var callBytes = callPatched ? "e8 2d 00 00 00" : "e8 00 00 00 00";
+    var movBytes = dataPatched ? (isPie ? "8b 15 e7 2e 00 00" : "8b 15 e7 1f 00 00") : "8b 15 00 00 00 00";
+
+    svg.appendChild(svgEl("rect", {
+      x: 304, y: 46, width: 242, height: 142, rx: 8,
+      fill: (act === "merge" || act === "call" || act === "verify") ? "var(--ok-soft)" : "var(--surface)",
+      stroke: (act === "merge" || act === "call" || act === "verify") ? "var(--ok)" : "var(--border)",
+      "stroke-width": (act === "merge" || act === "call" || act === "verify") ? 2 : 1.3
+    }));
+    svg.appendChild(svgEl("text", { x: 314, y: 65, fill: "var(--ok)", "font-size": 10.2, "font-weight": 700, class: "svg-mono" },
+      "PT_LOAD[1] (R-X) @ " + textBase));
+    svg.appendChild(svgEl("text", { x: 314, y: 85, fill: "var(--muted)", "font-size": 9.1, class: "svg-mono" },
+      "main @ " + textBase + " | add_scaled @ " + addVa));
+    svg.appendChild(svgEl("text", { x: 314, y: 112, fill: callPatched ? "var(--ok)" : "var(--text)", "font-size": 9.5, "font-weight": 700, class: "svg-mono" },
+      "call: " + callBytes));
+    svg.appendChild(svgEl("text", { x: 314, y: 138, fill: dataPatched ? "var(--ok)" : "var(--text)", "font-size": 9.5, "font-weight": 700, class: "svg-mono" },
+      "mov : " + movBytes));
+    svg.appendChild(svgEl("text", { x: 314, y: 164, fill: act === "verify" ? "var(--blue)" : "var(--muted)", "font-size": 9.1, "font-weight": 600, class: "svg-mono" },
+      act === "verify" ? "Relax: 48 8d 05 ... (lea!)" : "Trang 4KiB căn chuẩn p_align"));
+
+    svg.appendChild(svgEl("rect", {
+      x: 304, y: 204, width: 242, height: 80, rx: 8,
+      fill: dataPatched ? "var(--ok-soft)" : "var(--surface)",
+      stroke: dataPatched ? "var(--ok)" : "var(--border)",
+      "stroke-width": dataPatched ? 2 : 1.3
+    }));
+    svg.appendChild(svgEl("text", { x: 314, y: 224, fill: "var(--warn)", "font-size": 10.2, "font-weight": 700, class: "svg-mono" },
+      "PT_LOAD[RW-] @ " + dataVa));
+    svg.appendChild(svgEl("text", { x: 314, y: 246, fill: "var(--text)", "font-size": 9.5, "font-weight": 600, class: "svg-mono" },
+      ".data: g_scale = 0x00000004"));
+    svg.appendChild(svgEl("text", { x: 314, y: 268, fill: "var(--muted)", "font-size": 9.0, class: "svg-mono" },
+      isPie ? "p_offset=0x3000 ≡ 0x4000" : "p_offset=0x3000 ≡ 0x403000"));
+
+    // Bottom 2 wide formula cards
+    svg.appendChild(svgEl("rect", { x: 14, y: 300, width: 260, height: 56, rx: 8, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("text", { x: 24, y: 320, fill: "var(--muted)", "font-size": 9.3, "font-weight": 700, class: "svg-sans" }, "Phép tính Tái định vị (S + A - P)"));
+    svg.appendChild(svgEl("text", { x: 24, y: 342, fill: "var(--accent)", "font-size": 9.8, "font-weight": 700, class: "svg-mono" }, st.relocFormula));
+
+    svg.appendChild(svgEl("rect", { x: 286, y: 300, width: 260, height: 56, rx: 8, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("text", { x: 296, y: 320, fill: "var(--muted)", "font-size": 9.3, "font-weight": 700, class: "svg-sans" }, "Bố cục & Kết quả Byte Thực tế"));
+    svg.appendChild(svgEl("text", { x: 296, y: 342, fill: "var(--ok)", "font-size": 9.8, "font-weight": 700, class: "svg-mono" }, st.bytesHex));
+  }
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = LAB_DATA.steps;
+    var baseStep = steps[state.stepIdx];
+    var st = (baseStep.byMode && baseStep.byMode[mode.id]) ? baseStep.byMode[mode.id] : baseStep;
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note-text").textContent = mode.note;
+    document.getElementById("step-heading").textContent = st.title || baseStep.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation || baseStep.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    getPills(mode, st).forEach(function (item) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = item.k;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = item.v;
+      p.appendChild(pk); p.appendChild(pv);
+      pills.appendChild(p);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    (st.table || []).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

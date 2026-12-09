@@ -1,0 +1,102 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Kỹ thuật: Kiến trúc Máy tính Cổ điển → Vi kiến trúc RISC-V & Silicon 2026",
+  "subtitle": "Đối chiếu 5 trụ cột nền tảng từ giáo trình Patterson & Hennessy / CSAPP với thực tế thiết kế CPU, bộ nhớ đa lõi, RISC-V RVA23, RVV 1.0 và hệ sinh thái chiplet năm 2026.",
+  "pillars": [
+    {
+      "id": "riscv-isa-standardization-rva23",
+      "title": "1. Chuẩn hóa Tập lệnh RISC-V: Từ RV64GC sơ khai đến Hồ sơ RVA23 (2024–2026)",
+      "status": "evolved",
+      "statusLabel": "Chuẩn RV64I giữ nguyên ổn định; hồ sơ RVA23 khóa chặt tập mở rộng bắt buộc chống phân mảnh",
+      "originalText": "Trong giai đoạn đầu, kiến trúc mô-đun của RISC-V khiến các hãng chip tự chọn ghép các phần mở rộng khác nhau (IMAFD, C, Bitmanip rời rạc), gây phân mảnh nhị phân phần mềm hệ thống so với ARM64 hay x86-64.",
+      "reality2026": "Tới năm 2026, hồ sơ RISC-V RVA23 trở thành chuẩn nhị phân thống nhất cho hệ điều hành giàu tính năng (Linux/Android/Server), bắt buộc đi kèm RV64GC, phần mở rộng Bitmanip (Zba/Zbb/Zbs), Vector RVV 1.0, Crypto vô hướng, Zicond (chọn có điều kiện không nhánh) và nâng cấp bảo mật con trỏ (Pointer Masking).",
+      "verdict": "Nhờ RVA23, lập trình viên hệ thống vừa hưởng sự thanh thoát của mã hóa RV64I 32-bit vừa có bảo chứng tương thích nhị phân dài hạn ngang hàng với ARMv9."
+    },
+    {
+      "id": "pipeline-branch-prediction-spectre",
+      "title": "2. Đường ống Suy đoán & Dự đoán Rẽ nhánh: Hiệu năng TAGE vs Rò rỉ Kênh kề Spectre",
+      "status": "evolved",
+      "statusLabel": "Forwarding & Load-Use bất biến; bộ dự đoán TAGE đòi hỏi rào cản suy đoán (fence/CFI)",
+      "originalText": "Giáo trình đường ống 5 tầng cổ điển xem rẽ nhánh sai đơn thuần chỉ trả giá bằng vài chu kỳ xả pipeline (flush penalty) rồi thiết lập lại trạng thái thanh ghi sạch sẽ.",
+      "reality2026": "Các bộ dự đoán TAGE/Perceptron hiện đại đạt độ chính xác trên 97–98%, nhưng dòng lệnh thực thi suy đoán sai vẫn kịp kéo dữ liệu bí mật vào L1 Cache trước khi bị hủy ở ROB (Spectre v1/v2). Phần cứng 2026 buộc tích hợp thêm cơ chế cách ly bảng dự đoán theo ngữ cảnh (IBPB/Zicfilp/Zicfiss) và chỉ thị rào chắn suy đoán.",
+      "verdict": "Forwarding và Load-Use Stall là kiến thức bắt buộc để đọc bất kỳ vi kiến trúc nào, nhưng kỹ sư bảo mật 2026 phải hiểu thêm cái giá kênh kề của thực thi suy đoán."
+    },
+    {
+      "id": "memory-wall-cache-and-tlb-reach",
+      "title": "3. Bức tường Bộ nhớ (Memory Wall): Cache VIPT, Huge Pages & Tác động Dữ liệu 2026",
+      "status": "valid",
+      "statusLabel": "Nguyên lý Tag/Index/Offset và 3C Misses giữ nguyên giá trị cốt lõi trong mọi vi kiến trúc",
+      "originalText": "Độ trễ RAM DRAM (~60–100 ns) chậm hơn hàng trăm lần chu kỳ CPU (<0.3 ns), khiến bộ nhớ đệm phân cấp L1/L2/L3 và TLB trở thành nút cổ chai quyết định hiệu năng thực tế chứ không phải xung nhịp GHz.",
+      "reality2026": "Với khối lượng công việc AI/LLM, cơ sở dữ liệu trong bộ nhớ và máy ảo đám mây có tập làm việc (working set) hàng trăm GB năm 2026, TLB truyền thống 4 KiB cạn kiệt nhanh chóng khiến Hardware PTW tiêu tốn tới 15–30% thời gian CPU. Transparent Huge Pages (2 MiB / 1 GiB), ASID phần cứng và kỹ thuật định hướng dữ liệu (Data-Oriented Design / AoS->SoA) là bắt buộc.",
+      "verdict": "Nắm chắc cắt bit Cache 64B, giới hạn VIPT 4 KiB/way và thuật toán duyệt bảng trang Sv39 là đòn bẩy tối ưu hiệu năng cao nhất cho kỹ sư phần mềm hệ thống."
+    },
+    {
+      "id": "multicore-coherence-and-weak-ordering",
+      "title": "4. Nhất quán Đa lõi MESI, False Sharing & Mô hình Bộ nhớ Yếu RVWMO",
+      "status": "evolved",
+      "statusLabel": "MESI & False Sharing còn nguyên giá trị; mô hình RVWMO đòi hỏi kỷ luật fence/Acquire-Release",
+      "originalText": "Lập trình viên x86-64 thường quen với mô hình TSO chặt chẽ (gần như chỉ cần lo Store-Load reordering) và ít gặp bẫy sắp xếp lại thứ tự Load-Load hoặc Store-Store trong mã khóa đồng bộ tự viết.",
+      "reality2026": "Trên hệ thống đa lõi RISC-V (RVWMO) và ARM64 hiện đại có hàng chục đến hàng trăm lõi nối qua mạng NoC dạng lưới (Mesh Coherent Interconnect dùng MOESI/CHI), lập trình viên viết nhân OS hoặc cấu trúc lock-free bắt buộc phải dùng rào chắn fence (hoặc C11/Rust Ordering::Acquire/Release) và căn chỉnh alignas(64) để tránh sụp đổ hiệu năng do False Sharing.",
+      "verdict": "Hiểu giao thức MESI và RVWMO giúp kỹ sư không bao giờ vướng lỗi race condition tinh vi khi chuyển từ máy trạm x86 sang kiến trúc RISC-V/ARM64."
+    },
+    {
+      "id": "rvv-vla-and-chiplet-accelerators",
+      "title": "5. Từ SIMD Cố định đến Vector RVV 1.0 & Hệ sinh thái Chiplet UCIe 2026",
+      "status": "evolved",
+      "statusLabel": "Chuyển dịch mạnh từ đóng gói nguyên khối sang kiến trúc mở RVV + Chiplet UCIe + NPU",
+      "originalText": "Tăng tốc song song dữ liệu truyền thống phụ thuộc vào SIMD độ dài cố định (MMX/SSE/AVX) gắn chặt trong một đế silicon nguyên khối (monolithic die) dẫn đến chi phí mặt nạ sản xuất tăng vọt ở tiến trình nhỏ.",
+      "reality2026": "Năm 2026 chứng kiến chuẩn RVV 1.0 (Vector-Length Agnostic) được triển khai rộng rãi trên các lõi ứng dụng RISC-V (SiFive P670/P870, Ventana Veyron, SpacemiT, Sophgo), kết hợp liên kết die-to-die UCIe ghép các chiplet CPU RISC-V với chiplet HBM3e và NPU tăng tốc ma trận AI.",
+      "verdict": "RISC-V không chỉ dừng ở vi điều khiển IoT mà đã trở thành nền tảng mở trọng yếu trong hệ thống tự chủ, hạ tầng trung tâm dữ liệu và bộ đồng xử lý AI."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "00",
+      "title": "Hành trình Toàn trình của một Câu lệnh C & Lộ trình",
+      "originalTopic": "End-to-end compilation & execution flow: bit -> RV64I -> pipeline -> cache -> TLB",
+      "status2026": "valid",
+      "modern2026": "Chuẩn hóa chuỗi công cụ riscv64-linux-gnu-gcc/clang + QEMU user/system và cầu nối trực tiếp sang nhân xv6-os"
+    },
+    {
+      "ch": "01",
+      "title": "Biểu diễn Dữ liệu, Số học Máy tính & Mạch Logic Số",
+      "originalTopic": "Bù 2, IEEE 754 (sign/exp/mantissa/subnormal/NaN), MUX/ALU/CLA/D-FF/STA",
+      "status2026": "valid",
+      "modern2026": "Chuẩn IEEE 754-2019 giữ vững; FMA trở thành lệnh nền tảng; bổ sung góc nhìn BF16/FP8 cho AI trên nền tảng dấu phẩy động"
+    },
+    {
+      "ch": "02",
+      "title": "Kiến trúc Tập lệnh RISC-V RV64I, ABI, RVC & Chế độ Đặc quyền",
+      "originalTopic": "32 thanh ghi, 6 định dạng lệnh 32-bit, pseudo-instructions, calling convention, RVC, M/S/U & CSR",
+      "status2026": "evolved",
+      "modern2026": "Chuẩn RVA23 thống nhất RV64GC + Bitmanip + Zicond; mở rộng CSR Sstc/Smstateen phục vụ nhân OS và ảo hóa"
+    },
+    {
+      "ch": "03",
+      "title": "Bộ xử lý Đường ống 5 Tầng, Xung đột & Dự đoán Rẽ nhánh",
+      "originalTopic": "IF/ID/EX/MEM/WB, Structural/Data/Control Hazards, Forwarding, Load-Use Stall, 2-bit/BTB/GShare",
+      "status2026": "valid",
+      "modern2026": "Nguyên lý Forwarding & Load-Use Stall giữ nguyên; bộ dự đoán chuyển lên TAGE kèm phần cứng phòng vệ kênh kề suy đoán"
+    },
+    {
+      "ch": "04",
+      "title": "Phân cấp Bộ nhớ & Vi kiến trúc Cache",
+      "originalTopic": "Locality, SRAM/DRAM latency gap, Tag/Index/Offset, Direct/Set-Associative, 3C Misses, LRU/PLRU, Write-Back, VIPT",
+      "status2026": "valid",
+      "modern2026": "Dòng cache 64B, giới hạn VIPT 4 KiB/way và 3C Misses bất biến; đẩy mạnh phần cứng Prefetcher và Data-Oriented Design"
+    },
+    {
+      "ch": "05",
+      "title": "Đồng bộ Đa lõi MESI, Nhất quán Bộ nhớ RVWMO & TLB Phần cứng",
+      "originalTopic": "MESI states/bus, False Sharing (alignas(64)), TSO vs RVWMO/fence, TLB/ASID/Sv39/Sv48 PTW, Huge Pages",
+      "status2026": "evolved",
+      "modern2026": "Mạng NoC coherent đa lõi (CHI/MOESI), bộ đếm hiệu năng PMU bắt False Sharing và Transparent Huge Pages 2MB/1GB cho AI/Cloud"
+    },
+    {
+      "ch": "06",
+      "title": "Thực thi Loạn thứ tự (OoO), Mở rộng RVV 1.0 & Silicon 2026",
+      "originalTopic": "Tomasulo/ROB intuition, RV64GC, Vector RVV 1.0 (VLA), Crypto/Bitmanip, Chiplets, UCIe, AI/NPU",
+      "status2026": "evolved",
+      "modern2026": "Lõi OoO RISC-V băng thông rộng (SiFive P870, Ventana), RVV 1.0 thay thế SIMD cố định và ghép chiplet qua chuẩn UCIe"
+    }
+  ]
+}

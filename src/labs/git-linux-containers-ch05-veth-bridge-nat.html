@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Đường đi Gói tin Container: veth Pair, Linux Bridge & nftables NAT</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 160px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.81rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-family: var(--font-mono);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-mono { font-family: var(--font-mono); }
+.svg-sans { font-family: var(--font-sans); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">CONTAINER NETWORKING · VETH, BRIDGE & NAT LAB</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+  <div class="mode-note">
+    <span class="mode-badge" id="mode-badge"></span>
+    <span id="mode-note-text"></span>
+  </div>
+
+  <section class="stage-card" aria-label="Mô phỏng tương tác">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+    </div>
+
+    <svg id="diagram" class="diagram" viewBox="0 0 560 396" role="img" aria-label="Sơ đồ mô phỏng kỹ thuật"></svg>
+
+    <div class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box" aria-live="polite"></div>
+    <div class="pills-grid" id="pills-grid"></div>
+
+    <table class="state-table" aria-label="Bảng thông số trạng thái">
+      <tbody id="state-table"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Đường đi Gói tin Container: veth Pair, Linux Bridge & nftables NAT",
+  "subtitle": "Theo dõi từng bước biến đổi địa chỉ MAC (L2), Header IP:Port (L3/L4) và bảng trạng thái conntrack khi đi qua ranh giới Network Namespace.",
+  "modes": [
+    {
+      "id": "outbound_snat",
+      "label": "Chiều Ra Internet (POSTROUTING MASQUERADE)",
+      "badge": "SNAT: 10.88.0.2 -> 192.168.1.50",
+      "note": "Container ctr-A (10.88.0.2) gửi request HTTPS tới 1.1.1.1:443 qua veth -> cni0 bridge -> ip_forward -> MASQUERADE SNAT trên ens3."
+    },
+    {
+      "id": "inbound_dnat",
+      "label": "Ánh xạ Cổng Vào (-p 8080:80 PREROUTING DNAT)",
+      "badge": "DNAT: 192.168.1.50:8080 -> 10.88.0.2:80",
+      "note": "Khách ngoài gọi cổng 8080 trên IP Host: hook PREROUTING viết lại đích thành 10.88.0.2:80 trước khi định tuyến qua cni0 và veth vào ctr-A."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1: Gói tin Khởi tạo Tại Nguồn (eth0 Container / ens3 Host)",
+      "explanation": "Tùy theo chiều đi, gói tin IPv4 mang cặp địa chỉ nguồn/đích ban đầu xuất phát từ socket ứng dụng. Hãy quan sát địa chỉ L3 (IP:Port) và ranh giới Network Namespace trước khi bước qua dây ảo veth hoặc hook Netfilter.",
+      "byMode": {
+        "outbound_snat": {
+          "title": "Bước 1: ctr-A (netns) Tạo Gói SYN Gửi Tới 1.1.1.1:443",
+          "explanation": "Ứng dụng trong ctr-A mở socket kết nối tới 1.1.1.1:443. Tra bảng định tuyến nội bộ netns thấy `1.1.1.1` không thuộc `10.88.0.0/24`, nên chọn default gateway `10.88.0.1` (MAC của cầu nối `cni0`) làm chặng L2 kế tiếp.",
+          "activeZone": "ctr",
+          "srcAddr": "10.88.0.2:54321",
+          "dstAddr": "1.1.1.1:443",
+          "l2Mac": "02:42:0a:58:00:02 -> 02:42:0a:58:00:01",
+          "hookState": "ctr-A netns route lookup",
+          "conntrack": "Chưa tạo entry",
+          "verdict": "SRC=10.88.0.2 (RIÊNG TƯ!)",
+          "isReply": false,
+          "table": [
+            {
+              "k": "Vị trí gói tin",
+              "v": "ctr-A netns (eth0 / veth-a)"
+            },
+            {
+              "k": "L2 Ethernet Header",
+              "v": "Src=02:42:0a:58:00:02 | Dst=02:42:0a:58:00:01 (cni0)"
+            },
+            {
+              "k": "L3/L4 Header",
+              "v": "10.88.0.2:54321 -> 1.1.1.1:443 (TCP SYN)"
+            },
+            {
+              "k": "Routing trong ctr-A",
+              "v": "default via 10.88.0.1 dev eth0"
+            }
+          ]
+        },
+        "inbound_dnat": {
+          "title": "Bước 1: Client Ngoài Gửi HTTP Request Tới IP Host 192.168.1.50:8080",
+          "explanation": "Máy khách bên ngoài mạng LAN (`203.0.113.9:49100`) không hề biết sự tồn tại của IP nội bộ `10.88.0.2`. Gói tin TCP SYN cập bến card mạng vật lý `ens3` trên root netns của máy chủ tại cổng `8080`.",
+          "activeZone": "wan",
+          "srcAddr": "203.0.113.9:49100",
+          "dstAddr": "192.168.1.50:8080",
+          "l2Mac": "aa:bb:cc:11:22:33 -> 52:54:00:ab:cd:ef (ens3)",
+          "hookState": "NIC ens3 RX (Chưa vào Routing)",
+          "conntrack": "Chưa có entry",
+          "verdict": "DST=192.168.1.50:8080 (CHỜ DNAT)",
+          "isReply": false,
+          "table": [
+            {
+              "k": "Vị trí gói tin",
+              "v": "Root NetNS — Card vật lý ens3"
+            },
+            {
+              "k": "L2 Ethernet Header",
+              "v": "Dst MAC = 52:54:00:ab:cd:ef (ens3)"
+            },
+            {
+              "k": "L3/L4 Header",
+              "v": "203.0.113.9:49100 -> 192.168.1.50:8080"
+            },
+            {
+              "k": "Vấn đề nếu thiếu DNAT",
+              "v": "Host sẽ tìm process nghe :8080 cục bộ và trả RST!"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Bước 2: Băng qua ranh giới `veth` / Hook `PREROUTING` & `Bridge cni0`",
+      "explanation": "Gói tin vượt qua dây mạng ảo `veth` hoặc bước vào hook `PREROUTING` của nftables trước khi bộ định tuyến nhân Linux quyết định cổng ra. Đây là điểm phân nhánh quyết định L2 Bridge hay L3 Forwarding.",
+      "byMode": {
+        "outbound_snat": {
+          "title": "Bước 2: Vượt `veth` Sang `cni0` Bridge & Kích hoạt `ip_forward = 1`",
+          "explanation": "Frame đi vào `eth0` (trong ctr-A) lập tức xuất hiện nguyên vẹn ở đầu `veth-a-h` trên root netns và đi vào cầu nối L2 `cni0`. Thấy MAC đích trùng chính mình (`10.88.0.1`), nhân chuyển gói sang tầng L3 Routing trên host.",
+          "activeZone": "bridge",
+          "srcAddr": "10.88.0.2:54321",
+          "dstAddr": "1.1.1.1:443",
+          "l2Mac": "veth-a -> veth-a-h -> cni0 (FDB learned!)",
+          "hookState": "L3 Route Decision -> out ens3",
+          "conntrack": "NEW: 10.88.0.2:54321 -> 1.1.1.1:443",
+          "verdict": "FORWARD: cni0 -> ens3 (ip_forward=1)",
+          "isReply": false,
+          "table": [
+            {
+              "k": "Cầu nối cni0 FDB",
+              "v": "Học MAC 02:42:0a:58:00:02 @ port veth-a-h"
+            },
+            {
+              "k": "Kiểm tra sysctl",
+              "v": "net.ipv4.ip_forward == 1 (Bắt buộc!)"
+            },
+            {
+              "k": "Quyết định L3 Host",
+              "v": "Đích 1.1.1.1 -> qua default gw via ens3"
+            },
+            {
+              "k": "Lưu ý nếu cùng Bridge",
+              "v": "Nếu đích là 10.88.0.3, cni0 chuyển thẳng L2 tới veth-b-h"
+            }
+          ]
+        },
+        "inbound_dnat": {
+          "title": "Bước 2: Hook `PREROUTING` Thực thi DNAT (`:8080` -> `10.88.0.2:80`)",
+          "explanation": "Ngay trước khi tra bảng định tuyến, rule `nftables prerouting` khớp `tcp dport 8080` và viết lại Destination IP:Port thành `10.88.0.2:80`, đồng thời lưu tuple vào bảng `conntrack`. Sau đó tầng Routing nhìn thấy `10.88.0.2` nên đẩy gói vào `cni0`!",
+          "activeZone": "nat",
+          "srcAddr": "203.0.113.9:49100",
+          "dstAddr": "10.88.0.2:80 (ĐÃ DNAT!)",
+          "l2Mac": "Đổi sang đích Bridge cni0",
+          "hookState": "PREROUTING DNAT -> Route to cni0",
+          "conntrack": "ORIG: .1.50:8080 | REPLY_EXPECT: 10.88.0.2:80",
+          "verdict": "DNAT OK -> Đẩy vào cni0",
+          "isReply": false,
+          "table": [
+            {
+              "k": "Rule nftables PREROUTING",
+              "v": "tcp dport 8080 dnat to 10.88.0.2:80"
+            },
+            {
+              "k": "L3/L4 Sau Viết lại",
+              "v": "203.0.113.9:49100 -> 10.88.0.2:80"
+            },
+            {
+              "k": "Định tuyến Host",
+              "v": "10.88.0.2 thuộc 10.88.0.0/24 -> out dev cni0"
+            },
+            {
+              "k": "conntrack lưu giữ",
+              "v": "Nhớ cổng gốc :8080 để un-DNAT lúc trả lời"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Bước 3: Chuyển tiếp & Hook `POSTROUTING` / Đi qua `veth` vào Container",
+      "explanation": "Ở chiều ra Internet, gói tin đi qua hook cuối cùng `POSTROUTING MASQUERADE` để thay IP riêng thành IP Host trước khi rời dây cáp vật lý. Ở chiều vào, gói đi qua `cni0` -> `veth-a-h` -> `eth0` tới thẳng web server trong ctr-A.",
+      "byMode": {
+        "outbound_snat": {
+          "title": "Bước 3: Hook `POSTROUTING MASQUERADE` (SNAT -> `192.168.1.50`)",
+          "explanation": "Ngay trước khi gói rời khỏi `ens3`, rule `masquerade` đổi Source IP từ `10.88.0.2` thành `192.168.1.50` (IP thật của `ens3`) và tính lại TCP/IP checksum. Bảng `conntrack` ghi nhận cặp ánh xạ để biết cách đưa gói hồi đáp về lại `ctr-A`.",
+          "activeZone": "nat",
+          "srcAddr": "192.168.1.50:54321 (ĐÃ SNAT!)",
+          "dstAddr": "1.1.1.1:443",
+          "l2Mac": "52:54:00:ab:cd:ef (ens3) -> Gateway Router",
+          "hookState": "POSTROUTING MASQUERADE -> ens3 TX",
+          "conntrack": "ORIG: 10.88.0.2:54321 | SNAT: 192.168.1.50:54321",
+          "verdict": "SNAT OK -> Rời ens3 ra Internet",
+          "isReply": false,
+          "table": [
+            {
+              "k": "Rule nftables POSTROUTING",
+              "v": "ip saddr 10.88.0.0/24 oifname ens3 masquerade"
+            },
+            {
+              "k": "L3/L4 Rời khỏi Host",
+              "v": "192.168.1.50:54321 -> 1.1.1.1:443"
+            },
+            {
+              "k": "conntrack Tuple",
+              "v": "10.88.0.2:54321 <-> 192.168.1.50:54321 <-> 1.1.1.1:443"
+            },
+            {
+              "k": "Chú ý Checksum",
+              "v": "Kernel tự cập nhật IP & TCP pseudo-header checksum"
+            }
+          ]
+        },
+        "inbound_dnat": {
+          "title": "Bước 3: `cni0` Tra FDB Đẩy Qua `veth-a-h` Vào Nginx :80 trong `ctr-A`",
+          "explanation": "Cầu nối `cni0` tra bảng MAC thấy `10.88.0.2` (qua ARP cache) nằm ở cổng `veth-a-h`, đẩy frame băng qua ranh giới netns vào `eth0`. Tiến trình web trong `ctr-A` nhận kết nối bình thường trên cổng `80`.",
+          "activeZone": "ctr",
+          "srcAddr": "203.0.113.9:49100",
+          "dstAddr": "10.88.0.2:80",
+          "l2Mac": "02:42:0a:58:00:01 (cni0) -> 02:42:0a:58:00:02 (eth0)",
+          "hookState": "veth-a-h -> eth0 (ctr-A RX)",
+          "conntrack": "ESTABLISHED (chờ ctr-A trả lời)",
+          "verdict": "ctr-A :80 NHẬN REQUEST!",
+          "isReply": false,
+          "table": [
+            {
+              "k": "Đích cuối trong ctr-A",
+              "v": "Socket LISTEN 0.0.0.0:80 trong netns ctrA"
+            },
+            {
+              "k": "IP Nguồn ctr-A nhìn thấy",
+              "v": "203.0.113.9:49100 (giữ nguyên IP khách thật!)"
+            },
+            {
+              "k": "Mất IP khách khi nào?",
+              "v": "Chỉ mất nếu dùng user-space proxy hoặc SNAT thêm"
+            },
+            {
+              "k": "Trạng thái conntrack",
+              "v": "Theo dõi cặp 203.0.113.9:49100 <-> 10.88.0.2:80"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Bước 4: Gói Hồi đáp Quay về & `conntrack` Tự động Un-NAT",
+      "explanation": "Máy chủ Internet (hoặc web server trong container) gửi gói trả lời ngược lại. Nhờ bảng trạng thái `conntrack` đã lưu ở bước trước, nhân Linux tự động dịch ngược địa chỉ IP:Port mà không cần viết thêm rule NAT cho chiều về!",
+      "byMode": {
+        "outbound_snat": {
+          "title": "Bước 4: `1.1.1.1:443` Trả lời Về `192.168.1.50:54321` -> Tự Un-SNAT!",
+          "explanation": "Gói SYN-ACK từ `1.1.1.1:443` cập bến `ens3` với đích `192.168.1.50:54321`. Ngay tại `PREROUTING`, module `conntrack` khớp bản ghi trạng thái `ESTABLISHED` và tự động viết lại Destination IP thành **`10.88.0.2:54321`** rồi đẩy qua `cni0`!",
+          "activeZone": "nat",
+          "srcAddr": "1.1.1.1:443",
+          "dstAddr": "10.88.0.2:54321 (AUTO UN-SNAT!)",
+          "l2Mac": "ens3 -> cni0 -> veth-a-h -> eth0",
+          "hookState": "conntrack PREROUTING un-SNAT -> ctr-A",
+          "conntrack": "ESTABLISHED (ASSURED)",
+          "verdict": "AUTO UN-SNAT -> ctr-A Nhận SYN-ACK!",
+          "isReply": true,
+          "table": [
+            {
+              "k": "Gói vào tại ens3",
+              "v": "1.1.1.1:443 -> 192.168.1.50:54321 (SYN-ACK)"
+            },
+            {
+              "k": "Sau conntrack un-SNAT",
+              "v": "1.1.1.1:443 -> 10.88.0.2:54321"
+            },
+            {
+              "k": "Tại sao không cần rule về?",
+              "v": "Stateful NAT (conntrack) tự đảo chiều trên reply"
+            },
+            {
+              "k": "Chuyển tiếp cuối",
+              "v": "cni0 -> veth-a-h -> eth0 (ctr-A)"
+            }
+          ]
+        },
+        "inbound_dnat": {
+          "title": "Bước 4: `ctr-A` Trả lời `10.88.0.2:80` -> `conntrack` Tự Un-DNAT Về `:8080`!",
+          "explanation": "Web server trong `ctr-A` gửi HTTP 200 OK từ `10.88.0.2:80` về `203.0.113.9:49100` qua `cni0`. Khi qua `POSTROUTING` trên host, `conntrack` tự động đổi Source IP:Port ngược từ `10.88.0.2:80` thành **`192.168.1.50:8080`** cho khớp phiên TCP ban đầu của khách!",
+          "activeZone": "nat",
+          "srcAddr": "192.168.1.50:8080 (AUTO UN-DNAT!)",
+          "dstAddr": "203.0.113.9:49100",
+          "l2Mac": "eth0 -> veth-a-h -> cni0 -> ens3",
+          "hookState": "conntrack POSTROUTING un-DNAT -> WAN",
+          "conntrack": "ESTABLISHED (ASSURED)",
+          "verdict": "AUTO UN-DNAT -> Khách Nhận :8080 OK!",
+          "isReply": true,
+          "table": [
+            {
+              "k": "Gói ra từ ctr-A",
+              "v": "10.88.0.2:80 -> 203.0.113.9:49100 (HTTP 200)"
+            },
+            {
+              "k": "Sau conntrack un-DNAT",
+              "v": "192.168.1.50:8080 -> 203.0.113.9:49100"
+            },
+            {
+              "k": "Hệ quả nếu mất conntrack",
+              "v": "Client nhận gói từ IP lạ 10.88.0.2 và drop ngay!"
+            },
+            {
+              "k": "Hoàn tất kết nối",
+              "v": "Client thấy phản hồi hợp lệ từ đúng :8080"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Bước 5: Đối chiếu Hiệu năng & Kiến trúc eBPF Cilium (2026)",
+      "explanation": "Trên một nút đơn nhỏ, đường đi qua `veth` + `cni0 bridge` + `nftables/conntrack` hoạt động chuẩn xác với độ trễ vài chục micro-giây. Khi mở rộng lên cụm Kubernetes hàng nghìn Service năm 2026, eBPF Cilium gắn vào hook TC/XDP thay thế toàn bộ cầu nối và bảng NAT truyền thống.",
+      "byMode": {
+        "outbound_snat": {
+          "title": "Bước 5: Nút cổ chai `conntrack` & Đường tắt `Cilium eBPF` (2026)",
+          "explanation": "Ở tải cao hàng triệu gói/giây, bảng `conntrack` và chuỗi kiểm tra `iptables`/`bridge` trở thành nút cổ chai CPU trên host. Cilium dùng `BPF_MAP_TYPE_HASH` thực hiện SNAT/Forwarding ngay tại đầu `veth-a-h` bằng hook `tc` hoặc `XDP`, bỏ qua Bridge và Netfilter.",
+          "activeZone": "wan",
+          "srcAddr": "eBPF Map O(1) SNAT",
+          "dstAddr": "1.1.1.1:443 (Direct TX)",
+          "l2Mac": "veth-a-h [tc-bpf] ==> ens3 (Skip Bridge!)",
+          "hookState": "Cilium eBPF TC Fast-Path",
+          "conntrack": "BPF per-CPU CT Map (Lock-Free)",
+          "verdict": "GIẢM 30–50% ĐỘ TRỄ MẠNG",
+          "isReply": true,
+          "table": [
+            {
+              "k": "Đường truyền thống",
+              "v": "veth -> bridge FDB -> L3 -> netfilter -> conntrack -> ens3"
+            },
+            {
+              "k": "Đường eBPF (2026)",
+              "v": "veth -> tc-bpf (O(1) BPF hash) -> bpf_redirect(ens3)"
+            },
+            {
+              "k": "Giảm tranh chấp khóa",
+              "v": "Per-CPU eBPF map thay spinlock conntrack toàn cục"
+            },
+            {
+              "k": "Rootless (Single Node)",
+              "v": "pasta thay slirp4netns không cần bridge/root"
+            }
+          ]
+        },
+        "inbound_dnat": {
+          "title": "Bước 5: Loại bỏ `kube-proxy` O(N) Bằng `eBPF Socket-Level LB` (2026)",
+          "explanation": "Cơ chế DNAT bằng `iptables` cũ tạo chuỗi rule dài hàng vạn dòng khi cụm có nhiều Service Kubernetes. Năm 2026, Cilium eBPF móc trực tiếp vào syscall `connect()` / `sendmsg()` (cấp Socket) hoặc `XDP` để ánh xạ Service IP sang Pod IP trong O(1), bỏ qua DNAT ở tầng gói tin!",
+          "activeZone": "ctr",
+          "srcAddr": "203.0.113.9:49100",
+          "dstAddr": "10.88.0.2:80 (XDP/TC Direct)",
+          "l2Mac": "ens3 [XDP/tc-bpf] ==> veth-a-h (Skip Bridge!)",
+          "hookState": "eBPF Service LB O(1)",
+          "conntrack": "eBPF XDP/TC Fast-Path",
+          "verdict": "O(1) SERVICE LOAD BALANCING",
+          "isReply": false,
+          "table": [
+            {
+              "k": "kube-proxy iptables cũ",
+              "v": "Duyệt tuần tự O(N) rule PREROUTING theo mỗi gói"
+            },
+            {
+              "k": "Cilium eBPF / IPVS",
+              "v": "Tra cứu bảng băm O(1), mở rộng hàng chục nghìn Service"
+            },
+            {
+              "k": "Đông-Tây (Pod->Pod)",
+              "v": "Socket-level LB dịch IP ngay lúc connect(), 0 NAT gói!"
+            },
+            {
+              "k": "Giám sát & Bảo mật",
+              "v": "Tetragon / Hubble quan sát gói tin & syscall tức thời"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  function notifyReady() {
+    try {
+      if (window.parent && window.parent.postMessage) {
+        window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+      }
+    } catch (err) {}
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var svgElNode = document.getElementById("diagram");
+  var SVG_NS = svgElNode.namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) el.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function addArrowDefs(svg) {
+    var defs = svgEl("defs", {});
+    function mk(id, color) {
+      var m = svgEl("marker", {
+        id: id, viewBox: "0 0 10 10", refX: "8", refY: "5",
+        markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse"
+      });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mk("arr-ok", "var(--ok)"));
+    defs.appendChild(mk("arr-danger", "var(--danger)"));
+    defs.appendChild(mk("arr-blue", "var(--blue)"));
+    defs.appendChild(mk("arr-accent", "var(--accent)"));
+    defs.appendChild(mk("arr-warn", "var(--warn)"));
+    defs.appendChild(mk("arr-muted", "var(--muted)"));
+    svg.appendChild(defs);
+  }
+
+  function getPills(mode, st) {
+    return [
+      { k: "Source IP:Port", v: st.srcAddr },
+      { k: "Dest IP:Port", v: st.dstAddr },
+      { k: "Hook / Trạm xử lý", v: st.hookState },
+      { k: "Bảng conntrack", v: st.conntrack }
+    ];
+  }
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addArrowDefs(svg);
+
+    var isRep = !!st.isReply;
+    var az = st.activeZone;
+
+    // Header
+    svg.appendChild(svgEl("text", { x: 16, y: 23, fill: "var(--muted)", "font-size": 9.9, "font-weight": 700, class: "svg-mono" }, "LINUX CONTAINER NETWORK PIPELINE"));
+    svg.appendChild(svgEl("rect", {
+      x: 296, y: 8, width: 248, height: 22, rx: 11,
+      fill: isRep ? "var(--ok-soft)" : "var(--accent-soft)",
+      stroke: isRep ? "var(--ok)" : "var(--accent)",
+      "stroke-width": 1.3
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 420, y: 22, "text-anchor": "middle",
+      fill: isRep ? "var(--ok)" : "var(--accent)",
+      "font-size": 9.1, "font-weight": 700, class: "svg-mono"
+    }, st.verdict));
+
+    // 4 Network Zones (y=46..184)
+    var zones = [
+      { id: "ctr",    x: 16,  w: 116, title: "ctr-A netns",   l1: "eth0 (veth-a)", l2: "10.88.0.2/24", l3: "gw 10.88.0.1" },
+      { id: "bridge", x: 152, w: 116, title: "veth & Bridge", l1: "veth-a-h->cni0", l2: "10.88.0.1/24", l3: "L2 MAC FDB" },
+      { id: "nat",    x: 288, w: 124, title: "nftables + CT", l1: "PREROUTING",    l2: "POSTROUTING",  l3: "conntrack" },
+      { id: "wan",    x: 432, w: 112, title: "ens3 -> WAN",   l1: "192.168.1.50",  l2: "1.1.1.1:443",  l3: "203.0.113.9" }
+    ];
+
+    zones.forEach(function (z) {
+      var active = az === z.id;
+      var fill = active ? (isRep ? "var(--ok-soft)" : "var(--accent-soft)") : "var(--surface)";
+      var stroke = active ? (isRep ? "var(--ok)" : "var(--accent)") : "var(--border)";
+      var sw = active ? 2.3 : 1.2;
+      svg.appendChild(svgEl("rect", { x: z.x, y: 46, width: z.w, height: 136, rx: 8, fill: fill, stroke: stroke, "stroke-width": sw }));
+      svg.appendChild(svgEl("text", { x: z.x + 10, y: 69, fill: active ? stroke : "var(--blue)", "font-size": 10.2, "font-weight": 700, class: "svg-sans" }, z.title));
+      svg.appendChild(svgEl("text", { x: z.x + 10, y: 98, fill: "var(--text)", "font-size": 9.3, "font-weight": 700, class: "svg-mono" }, z.l1));
+      svg.appendChild(svgEl("text", { x: z.x + 10, y: 124, fill: "var(--muted)", "font-size": 9.2, "font-weight": 600, class: "svg-mono" }, z.l2));
+      svg.appendChild(svgEl("text", { x: z.x + 10, y: 150, fill: "var(--muted)", "font-size": 9.0, "font-weight": 600, class: "svg-mono" }, z.l3));
+    });
+
+    // Bidirectional pipeline arrows between boxes
+    var pairs = [[132, 152], [268, 288], [412, 432]];
+    var arrColor = isRep ? "var(--ok)" : "var(--accent)";
+    var arrMarker = isRep ? "url(#arr-ok)" : "url(#arr-accent)";
+    pairs.forEach(function (p) {
+      if (isRep) {
+        svg.appendChild(svgEl("line", { x1: p[1], y1: 114, x2: p[0] + 3, y2: 114, stroke: arrColor, "stroke-width": 2.2, "marker-end": arrMarker }));
+      } else {
+        svg.appendChild(svgEl("line", { x1: p[0], y1: 114, x2: p[1] - 3, y2: 114, stroke: arrColor, "stroke-width": 2.2, "marker-end": arrMarker }));
+      }
+    });
+
+    // Packet Header Inspector (y=200..294)
+    svg.appendChild(svgEl("rect", { x: 16, y: 200, width: 528, height: 94, rx: 9, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.4 }));
+    svg.appendChild(svgEl("text", { x: 28, y: 221, fill: "var(--blue)", "font-size": 9.8, "font-weight": 700, class: "svg-sans" }, "Giải phẫu Gói tin Tại Bước Hiện tại:"));
+    svg.appendChild(svgEl("text", { x: 28, y: 246, fill: "var(--text)", "font-size": 9.9, "font-weight": 700, class: "svg-mono" }, "L3/L4: " + st.srcAddr + "  -->  " + st.dstAddr));
+    svg.appendChild(svgEl("text", { x: 28, y: 274, fill: "var(--muted)", "font-size": 9.3, "font-weight": 600, class: "svg-mono" }, "L2/Path: " + st.l2Mac));
+
+    // Bottom Conntrack Box (y=310..382)
+    var ctFill = isRep ? "var(--ok-soft)" : "var(--blue-soft)";
+    var ctStroke = isRep ? "var(--ok)" : "var(--blue)";
+    svg.appendChild(svgEl("rect", { x: 16, y: 310, width: 528, height: 72, rx: 9, fill: ctFill, stroke: ctStroke, "stroke-width": 1.5 }));
+    svg.appendChild(svgEl("text", { x: 28, y: 333, fill: ctStroke, "font-size": 9.7, "font-weight": 700, class: "svg-sans" }, "Trạng thái Netfilter Hook & Bảng Theo dõi Kết nối (conntrack):"));
+    svg.appendChild(svgEl("text", { x: 28, y: 360, fill: "var(--text)", "font-size": 9.9, "font-weight": 700, class: "svg-mono" }, st.conntrack));
+  }
+
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = LAB_DATA.steps;
+    var baseStep = steps[state.stepIdx];
+    var st = (baseStep.byMode && baseStep.byMode[mode.id]) ? baseStep.byMode[mode.id] : baseStep;
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note-text").textContent = mode.note;
+    document.getElementById("step-heading").textContent = st.title || baseStep.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation || baseStep.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    getPills(mode, st).forEach(function (item) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = item.k;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = item.v;
+      p.appendChild(pk); p.appendChild(pv);
+      pills.appendChild(p);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    (st.table || []).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+
+</script>
+</body>
+</html>

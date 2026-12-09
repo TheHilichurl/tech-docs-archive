@@ -1,0 +1,111 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Storage Engine: Cổ điển (1970–2018) → Thực tế Năm 2026",
+  "subtitle": "Kiểm định 6 trụ cột Nội tại Cơ sở Dữ liệu trước thực tế phần cứng và kiến trúc đám mây năm 2026: NVMe Gen5 & io_uring, Optimistic B-Tree/B-Link, LSM + Ribbon Filter, S3-FIFO & Pointer Swizzling, Vectorized/JIT và Lưu trữ Tách rời (Aurora/Neon/Iceberg).",
+  "pillars": [
+    {
+      "id": "disk-os-cache-to-nvme-uring",
+      "title": "1. Vật lý Đĩa & I/O: Từ HDD Seek + POSIX Buffered I/O → NVMe SSD, `O_DIRECT` & `io_uring`",
+      "status": "evolved",
+      "statusLabel": "Nguyên lý Double-Buffering & FTL vẫn cốt lõi; giao diện I/O dịch chuyển sang io_uring",
+      "originalText": "Kiến trúc DBMS truyền thống thiết kế quanh đĩa từ quay (HDD) với độ trễ seek 5–10 ms và IOPS ~100–200, dùng lời gọi POSIX đồng bộ (`read`, `write`, `pread`) hoặc dựa hoàn toàn vào OS Page Cache (`mmap` / buffered I/O).",
+      "reality2026": "Trên NVMe Gen4/Gen5 SSD đạt 500K–2M+ IOPS và độ trễ 20–80 µs, chi phí bẫy hệ thống (`syscall` + context switch) và tranh chấp khóa bên trong OS Page Cache trở thành nút cổ chai chính. Các engine hiện đại (ScyllaDB Seastar, DuckDB, RocksDB async, PostgreSQL 18 AIO) dùng `O_DIRECT` bỏ qua Page Cache kết hợp `io_uring` (submission/completion ring buffer dùng chung) để gửi hàng trăm lệnh I/O bất đồng bộ mà không nhảy ngữ cảnh nhân; đồng thời ZNS SSD cho phép DB trực tiếp điều phối vùng xóa NAND để hạ WAF về gần 1.0.",
+      "verdict": "Không dùng `mmap` cho Storage Engine giao dịch lớn (mất kiểm soát page eviction và xử lý lỗi đọc đĩa SIGBUS); ưu tiên `O_DIRECT` + Buffer Pool tự quản lý kết hợp vòng `io_uring` và luôn nhớ bảo vệ Torn Page bằng Doublewrite hoặc Full-Page Writes."
+    },
+    {
+      "id": "btree-to-optimistic-blink-leanstore",
+      "title": "2. Cây Chỉ mục OLTP: B+ Tree Khóa Bi quan → Optimistic Latch Crabbing, B-Link & Pointer Swizzling",
+      "status": "evolved",
+      "statusLabel": "B+ Tree vẫn thống trị OLTP; cải tiến mạnh ở đồng thời Latch & loại bỏ Hash Lookup",
+      "originalText": "Sách giáo khoa mô tả B+ Tree giữ khóa ghi (X-latch) từ nút gốc đi xuống tận lá trong Latch Crabbing bi quan, khiến nút gốc (Root Page) biến thành nút nghẽn cổ chai trên CPU đa nhân.",
+      "reality2026": "Đến năm 2026, hệ thống OLTP đa nhân (64–256 vCPU) dùng B-Link Tree với High-Key + Right-Link (như PostgreSQL `nbtree`), Optimistic Latch Coupling dùng Version Counters (đọc không khóa và chỉ kiểm tra phiên bản trước khi kết luận — tương tự OLC trong LeanStore/Umbra), kết hợp Prefix Compression và Pointer Swizzling (biến PageID 64-bit thành con trỏ bộ nhớ trực tiếp khi trang đã nằm trong Buffer Pool để loại bỏ bước tra bảng băm Page Table).",
+      "verdict": "B+ Tree + B-Link/OLC vẫn là chuẩn vàng cho tải đọc-ghi cân bằng và quét khoảng OLTP; cần kết hợp Prefix Compression và tối ưu Cache Line trong từng trang 4–16KB."
+    },
+    {
+      "id": "lsm-rum-ribbon-wisckey",
+      "title": "3. LSM-Tree & Giả thuyết RUM: Từ Bloom Filter chuẩn → Ribbon Filter & Key-Value Separation",
+      "status": "evolved",
+      "statusLabel": "Kiến trúc MemTable/SSTable/Compaction bất biến; tối ưu RAM bộ lọc & tách Value lớn",
+      "originalText": "LSM-Tree cổ điển (LevelDB / RocksDB bản đầu) lưu cả Key lẫn Value trong SSTable và dùng Bloom Filter tiêu chuẩn (~10 bit/khóa cho dương tính giả 1%), chịu Write Amplification lớn khi giá trị (Value) kích thước vài KB bị chép đi chép lại qua nhiều tầng Compaction.",
+      "reality2026": "Năm 2026, các engine LSM sản xuất (RocksDB, Pebble, TiKV, SlateDB) mặc định dùng **Ribbon Filter** (tiết kiệm ~27–30% RAM so với Bloom Filter ở tầng đáy), **Range Tombstones** chống bão đọc bia mộ, **Rate-Limited Compaction** ổn định độ trễ đuôi p99, và kỹ thuật **Key-Value Separation (WiscKey / RocksDB BlobDB)**: chỉ sắp xếp và gộp các khóa nhỏ trong cây LSM còn phần Value lớn nằm riêng ở tệp vLog chỉ ghi nối đuôi.",
+      "verdict": "Dùng Leveled Compaction khi cần tối ưu Space Amplification (~1.1×) và đọc điểm; dùng Tiered/Universal khi ưu tiên thông lượng ghi tối đa; bật BlobDB/WiscKey ngay khi giá trị trung bình vượt 512–1024 byte."
+    },
+    {
+      "id": "buffer-pool-s3fifo-and-flushing",
+      "title": "4. Buffer Pool Manager: Từ LRU thuần túy → `LRU-K` / `Clock` / `S3-FIFO` & Tốc độ Xả nền",
+      "status": "evolved",
+      "statusLabel": "Cơ chế Pin Count & Dirty Flag giữ nguyên; thuật toán thay thế chuyển sang Scan-Resistant",
+      "originalText": "LRU danh sách liên kết đôi cổ điển yêu cầu khóa toàn cục trên mỗi lần truy cập trang (`hit`) và sụp đổ hoàn toàn (Cache Pollution) ngay khi có một truy vấn `SELECT COUNT(*)` quét tuần tự qua bảng lớn.",
+      "reality2026": "Các hệ thống hiện đại dùng cấu trúc **Scan-Resistant & Low-Contention**: MySQL InnoDB tách Young/Old Sublist (Midpoint Insertion), PostgreSQL dùng Clock-Sweep, CMU/RocksDB dùng `LRU-K` (`LRU-2`), và đặc biệt thuật toán **S3-FIFO** (Small-Main-Ghost FIFO, 2023–2026) chỉ dùng các hàng đợi FIFO đơn giản nhưng đánh bại LRU và ngang ngửa LRU-K về tỷ lệ Miss mà không khóa danh sách trên mỗi lần hit.",
+      "verdict": "Tuyệt đối không dùng LRU nguyên thủy trong Storage Engine đa luồng; đồng thời phải tách luồng Background Checkpointer điều tiết nhịp xả trang bẩn (Checkpoint Pacing) để tránh đột biến I/O làm treo truy vấn thực tế."
+    },
+    {
+      "id": "execution-volcano-to-vectorized-jit",
+      "title": "5. Động cơ Thực thi Truy vấn: Volcano Iterator → Vectorized SIMD & Adaptive JIT (Umbra/DuckDB)",
+      "status": "evolved",
+      "statusLabel": "External Sort & Grace Hash Join giữ nguyên nền tảng; mô hình lặp đã thay đổi hoàn toàn cho OLAP",
+      "originalText": "Mô hình Volcano Pull-based Iterator (`Next()` trả về từng Tuple) là tiêu chuẩn sách giáo khoa từ thập niên 1990 vì tính mô-đun và tốn ít bộ nhớ trung gian.",
+      "reality2026": "Với truy vấn quét hàng trăm triệu dòng năm 2026, Volcano lãng phí 80–90% chu kỳ CPU vào `virtual function dispatch` và tràn I-Cache. Mọi động cơ phân tích hiện đại đều dùng **Vectorized Execution** trên cột (DataChunk 1024–2048 phần tử + `SelectionVector` + AVX2/AVX-512 trong DuckDB, ClickHouse, Apache DataFusion, Velox) hoặc **Push-based Data-Centric JIT** (HyPer, Umbra với Flying Start chuyển từ thông dịch sang LLVM/x86 codegen thích ứng); ngay cả hệ OLTP như PostgreSQL cũng bật LLVM JIT cho biểu thức phức tạp.",
+      "verdict": "Hiểu sâu External Merge Sort và Grace Hash Join để xử lý tràn `work_mem` là bắt buộc; khi thiết kế đường ống xử lý dữ liệu lớn, luôn đóng gói theo lô vector cột (Vectorized Batch) thay vì xử lý từng dòng."
+    },
+    {
+      "id": "aries-to-disaggregated-lakehouse",
+      "title": "6. Đồng thời & Lưu trữ Đám mây 2026: ARIES Monolithic → Disaggregated Storage & Apache Iceberg",
+      "status": "evolved",
+      "statusLabel": "ARIES (LSN/PageLSN/DPT/CLR) là nền tảng của cả các Log-as-Storage đám mây mới",
+      "originalText": "Cơ sở dữ liệu truyền thống ghép chặt tính toán (Compute) và lưu trữ (Storage) trên một máy chủ gắn đĩa NVMe cục bộ, khôi phục sau sự cố bằng cách đọc lại WAL cục bộ qua 3 pha ARIES.",
+      "reality2026": "Năm 2026, kiến trúc **Compute-Storage Disaggregation** (AWS Aurora, Neon Serverless Postgres, AlloyDB) biến **WAL thành tầng lưu trữ chia sẻ duy nhất** (The Log is the Database): nút Compute chỉ gửi luồng bản ghi WAL LSN qua mạng tới cụm Storage Pageserver tự áp dụng Redo bất đồng bộ để tạo trang theo yêu cầu, giúp phục hồi tức thì (Zero-time Recovery) và rẽ nhánh Instant Branching. Song song đó, tầng phân tích hợp nhất về chuẩn **Open Table Formats (Apache Iceberg / Delta Lake)** trên Object Storage (S3) kèm Parquet Columnar, Deletion Vectors và giao thức Arrow Flight SQL / ADBC.",
+      "verdict": "Dù ở mô hình đĩa cục bộ truyền thống hay đám mây tách rời Aurora/Neon, mọi giao dịch bền vững đều xoay quanh bất biến `LSN`/`PageLSN` và nguyên lý WAL trước khi ghi trang dữ liệu."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "00",
+      "title": "Nhập môn Trực quan: Hành trình Truy vấn trong Storage Engine",
+      "originalTopic": "Tổng quan kiến trúc DBMS từ SQL Parser tới Disk Pages",
+      "status2026": "valid",
+      "modern2026": "Nối liền hành trình INSERT & SELECT JOIN qua cả B+ Tree và LSM-Tree, kèm 5 thí nghiệm định lượng thực tế"
+    },
+    {
+      "ch": "01",
+      "title": "Vật lý Đĩa, SSD FTL & Kiến trúc Trang",
+      "originalTopic": "HDD Sector/Track, Slotted Page, Fixed/Variable Records, Doublewrite",
+      "status2026": "evolved",
+      "modern2026": "Giải phẫu SSD FTL Erase-Block WAF, ZNS SSD, O_DIRECT vs Double Buffering, CRC32C phần cứng và io_uring"
+    },
+    {
+      "ch": "02",
+      "title": "Bộ máy Chỉ mục B-Tree, B+ Tree & B-Link Tree",
+      "originalTopic": "B+ Tree Split/Merge, Fanout và khóa đồng thời Latch Crabbing",
+      "status2026": "valid",
+      "modern2026": "Bổ sung Optimistic Lock Coupling (Version Counters), B-Link Tree (Lehman-Yao) và Prefix Compression"
+    },
+    {
+      "ch": "03",
+      "title": "Cây LSM-Tree, SSTable, Bloom Filter & Compaction",
+      "originalTopic": "Append-only WAL, MemTable, SSTable, Size-Tiered vs Leveled Compaction",
+      "status2026": "evolved",
+      "modern2026": "Giả thuyết RUM, Ribbon Filter, Range Tombstone bẫy hiệu năng, RocksDB BlobDB / WiscKey và FIFO TTL"
+    },
+    {
+      "ch": "04",
+      "title": "Buffer Pool Manager & Quản lý Bộ đệm",
+      "originalTopic": "Frame Table, Page Table, Pin/Dirty, LRU vs Clock vs LRU-2",
+      "status2026": "evolved",
+      "modern2026": "Chống Sequential Flooding bằng S3-FIFO, Pointer Swizzling (LeanStore) và Checkpoint I/O Pacing"
+    },
+    {
+      "ch": "05",
+      "title": "Thực thi Truy vấn & Tối ưu hóa Dựa trên Chi phí",
+      "originalTopic": "Relational Algebra, External Merge Sort, Grace Hash Join, Volcano Model",
+      "status2026": "evolved",
+      "modern2026": "Chuyển dịch sang Vectorized Execution SIMD (DataChunk 1024), SelectionVector và Adaptive JIT (Umbra/DuckDB)"
+    },
+    {
+      "ch": "06",
+      "title": "Đồng thời (2PL/OCC/MVCC), ARIES & Kiến trúc 2026",
+      "originalTopic": "Strict 2PL, Wait-For Graph, OCC, MVCC/SSI & ARIES 3-phase Recovery",
+      "status2026": "evolved",
+      "modern2026": "Mở rộng sang Disaggregated WAL Storage (Aurora/Neon), Apache Iceberg Lakehouse và io_uring Async Engine"
+    }
+  ]
+}

@@ -1,0 +1,381 @@
+{
+  "category": "Biên dịch & Runtime/VM",
+  "terms": [
+    {
+      "id": "pratt-parsing-binding-power",
+      "term": "Phân tích Cú pháp Pratt (Pratt Parsing / lbp & rbp)",
+      "en": "Pratt Parsing (Top-Down Operator Precedence, nud/led & Binding Power)",
+      "aliases": [
+        "Pratt Parsing",
+        "Pratt Parser",
+        "Top-Down Operator Precedence",
+        "Precedence Climbing",
+        "Binding Power",
+        "nud/led",
+        "lbp/rbp"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Thuật toán phân tích biểu thức của Vaughan Pratt (1973) gom toàn bộ các mức ưu tiên toán tử vào một hàm đệ quy duy nhất thay vì tạo hàng chục hàm lồng nhau như Recursive Descent truyền thống. Mỗi loại token gắn tối đa hai hàm xử lý nud (khi đứng đầu như tiền tố) và led (khi đứng sau vế trái như trung tố/hậu tố), điều phối thứ tự cây AST bằng cặp lực gắn kết lbp (Left Binding Power) và rbp (Right Binding Power).",
+      "analogy": "Giống cuộc thi kéo co giữa các toán tử hai bên một toán hạng: phép nhân có lực kéo 20 thắng phép cộng lực kéo 10, còn thay đổi rbp nhỏ hơn hay lớn hơn lbp tự động đảo chiều kết hợp trái/phải ngay lập tức.",
+      "deepDive": "Đặt rbp = lbp + 1 tạo kết hợp trái (a + b + c), còn đặt rbp = lbp - 1 tạo kết hợp phải (a ^ b ^ c); rustc, Zig, Crafting Interpreters clox và nhiều compiler viết tay đều sử dụng biến thể này.",
+      "seeAlso": {
+        "label": "Compilers · Ch.01",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "maximal-munch-string-interning",
+      "term": "Maximal Munch & String Interning trong Lexer",
+      "en": "Maximal Munch (Longest Match) & String Interning",
+      "aliases": [
+        "Maximal Munch",
+        "Longest Match",
+        "String Interning",
+        "String Interner",
+        "SymbolId",
+        "Hand-Written Scanner"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Maximal Munch buộc bộ tách từ vựng (Lexer) luôn gom chuỗi ký tự dài nhất có thể khớp với một mẫu token hợp lệ (ví dụ '===' thành một token thay vì '==' và '='). Kết hợp với String Interning lưu mỗi chuỗi định danh duy nhất một lần trong bộ đệm Arena và trả về mã số nguyên SymbolId 32-bit, trình biên dịch tránh sao chép chuỗi lặp lại và so sánh hai tên biến chỉ bằng một lệnh CMP số nguyên O(1).",
+      "analogy": "Maximal Munch giống đọc câu không tách cắt nửa chữ ('thanh niên' không tách thành 'thanh' và 'niên'), còn String Interning giống cấp cho mỗi cuốn sách một mã số thư viện duy nhất để các khâu sau chỉ trao đổi bằng mã số gọn nhẹ.",
+      "deepDive": "Maximal Munch từng gây xung đột kinh điển với lồng template C++ '>>' trong vector<vector<int>> trước chuẩn C++11, buộc parser hiện đại phải tách token trong ngữ cảnh nhất định.",
+      "seeAlso": {
+        "label": "Compilers · Ch.01",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "arena-flattened-ast",
+      "term": "Cây AST Dẹt Cấp phát Arena (Flattened Arena AST)",
+      "en": "Flattened Arena-Allocated AST (Index-Based NodeIndex)",
+      "aliases": [
+        "Flattened AST",
+        "Arena AST",
+        "NodeIndex",
+        "Bump Arena",
+        "Pointer Chasing AST"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Thay vì cấp phát từng nút cây AST rời rạc bằng malloc hoặc con trỏ 64-bit rải rác trên Heap (gây trượt CPU Cache và tốn vtable overhead), trình biên dịch hiện đại nén mọi nút AST thành một mảng phẳng liên tiếp trong Bump Arena và trỏ tới con cái bằng chỉ số nguyên 32-bit (NodeIndex). Nhờ đó 4 nút AST 16-byte nằm gọn trên cùng 1 dòng Cache 64 byte và được giải phóng toàn bộ trong O(1).",
+      "analogy": "Thay vì gửi từng tờ giấy vào hàng nghìn ngăn tủ rải rác khắp tòa nhà rồi lần theo địa chỉ bưu điện (Pointer Chasing), ta đánh số thứ tự từ 0..N và xếp sát nhau trong đúng một ngăn kéo phẳng.",
+      "deepDive": "Kiến trúc Flattened Index-Based AST (Zig Ast.Node, rustc HIR, Oxc) giảm 3–4x dung lượng RAM và tự nhiên tạo ra thứ tự duyệt Post-order tuyến tính theo chỉ số mảng.",
+      "seeAlso": {
+        "label": "Compilers · Ch.01",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "01"
+      }
+    },
+    {
+      "id": "robinson-unification-occurs-check",
+      "term": "Hợp nhất Robinson, Occurs Check & Let-Polymorphism",
+      "en": "Robinson Unification, Occurs Check, Algorithm W & Value Restriction",
+      "aliases": [
+        "Robinson Unification",
+        "Occurs Check",
+        "Algorithm W",
+        "Let-Polymorphism",
+        "Value Restriction",
+        "Principal Type"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Lõi giải phương trình kiểu của hệ thống Hindley–Milner: Robinson Unification giải đồng nhất hai biểu thức kiểu bằng phép thế Union-Find, còn Occurs Check chặn đứng phép gán biến kiểu vào chính biểu thức chứa nó (α = List<α>) để tránh kiểu đệ quy vô hạn. Nhờ Let-Polymorphism (Generalization khi khai báo let và Instantiation biến kiểu tươi khi sử dụng), một hàm như id dùng được cho cả Int lẫn Bool mà vẫn giữ suy luận kiểu tĩnh toàn phần.",
+      "analogy": "Unification giống giải hệ phương trình hai vế cân bằng tìm ẩn α, β; còn Occurs Check là còi báo động chặn ngay phép gán 'chiếc hộp X chứa chính chiếc hộp X bên trong nó' khiến máy giải lặp vô tận.",
+      "deepDive": "Khi ngôn ngữ có ô nhớ khả biến (mutable ref), Let-Polymorphism cần bổ sung Value Restriction (chỉ tổng quát hóa biểu thức thuần không gây hiệu ứng phụ) để bảo toàn Type Soundness.",
+      "seeAlso": {
+        "label": "Compilers · Ch.02",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "type-soundness-and-variance",
+      "term": "Tính Đúng đắn Kiểu & Phương sai (Type Soundness & Variance)",
+      "en": "Type Soundness (Progress/Preservation) & Variance (Co/Contra/Invariant)",
+      "aliases": [
+        "Type Soundness",
+        "Progress and Preservation",
+        "Covariance",
+        "Contravariance",
+        "Invariance",
+        "Covariant",
+        "Contravariant",
+        "Invariant"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Type Soundness bảo đảm chương trình vượt qua kiểm tra kiểu không bao giờ kẹt vào trạng thái vô nghĩa lúc chạy, chứng minh qua hai định lý Progress và Preservation. Khi kết hợp kiểu tổng quát với kế thừa (Cat <: Animal), Variance quy định chiều tương thích: kiểu chỉ đọc là Covariant (giữ nguyên chiều), kiểu vừa đọc vừa ghi bắt buộc là Invariant (không thay thế nhau), còn tham số đầu vào của hàm lại là Contravariant (đảo ngược chiều: hàm nhận Animal thay thế được cho nơi cần hàm nhận Cat).",
+      "analogy": "Giỏ chỉ lấy hoa quả ra (Covariant) chứa Táo thì vẫn coi là giỏ Hoa quả được; nhưng giỏ vừa lấy ra vừa bỏ thêm vào (Invariant) không thể coi là giỏ Hoa quả chung vì người khác có thể bỏ nhầm Chuối vào giỏ Táo của bạn.",
+      "deepDive": "Quy tắc mũi tên hàm (S1 <: T1 và T2 <: S2 => (T1 -> T2) <: (S1 -> S2)) là nguyên lý bất biến xuyên suốt hệ thống kiểu của TypeScript, Rust lifetimes, Scala và Kotlin.",
+      "seeAlso": {
+        "label": "Compilers · Ch.02",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "02"
+      }
+    },
+    {
+      "id": "cfg-basic-block-critical-edge",
+      "term": "Đồ thị Luồng Điều khiển (Control Flow Graph, Basic Block & Critical Edge)",
+      "en": "Control Flow Graph (Basic Block & Critical Edge Splitting)",
+      "aliases": [
+        "Control Flow Graph",
+        "Basic Block",
+        "Basic Blocks",
+        "Critical Edge",
+        "Critical Edge Splitting",
+        "Leaders Algorithm"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "CFG biểu diễn toàn bộ đường thực thi có thể có của một hàm dưới dạng đồ thị có hướng gồm các Basic Block (dãy lệnh thẳng một đường vào ở đầu và một đường ra ở cuối) nối với nhau bằng các cạnh nhảy. Cạnh Tới hạn (Critical Edge) là cạnh nối từ một khối có >= 2 nhánh ra sang một khối có >= 2 nhánh vào — phải được tách bằng một khối đệm rỗng khi đặt lệnh chuyển tiếp SSA.",
+      "analogy": "Basic Block giống các đoạn đường cao tốc một chiều không có ngã rẽ ở giữa, còn CFG là bản đồ giao thông nối các đoạn cao tốc đó qua các nút giao rẽ nhánh và vòng lặp.",
+      "deepDive": "Chuyển AST sang Three-Address Code và CFG qua thuật toán Leaders là bước chuẩn bị bắt buộc trước khi chạy Dominators, SSA và tối ưu Dataflow.",
+      "seeAlso": {
+        "label": "Compilers · Ch.03",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "dominator-tree-dominance-frontier",
+      "term": "Cây Thống trị & Biên Thống trị (Dominator Tree & Dominance Frontier)",
+      "en": "Dominator Tree (idom), Dominance Frontier & Cooper-Harvey-Kennedy",
+      "aliases": [
+        "Dominator Tree",
+        "Dominance Frontier",
+        "Dominators",
+        "Immediate Dominator",
+        "idom",
+        "Biên Thống trị",
+        "Cây Thống trị"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Trong CFG, nút d thống trị nút n nếu MỌI đường đi từ điểm nhập hàm Entry tới n bắt buộc đi qua d; nút thống trị gần nhất gọi là idom(n) tạo thành Cây Thống trị. Biên Thống trị DF(X) là tập hợp các nút Y mà X thống trị một tiền bối của Y nhưng không thống trị chặt chính Y — đánh dấu chính xác ranh giới nơi nhiều nhánh điều khiển hội tụ và bắt buộc phải đặt nút Phi trong SSA.",
+      "analogy": "Nếu khối X là trạm thu phí cửa ngõ dẫn vào một vùng khép kín, Biên Thống trị DF(X) chính là ngã tư đầu tiên bên ngoài vùng đó nơi xe đi từ trạm X gặp xe đi từ một tuyến đường khác không qua X.",
+      "deepDive": "Thuật toán lặp Cooper–Harvey–Kennedy (2001) duyệt theo Reverse Postorder tính idom và DF nhanh và đơn giản vượt trội so với Lengauer–Tarjan trên CFG thực tế.",
+      "seeAlso": {
+        "label": "Compilers · Ch.03",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "phi-node-and-block-arguments",
+      "term": "Nút Phi (φ) & Block Arguments trong SSA",
+      "en": "Phi Node (φ), Cytron/Braun SSA Construction & Block Arguments",
+      "aliases": [
+        "Phi Node",
+        "Phi Nodes",
+        "Block Arguments",
+        "Block Parameters",
+        "Cytron Algorithm",
+        "Braun Algorithm",
+        "MemorySSA"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Nút Phi (x4 = φ(BB2: x2, BB3: x3)) là phép toán hợp nhất đặt ở đầu điểm hội tụ trong dạng SSA để chọn đúng phiên bản biến tương ứng với nhánh tiền bối vừa chạy tới. Các hạ tầng IR hiện đại như MLIR, Cranelift và Swift SIL thay thế nút Phi truyền thống bằng Block Arguments gắn thẳng vào chữ ký Basic Block để loại bỏ ngữ nghĩa thực thi song song gây rắc rối ở đầu khối.",
+      "analogy": "Nút Phi giống nhân viên trực ở ngã ba ghi nhận 'nếu bạn đi từ cửa trái vào thì mang giá trị x2, đi từ cửa phải vào thì mang giá trị x3'; còn Block Arguments viết thẳng quy tắc nhận hành lý đó vào ngay lệnh rẽ nhánh lúc xuất phát.",
+      "deepDive": "Cytron (1991) đặt Phi dựa trên Iterated Dominance Frontier DF+, trong khi thuật toán Braun (2013) dựng SSA trực tiếp từ AST theo yêu cầu và tự động xóa Phi tầm thường.",
+      "seeAlso": {
+        "label": "Compilers · Ch.03",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "sea-of-nodes-vs-cfg-ir",
+      "term": "Sea-of-Nodes IR đối chiếu CFG-Based SSA",
+      "en": "Sea-of-Nodes IR vs CFG-Based Flat SSA (Turboshaft / Maglev)",
+      "aliases": [
+        "Sea-of-Nodes",
+        "Sea of Nodes",
+        "Turboshaft",
+        "CFG-Based SSA",
+        "Pointer Soup"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Sea-of-Nodes (Cliff Click, dùng trong Java HotSpot C2 và V8 TurboFan) tháo rời các phép tính thuần túy ra khỏi Basic Block để nối trực tiếp theo cạnh phụ thuộc dữ liệu và chỉ giữ cạnh điều khiển ở lệnh có hiệu ứng phụ. Dù giúp GVN và LICM diễn ra tự nhiên, đồ thị con trỏ dày đặc này gây trượt Cache CPU nặng và cần bước lập lịch Sea-to-CFG rất phức tạp.",
+      "analogy": "CFG-Based SSA giống xếp hồ sơ gọn gàng theo từng thùng hồ sơ đánh số (Basic Block), còn Sea-of-Nodes giống thả mọi tờ giấy lơ lửng nối nhau bằng dây chỉ — tìm mối liên hệ thì nhanh nhưng lúc đóng gói xuất xưởng lại rất chật vật.",
+      "deepDive": "Từ năm 2024–2026, V8 chuyển trọng tâm sang kiến trúc CFG phẳng (Maglev và Turboshaft mảng OpIndex) để cải thiện bộ nhớ đệm và tăng tốc biên dịch JIT.",
+      "seeAlso": {
+        "label": "Compilers · Ch.03",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "03"
+      }
+    },
+    {
+      "id": "dataflow-liveness-lattice",
+      "term": "Phân tích Luồng Dữ liệu & Biến Sống (Dataflow & Liveness Analysis)",
+      "en": "Dataflow Analysis Lattice, Reaching Definitions & Liveness Analysis",
+      "aliases": [
+        "Dataflow Analysis",
+        "Liveness Analysis",
+        "Reaching Definitions",
+        "Live Range",
+        "Live Interval",
+        "Reverse Postorder",
+        "RPO"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Khung toán học giải tìm điểm bất động (Fixed-Point) trên mạng thứ tự hữu hạn để thu thập thông tin chứng minh an toàn xuyên suốt CFG (phân tích Thuận theo RPO hoặc Ngược theo Postorder). Trong đó Liveness Analysis chạy ngược từ cuối hàm lên để xác định khoảng sống (Live Range) của từng biến — quyết định biến nào còn được dùng về sau và hai biến nào xung đột thanh ghi với nhau.",
+      "analogy": "Liveness Analysis giống truy dấu ngược lịch sử sử dụng một công cụ trên công trường: từ lần cuối cùng có thợ dùng chiếc búa truy ngược về lúc lấy búa từ kho để biết chính xác khoảng thời gian chiếc búa bị chiếm giữ.",
+      "deepDive": "Phương trình cốt lõi Liveness: live_in[B] = USE[B] U (live_out[B] - DEF[B]), lưu ý đặc biệt rằng toán hạng của nút Phi được tính là USE tại cuối cạnh của khối tiền bối chứ không phải đầu khối hiện tại.",
+      "seeAlso": {
+        "label": "Compilers · Ch.04",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "sccp-gvn-licm-passes",
+      "term": "SCCP, GVN & LICM (Tối ưu Hóa Dựa trên SSA)",
+      "en": "SCCP, Global Value Numbering (GVN), LICM & Aggressive DCE",
+      "aliases": [
+        "SCCP",
+        "GVN",
+        "LICM",
+        "ADCE",
+        "DCE",
+        "Dead Code Elimination",
+        "Global Value Numbering",
+        "Loop-Invariant Code Motion",
+        "Sparse Conditional Constant Propagation"
+      ],
+      "caseSensitive": true,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Bộ tối ưu hóa chủ lực trên dạng SSA: SCCP kết hợp lan truyền hằng số và đánh dấu nhánh khả đạt để gập chết nhánh thừa cùng lúc; GVN gán mã số băm đồng dạng trên Cây Thống trị để xóa biểu thức tính trùng lặp toàn cục; LICM nhấc tính toán bất biến ra khối Preheader phía trước vòng lặp; và ADCE xóa bỏ toàn bộ mã không đóng góp vào đầu ra thực tế.",
+      "analogy": "LICM giống tính sẵn giá trị cố định (x + 1) * 5 một lần duy nhất ở ngoài cổng thay vì mỗi vòng trong sân vận động lại đứng lại bấm máy tính cùng một phép toán đó một triệu lần.",
+      "deepDive": "LICM bắt buộc kiểm tra an toàn bẫy (Trap Safety): không được nhấc lệnh chia hoặc đọc con trỏ có nguy cơ sinh lỗi lên Preheader nếu không chứng minh được vòng lặp chạy ít nhất 1 lần.",
+      "seeAlso": {
+        "label": "Compilers · Ch.04",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "chaitin-briggs-graph-coloring",
+      "term": "Cấp phát Thanh ghi Tô màu Đồ thị (Chaitin–Briggs Graph Coloring)",
+      "en": "Chaitin–Briggs Graph Coloring, Interference Graph & Iterated Coalescing",
+      "aliases": [
+        "Register Allocation",
+        "Graph Coloring",
+        "Chaitin-Briggs",
+        "Interference Graph",
+        "Register Spilling",
+        "Iterated Register Coalescing",
+        "Potential Spill"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Phương pháp ánh xạ N biến ảo vào K thanh ghi vật lý bằng cách dựng Đồ thị Giao thoa (hai biến có cạnh nối nếu khoảng sống chồng lấn) và tô K màu qua 4 pha Build, Simplify (gỡ đỉnh bậc < K vào Stack), Potential Spill (chọn biến có tỉ lệ spill-cost/degree thấp nhất nếu tắc) và Select (pop ngược từ đỉnh Stack để cấp màu lạc quan).",
+      "analogy": "Giống xếp lịch họp cho N nhóm vào K phòng họp: những nhóm ít trùng giờ nhất được xếp sau cùng khi chắc chắn còn phòng dư, và nếu quá tải thì chỉ đẩy cuộc họp ít quan trọng nhất (cost thấp nhất) ra ngoài hành lang (Stack).",
+      "deepDive": "Chaitin–Briggs + Iterated Register Coalescing (George & Appel) tối ưu chi phí spill và xóa lệnh move rất tốt nhưng tốn O(N^2) bộ nhớ/thời gian cho đồ thị giao thoa lớn.",
+      "seeAlso": {
+        "label": "Compilers · Ch.04",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "linear-scan-register-allocation",
+      "term": "Cấp phát Thanh ghi Quét Tuyến tính (Linear Scan & Live-Range Splitting)",
+      "en": "Linear Scan Register Allocation, Lifetime Holes & regalloc2",
+      "aliases": [
+        "Linear Scan",
+        "Lifetime Holes",
+        "Live-Range Splitting",
+        "regalloc2",
+        "RegAllocGreedy"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Thuật toán cấp phát thanh ghi tốc độ O(N log K) cho trình biên dịch JIT: sắp xếp các khoảng sống [start, end) theo chiều tăng của điểm bắt đầu, quét một lượt từ đầu tới cuối hàm với danh sách active tối đa K biến và đẩy biến có end xa nhất ra Stack khi đầy thanh ghi. Các bộ cấp phát hiện đại như LLVM RegAllocGreedy và Cranelift regalloc2 bổ sung Live-Range Splitting để tách riêng phần vòng lặp nóng khỏi đoạn code lạnh.",
+      "analogy": "Giống nhân viên lễ tân khách sạn cấp phòng theo thứ tự khách đến: hễ hết phòng thì mời vị khách thuê dài ngày nhất ra nghỉ tạm bên ngoài để nhường phòng cho khách ngắn hạn, ưu tiên xử lý hàng đợi cực nhanh thay vì ngồi giải bài toán đồ thị tối ưu toàn cục.",
+      "deepDive": "Linear Scan chuẩn tránh chi phí O(N^2) dựng ma trận giao thoa nên chạy nhanh gấp 5–20x Graph Coloring, nhưng dễ spill nhầm biến nóng kéo dài nếu không có cơ chế splitting hay trọng số vòng lặp.",
+      "seeAlso": {
+        "label": "Compilers · Ch.04",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "04"
+      }
+    },
+    {
+      "id": "computed-goto-tailcall-dispatch",
+      "term": "Điều phối Luồng Bytecode (Computed Goto & Tail-Call Dispatch)",
+      "en": "Direct Threaded Code (Computed Goto) & Musttail Dispatch",
+      "aliases": [
+        "Computed Goto",
+        "Direct Threaded Code",
+        "Threaded Code",
+        "Dispatch Loop",
+        "musttail",
+        "Tail-Call Interpreter"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Vòng lặp switch(*ip++) truyền thống tạo ra duy nhất một lệnh nhảy gián tiếp chung khiến bộ dự đoán nhánh BTB của CPU đoán sai 60–85% lượt opcode. Computed Goto (goto *table[*ip++]) đặt lệnh nhảy gián tiếp riêng ở cuối mỗi opcode để BTB học riêng từng cặp chuyển tiếp, còn kỹ thuật Tail-Call Dispatch ([[clang::musttail]]) tách mỗi opcode thành hàm C nhỏ nhảy đuôi nhau giúp tránh tràn thanh ghi trong hàm switch khổng lồ.",
+      "analogy": "Vòng lặp switch giống cả 100 tuyến xe buýt đều phải quay về cùng 1 bùng binh trung tâm nên người điều phối luôn đoán nhầm hướng đi kế tiếp; Computed Goto mở đường rẽ thẳng riêng tại mỗi trạm dừng.",
+      "deepDive": "CPython 3.13/3.14 áp dụng Tail-Call Interpreter đạt mức tăng tốc 9–15% so với Computed Goto cổ điển nhờ giải phóng áp lực thanh ghi.",
+      "seeAlso": {
+        "label": "Compilers · Ch.05",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "05"
+      }
+    },
+    {
+      "id": "tracing-vs-method-jit",
+      "term": "Tracing JIT đối chiếu Method-Based Optimizing JIT",
+      "en": "Tracing JIT (Trace Recording/Abortion) vs Method-Based JIT & Baseline JIT",
+      "aliases": [
+        "Tracing JIT",
+        "Method JIT",
+        "Baseline JIT",
+        "Template JIT",
+        "Trace Explosion",
+        "Speculative Guards"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Hai chiến lược biên dịch JIT đối lập: Tracing JIT (LuaJIT, PyPy) ghi lại vết một đường thẳng thực thi nóng xuyên qua các vòng lặp và biên gọi hàm rồi tối ưu cực mạnh dải tuyến tính đó, nhưng dễ suy biến vì Trace Explosion khi gặp nhiều nhánh rẽ ngẫu nhiên. Method-Based JIT (V8, HotSpot C2, JSC) biên dịch toàn bộ CFG của một hàm kết hợp Speculative Guards và Type Feedback để xử lý ổn định mã nghiệp vụ phân nhánh phức tạp.",
+      "analogy": "Tracing JIT giống quay phim một lộ trình chạy thực tế trên đường cao tốc rồi tối ưu riêng đúng cung đường đó (cực nhanh nếu xe đi thẳng, nhưng hễ rẽ ngã tư lạ liên tục thì phải quay lại từ đầu); Method JIT giống vẽ trọn bản đồ cả khu phố hàm trước khi chạy.",
+      "deepDive": "Baseline / Template JIT (như V8 Sparkplug) đóng vai trò tầng đệm biên dịch 1:1 siêu nhanh không cần dựng IR để lấp khoảng trống giữa Interpreter và Method Optimizing JIT.",
+      "seeAlso": {
+        "label": "Compilers · Ch.06",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "06"
+      }
+    },
+    {
+      "id": "copy-and-patch-egraphs",
+      "term": "Copy-and-Patch JIT & Tối ưu E-Graphs (Stencil & Equality Saturation)",
+      "en": "Copy-and-Patch Compilation (Stencil JIT), E-Graphs (egg) & ISLE",
+      "aliases": [
+        "Copy-and-Patch",
+        "Stencil JIT",
+        "E-Graphs",
+        "Equality Saturation",
+        "ISLE",
+        "GlobalISel",
+        "SelectionDAG"
+      ],
+      "caseSensitive": false,
+      "category": "Biên dịch & Runtime/VM",
+      "summary": "Copy-and-Patch (CPython 3.13/3.14+ JIT) sử dụng LLVM ngay lúc build trình biên dịch để tạo sẵn các đoạn mã máy mẫu (Stencils) chừa lỗ hổng địa chỉ, rồi lúc chạy chỉ việc memcpy và vá offset trong vài nano-giây mà không cần nhúng LLVM ở runtime. Song song đó, Cranelift sử dụng Acyclic E-Graphs (Equality Saturation) và ISLE DSL để lưu đồng thời nhiều biểu thức tương đương và chọn mã máy nhanh gấp 10x LLVM.",
+      "analogy": "Copy-and-Patch giống đúc sẵn hàng trăm linh kiện lắp ghép hoàn hảo ở nhà máy (lúc build), khi khách đặt hàng (lúc chạy) chỉ mất vài giây bắt vít nối chúng lại thay vì nấu chảy thép đúc mới từ quặng thô.",
+      "deepDive": "Kết hợp Copy-and-Patch (tầng khởi động tức thì), Cranelift (tầng JIT cân bằng nhanh), và MLIR/LLVM (tầng tối ưu sâu AOT/GPU) định hình chuẩn tháp biên dịch năm 2026.",
+      "seeAlso": {
+        "label": "Compilers · Ch.06",
+        "book": "compilers-crafting-interpreters",
+        "chapter": "06"
+      }
+    }
+  ]
+}

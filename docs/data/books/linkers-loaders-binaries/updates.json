@@ -1,0 +1,102 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật Kỹ thuật: Trình Liên kết & Bộ nạp Cổ điển → Hệ sinh thái Nhị phân 2026",
+  "subtitle": "Đối chiếu 5 trụ cột nền tảng từ John Levine (Linkers and Loaders) với thực tế liên kết song song (lld/mold/wild), bảo mật RELRO/PIE/DT_RELR, DWARF5/SFrame và bộ nạp OS năm 2026.",
+  "pillars": [
+    {
+      "id": "single-thread-ld-to-mold-wild",
+      "title": "1. Nút cổ chai Liên kết: Từ GNU ld đơn luồng đến lld, mold & Incremental Linking (wild)",
+      "status": "evolved",
+      "statusLabel": "Mô hình 2 lượt Resolution -> Relocation giữ nguyên; kiến trúc thực thi chuyển hoàn toàn sang song song & gia tăng",
+      "originalText": "Trong kỷ nguyên kinh điển, trình liên kết (GNU ld) xử lý tuần tự trên một luồng duy nhất, xây dựng bảng ký hiệu toàn cục rồi ghép lần lượt các section và vá địa chỉ từng bước, khiến bước link thường chậm hơn cả bước biên dịch từng tệp .c.",
+      "reality2026": "Năm 2026, LLVM lld và đặc biệt là mold (lock-free concurrent hash maps, map-reduce relocation, song song hóa hợp nhất chuỗi .strtab) đã trở thành mặc định trên các bản dựng lớn Rust/C++, rút thời gian liên kết tệp thực thi hàng trăm MB xuống dưới 1–2 giây. Trình liên kết thế hệ mới như wild tiến tới incremental linking trực tiếp ở mức từng section.",
+      "verdict": "Nguyên lý hợp nhất section, thứ tự quét .a và công thức vá tái định vị không đổi, nhưng kỹ sư hệ thống 2026 phải biết tận dụng ThinLTO + lld/mold và nắm rõ cái giá I/O của dữ liệu gỡ lỗi."
+    },
+    {
+      "id": "lazy-binding-to-full-relro-and-dt-relr",
+      "title": "2. Liên kết Động & Bảo mật Nạp: Từ RTLD_LAZY mặc định sang Full RELRO & DT_RELR",
+      "status": "evolved",
+      "statusLabel": "Cơ chế GOT/PLT vẫn là nền tảng; Full RELRO, PT_GNU_STACK NX và DT_RELR trở thành tiêu chuẩn mặc định",
+      "originalText": "Các bản phân phối Linux truyền thống ưu tiên khởi động nhanh bằng Lazy Binding (RTLD_LAZY) để chỉ phân giải địa chỉ hàm thư viện lúc gọi lần đầu, giữ cho bảng .got.plt có quyền ghi (RW-) suốt vòng đời tiến trình, và lưu mỗi điểm tái định vị PIE tốn 24 byte Elf64_Rela.",
+      "reality2026": "Các toolchain hiện đại năm 2026 bật mặc định PIE (ET_DYN), PT_GNU_STACK không thực thi (NX), và ngày càng nhiều bản phân phối Linux mặc định Full RELRO (-Wl,-z,relro,-z,now) kết hợp IBT/BTI .plt.sec để khóa chặt toàn bộ bảng GOT trước khi vào main. Song song đó, bảng nén DT_RELR giảm kích thước metadata tái định vị tương đối hơn 90% và DT_GNU_HASH tăng tốc tra cứu ký hiệu bằng bộ lọc Bloom.",
+      "verdict": "Hiểu Lazy Binding qua GOT[1]/GOT[2] giúp nắm chắc bản chất trình nạp động, nhưng triển khai thực tế năm 2026 luôn ưu tiên Full RELRO + DT_RELR để cân bằng an toàn bộ nhớ và tốc độ khởi chạy."
+    },
+    {
+      "id": "pie-aslr-relaxation-and-bolt",
+      "title": "3. Địa chỉ Ảo & Tối ưu Hóa Hậu Liên kết: PIE + Linker Relaxation + LLVM BOLT",
+      "status": "evolved",
+      "statusLabel": "Tất cả ứng dụng user-space đều bật PIE; tối ưu bố cục mã chạy tiến sâu vào tầng hậu liên kết",
+      "originalText": "Chương trình thực thi cổ điển thường dùng địa chỉ liên kết tĩnh cố định (như 0x400000 trên Linux x86-64 hoặc ImageBase 0x400000/0x140000000 trên PE) để đơn giản hóa tham chiếu bộ nhớ toàn cục.",
+      "reality2026": "Năm 2026, trừ nhân hệ điều hành hoặc firmware nhúng đặc thù, gần như toàn bộ tệp thực thi Linux/Windows/macOS đều dùng PIE + ASLR Entropy cao (trên macOS arm64e bắt buộc kết hợp ký số LC_CODE_SIGNATURE và PAC). Đồng thời, trình liên kết hiện đại trực tiếp sửa mã máy (x86 GOTPCRELX -> lea, RISC-V auipc+jalr -> jal) và các hệ thống lớn dùng thêm LLVM BOLT (--emit-relocs) tối ưu hóa lại thứ tự basic block nhằm tăng tỷ lệ trúng L1i Cache.",
+      "verdict": "Linker ngày nay không còn chỉ là 'người nối dây và vá địa chỉ thụ động', mà là tầng tối ưu hóa toàn chương trình thứ hai ngay sau trình biên dịch."
+    },
+    {
+      "id": "unwinding-eh-frame-to-sframe",
+      "title": "4. Dữ liệu Gỡ lỗi & Stack Unwinding: DWARF5 Split DWARF, .eh_frame & .sframe",
+      "status": "evolved",
+      "statusLabel": "DWARF .eh_frame và PE .pdata giữ nguyên vai trò; Split DWARF5 & SFrame giải bài toán phình to dữ liệu",
+      "originalText": "Việc đóng gói toàn bộ DWARF vào từng tệp .o khiến linker phải sao chép và vá hàng gigabyte bảng gỡ lỗi; còn công cụ đo hiệu năng muốn lấy stack trace khi bật -fomit-frame-pointer buộc phải chạy trình giải mã bytecode DWARF .eh_frame chậm chạp.",
+      "reality2026": "Split DWARF (.dwo/.dwp) kết hợp debuginfod theo Build-ID giải phóng linker khỏi gánh nặng sao chép thông tin gỡ lỗi, trong khi một số bản phân phối bắt đầu bật lại Frame Pointer (-fno-omit-frame-pointer) hoặc triển khai định dạng bảng gọn nhẹ .sframe để nhân Linux perf thực hiện stack unwinding với độ phức tạp O(1) mỗi khung ngăn xếp.",
+      "verdict": "Nắm cấu trúc .eh_frame (CIE/FDE) và Windows .pdata/.xdata là chìa khóa hiểu C++ zero-cost exceptions và công cụ gỡ lỗi, đồng thời nhận thức rõ xu hướng tối giản SFrame trong hệ thống observability 2026."
+    },
+    {
+      "id": "hermetic-musl-vs-dynamic-glibc",
+      "title": "5. Đóng gói Phân phối: Liên kết Động glibc vs Nhị phân Tĩnh Hermetic (musl / -static-pie)",
+      "status": "valid",
+      "statusLabel": "Đánh đổi kinh điển giữa chia sẻ RAM trang mã động vs tính di động bất biến vẫn còn nguyên tính thời sự",
+      "originalText": "Liên kết động chia sẻ chung các trang mã thư viện libc giữa mọi tiến trình và cho phép vá bảo mật tập trung, nhưng lại dễ gãy khi khác phiên bản ký hiệu (Symbol Versioning GLIBC_2.xx) giữa máy biên dịch và máy chạy.",
+      "reality2026": "Trong hạ tầng container và dịch vụ đám mây năm 2026, xu hướng biên dịch tĩnh hoàn toàn bằng musl libc (Rust/Go/Zig/C) để thả một tệp thực thi duy nhất vào ảnh scratch/distroless phát triển mạnh mẽ, nhưng các ứng dụng đòi hỏi hiệu năng bộ cấp phát/SIMD, NSS/dlopen plugin hoặc CUDA vẫn gắn bó với liên kết động glibc kèm -static-pie cho công cụ hệ thống tối giản.",
+      "verdict": "Không có lựa chọn tuyệt đối đúng: biết đọc RPATH/RUNPATH, Symbol Versioning và giới hạn dlopen của glibc giúp kỹ sư lựa chọn mô hình đóng gói tối ưu cho từng môi trường triển khai."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "00",
+      "title": "Hành trình Nhị phân End-to-End — Từ Mã nguồn C đến Tiến trình Sống",
+      "originalTopic": "Chuỗi cc -c -> .o -> linker -> execve() -> ld-linux.so; readelf/objdump/nm/ldd/LD_DEBUG",
+      "status2026": "valid",
+      "modern2026": "Bổ sung góc nhìn mặc định PIE (ET_DYN) và công cụ llvm-objdump/mold trong quy trình kiểm tra"
+    },
+    {
+      "ch": "01",
+      "title": "Giải phẫu Định dạng Nhị phân — ELF64, Windows PE/COFF & Apple Mach-O",
+      "originalTopic": "Ehdr/Shdr/Phdr, .bss NOBITS, PE RVA->FileOffset, DataDirectory, Mach-O Load Commands",
+      "status2026": "valid",
+      "modern2026": "Cập nhật LC_DYLD_CHAINED_FIXUPS và bắt buộc LC_CODE_SIGNATURE trên Apple Silicon arm64e"
+    },
+    {
+      "ch": "02",
+      "title": "Liên kết Tĩnh, Phân giải Ký hiệu, Tái định vị & LTO",
+      "originalTopic": "Strong/Weak, thứ tự .a, Name Mangling, R_X86_64_PC32/PLT32, Linker Scripts",
+      "status2026": "evolved",
+      "modern2026": "-fno-common mặc định, R_X86_64_REX_GOTPCRELX & RISC-V Relaxation, ThinLTO song song"
+    },
+    {
+      "ch": "03",
+      "title": "Liên kết Động, PIC, GOT/PLT, RELRO & Bảng Nhập/Xuất PE (IAT/EAT)",
+      "originalTopic": "PIC, GOT[1]/GOT[2], Lazy Binding, Partial/Full RELRO, PE IAT/EAT, RPATH/RUNPATH",
+      "status2026": "evolved",
+      "modern2026": ".plt.sec hỗ trợ Intel CET IBT, Full RELRO mặc định ở nhiều distro, DT_GNU_HASH & Delay-Load"
+    },
+    {
+      "ch": "04",
+      "title": "Bộ nạp Hệ điều hành (execve / Windows Loader), ASLR, PIE & TLS",
+      "originalTopic": "load_elf_binary, PT_INTERP, auxv, ASLR/PIE, LD_PRELOAD, TLS 4 mô hình, LdrpLoaderLock",
+      "status2026": "evolved",
+      "modern2026": "Nén tái định vị DT_RELR, TLS TLSDESC tốc độ cao, bảo vệ AT_SECURE và quy chuẩn ASLR entropy cao"
+    },
+    {
+      "ch": "05",
+      "title": "Siêu dữ liệu Gỡ lỗi (DWARF / PDB) & Tháo dỡ Ngăn xếp (.eh_frame / .pdata)",
+      "originalTopic": "DWARF DIE/.debug_line, Build-ID, .eh_frame CIE/FDE/LSDA, Windows PDB & .pdata/.xdata",
+      "status2026": "valid",
+      "modern2026": "DWARF5 Split DWARF (.dwo/.dwp), máy chủ debuginfod theo Build-ID và chuẩn .sframe tối giản"
+    },
+    {
+      "ch": "06",
+      "title": "Thực chiến Công cụ Phân tích Nhị phân & Cảnh quan Linker/Loader 2026",
+      "originalTopic": "readelf, objdump, nm, patchelf, dumpbin, static musl vs glibc",
+      "status2026": "evolved",
+      "modern2026": "Kiến trúc song song mold/lld, liên kết gia tăng wild, tối ưu hậu liên kết BOLT và kiểm soát dlopen"
+    }
+  ]
+}

@@ -1,0 +1,348 @@
+{
+  "categories": [
+    "Frontend: Lexing, Parsing & Kiểu",
+    "Mid-end: SSA, Tối ưu hóa & Thanh ghi",
+    "Runtime: Máy ảo Bytecode & Giá trị",
+    "JIT & Hệ sinh thái Biên dịch 2026"
+  ],
+  "terms": [
+    {
+      "id": "maximal-munch-string-interning",
+      "term": "Maximal Munch & String Interning trong Lexer",
+      "en": "Maximal Munch Rule & String Interning",
+      "category": "Frontend: Lexing, Parsing & Kiểu",
+      "chapters": [
+        "01"
+      ],
+      "status2026": "valid",
+      "summary": "Quy tắc Maximal Munch buộc bộ tách từ vựng luôn gom chuỗi ký tự dài nhất khớp một mẫu token hợp lệ (ví dụ '===' thành một token thay vì '==' và '='). Kết hợp với String Interning lưu mỗi chuỗi định danh duy nhất một lần trong bảng băm Arena và trả về số nguyên SymbolId 32-bit, trình biên dịch giảm mạnh bộ nhớ và biến phép so sánh tên biến thành so sánh hai số nguyên O(1).",
+      "deepDive": "Maximal Munch đôi khi tạo xung đột kinh điển như '>>' trong mẫu lồng nhau của C++ (vector<vector<int>>), buộc parser trước C++11 không phân tách được hai dấu '>' nếu lexer gom thành toán tử dịch phải; các trình biên dịch hiện đại giữ lexer đơn giản và xử lý tách token ngay ở parser.",
+      "matchTerms": [
+        "String Interning trong Lexer",
+        "Maximal Munch Rule",
+        "String Interning",
+        "Maximal Munch"
+      ]
+    },
+    {
+      "id": "pratt-parsing-binding-power",
+      "term": "Phân tích Cú pháp Pratt (Top-Down Operator Precedence / lbp & rbp)",
+      "en": "Pratt Parsing (nud, led, Left/Right Binding Power)",
+      "category": "Frontend: Lexing, Parsing & Kiểu",
+      "chapters": [
+        "00",
+        "01"
+      ],
+      "status2026": "valid",
+      "summary": "Kỹ thuật của Vaughan Pratt (1973) phân tích biểu thức phức tạp chỉ bằng một hàm đệ quy duy nhất thay vì tạo hàng chục hàm phân tầng ngữ pháp như Recursive Descent truyền thống. Mỗi token gắn tối đa hai hàm nud (vị trí đầu biểu thức cho toán hạng hoặc toán tử tiền tố) và led (vị trí trung tố/hậu tố), điều phối thứ tự ưu tiên và tính kết hợp trái/phải thông qua cặp số nguyên lbp (Left Binding Power) và rbp (Right Binding Power).",
+      "deepDive": "Đặt rbp = lbp + 1 tạo kết hợp trái (a + b + c = (a + b) + c), còn đặt rbp = lbp - 1 tạo kết hợp phải (a ^ b ^ c = a ^ (b ^ c)); rustc, Zig và V8/Crafting Interpreters clox đều áp dụng trực tiếp bảng Pratt/Precedence Climbing này.",
+      "matchTerms": [
+        "Top-Down Operator Precedence",
+        "Phân tích Cú pháp Pratt",
+        "Right Binding Power",
+        "Pratt Parsing"
+      ]
+    },
+    {
+      "id": "arena-flattened-ast",
+      "term": "Cây AST Dẹt Cấp phát Arena (Flattened Arena-Allocated AST)",
+      "en": "Arena-Allocated & Index-Based Flattened AST",
+      "category": "Frontend: Lexing, Parsing & Kiểu",
+      "chapters": [
+        "01"
+      ],
+      "status2026": "evolved",
+      "summary": "Thay vì cấp phát từng nút cây AST rời rạc trên Heap bằng malloc/Box (tốn 8 byte con trỏ cho mỗi nhánh và gây Cache Miss khi duyệt), các trình biên dịch hiện đại (Zig, rustc, Carbon, Oxc) cấp phát nút liên tiếp trong một Bump Arena hoặc nén thành mảng phẳng dạng SoA tham chiếu nhau qua chỉ số NodeIndex 32-bit.",
+      "deepDive": "Đóng gói mỗi nút AST trong 16–24 byte và trỏ bằng chỉ số u32 thay con trỏ 64-bit cắt giảm 2–4x dung lượng RAM, cho phép giải phóng toàn bộ cây AST bằng một phép đặt lại con trỏ arena O(1) mà không cần gọi destructor đệ quy.",
+      "matchTerms": [
+        "Flattened Arena-Allocated AST",
+        "Cây AST Dẹt Cấp phát Arena",
+        "Index-Based Flattened AST",
+        "Arena-Allocated"
+      ]
+    },
+    {
+      "id": "upvalue-open-closed-closures",
+      "term": "Upvalue Mở/Đóng & Bao đóng Phẳng (Open/Closed Upvalues & Flat Closures)",
+      "en": "Open/Closed Upvalues vs Flat Closure Environments",
+      "category": "Frontend: Lexing, Parsing & Kiểu",
+      "chapters": [
+        "02"
+      ],
+      "status2026": "valid",
+      "summary": "Cơ chế cho phép hàm lồng nhau đọc/ghi biến địa phương của hàm cha ngay cả sau khi hàm cha đã return và giải phóng khung Stack. Mô hình Upvalue (Lua, Crafting Interpreters clox) giữ con trỏ trỏ thẳng vào ô Stack khi biến còn sống (Open Upvalue) và chỉ sao chép giá trị lên Heap (Close Upvalue) đúng lúc khung Stack thoát; còn Flat Closure sao chép hoặc tham chiếu các biến bắt giữ trực tiếp vào mảng môi trường phẳng của riêng hàm con.",
+      "deepDive": "Flat Closure loại bỏ rò rỉ bộ nhớ kinh điển của Linked-Env Closure (nơi giữ một biến nhỏ vô tình ghim sống cả mảng 100 MB của khung cha), còn Open/Closed Upvalue giữ tốc độ truy cập Stack gốc khi closure chưa thoát phạm vi.",
+      "matchTerms": [
+        "Flat Closure Environments",
+        "Closed Upvalues",
+        "Bao đóng Phẳng",
+        "Flat Closures",
+        "Upvalue Mở"
+      ]
+    },
+    {
+      "id": "hindley-milner-unification-occurs",
+      "term": "Suy luận Kiểu Hindley–Milner (Algorithm W, Unification & Occurs Check)",
+      "en": "Hindley–Milner Type Inference, Robinson Unification & Occurs Check",
+      "category": "Frontend: Lexing, Parsing & Kiểu",
+      "chapters": [
+        "02"
+      ],
+      "status2026": "valid",
+      "summary": "Hệ thống suy luận kiểu tĩnh toàn cục cho phép tìm ra kiểu tổng quát nhất (Principal Type) của mọi biểu thức mà không cần chú thích kiểu tay. Thuật toán sinh các biến kiểu chưa biết (α, β), thu thập ràng buộc tương đương, giải bằng Robinson Unification (kèm Occurs Check ngăn kiểu vô hạn dạng α = List<α>) và cho phép đa hình trên biến khai báo bởi let (Let-Polymorphism).",
+      "deepDive": "Khi kết hợp với trạng thái khả biến (ref cell / mut), Let-Polymorphism thuần túy mất tính an toàn kiểu nếu thiếu Value Restriction — quy tắc chỉ tổng quát hóa kiểu của các biểu thức giá trị (value) không gây hiệu ứng cấp phát.",
+      "matchTerms": [
+        "Hindley–Milner Type Inference",
+        "Suy luận Kiểu Hindley–Milner",
+        "Robinson Unification",
+        "Occurs Check",
+        "Algorithm W",
+        "Unification"
+      ]
+    },
+    {
+      "id": "bidirectional-type-checking",
+      "term": "Kiểm tra Kiểu Hai Chiều (Bidirectional Type Checking)",
+      "en": "Bidirectional Type Checking (Synthesis vs Checking)",
+      "category": "Frontend: Lexing, Parsing & Kiểu",
+      "chapters": [
+        "02"
+      ],
+      "status2026": "evolved",
+      "summary": "Kỹ thuật chia kiểm tra kiểu thành hai chế độ luân phiên: Synthesis (⇑ — suy ra kiểu từ dưới biểu thức lên, ví dụ hằng số `42` tự mang kiểu `i32`) và Checking (⇓ — đẩy kiểu kỳ vọng từ chữ ký hàm hoặc chú thích kiểu xuống để kiểm tra biểu thức con như hàm lambda không ghi rõ kiểu tham số).",
+      "deepDive": "Vì Hindley–Milner thuần túy không quyết định được với Subtyping, Rank-N polymorphism và Trait/Typeclass phức tạp, các ngôn ngữ hiện đại (Rust, TypeScript, Swift, Scala 3) kết hợp Bidirectional Checking với bộ giải ràng buộc cục bộ.",
+      "matchTerms": [
+        "Bidirectional Type Checking",
+        "Kiểm tra Kiểu Hai Chiều",
+        "Synthesis"
+      ]
+    },
+    {
+      "id": "dominators-and-dominance-frontier",
+      "term": "Cây Thống trị & Biên Thống trị (Dominators & Dominance Frontier)",
+      "en": "Dominator Tree (idom) & Dominance Frontier (DF)",
+      "category": "Mid-end: SSA, Tối ưu hóa & Thanh ghi",
+      "chapters": [
+        "03"
+      ],
+      "status2026": "valid",
+      "summary": "Trong đồ thị CFG, nút d thống trị (dominate) nút n nếu MỌI đường đi từ Entry tới n bắt buộc đi qua d; người thống trị gần nhất gọi là idom(n). Biên Thống trị DF(X) là tập các nút Y mà X thống trị một tiền bối của Y nhưng KHÔNG thống trị chặt (strictly dominate) chính Y — tức đúng vị trí rẽ hợp nhất luồng dữ liệu nơi cần đặt nút Phi.",
+      "deepDive": "Thuật toán lặp Cooper–Harvey–Kennedy (2001) tính toàn bộ cây idom và DF nhanh và gọn hơn nhiều so với Lengauer–Tarjan lý thuyết trên hầu hết CFG hàm thực tế.",
+      "matchTerms": [
+        "Dominance Frontier",
+        "Biên Thống trị",
+        "Dominator Tree",
+        "Cây Thống trị",
+        "Dominators"
+      ]
+    },
+    {
+      "id": "ssa-form-phi-and-block-args",
+      "term": "Dạng SSA, Nút Phi (φ) & Đối số Khối (Block Arguments)",
+      "en": "Static Single Assignment (SSA), Phi Nodes & Block Arguments",
+      "category": "Mid-end: SSA, Tối ưu hóa & Thanh ghi",
+      "chapters": [
+        "00",
+        "03",
+        "04"
+      ],
+      "status2026": "evolved",
+      "summary": "Dạng biểu diễn trung gian quy định MỌI biến chỉ được gán giá trị tại đúng MỘT vị trí tĩnh duy nhất trong chương trình; các biến gốc bị gán nhiều lần được tách thành nhiều phiên bản (x0, x1, x2) và hợp nhất tại điểm rẽ nhánh bằng nút ảo φ(BB2: x2, BB3: x3). Các compiler hiện đại như MLIR, Cranelift và Swift SIL thay thế nút φ bằng Block Arguments gắn thẳng vào chữ ký Basic Block.",
+      "deepDive": "Ngoài thuật toán kinh điển của Cytron (dùng Dominator + Dominance Frontier), thuật toán Braun (2013) xây dựng SSA trực tiếp từ AST theo yêu cầu (on-the-fly) mà không cần dựng Dominator Tree trước.",
+      "matchTerms": [
+        "Static Single Assignment",
+        "Block Arguments",
+        "Đối số Khối",
+        "Phi Nodes",
+        "Dạng SSA",
+        "Nút Phi",
+        "SSA"
+      ]
+    },
+    {
+      "id": "sea-of-nodes-vs-cfg-ssa",
+      "term": "Sea-of-Nodes IR đối chiếu CFG-Based SSA",
+      "en": "Sea-of-Nodes IR vs CFG-Based SSA (Turboshaft/Maglev)",
+      "category": "Mid-end: SSA, Tối ưu hóa & Thanh ghi",
+      "chapters": [
+        "03"
+      ],
+      "status2026": "evolved",
+      "summary": "Sea-of-Nodes (Cliff Click, dùng trong HotSpot C2 và V8 TurboFan) nới lỏng ràng buộc thứ tự lệnh theo Basic Block, nối các phép tính thuần túy chỉ bằng cạnh phụ thuộc dữ liệu và chỉ giữ cạnh điều khiển ở lệnh có hiệu ứng phụ. Tuy giúp LICM và GVN diễn ra tự nhiên, đồ thị con trỏ chằng chịt gây trượt Cache CPU và rất khó lập lịch (Scheduling) trở lại thành CFG.",
+      "deepDive": "Từ giai đoạn 2023–2026, đội ngũ V8 đã chuyển từ Sea-of-Nodes TurboFan sang kiến trúc CFG-based Turboshaft và Maglev để cải thiện locality bộ nhớ và tăng tốc độ biên dịch JIT.",
+      "matchTerms": [
+        "Sea-of-Nodes IR đối chiếu CFG-Based SSA",
+        "Sea-of-Nodes IR",
+        "CFG-Based SSA",
+        "Turboshaft"
+      ]
+    },
+    {
+      "id": "sccp-gvn-licm-passes",
+      "term": "Chuỗi Tối ưu SSA: SCCP, GVN & LICM",
+      "en": "Sparse Conditional Constant Propagation, Global Value Numbering & LICM",
+      "category": "Mid-end: SSA, Tối ưu hóa & Thanh ghi",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Bộ ba tối ưu hóa cốt lõi tận dụng triệt để bất biến SSA: SCCP đồng thời lan truyền hằng số và đánh dấu nhánh CFG khả đạt để gập chết nhánh thừa cùng lúc; GVN gán mã băm đồng dạng cho mọi biểu thức tính toán giống nhau trên cây Thống trị để loại bỏ tính thừa toàn cục; LICM nhấc các biểu thức bất biến trong vòng lặp ra khối Preheader phía trước vòng.",
+      "deepDive": "LICM bắt buộc kiểm tra điều kiện an toàn bẫy (trap safety): không bao giờ được nhấc phép chia `a / b` hoặc tải con trỏ có thể sinh lỗi ra khỏi vòng lặp nếu không chứng minh được vòng lặp chắc chắn chạy ít nhất 1 lần hoặc phép tính không bao giờ bẫy.",
+      "matchTerms": [
+        "Sparse Conditional Constant Propagation",
+        "Chuỗi Tối ưu SSA: SCCP",
+        "Global Value Numbering",
+        "LICM",
+        "GVN"
+      ]
+    },
+    {
+      "id": "escape-analysis-sroa",
+      "term": "Phân tích Thoát Phạm vi & SROA (Escape Analysis & Scalar Replacement)",
+      "en": "Escape Analysis & Scalar Replacement of Aggregates (SROA)",
+      "category": "Mid-end: SSA, Tối ưu hóa & Thanh ghi",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Escape Analysis chứng minh liệu con trỏ tới một cấu trúc cấp phát (struct/object) có 'thoát' khỏi phạm vi hàm hiện tại (bị trả về, lưu vào biến toàn cục hay luồng khác) hay không. Nếu không thoát, SROA bóc tách từng trường của struct thành các biến vô hướng độc lập (Scalar SSA values) nằm thẳng trên thanh ghi CPU, triệt tiêu hoàn toàn lệnh malloc/GC.",
+      "deepDive": "SROA thường chạy ngay sau pha Function Inlining vì khi hàm con được nội tuyến vào hàm gọi, các đối tượng trước đây bị truyền ra ngoài qua tham số nay trở thành cục bộ hoàn toàn.",
+      "matchTerms": [
+        "Scalar Replacement of Aggregates",
+        "Phân tích Thoát Phạm vi",
+        "Scalar Replacement",
+        "Escape Analysis",
+        "SROA"
+      ]
+    },
+    {
+      "id": "chaitin-briggs-graph-coloring",
+      "term": "Cấp phát Thanh ghi Tô màu Đồ thị (Chaitin–Briggs Graph Coloring)",
+      "en": "Chaitin–Briggs Graph Coloring Register Allocation",
+      "category": "Mid-end: SSA, Tối ưu hóa & Thanh ghi",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Mô hình hóa bài toán gán N biến ảo vào K thanh ghi vật lý dưới dạng tô K-màu cho Đồ thị Giao thoa (hai biến nối cạnh nếu khoảng sống giao nhau). Thuật toán Chaitin–Briggs lặp 4 pha: rút gọn các đỉnh bậc nhỏ hơn K vào ngăn xếp (Simplify), chọn đỉnh có tỉ lệ spill-cost/degree thấp nhất nếu bị tắc (Potential Spill), bật ngược ngăn xếp tô màu lạc quan (Select) và chèn lệnh nạp/lưu bộ nhớ cho biến bị spill.",
+      "deepDive": "Biến thể Iterated Register Coalescing (George & Appel) bổ sung cơ chế gộp các biến nguồn-đích của lệnh MOVE miễn sao không làm đồ thị mất tính K-tô màu.",
+      "matchTerms": [
+        "Chaitin–Briggs Graph Coloring Register Allocation",
+        "Chaitin–Briggs Graph Coloring"
+      ]
+    },
+    {
+      "id": "linear-scan-register-allocation",
+      "term": "Cấp phát Thanh ghi Quét Tuyến tính (Linear Scan)",
+      "en": "Poletto–Sarkar Linear Scan & SSA Lifetime Holes",
+      "category": "Mid-end: SSA, Tối ưu hóa & Thanh ghi",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "evolved",
+      "summary": "Thuật toán cấp phát thanh ghi thời gian gần tuyến tính O(N log K) cho các trình biên dịch JIT cần tốc độ: sắp xếp khoảng sống các biến theo điểm bắt đầu, quét một lượt từ đầu tới cuối hàm và giữ tập active tối đa K thanh ghi, đẩy biến kết thúc xa nhất ra Stack khi quá tải.",
+      "deepDive": "Linear Scan hiện đại trên SSA (Wimmer–Franz, Cranelift regalloc2, LLVM Fast/Greedy splitting) hỗ trợ thêm Lifetime Holes và tách đoạn khoảng sống (Live Range Splitting) để thu hẹp khoảng cách chất lượng mã với Graph Coloring.",
+      "matchTerms": [
+        "Poletto–Sarkar Linear Scan",
+        "SSA Lifetime Holes",
+        "Linear Scan"
+      ]
+    },
+    {
+      "id": "stack-vs-register-vm-architecture",
+      "term": "Máy ảo Ngăn xếp đối chiếu Máy ảo Thanh ghi (Stack vs Register VM)",
+      "en": "Stack-Based VM vs Register-Based VM Architecture",
+      "category": "Runtime: Máy ảo Bytecode & Giá trị",
+      "chapters": [
+        "00",
+        "05"
+      ],
+      "status2026": "valid",
+      "summary": "Hai mô hình thiết kế máy ảo bytecode: Stack VM (JVM, CPython, WebAssembly) đẩy và rút toán hạng ngầm định qua đỉnh ngăn xếp nên mã lệnh siêu gọn (1–2 byte), bộ sinh mã đơn giản nhưng tốn nhiều lệnh đẩy/nạp trung gian; Register VM (Lua, LuaJIT, Dalvik/ART) mã hóa tường minh 2–3 chỉ số thanh ghi ảo (thực chất là khe trong mảng Stack Frame) vào mỗi lệnh 32-bit, giảm 30–47% số lần dispatch vòng lặp.",
+      "deepDive": "Dù Register VM tăng kích thước mã bytecode khoảng 20–30%, việc giảm mạnh số bước lặp điều phối và loại bỏ tải/lưu đỉnh stack thừa giúp thông dịch nhanh hơn rõ rệt.",
+      "matchTerms": [
+        "Register-Based VM Architecture",
+        "Stack-Based VM",
+        "Register VM"
+      ]
+    },
+    {
+      "id": "nan-boxing-ieee754-layout",
+      "term": "Kỹ thuật Đóng gói NaN-Boxing (IEEE 754 Quiet NaN Payload)",
+      "en": "NaN-Boxing Value Representation (64-bit IEEE 754)",
+      "category": "Runtime: Máy ảo Bytecode & Giá trị",
+      "chapters": [
+        "00",
+        "05"
+      ],
+      "status2026": "evolved",
+      "summary": "Kỹ thuật nén mọi kiểu giá trị động (số thực 64-bit, số nguyên 32-bit, boolean, null và con trỏ đối tượng Heap) vào đúng một từ 64-bit duy nhất mà không cần Heap-allocation cho số thực `double`. Lợi dụng chuẩn IEEE 754 dành riêng 51 bit mantissa cho trạng thái Quiet NaN (khi 11 bit mũ toàn 1 và bit 51 bằng 1), máy ảo nhét thẻ kiểu 3-bit và địa chỉ bộ nhớ ảo 48-bit vào phần payload bị bỏ trống đó.",
+      "deepDive": "Năm 2026, khi kiến trúc 5-level paging (LA57 trên x86-64 dùng địa chỉ user-space vượt 47–48 bit) hoặc ARM64 Top-Byte Ignore (TBI) được bật, NaN-boxing cần nén con trỏ hoặc dịch bit để không mất địa chỉ cao.",
+      "matchTerms": [
+        "NaN-Boxing Value Representation",
+        "Kỹ thuật Đóng gói NaN-Boxing",
+        "IEEE 754 Quiet NaN Payload",
+        "64-bit IEEE 754"
+      ]
+    },
+    {
+      "id": "computed-goto-vs-tailcall-dispatch",
+      "term": "Điều phối Luồng Mã Lệnh: Computed Goto & Tail-Call Dispatch",
+      "en": "Direct Threaded Code (Computed Goto) vs Musttail Dispatch",
+      "category": "Runtime: Máy ảo Bytecode & Giá trị",
+      "chapters": [
+        "05"
+      ],
+      "status2026": "evolved",
+      "summary": "Vòng lặp `while(1) { switch(*ip++) }` truyền thống chỉ có duy nhất một lệnh nhảy gián tiếp chung ở đáy switch khiến bộ dự đoán nhánh BTB của CPU trượt liên tục (60–80%+ miss). Direct Threaded Code (`goto *dispatch[*ip++]`) gắn riêng một lệnh nhảy gián tiếp ở cuối mỗi opcode giúp BTB dự đoán chính xác cặp lệnh liên tiếp; còn kỹ thuật `[[clang::musttail]]` tách mỗi opcode thành hàm C riêng nhảy đuôi nhau để tránh tràn thanh ghi trong hàm switch khổng lồ.",
+      "deepDive": "CPython 3.13/3.14 và bộ phân tích Protobuf đã áp dụng Tail-Call Interpreter để đạt tăng tốc 5–15% mà vẫn biên dịch sạch bằng chuẩn C hiện đại.",
+      "matchTerms": [
+        "Direct Threaded Code",
+        "Tail-Call Dispatch",
+        "Musttail Dispatch",
+        "Computed Goto"
+      ]
+    },
+    {
+      "id": "osr-and-deoptimization",
+      "term": "Thay thế Trên Ngăn xếp (OSR) & Giải tối ưu (Deoptimization Bailout)",
+      "en": "On-Stack Replacement (OSR) & Speculative Deoptimization",
+      "category": "JIT & Hệ sinh thái Biên dịch 2026",
+      "chapters": [
+        "06"
+      ],
+      "status2026": "valid",
+      "summary": "OSR cho phép JIT tiếp quản một vòng lặp đang chạy nóng ở giữa chừng mà không phải đợi hàm gọi lại từ đầu: runtime ánh xạ các biến cục bộ từ khung Interpreter sang thanh ghi/stack của mã máy JIT và nhảy thẳng vào thân vòng lặp. Ngược lại, khi một giả định suy đoán (như Guard kiểm tra Shape đối tượng hoặc tràn số nguyên) thất bại lúc chạy, Deoptimization dùng bảng Deopt Metadata dựng ngược lại khung ngăn xếp Interpreter chuẩn để tiếp tục chạy an toàn.",
+      "deepDive": "Chính cơ chế Deopt Side-Exit là chìa khóa cho phép JIT tối ưu mạnh tay trên 99% đường chạy nóng (loại bỏ kiểm tra kiểu, nội tuyến đa tầng) mà vẫn bảo toàn 100% ngữ nghĩa ngôn ngữ động ở 1% trường hợp biên.",
+      "matchTerms": [
+        "Speculative Deoptimization",
+        "Deoptimization Bailout",
+        "Thay thế Trên Ngăn xếp",
+        "On-Stack Replacement",
+        "Giải tối ưu",
+        "OSR"
+      ]
+    },
+    {
+      "id": "copy-and-patch-cranelift-mlir",
+      "term": "Copy-and-Patch JIT, Cranelift (e-graphs) & MLIR Dialects",
+      "en": "Copy-and-Patch Stencil JIT, Cranelift E-Graphs & MLIR",
+      "category": "JIT & Hệ sinh thái Biên dịch 2026",
+      "chapters": [
+        "06"
+      ],
+      "status2026": "evolved",
+      "summary": "Ba trụ cột kiến trúc trình biên dịch và JIT hiện đại giai đoạn 2021–2026: Copy-and-Patch biên dịch sẵn từng đoạn mã mẫu (Stencil) bằng LLVM lúc build compiler rồi chỉ việc `memcpy` và vá offset địa chỉ lúc chạy trong vài nano-giây (CPython 3.13+ JIT); Cranelift kết hợp tối ưu hóa e-graphs (`egg`) và ISLE giúp biên dịch nhanh gấp ~10x LLVM; MLIR chuẩn hóa hạ tầng đa phương ngữ (`linalg`, `scf`, `gpu`, `llvm`) phục vụ cả ngôn ngữ đa năng lẫn trình biên dịch AI/GPU.",
+      "deepDive": "Sự phân tầng này giải quyết triệt để bài toán kinh điển của JIT: dùng Copy-and-Patch cho tầng khởi động tức thì, Cranelift cho mid-tier cân bằng, và LLVM/MLIR cho đỉnh thông lượng.",
+      "matchTerms": [
+        "Copy-and-Patch Stencil JIT",
+        "Copy-and-Patch JIT",
+        "Cranelift E-Graphs",
+        "MLIR Dialects",
+        "Cranelift",
+        "e-graphs",
+        "MLIR"
+      ]
+    }
+  ]
+}

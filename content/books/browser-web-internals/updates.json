@@ -1,0 +1,102 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật 2026: Kiến trúc Trình duyệt & Nền tảng Web",
+  "subtitle": "Đối chiếu kiến thức trình duyệt kinh điển (đơn tiến trình, HTTP/1.1, jQuery/DOM trực tiếp, FID, cookie bên thứ ba) với thực tế kiến trúc Web năm 2026 — Site Isolation chống Spectre, Compositor 120 Hz, scheduler.yield(), CSP3 + Trusted Types, OPFS, INP, Speculation Rules, WebGPU/WasmGC và CHIPS.",
+  "pillars": [
+    {
+      "id": "multiprocess-site-isolation-vs-spectre",
+      "title": "1. Kiến trúc Cô lập Trình duyệt: Từ Tab-per-Process → Site Isolation, OOPIF & Origin-Agent-Cluster",
+      "status": "evolved",
+      "statusLabel": "Cô lập không gian địa chỉ ở mức OS Process trở thành bắt buộc từ hậu Spectre",
+      "originalText": "Mô hình đa tiến trình thời kỳ đầu (Chrome 2008) thường gộp tất cả `<iframe>` quảng cáo hoặc nhúng bên thứ ba trên cùng một tab vào chung một Renderer Process, đặt niềm tin rằng JavaScript bị cách ly logic bởi Same-Origin Policy.",
+      "reality2026": "Lỗ hổng suy đoán phần cứng Spectre/Meltdown chứng minh ranh giới ngôn ngữ không đủ bảo vệ nếu dữ liệu cross-origin nằm chung không gian địa chỉ ảo. Đến năm 2026, Site Isolation kết hợp Out-of-Process Iframes (OOPIF), Opaque Response Blocking (ORB) và header `Origin-Agent-Cluster` ép mỗi Site/Origin vào tiến trình OS riêng được khóa chặt bằng seccomp-bpf/AppContainer/Seatbelt.",
+      "verdict": "Thiết kế ứng dụng nhúng iframe, widget bên thứ ba hay gọi SharedArrayBuffer bắt buộc phải hiểu ranh giới tiến trình, chi phí IPC Mojo và yêu cầu Cross-Origin Isolation (`COOP`/`COEP`)."
+    },
+    {
+      "id": "rendering-pipeline-compositor-scheduling",
+      "title": "2. Đường ống Kết xuất & Điều phối Tác vụ: Từ Main-Thread Animation → Compositor 120 Hz & scheduler.yield()",
+      "status": "evolved",
+      "statusLabel": "Tách biệt Compositor Thread & ưu tiên hóa tác vụ qua LoAF + scheduler.yield()",
+      "originalText": "Các ứng dụng web truyền thống tạo hiệu ứng bằng cách sửa `top`/`left`/`width` trong `setInterval` mỗi 16 ms và chia khối xử lý bằng `setTimeout(fn, 0)` (bị kẹp tối thiểu 4 ms khi lồng sâu).",
+      "reality2026": "Màn hình 120 Hz thu hẹp ngân sách khung hình xuống còn 8,33 ms, đòi hỏi toàn bộ chuyển động mượt phải chạy hoàn toàn trên Compositor Thread (`transform`, `opacity`, View Transitions API) để tránh chạm Style/Layout/Paint. Đồng thời, API `scheduler.yield()` và Long Animation Frames (`LoAF`) chuẩn hóa cách nhường luồng cho nhập liệu người dùng mà không đánh mất vị trí ưu tiên.",
+      "verdict": "Loại bỏ Forced Synchronous Layout (Layout Thrashing) và giữ các tác vụ JS dưới ngưỡng 50 ms là điều kiện tiên quyết để đạt INP tốt."
+    },
+    {
+      "id": "browser-security-csp3-trusted-types-passkeys",
+      "title": "3. Bảo mật Trình duyệt: Từ Blacklist/Host CSP & Mật khẩu → CSP3 (`strict-dynamic`), Trusted Types & Passkeys",
+      "status": "evolved",
+      "statusLabel": "Chuyển từ danh sách tên miền tĩnh sang nonce/Trusted Types & xác thực gắn nguồn FIDO2",
+      "originalText": "Các chính sách CSP đời đầu dựa vào danh sách tên miền (`script-src cdn.example.com`) rất dễ bị lách qua JSONP hay thư viện cũ; cookie thường thiếu `SameSite`; xác thực dựa vào mật khẩu và OTP dễ bị phishing.",
+      "reality2026": "Năm 2026, chuẩn vàng phòng thủ XSS tầng trình duyệt là CSP Level 3 (`'nonce-...' 'strict-dynamic'`) kết hợp `require-trusted-types-for 'script'` để chặn trực tiếp các DOM sink như `innerHTML` ở mức engine. Cookies mặc định xử lý theo `SameSite=Lax` và khóa miền bằng tiền tố `__Host-`, trong khi Passkeys/WebAuthn buộc khóa công khai vào đúng Origin giúp vô hiệu hóa hoàn toàn lừa đảo tên miền giả.",
+      "verdict": "Không thể xem CSP whitelist tên miền cũ là đủ; cần đồng bộ đồng thời Nonce CSP, Trusted Types, Fetch Metadata và cookie `__Host-`."
+    },
+    {
+      "id": "client-storage-opfs-service-worker-safety",
+      "title": "4. Lưu trữ Phía Khách & Offline-First: Từ localStorage → IndexedDB, OPFS & Service Worker An toàn",
+      "status": "evolved",
+      "statusLabel": "OPFS mở khóa SQLite/Wasm tốc độ cao; quản lý cache theo tiền tố & Navigation Preload",
+      "originalText": "Nhiều ứng dụng web vẫn lạm dụng `localStorage` để lưu state JSON lớn hoặc viết Service Worker gọi thẳng `skipWaiting()` kèm vòng lặp xóa sạch toàn bộ Cache Storage khi kích hoạt.",
+      "reality2026": "Năm 2026, `localStorage` bị xem là chống mẫu cho dữ liệu lớn vì I/O đồng bộ khóa Main Thread; các ứng dụng offline-first (như Figma, Notion, SQLite Wasm) dựa vào IndexedDB và Origin Private File System (`OPFS` với `SyncAccessHandle` trong Worker). Trong Service Worker, Navigation Preload triệt tiêu độ trễ khởi động worker còn xóa cache theo tiền tố có kiểm soát ngăn gãy tab cũ.",
+      "verdict": "Hiểu rõ máy trạng thái `install -> waiting -> activate`, bẫy phình quota của Opaque Response (~7 MB) và quy tắc xóa cache theo tiền tố giúp tránh sập ứng dụng trên máy người dùng cuối."
+    },
+    {
+      "id": "cwv-inp-speculation-cookies-2026",
+      "title": "5. Hiệu năng Web & Quyền riêng tư 2026: INP thay FID, Speculation Rules, WebGPU & Thực tế Third-Party Cookie",
+      "status": "evolved",
+      "statusLabel": "INP thay FID làm chuẩn Core Web Vitals; Privacy Sandbox chuyển sang phân vùng & lựa chọn người dùng",
+      "originalText": "Trước năm 2024, chỉ số tương tác FID chỉ đo độ trễ của cú nhấp chuột đầu tiên; điều hướng MPA truyền thống luôn mất trắng thời gian tải lại từ đầu; và lộ trình từng dự kiến xóa sổ hoàn toàn cookie bên thứ ba trên Chrome.",
+      "reality2026": "Từ 2024–2026, **INP** (ngưỡng `<= 200 ms`) đo độ phản hồi xuyên suốt toàn bộ phiên truy cập kể cả pha sơn lại màn hình (`Presentation Delay`). Speculation Rules API (`prerender`) kết hợp View Transitions xóa nhòa ranh giới tốc độ giữa MPA và SPA; WebGPU và WasmGC trở thành chuẩn phổ biến. Về quyền riêng tư, Chrome chuyển hướng khỏi việc ép tắt toàn bộ 3P cookie sang trao quyền lựa chọn cho người dùng kèm phân vùng mặc định qua **CHIPS** (`Partitioned`) và Storage Access API (trong khi Safari/Firefox chặn mặc định từ trước).",
+      "verdict": "Mọi thiết kế web hiện đại năm 2026 phải kiến trúc theo hướng không phụ thuộc cookie bên thứ ba chưa phân vùng (Partitioned/First-Party) và tối ưu trọn vẹn vòng đời INP + LCP."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "00",
+      "title": "Hành trình Đầu–Cuối Khi Nhập URL & Bản đồ Kiến trúc Trình duyệt",
+      "originalTopic": "Chuỗi sự kiện từ gõ URL -> Browser/Network Process -> Renderer -> DOM/CSSOM/Layout/Paint/Compositor -> Event Loop -> Service Worker",
+      "status2026": "valid",
+      "modern2026": "Bổ sung góc nhìn 4 thực nghiệm DevTools trực tiếp (Microtask vs rAF, Layout Thrashing, CORS Preflight, SW Cache) và 5 ngộ nhận phổ biến"
+    },
+    {
+      "ch": "01",
+      "title": "Kiến trúc Đa tiến trình, Hộp cát Hệ điều hành & Site Isolation",
+      "originalTopic": "Tách tiến trình Browser/Network/GPU/Renderer, Mojo IPC, sandbox OS (seccomp-bpf, AppContainer, Seatbelt)",
+      "status2026": "evolved",
+      "modern2026": "Site Isolation, Out-of-Process Iframes (OOPIF), Opaque Response Blocking (ORB) và Origin-Agent-Cluster chống kênh kề Spectre"
+    },
+    {
+      "ch": "02",
+      "title": "Critical Rendering Path — Parsing, Style, Layout, Paint & Compositor",
+      "originalTopic": "Streaming HTML Parser, Preload Scanner, CSSOM, Render Tree, Layout/Reflow & Layout Thrashing, Display List & GPU Tiles",
+      "status2026": "evolved",
+      "modern2026": "Tối ưu ngân sách 16,67 ms (60 Hz) và 8,33 ms (120 Hz), `contain` / `content-visibility: auto`, Skia Graphite và tránh bùng nổ GPU Layers"
+    },
+    {
+      "ch": "03",
+      "title": "Event Loop, Hàng đợi Tác vụ, Nhịp VSync & Web Workers",
+      "originalTopic": "Call Stack, Macrotask vs Microtask Drain, rAF vs requestIdleCallback, Dedicated/Shared/AudioWorklet & Transferable ArrayBuffer",
+      "status2026": "evolved",
+      "modern2026": "Dùng `scheduler.yield()` / `scheduler.postTask()` phá Long Task và bật `COOP`+`COEP` để sử dụng `SharedArrayBuffer` an toàn"
+    },
+    {
+      "ch": "04",
+      "title": "Kiến trúc Bảo mật Trình duyệt — SOP, CORS, CSP, Cookies & Isolation",
+      "originalTopic": "Same-Origin vs Same-Site, CORS Simple vs Preflight OPTIONS, CSP Level 3 nonce/strict-dynamic, Cookies HttpOnly/Secure/SameSite",
+      "status2026": "evolved",
+      "modern2026": "Trusted Types chặn DOM XSS ở tầng engine, tiền tố `__Host-`, Fetch Metadata (`Sec-Fetch-*`) và bộ ba `CORP/COEP/COOP`"
+    },
+    {
+      "ch": "05",
+      "title": "Lưu trữ Phía Khách, Offline-First PWA & Vòng đời Service Worker",
+      "originalTopic": "Bẫy đồng bộ `localStorage`, IndexedDB giao dịch ACID, Cache Storage API, máy trạng thái Service Worker & chiến lược Cache",
+      "status2026": "evolved",
+      "modern2026": "Origin Private File System (`OPFS`), Navigation Preload triệt tiêu độ trễ khởi động SW và xóa cache theo tiền tố an toàn"
+    },
+    {
+      "ch": "06",
+      "title": "Core Web Vitals (LCP · INP · CLS), WebGPU, WasmGC & Nền tảng Web 2026",
+      "originalTopic": "Đo lường LCP, INP, CLS bằng PerformanceObserver, Speculation Rules, View Transitions, WebGPU, WasmGC, Passkeys & Privacy Sandbox",
+      "status2026": "evolved",
+      "modern2026": "Thực tế 2026: INP (thay FID), Speculation Rules `prerender`, View Transitions đa trang (MPA), WebGPU/WasmGC và cookie CHIPS (`Partitioned`)"
+    }
+  ]
+}

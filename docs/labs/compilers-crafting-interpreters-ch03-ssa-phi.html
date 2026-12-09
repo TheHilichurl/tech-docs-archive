@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SSA Form, Dominance Frontier & Phi (φ) Placement</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.81rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-family: var(--font-mono);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-mono { font-family: var(--font-mono); }
+.svg-sans { font-family: var(--font-sans); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 40%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">COMPILER MID-END · SSA & DOMINANCE FRONTIER LAB</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+  <div class="mode-note">
+    <span class="mode-badge" id="mode-badge"></span>
+    <span id="mode-note-text"></span>
+  </div>
+
+  <section class="stage-card" aria-label="Mô phỏng tương tác">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+    </div>
+
+    <svg id="diagram" class="diagram" viewBox="0 0 560 392" role="img" aria-label="Sơ đồ trạng thái kỹ thuật"></svg>
+
+    <div class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box" aria-live="polite"></div>
+
+    <div class="pills-grid" id="pills-grid"></div>
+
+    <table class="state-table" aria-label="Bảng thông số trạng thái">
+      <tbody id="state-table"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Biến đổi SSA: Dominance Frontier, Đặt Phi (φ) & Copy Folding",
+  "subtitle": "Theo dõi đồ thị CFG 5 khối (if-else lồng trong vòng lặp) từ thuật toán Dominator (Cooper–Harvey–Kennedy) đến đặt φ-node và gập bản sao.",
+  "modes": [
+    {
+      "id": "ssa",
+      "label": "SSA Form (φ-node + Copy Folding)",
+      "badge": "1 STATIC DEF PER VAR · 2 PHI NODES",
+      "note": "Mỗi tên x0..x4 chỉ được gán đúng 1 lần duy nhất; mọi chuỗi Def-Use hiện minh bạch và phép sao chép y0 = x4 được gập bỏ hoàn toàn."
+    },
+    {
+      "id": "tac",
+      "label": "Non-SSA TAC (Gán đè biến x tại chỗ)",
+      "badge": "MUTABLE x · AMBIGUOUS REACHING DEFS",
+      "note": "Cùng tên biến x bị gán đè ở BB0, BB2, BB3 khiến trình tối ưu phải chạy phân tích Reaching Definitions O(N*V) lặp lại sau mỗi pass."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "byMode": {
+        "ssa": {
+          "title": "Bước 1: Dựng CFG & Cây Thống trị (Dominator Tree)",
+          "explanation": "Trước khi biến đổi SSA, trình biên dịch chạy thuật toán Cooper–Harvey–Kennedy theo thứ tự RPO để tìm người thống trị trực tiếp idom(B). Mọi đường đi từ BB0 tới BB2, BB3 và BB4 đều bắt buộc đi qua BB1 nên idom(BB2)=idom(BB3)=idom(BB4)=BB1.",
+          "activeNode": "BB1",
+          "activeEdge": "BB0->BB1",
+          "phiPlaced": "{}",
+          "versions": "x (chưa tách)",
+          "copyFold": "Chờ rename",
+          "verdict": "IDOM(BB2,3,4) = BB1",
+          "blocks": {
+            "BB0": {
+              "line1": "BB0 (Entry)",
+              "line2": "x = 1",
+              "tone": "ok"
+            },
+            "BB1": {
+              "line1": "BB1 (Header)",
+              "line2": "c = x & 1; br BB2,BB3",
+              "tone": "accent"
+            },
+            "BB2": {
+              "line1": "BB2 (Then)",
+              "line2": "x = x + 5",
+              "tone": "normal"
+            },
+            "BB3": {
+              "line1": "BB3 (Else)",
+              "line2": "x = x + 3",
+              "tone": "normal"
+            },
+            "BB4": {
+              "line1": "BB4 (Join/Latch)",
+              "line2": "y = x; z = y + 1",
+              "tone": "normal"
+            }
+          },
+          "table": [
+            {
+              "k": "Thứ tự duyệt RPO",
+              "v": "BB0 -> BB1 -> BB2 -> BB3 -> BB4"
+            },
+            {
+              "k": "Cây Thống trị idom",
+              "v": "idom(BB1)=BB0 | idom(BB2,BB3,BB4)=BB1"
+            },
+            {
+              "k": "Tập Defs(x) gốc",
+              "v": "{BB0, BB2, BB3}"
+            },
+            {
+              "k": "Cạnh ngược (Back-edge)",
+              "v": "BB4 -> BB1 (vì BB1 thống trị BB4)"
+            }
+          ]
+        },
+        "tac": {
+          "title": "Bước 1 (Non-SSA): Mã 3 địa chỉ (TAC) với biến x ghi đè tại chỗ",
+          "explanation": "Trong Non-SSA TAC, không có khái niệm phiên bản biến: BB0, BB2 và BB3 cùng sửa chung một ô nhớ logic tên 'x'. Vì không dựng SSA, trình tối ưu chưa biết trực tiếp tại BB1 hay BB4 thì 'x' đang mang giá trị từ nguồn nào.",
+          "activeNode": "BB1",
+          "activeEdge": "BB0->BB1",
+          "phiPlaced": "Không dùng φ",
+          "versions": "Chỉ 1 biến x (mutable)",
+          "copyFold": "Bị khóa bởi aliasing",
+          "verdict": "3 ĐIỂM GÁN CHỒNG CHÉO",
+          "blocks": {
+            "BB0": {
+              "line1": "BB0 (Entry)",
+              "line2": "x = 1",
+              "tone": "normal"
+            },
+            "BB1": {
+              "line1": "BB1 (Header)",
+              "line2": "c = x & 1; br BB2,BB3",
+              "tone": "warn"
+            },
+            "BB2": {
+              "line1": "BB2 (Then)",
+              "line2": "x = x + 5",
+              "tone": "normal"
+            },
+            "BB3": {
+              "line1": "BB3 (Else)",
+              "line2": "x = x + 3",
+              "tone": "normal"
+            },
+            "BB4": {
+              "line1": "BB4 (Join/Latch)",
+              "line2": "y = x; z = y + 1",
+              "tone": "normal"
+            }
+          },
+          "table": [
+            {
+              "k": "Các điểm ghi x",
+              "v": "BB0 (x=1), BB2 (x=x+5), BB3 (x=x+3)"
+            },
+            {
+              "k": "ReachingDefs(x) @ BB1",
+              "v": "{BB0, BB2, BB3} — nhập nhằng 3 nguồn"
+            },
+            {
+              "k": "ReachingDefs(x) @ BB4",
+              "v": "{BB2, BB3} — phụ thuộc nhánh chạy"
+            },
+            {
+              "k": "Chi phí phân tích",
+              "v": "Phải lặp fixed-point trên toàn CFG"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "byMode": {
+        "ssa": {
+          "title": "Bước 2: Tính Biên Thống trị (Dominance Frontier DF)",
+          "explanation": "Biên thống trị DF(X) là nơi quyền thống trị của X vừa chấm dứt tại một điểm hội tụ (join point có >= 2 cạnh vào). Vì BB1 thống trị BB4 chứ không thống trị chính xác cả 2 tiền bối của BB4 bằng BB2 hay BB3, nên DF(BB2)={BB4}, DF(BB3)={BB4}, và cạnh ngược BB4->BB1 cho DF(BB4)={BB1}.",
+          "activeNode": "BB4",
+          "activeEdge": "BB4->BB1",
+          "phiPlaced": "DF computed",
+          "versions": "x (chưa rename)",
+          "copyFold": "Chờ φ",
+          "verdict": "DF(2,3)={4} | DF(4)={1}",
+          "blocks": {
+            "BB0": {
+              "line1": "BB0 (Entry)",
+              "line2": "DF(BB0) = {}",
+              "tone": "normal"
+            },
+            "BB1": {
+              "line1": "BB1 (Header)",
+              "line2": "DF(BB1) = {BB1}",
+              "tone": "blue"
+            },
+            "BB2": {
+              "line1": "BB2 (Then)",
+              "line2": "DF(BB2) = {BB4}",
+              "tone": "ok"
+            },
+            "BB3": {
+              "line1": "BB3 (Else)",
+              "line2": "DF(BB3) = {BB4}",
+              "tone": "ok"
+            },
+            "BB4": {
+              "line1": "BB4 (Join/Latch)",
+              "line2": "DF(BB4) = {BB1}",
+              "tone": "accent"
+            }
+          },
+          "table": [
+            {
+              "k": "DF(BB0) & DF(BB1)",
+              "v": "DF(BB0) = {} | DF(BB1) = {BB1}"
+            },
+            {
+              "k": "DF(BB2) & DF(BB3)",
+              "v": "DF(BB2) = {BB4} | DF(BB3) = {BB4}"
+            },
+            {
+              "k": "DF(BB4)",
+              "v": "{BB1} (do cạnh BB4->BB1, idom(BB1)=BB0 != BB4)"
+            },
+            {
+              "k": "Ý nghĩa kỹ thuật",
+              "v": "Chỉ đặt φ tại các nút trong DF, không đặt tràn lan"
+            }
+          ]
+        },
+        "tac": {
+          "title": "Bước 2 (Non-SSA): Tính Reaching Definitions IN/OUT trên toàn CFG",
+          "explanation": "Không có Biên Thống trị và Phi, Non-SSA TAC phải giải hệ phương trình tập hợp IN[B] = U OUT[P], OUT[B] = GEN[B] U (IN[B] - KILL[B]). Với V biến và N khối, bộ nhớ và thời gian tăng theo O(N * V) cho mỗi biến cần theo dõi.",
+          "activeNode": "BB4",
+          "activeEdge": "BB4->BB1",
+          "phiPlaced": "Không có DF",
+          "versions": "KILL/GEN sets",
+          "copyFold": "Không thể suy trực tiếp",
+          "verdict": "O(N*V) DATAFLOW BITSETS",
+          "blocks": {
+            "BB0": {
+              "line1": "BB0 (Entry)",
+              "line2": "GEN:{x@0}",
+              "tone": "normal"
+            },
+            "BB1": {
+              "line1": "BB1 (Header)",
+              "line2": "IN:{x@0,2,3}",
+              "tone": "warn"
+            },
+            "BB2": {
+              "line1": "BB2 (Then)",
+              "line2": "KILL:{x@0,3}; GEN:{x@2}",
+              "tone": "normal"
+            },
+            "BB3": {
+              "line1": "BB3 (Else)",
+              "line2": "KILL:{x@0,2}; GEN:{x@3}",
+              "tone": "normal"
+            },
+            "BB4": {
+              "line1": "BB4 (Join/Latch)",
+              "line2": "IN:{x@2,3}; y=x",
+              "tone": "warn"
+            }
+          },
+          "table": [
+            {
+              "k": "Tập GEN/KILL @ BB2",
+              "v": "GEN={x@BB2}, KILL={x@BB0, x@BB3}"
+            },
+            {
+              "k": "Tập IN[BB1] hội tụ",
+              "v": "{x@BB0, x@BB2, x@BB3}"
+            },
+            {
+              "k": "Tập IN[BB4] hội tụ",
+              "v": "{x@BB2, x@BB3}"
+            },
+            {
+              "k": "Điểm yếu Non-SSA",
+              "v": "Nếu pass trước sửa BB2, phải tính lại IN/OUT"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "byMode": {
+        "ssa": {
+          "title": "Bước 3: Chèn Nút Phi (φ) theo Biên Thống trị Lặp DF+",
+          "explanation": "Khởi tạo worklist với Defs(x) = {BB0, BB2, BB3}: DF(BB2) và DF(BB3) chèn φ vào BB4. Vì bản thân nút φ tại BB4 cũng là một phép định nghĩa mới cho x, BB4 được đẩy vào worklist và DF(BB4) = {BB1} chèn tiếp φ thứ hai vào BB1!",
+          "activeNode": "BB1",
+          "activeEdge": "BB2->BB4",
+          "phiPlaced": "{BB1, BB4}",
+          "versions": "2 φ-nodes chèn xong",
+          "copyFold": "Sẵn sàng rename",
+          "verdict": "PHI TẠI {BB1, BB4}",
+          "blocks": {
+            "BB0": {
+              "line1": "BB0 (Entry)",
+              "line2": "x = 1",
+              "tone": "normal"
+            },
+            "BB1": {
+              "line1": "BB1 (Header)",
+              "line2": "x = φ(x, x); c = x & 1",
+              "tone": "ok"
+            },
+            "BB2": {
+              "line1": "BB2 (Then)",
+              "line2": "x = x + 5",
+              "tone": "normal"
+            },
+            "BB3": {
+              "line1": "BB3 (Else)",
+              "line2": "x = x + 3",
+              "tone": "normal"
+            },
+            "BB4": {
+              "line1": "BB4 (Join/Latch)",
+              "line2": "x = φ(x, x); y = x",
+              "tone": "ok"
+            }
+          },
+          "table": [
+            {
+              "k": "Worklist khởi tạo",
+              "v": "[BB0, BB2, BB3]"
+            },
+            {
+              "k": "Vòng 1: pop BB2, BB3",
+              "v": "DF={BB4} -> đặt φ ở BB4, push BB4 vào worklist"
+            },
+            {
+              "k": "Vòng 2: pop BB4",
+              "v": "DF={BB1} -> đặt φ ở BB1, push BB1 (DF={BB1})"
+            },
+            {
+              "k": "Kết quả DF+(Defs(x))",
+              "v": "{BB1, BB4} — tối giản tuyệt đối"
+            }
+          ]
+        },
+        "tac": {
+          "title": "Bước 3 (Non-SSA): Vẫn giữ nguyên mã ghi đè — Bẫy di chuyển mã (LICM/CSE)",
+          "explanation": "Vì Non-SSA không chèn nút φ phân tách giá trị ở đầu vòng lặp BB1 và điểm gộp BB4, ta không thể thay biểu thức hay kéo tính toán an toàn mà không kiểm tra xung đột ghi (Write-After-Read / Write-After-Write) trên toàn bộ vòng lặp.",
+          "activeNode": "BB2",
+          "activeEdge": "BB1->BB2",
+          "phiPlaced": "0 φ-nodes",
+          "versions": "x bị ghi đè",
+          "copyFold": "Bị chặn do redef",
+          "verdict": "KHÔNG TÁCH PHỤ THUỘC GIẢ",
+          "blocks": {
+            "BB0": {
+              "line1": "BB0 (Entry)",
+              "line2": "x = 1",
+              "tone": "normal"
+            },
+            "BB1": {
+              "line1": "BB1 (Header)",
+              "line2": "c = x & 1; br BB2,BB3",
+              "tone": "normal"
+            },
+            "BB2": {
+              "line1": "BB2 (Then)",
+              "line2": "x = x + 5",
+              "tone": "warn"
+            },
+            "BB3": {
+              "line1": "BB3 (Else)",
+              "line2": "x = x + 3",
+              "tone": "normal"
+            },
+            "BB4": {
+              "line1": "BB4 (Join/Latch)",
+              "line2": "y = x; z = y + 1",
+              "tone": "normal"
+            }
+          },
+          "table": [
+            {
+              "k": "Anti-dependency (WAR)",
+              "v": "BB4 đọc x trước khi BB4->BB1->BB2 ghi đè x"
+            },
+            {
+              "k": "Output-dep (WAW)",
+              "v": "BB0, BB2, BB3 tranh chấp cùng tên x"
+            },
+            {
+              "k": "Khó khăn của GVN/CSE",
+              "v": "Hai lần đọc 'x' ở BB1 và BB4 mang giá trị khác nhau"
+            },
+            {
+              "k": "Cần để phá phụ thuộc giả",
+              "v": "Chuyển sang SSA hoặc tách biến thủ công"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "byMode": {
+        "ssa": {
+          "title": "Bước 4: Đổi tên Biến (Renaming) trên Cây Thống trị -> x0..x4",
+          "explanation": "Duyệt DFS theo Dominator Tree với stack phiên bản cho x: BB0 tạo x0=1; BB1 gán φ -> x1; BB2 tạo x2=x1+5; BB3 tạo x3=x1+3; BB4 gán φ(BB2:x2, BB3:x3) -> x4. Khi quay lui qua cạnh ngược BB4->BB1, toán hạng thứ hai của φ tại BB1 được điền chính xác là x4!",
+          "activeNode": "BB4",
+          "activeEdge": "BB3->BB4",
+          "phiPlaced": "BB1:x1, BB4:x4",
+          "versions": "x0, x1, x2, x3, x4",
+          "copyFold": "y0 = x4 (chờ gập)",
+          "verdict": "SSA HOÀN CHỈNH (x0..x4)",
+          "blocks": {
+            "BB0": {
+              "line1": "BB0 (Entry)",
+              "line2": "x0 = 1",
+              "tone": "ok"
+            },
+            "BB1": {
+              "line1": "BB1 (Header)",
+              "line2": "x1 = φ(BB0:x0, BB4:x4)",
+              "tone": "ok"
+            },
+            "BB2": {
+              "line1": "BB2 (Then)",
+              "line2": "x2 = x1 + 5",
+              "tone": "blue"
+            },
+            "BB3": {
+              "line1": "BB3 (Else)",
+              "line2": "x3 = x1 + 3",
+              "tone": "blue"
+            },
+            "BB4": {
+              "line1": "BB4 (Join/Latch)",
+              "line2": "x4 = φ(x2,x3); y0=x4",
+              "tone": "accent"
+            }
+          },
+          "table": [
+            {
+              "k": "BB0 -> BB1",
+              "v": "x0 = 1  |  x1 = φ(BB0: x0, BB4: x4)"
+            },
+            {
+              "k": "BB2 (nhánh lẻ)",
+              "v": "x2 = x1 + 5  (cập nhật nhánh BB2 của φ@BB4)"
+            },
+            {
+              "k": "BB3 (nhánh chẵn)",
+              "v": "x3 = x1 + 3  (cập nhật nhánh BB3 của φ@BB4)"
+            },
+            {
+              "k": "BB4 (hội tụ & latch)",
+              "v": "x4 = φ(BB2: x2, BB3: x3); y0 = x4; z0 = y0 + 1"
+            }
+          ]
+        },
+        "tac": {
+          "title": "Bước 4 (Non-SSA): Copy Propagation 'y = x' gặp rủi ro nếu x đổi",
+          "explanation": "Tại BB4 có lệnh y = x; z = y + 1. Trong Non-SSA TAC, trình biên dịch chỉ được thay y thành x trong z = x + 1 nếu chứng minh không có bất kỳ lệnh nào xen giữa y = x và z = y + 1 sửa đổi x — điều đòi hỏi quét phụ thuộc cục bộ và toàn cục.",
+          "activeNode": "BB4",
+          "activeEdge": "BB3->BB4",
+          "phiPlaced": "0 φ-nodes",
+          "versions": "y, z, x dùng chung",
+          "copyFold": "Phải chứng minh an toàn",
+          "verdict": "CẦN KIỂM TRA CAN-PROPOGATE",
+          "blocks": {
+            "BB0": {
+              "line1": "BB0 (Entry)",
+              "line2": "x = 1",
+              "tone": "normal"
+            },
+            "BB1": {
+              "line1": "BB1 (Header)",
+              "line2": "c = x & 1; br BB2,BB3",
+              "tone": "normal"
+            },
+            "BB2": {
+              "line1": "BB2 (Then)",
+              "line2": "x = x + 5",
+              "tone": "normal"
+            },
+            "BB3": {
+              "line1": "BB3 (Else)",
+              "line2": "x = x + 3",
+              "tone": "normal"
+            },
+            "BB4": {
+              "line1": "BB4 (Join/Latch)",
+              "line2": "y = x; z = y + 1",
+              "tone": "warn"
+            }
+          },
+          "table": [
+            {
+              "k": "Lệnh sao chép tại BB4",
+              "v": "y = x; z = y + 1"
+            },
+            {
+              "k": "Điều kiện thay y -> x",
+              "v": "x không bị gán lại giữa BB4.0 và BB4.1"
+            },
+            {
+              "k": "Nếu lệnh dùng y ở khối sau",
+              "v": "Gần như bất khả thi nếu có vòng lặp đè x"
+            },
+            {
+              "k": "So sánh với SSA",
+              "v": "Trên SSA, x4 bất biến toàn cục -> thay O(1)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "byMode": {
+        "ssa": {
+          "title": "Bước 5: Copy Folding (Gập y0 = x4) & Kiểm chứng Vết chạy Thực tế",
+          "explanation": "Nhờ bất biến SSA (x4 chỉ gán một lần duy nhất và không bao giờ thay đổi giá trị sau định nghĩa), pass Copy Folding thay thế trực tiếp mọi nơi dùng y0 bằng x4 trong O(1) và xóa lệnh y0 = x4. Mô phỏng 3 vòng lặp chạy thực tế cho ra kết quả cuối cùng z0 = 15 (x4 = 14) chuẩn xác.",
+          "activeNode": "BB4",
+          "activeEdge": "BB4->BB1",
+          "phiPlaced": "x1@BB1, x4@BB4",
+          "versions": "y0 ĐÃ XÓA (z0=x4+1)",
+          "copyFold": "y0 -> x4 (0 copy!)",
+          "verdict": "GẬP BẢN SAO THÀNH CÔNG",
+          "blocks": {
+            "BB0": {
+              "line1": "BB0 (Entry)",
+              "line2": "x0 = 1",
+              "tone": "ok"
+            },
+            "BB1": {
+              "line1": "BB1 (Header)",
+              "line2": "x1 = φ(x0, x4); c=x1&1",
+              "tone": "ok"
+            },
+            "BB2": {
+              "line1": "BB2 (Then)",
+              "line2": "x2 = x1 + 5",
+              "tone": "ok"
+            },
+            "BB3": {
+              "line1": "BB3 (Else)",
+              "line2": "x3 = x1 + 3",
+              "tone": "ok"
+            },
+            "BB4": {
+              "line1": "BB4 (Join/Latch)",
+              "line2": "x4 = φ(x2,x3); z0=x4+1",
+              "tone": "ok"
+            }
+          },
+          "table": [
+            {
+              "k": "Phép biến đổi Copy Folding",
+              "v": "y0 = x4; z0 = y0 + 1  ==>  z0 = x4 + 1 (xóa y0)"
+            },
+            {
+              "k": "Lần lặp 1 (x1=x0=1)",
+              "v": "Lẻ -> BB2: x2=6 -> x4=6 -> z0=7 < 14 (lặp)"
+            },
+            {
+              "k": "Lần lặp 2 (x1=x4=6)",
+              "v": "Chẵn -> BB3: x3=9 -> x4=9 -> z0=10 < 14 (lặp)"
+            },
+            {
+              "k": "Lần lặp 3 (x1=x4=9)",
+              "v": "Lẻ -> BB2: x2=14 -> x4=14 -> z0=15 >= 14 (EXIT)"
+            }
+          ]
+        },
+        "tac": {
+          "title": "Bước 5 (Non-SSA): Vết chạy cho cùng z = 15 nhưng IR nặng hơn & thiếu Def-Use",
+          "explanation": "Dù chương trình Non-SSA vẫn chạy qua 3 vòng lặp để kết thúc với x = 14, z = 15, bản IR giữ lại nhiều cạnh phụ thuộc giả và thiếu chuỗi Def-Use tường minh. Do đó hầu hết trình biên dịch hiện đại (LLVM, Cranelift, V8 Maglev, Go compiler) đều chuyển sang SSA trước mọi tối ưu hóa.",
+          "activeNode": "BB4",
+          "activeEdge": "BB4->BB1",
+          "phiPlaced": "0 φ-nodes",
+          "versions": "x đè 3 lần khi chạy",
+          "copyFold": "Chậm / cục bộ",
+          "verdict": "KẾT QUẢ z=15 (IR CHƯA TỐI ƯU)",
+          "blocks": {
+            "BB0": {
+              "line1": "BB0 (Entry)",
+              "line2": "x = 1",
+              "tone": "normal"
+            },
+            "BB1": {
+              "line1": "BB1 (Header)",
+              "line2": "c = x & 1; br BB2,BB3",
+              "tone": "normal"
+            },
+            "BB2": {
+              "line1": "BB2 (Then)",
+              "line2": "x = x + 5",
+              "tone": "normal"
+            },
+            "BB3": {
+              "line1": "BB3 (Else)",
+              "line2": "x = x + 3",
+              "tone": "normal"
+            },
+            "BB4": {
+              "line1": "BB4 (Join/Latch)",
+              "line2": "y = x; z = y + 1",
+              "tone": "warn"
+            }
+          },
+          "table": [
+            {
+              "k": "Vết giá trị x lúc chạy",
+              "v": "1 -> 6 -> 9 -> 14 -> z = 15"
+            },
+            {
+              "k": "Chuỗi Def-Use",
+              "v": "Ẩn sau các lần ghi đè (khó tối ưu GVN/LICM)"
+            },
+            {
+              "k": "Số lệnh tối giản sau opt",
+              "v": "Còn dư phép gán tạm nếu dùng ở ngoài khối"
+            },
+            {
+              "k": "Kết luận kiến trúc",
+              "v": "SSA + φ là chuẩn bắt buộc của Mid-end hiện đại"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  function notifyReady() {
+    try {
+      if (window.parent && window.parent.postMessage) {
+        window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+      }
+    } catch (err) {}
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var svgElNode = document.getElementById("diagram");
+  var SVG_NS = svgElNode.namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) el.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function clipTxt(s, maxLen) {
+    s = String(s || "");
+    return s.length > maxLen ? s.slice(0, maxLen - 1) + "…" : s;
+  }
+
+function addArrowDefs(svg) {
+    var defs = svgEl("defs", {});
+    function mk(id, color) {
+      var m = svgEl("marker", {
+        id: id, viewBox: "0 0 10 10", refX: "8", refY: "5",
+        markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse"
+      });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mk("arr-ok", "var(--ok)"));
+    defs.appendChild(mk("arr-warn", "var(--warn)"));
+    defs.appendChild(mk("arr-blue", "var(--blue)"));
+    defs.appendChild(mk("arr-accent", "var(--accent)"));
+    defs.appendChild(mk("arr-muted", "var(--muted)"));
+    svg.appendChild(defs);
+  }
+
+  function getPills(mode, st) {
+    return [
+      { k: "Active Block", v: st.activeNode },
+      { k: "Phi (φ) Placed", v: st.phiPlaced },
+      { k: "Phiên bản x", v: st.versions },
+      { k: "Copy Folding", v: st.copyFold }
+    ];
+  }
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addArrowDefs(svg);
+
+    var isSsa = mode.id === "ssa";
+    svg.appendChild(svgEl("text", { x: 16, y: 22, fill: "var(--muted)", "font-size": 10, "font-weight": 700, class: "svg-mono" }, "CFG 5 KHỐI (IF-ELSE + LOOP BACK-EDGE)"));
+    svg.appendChild(svgEl("rect", {
+      x: 330, y: 8, width: 214, height: 22, rx: 11,
+      fill: isSsa ? "var(--ok-soft)" : "var(--warn-soft)",
+      stroke: isSsa ? "var(--ok)" : "var(--warn)", "stroke-width": 1.3
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 437, y: 22, "text-anchor": "middle",
+      fill: isSsa ? "var(--ok)" : "var(--warn)",
+      "font-size": 9.2, "font-weight": 700, class: "svg-mono"
+    }, clipTxt(st.verdict, 28)));
+
+    function drawBB(id, x, y, w, h) {
+      var b = st.blocks[id] || { line1: id, line2: "", tone: "normal" };
+      var active = st.activeNode === id;
+      var tone = b.tone;
+      var fill = "var(--surface)", stroke = "var(--border)", sw = 1.2;
+      if (tone === "ok") { fill = "var(--ok-soft)"; stroke = "var(--ok)"; sw = active ? 2.4 : 1.6; }
+      else if (tone === "warn") { fill = "var(--warn-soft)"; stroke = "var(--warn)"; sw = active ? 2.4 : 1.6; }
+      else if (tone === "blue") { fill = "var(--blue-soft)"; stroke = "var(--blue)"; sw = active ? 2.4 : 1.6; }
+      else if (tone === "accent" || active) { fill = "var(--accent-soft)"; stroke = "var(--accent)"; sw = 2.3; }
+      svg.appendChild(svgEl("rect", { x: x, y: y, width: w, height: h, rx: 8, fill: fill, stroke: stroke, "stroke-width": sw }));
+      svg.appendChild(svgEl("text", { x: x + 10, y: y + 18, fill: active ? stroke : "var(--blue)", "font-size": 9.8, "font-weight": 700, class: "svg-mono" }, b.line1));
+      svg.appendChild(svgEl("text", { x: x + 10, y: y + 37, fill: "var(--text)", "font-size": 9.5, "font-weight": 600, class: "svg-mono" }, clipTxt(b.line2, 34)));
+    }
+
+    function edgeAttr(key, colorFallback) {
+      var active = st.activeEdge === key;
+      var col = active ? (isSsa ? "var(--ok)" : "var(--warn)") : (colorFallback || "var(--muted)");
+      var mEnd = active ? (isSsa ? "url(#arr-ok)" : "url(#arr-warn)") : "url(#arr-muted)";
+      return { stroke: col, "stroke-width": active ? 2.4 : 1.4, "marker-end": mEnd };
+    }
+
+    // Arrows behind/between blocks
+    var a01 = edgeAttr("BB0->BB1");
+    svg.appendChild(svgEl("line", Object.assign({ x1: 226, y1: 66, x2: 276, y2: 66 }, a01)));
+
+    var a12 = edgeAttr("BB1->BB2");
+    svg.appendChild(svgEl("path", Object.assign({ d: "M 340 90 L 145 128", fill: "none" }, a12)));
+    svg.appendChild(svgEl("text", { x: 215, y: 108, fill: "var(--muted)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "T (x&1)"));
+
+    var a13 = edgeAttr("BB1->BB3");
+    svg.appendChild(svgEl("path", Object.assign({ d: "M 426 90 L 390 128", fill: "none" }, a13)));
+    svg.appendChild(svgEl("text", { x: 416, y: 112, fill: "var(--muted)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "F"));
+
+    var a24 = edgeAttr("BB2->BB4");
+    svg.appendChild(svgEl("path", Object.assign({ d: "M 129 186 L 200 220", fill: "none" }, a24)));
+
+    var a34 = edgeAttr("BB3->BB4");
+    svg.appendChild(svgEl("path", Object.assign({ d: "M 381 186 L 332 220", fill: "none" }, a34)));
+
+    // Back-edge BB4 -> BB1 in clean right gutter
+    var a41 = edgeAttr("BB4->BB1");
+    svg.appendChild(svgEl("path", Object.assign({ d: "M 412 251 L 538 251 L 538 66 L 516 66", fill: "none", "stroke-dasharray": st.activeEdge === "BB4->BB1" ? "none" : "4 3" }, a41)));
+    svg.appendChild(svgEl("text", { x: 532, y: 162, "text-anchor": "end", fill: st.activeEdge === "BB4->BB1" ? "var(--accent)" : "var(--muted)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "loop"));
+
+    // Exit arrow
+    svg.appendChild(svgEl("line", { x1: 266, y1: 278, x2: 266, y2: 298, stroke: "var(--muted)", "stroke-width": 1.4, "marker-end": "url(#arr-muted)" }));
+    svg.appendChild(svgEl("text", { x: 274, y: 295, fill: "var(--muted)", "font-size": 8.8, class: "svg-mono" }, "exit (z >= 14)"));
+
+    // Draw all 5 Basic Blocks
+    drawBB("BB0", 16, 42, 210, 48);
+    drawBB("BB1", 280, 42, 232, 48);
+    drawBB("BB2", 24, 132, 210, 54);
+    drawBB("BB3", 276, 132, 210, 54);
+    drawBB("BB4", 120, 224, 292, 54);
+
+    // Bottom 3 summary cards
+    var cards = [
+      { title: "Phi (φ) Placed", val: st.phiPlaced, tone: isSsa ? "ok" : "warn" },
+      { title: "Phiên bản biến x", val: st.versions, tone: "blue" },
+      { title: "Copy Folding", val: st.copyFold, tone: isSsa ? "ok" : "warn" }
+    ];
+    cards.forEach(function (c, i) {
+      var cx = 16 + i * 178;
+      var cFill = c.tone === "ok" ? "var(--ok-soft)" : (c.tone === "warn" ? "var(--warn-soft)" : "var(--surface)");
+      var cStroke = c.tone === "ok" ? "var(--ok)" : (c.tone === "warn" ? "var(--warn)" : "var(--border)");
+      var tCol = c.tone === "ok" ? "var(--ok)" : (c.tone === "warn" ? "var(--warn)" : "var(--text)");
+      svg.appendChild(svgEl("rect", { x: cx, y: 316, width: 170, height: 56, rx: 8, fill: cFill, stroke: cStroke, "stroke-width": 1.4 }));
+      svg.appendChild(svgEl("text", { x: cx + 10, y: 335, fill: "var(--muted)", "font-size": 9.2, "font-weight": 700, class: "svg-sans" }, c.title));
+      svg.appendChild(svgEl("text", { x: cx + 10, y: 357, fill: tCol, "font-size": 9.6, "font-weight": 700, class: "svg-mono" }, clipTxt(c.val, 24)));
+    });
+  }
+
+function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = LAB_DATA.steps;
+    var baseStep = steps[state.stepIdx];
+    var st = (baseStep.byMode && baseStep.byMode[mode.id]) ? baseStep.byMode[mode.id] : baseStep;
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note-text").textContent = mode.note;
+    document.getElementById("step-heading").textContent = st.title || baseStep.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation || baseStep.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    getPills(mode, st).forEach(function (item) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = item.k;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = item.v;
+      p.appendChild(pk); p.appendChild(pv);
+      pills.appendChild(p);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    (st.table || []).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

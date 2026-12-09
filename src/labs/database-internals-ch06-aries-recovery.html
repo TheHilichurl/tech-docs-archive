@@ -1,0 +1,1870 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARIES Crash Recovery (Analysis -> Redo -> Undo)</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.81rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-family: var(--font-mono);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-mono { font-family: var(--font-mono); }
+.svg-sans { font-family: var(--font-sans); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 38%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">DATABASE INTERNALS · ARIES CRASH RECOVERY LAB</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+  <div class="mode-note">
+    <span class="mode-badge" id="mode-badge"></span>
+    <span id="mode-note-text"></span>
+  </div>
+
+  <section class="stage-card" aria-label="Mô phỏng tương tác">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+    </div>
+
+    <svg id="diagram" class="diagram" viewBox="0 0 560 388" role="img" aria-label="Sơ đồ trạng thái kỹ thuật"></svg>
+
+    <div class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box" aria-live="polite"></div>
+
+    <div class="pills-grid" id="pills-grid"></div>
+
+    <table class="state-table" aria-label="Bảng thông số trạng thái">
+      <tbody id="state-table"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "ARIES Crash Recovery: Analysis → Redo → Undo & CLR",
+  "subtitle": "Theo dõi bảng giao dịch ATT, bảng trang bẩn DPT (recLSN), PageLSN trên đĩa và cơ chế bất tử CLR (UndoNextLSN) khi mất điện lần 1 lẫn lần 2.",
+  "modes": [
+    {
+      "id": "single",
+      "label": "Mất Điện Lần 1 (Steal + No-Force Chuẩn)",
+      "badge": "CRASH #1 (Full 3 Phases)",
+      "note": "T1 đã COMMIT (sửa P3 chưa xả đĩa = No-Force); T2 đang chạy dở thì sập (P2 bị Steal xuống đĩa = Steal). ARIES khôi phục T1=COMMIT, T2=ABORT."
+    },
+    {
+      "id": "double",
+      "label": "Mất Điện Lần 2 Giữa Lúc Undo (Kiểm chứng CLR)",
+      "badge": "CRASH #2 (Mid-Undo Recovery)",
+      "note": "Giả sử điện lại cúp ngay sau khi ghi CLR LSN 80! Khi khởi động lại, ARIES phát lại CLR ở pha Redo và nhảy tắt thẳng qua UndoNextLSN=30."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "byMode": {
+        "single": {
+          "title": "Bước 1: Khoảnh khắc Sập Nguồn — Hiện trạng WAL & Đĩa",
+          "explanation": "Trước lúc mất điện, T1 đã COMMIT (LSN 60, END 70) nhưng trang P3 (300->350) vẫn chưa xả xuống đĩa (No-Force). Trong khi đó, Buffer Pool đã xả trộm trang P2 của T2 ở LSN 30 xuống đĩa (Steal, P2=700) dù T2 chưa bao giờ COMMIT!",
+          "phase": "CRASH STATE",
+          "activeLSNs": [],
+          "wal": [
+            {
+              "lsn": 10,
+              "txn": null,
+              "type": "CKPT",
+              "prevLSN": null,
+              "page": null,
+              "desc": "BEGIN/END CKPT (ATT={}, DPT={})"
+            },
+            {
+              "lsn": 20,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P1",
+              "before": 100,
+              "after": 150,
+              "desc": "T1: P1 100 -> 150"
+            },
+            {
+              "lsn": 30,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P2",
+              "before": 500,
+              "after": 700,
+              "desc": "T2: P2 500 -> 700"
+            },
+            {
+              "lsn": 40,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": 20,
+              "page": "P3",
+              "before": 300,
+              "after": 350,
+              "desc": "T1: P3 300 -> 350"
+            },
+            {
+              "lsn": 50,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": 30,
+              "page": "P2",
+              "before": 700,
+              "after": 999,
+              "desc": "T2: P2 700 -> 999"
+            },
+            {
+              "lsn": 60,
+              "txn": "T1",
+              "type": "COMMIT",
+              "prevLSN": 40,
+              "page": null,
+              "desc": "T1 COMMIT"
+            },
+            {
+              "lsn": 70,
+              "txn": "T1",
+              "type": "END",
+              "prevLSN": 60,
+              "page": null,
+              "desc": "T1 END"
+            }
+          ],
+          "pages": {
+            "P1": {
+              "val": 150,
+              "pageLSN": 20,
+              "note": "Đã xả đĩa (Sạch)"
+            },
+            "P2": {
+              "val": 700,
+              "pageLSN": 30,
+              "note": "STEAL từ T2 dở dang!"
+            },
+            "P3": {
+              "val": 300,
+              "pageLSN": 0,
+              "note": "NO-FORCE (T1 đã Commit!)"
+            }
+          },
+          "att": "Chưa dựng (Khởi động lại)",
+          "dpt": "Chưa dựng",
+          "redoStart": "Chưa tính",
+          "nextUndo": "Chưa xác định",
+          "verdict": "ĐĨA BẤT NHẤT (Steal P2 & Thiếu P3)",
+          "isAlert": true,
+          "table": [
+            {
+              "k": "Trạng thái P1 (đĩa)",
+              "v": "val=150, PageLSN=20 (T1 đã xả kịp)"
+            },
+            {
+              "k": "Trạng thái P2 (đĩa)",
+              "v": "val=700, PageLSN=30 (STEAL từ T2 chưa Commit; LSN 50 ở WAL)"
+            },
+            {
+              "k": "Trạng thái P3 (đĩa)",
+              "v": "val=300, PageLSN=0 (NO-FORCE: T1 đã Commit nhưng đĩa còn bản cũ!)"
+            },
+            {
+              "k": "Mục tiêu khôi phục cuối",
+              "v": "P1=150, P3=350 (của T1) và P2=500 (hoàn tác sạch T2)"
+            }
+          ]
+        },
+        "double": {
+          "title": "Bước 1: Sập Nguồn Lần 2 — Ngay sau khi ghi CLR LSN 80!",
+          "explanation": "Trong lần phục hồi trước, ARIES vừa hoàn tác LSN 50 và ghi bản ghi bù đắp CLR LSN 80 (UndoNextLSN=30) vào WAL thì ổ điện lại bị rút phích lần thứ hai! Trên đĩa lúc này P2 vẫn ở trạng thái LSN 50 (val=999) chưa kịp xả bản Undo.",
+          "phase": "CRASH #2 MID-UNDO",
+          "activeLSNs": [
+            80
+          ],
+          "wal": [
+            {
+              "lsn": 10,
+              "txn": null,
+              "type": "CKPT",
+              "prevLSN": null,
+              "page": null,
+              "desc": "BEGIN/END CKPT (ATT={}, DPT={})"
+            },
+            {
+              "lsn": 20,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P1",
+              "before": 100,
+              "after": 150,
+              "desc": "T1: P1 100 -> 150"
+            },
+            {
+              "lsn": 30,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P2",
+              "before": 500,
+              "after": 700,
+              "desc": "T2: P2 500 -> 700"
+            },
+            {
+              "lsn": 40,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": 20,
+              "page": "P3",
+              "before": 300,
+              "after": 350,
+              "desc": "T1: P3 300 -> 350"
+            },
+            {
+              "lsn": 50,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": 30,
+              "page": "P2",
+              "before": 700,
+              "after": 999,
+              "desc": "T2: P2 700 -> 999"
+            },
+            {
+              "lsn": 60,
+              "txn": "T1",
+              "type": "COMMIT",
+              "prevLSN": 40,
+              "page": null,
+              "desc": "T1 COMMIT"
+            },
+            {
+              "lsn": 70,
+              "txn": "T1",
+              "type": "END",
+              "prevLSN": 60,
+              "page": null,
+              "desc": "T1 END"
+            },
+            {
+              "lsn": 80,
+              "txn": "T2",
+              "type": "CLR",
+              "prevLSN": 50,
+              "page": "P2",
+              "before": 999,
+              "after": 700,
+              "undoNextLSN": 30,
+              "desc": "CLR T2: P2->700 (UndoNext=30)"
+            }
+          ],
+          "pages": {
+            "P1": {
+              "val": 150,
+              "pageLSN": 20,
+              "note": "Đã xả đĩa"
+            },
+            "P2": {
+              "val": 999,
+              "pageLSN": 50,
+              "note": "Mất điện đúng lúc Undo dở!"
+            },
+            "P3": {
+              "val": 350,
+              "pageLSN": 40,
+              "note": "Đã xong ở lần Redo trước"
+            }
+          },
+          "att": "Chưa dựng (Khởi động lần 2)",
+          "dpt": "Chưa dựng",
+          "redoStart": "Chưa tính",
+          "nextUndo": "Chưa xác định",
+          "verdict": "CRASH GIỮA PHA UNDO (CÓ CLR 80)",
+          "isAlert": true,
+          "table": [
+            {
+              "k": "Bản ghi cuối cùng trong WAL",
+              "v": "LSN 80: CLR T2 (P2->700, UndoNextLSN=30)"
+            },
+            {
+              "k": "Trạng thái P2 (đĩa)",
+              "v": "val=999, PageLSN=50 (CLR 80 mới xuống WAL, chưa xuống đĩa P2!)"
+            },
+            {
+              "k": "Trạng thái P3 (đĩa)",
+              "v": "val=350, PageLSN=40 (đã được Redo xong từ lần trước)"
+            },
+            {
+              "k": "Nguy cơ nếu thiếu CLR",
+              "v": "Có thể Undo đè LSN 50 lần 2 hoặc mất dấu vị trí đang hoàn tác dở!"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "byMode": {
+        "single": {
+          "title": "Bước 2: Pha ANALYSIS — Quét xuôi dựng lại ATT & DPT (min recLSN = 20)",
+          "explanation": "ARIES quét xuôi từ Checkpoint (LSN 10) tới cuối WAL để dựng lại hai bảng trạng thái trên RAM. T1 đã có bản ghi END (LSN 70) nên bị xóa khỏi ATT; chỉ còn T2 đang RUNNING với lastLSN=50 (Loser!), và DPT ghi nhận các trang có thể bẩn bắt đầu từ recLSN nhỏ nhất = 20.",
+          "phase": "1. ANALYSIS",
+          "activeLSNs": [
+            10,
+            20,
+            30,
+            40,
+            50,
+            60,
+            70
+          ],
+          "wal": [
+            {
+              "lsn": 10,
+              "txn": null,
+              "type": "CKPT",
+              "prevLSN": null,
+              "page": null,
+              "desc": "BEGIN/END CKPT (ATT={}, DPT={})"
+            },
+            {
+              "lsn": 20,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P1",
+              "before": 100,
+              "after": 150,
+              "desc": "T1: P1 100 -> 150"
+            },
+            {
+              "lsn": 30,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P2",
+              "before": 500,
+              "after": 700,
+              "desc": "T2: P2 500 -> 700"
+            },
+            {
+              "lsn": 40,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": 20,
+              "page": "P3",
+              "before": 300,
+              "after": 350,
+              "desc": "T1: P3 300 -> 350"
+            },
+            {
+              "lsn": 50,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": 30,
+              "page": "P2",
+              "before": 700,
+              "after": 999,
+              "desc": "T2: P2 700 -> 999"
+            },
+            {
+              "lsn": 60,
+              "txn": "T1",
+              "type": "COMMIT",
+              "prevLSN": 40,
+              "page": null,
+              "desc": "T1 COMMIT"
+            },
+            {
+              "lsn": 70,
+              "txn": "T1",
+              "type": "END",
+              "prevLSN": 60,
+              "page": null,
+              "desc": "T1 END"
+            }
+          ],
+          "pages": {
+            "P1": {
+              "val": 150,
+              "pageLSN": 20,
+              "note": "Đã xả đĩa (Sạch)"
+            },
+            "P2": {
+              "val": 700,
+              "pageLSN": 30,
+              "note": "STEAL từ T2 dở dang!"
+            },
+            "P3": {
+              "val": 300,
+              "pageLSN": 0,
+              "note": "NO-FORCE (T1 đã Commit!)"
+            }
+          },
+          "att": "{T2: RUNNING, lastLSN=50}",
+          "dpt": "{P1:20, P2:30, P3:40}",
+          "redoStart": "LSN 20 (min recLSN)",
+          "nextUndo": "LSN 50 (T2)",
+          "verdict": "LOSER = {T2} · REDO START = LSN 20",
+          "isAlert": false,
+          "table": [
+            {
+              "k": "Active Transaction Table (ATT)",
+              "v": "T1 bị loại khi gặp END(70) -> Chỉ còn T2 (lastLSN=50)"
+            },
+            {
+              "k": "Dirty Page Table (DPT)",
+              "v": "P1: recLSN=20 | P2: recLSN=30 | P3: recLSN=40"
+            },
+            {
+              "k": "Điểm xuất phát Pha Redo",
+              "v": "min(recLSN trong DPT) = LSN 20"
+            },
+            {
+              "k": "Tập cần hoàn tác (Loser)",
+              "v": "ToUndo = {T2 -> lastLSN 50}"
+            }
+          ]
+        },
+        "double": {
+          "title": "Bước 2: Pha ANALYSIS (Lần 2) — Gặp CLR LSN 80 cập nhật T2.lastLSN = 80",
+          "explanation": "Quét xuôi từ Checkpoint đến hết WAL (bao gồm cả CLR LSN 80!): ATT xác định Loser duy nhất là T2 nhưng lần này lastLSN = 80 (chính là bản ghi CLR vừa kịp xuống WAL trước lúc cúp điện lần 2!). DPT ghi nhận các trang từ recLSN = 20.",
+          "phase": "1. ANALYSIS (#2)",
+          "activeLSNs": [
+            10,
+            20,
+            30,
+            40,
+            50,
+            60,
+            70,
+            80
+          ],
+          "wal": [
+            {
+              "lsn": 10,
+              "txn": null,
+              "type": "CKPT",
+              "prevLSN": null,
+              "page": null,
+              "desc": "BEGIN/END CKPT (ATT={}, DPT={})"
+            },
+            {
+              "lsn": 20,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P1",
+              "before": 100,
+              "after": 150,
+              "desc": "T1: P1 100 -> 150"
+            },
+            {
+              "lsn": 30,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P2",
+              "before": 500,
+              "after": 700,
+              "desc": "T2: P2 500 -> 700"
+            },
+            {
+              "lsn": 40,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": 20,
+              "page": "P3",
+              "before": 300,
+              "after": 350,
+              "desc": "T1: P3 300 -> 350"
+            },
+            {
+              "lsn": 50,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": 30,
+              "page": "P2",
+              "before": 700,
+              "after": 999,
+              "desc": "T2: P2 700 -> 999"
+            },
+            {
+              "lsn": 60,
+              "txn": "T1",
+              "type": "COMMIT",
+              "prevLSN": 40,
+              "page": null,
+              "desc": "T1 COMMIT"
+            },
+            {
+              "lsn": 70,
+              "txn": "T1",
+              "type": "END",
+              "prevLSN": 60,
+              "page": null,
+              "desc": "T1 END"
+            },
+            {
+              "lsn": 80,
+              "txn": "T2",
+              "type": "CLR",
+              "prevLSN": 50,
+              "page": "P2",
+              "before": 999,
+              "after": 700,
+              "undoNextLSN": 30,
+              "desc": "CLR T2: P2->700 (UndoNext=30)"
+            }
+          ],
+          "pages": {
+            "P1": {
+              "val": 150,
+              "pageLSN": 20,
+              "note": "Đã xả đĩa"
+            },
+            "P2": {
+              "val": 999,
+              "pageLSN": 50,
+              "note": "Mất điện đúng lúc Undo dở!"
+            },
+            "P3": {
+              "val": 350,
+              "pageLSN": 40,
+              "note": "Đã xong ở lần Redo trước"
+            }
+          },
+          "att": "{T2: RUNNING, lastLSN=80}",
+          "dpt": "{P1:20, P2:30, P3:40}",
+          "redoStart": "LSN 20 (min recLSN)",
+          "nextUndo": "LSN 80 (CLR T2)",
+          "verdict": "T2.lastLSN = 80 (CLR!) · DPT SẴN SÀNG",
+          "isAlert": false,
+          "table": [
+            {
+              "k": "Active Transaction Table (ATT)",
+              "v": "T2 RUNNING với lastLSN = 80 (bản ghi CLR!)"
+            },
+            {
+              "k": "Dirty Page Table (DPT)",
+              "v": "P1:20, P2:30, P3:40 (đều có mặt để kiểm tra PageLSN)"
+            },
+            {
+              "k": "Ý nghĩa lastLSN = 80",
+              "v": "Pha Undo sẽ bắt đầu từ LSN 80 thay vì LSN 50!"
+            },
+            {
+              "k": "Điểm xuất phát Pha Redo",
+              "v": "LSN 20 (PageLSN >= LSN sẽ tự động được SKIP!)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "byMode": {
+        "single": {
+          "title": "Bước 3: Pha REDO — Repeating History (Kiểm tra PageLSN >= LogLSN)",
+          "explanation": "ARIES quét xuôi từ LSN 20: bỏ qua LSN 20 (P1.PageLSN 20 >= 20) và LSN 30 (P2.PageLSN 30 >= 30); nhưng BẮT BUỘC phát lại LSN 40 (P3: 300->350) và cả LSN 50 của Loser T2 (P2: 700->999) vì PageLSN trên đĩa nhỏ hơn! Kết thúc Redo, toàn bộ hệ thống trở về đúng trạng thái ngay trước lúc mất điện.",
+          "phase": "2. REDO",
+          "activeLSNs": [
+            40,
+            50
+          ],
+          "wal": [
+            {
+              "lsn": 10,
+              "txn": null,
+              "type": "CKPT",
+              "prevLSN": null,
+              "page": null,
+              "desc": "BEGIN/END CKPT (ATT={}, DPT={})"
+            },
+            {
+              "lsn": 20,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P1",
+              "before": 100,
+              "after": 150,
+              "desc": "T1: P1 100 -> 150"
+            },
+            {
+              "lsn": 30,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P2",
+              "before": 500,
+              "after": 700,
+              "desc": "T2: P2 500 -> 700"
+            },
+            {
+              "lsn": 40,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": 20,
+              "page": "P3",
+              "before": 300,
+              "after": 350,
+              "desc": "T1: P3 300 -> 350"
+            },
+            {
+              "lsn": 50,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": 30,
+              "page": "P2",
+              "before": 700,
+              "after": 999,
+              "desc": "T2: P2 700 -> 999"
+            },
+            {
+              "lsn": 60,
+              "txn": "T1",
+              "type": "COMMIT",
+              "prevLSN": 40,
+              "page": null,
+              "desc": "T1 COMMIT"
+            },
+            {
+              "lsn": 70,
+              "txn": "T1",
+              "type": "END",
+              "prevLSN": 60,
+              "page": null,
+              "desc": "T1 END"
+            }
+          ],
+          "pages": {
+            "P1": {
+              "val": 150,
+              "pageLSN": 20,
+              "note": "Đã xả đĩa (Sạch)"
+            },
+            "P2": {
+              "val": 999,
+              "pageLSN": 50,
+              "note": "REDO @ LSN 50"
+            },
+            "P3": {
+              "val": 350,
+              "pageLSN": 40,
+              "note": "REDO @ LSN 40"
+            }
+          },
+          "att": "{T2: RUNNING, lastLSN=50}",
+          "dpt": "{P1:20, P2:30, P3:40}",
+          "redoStart": "Xong Redo (20..70)",
+          "nextUndo": "LSN 50 (T2)",
+          "verdict": "REDO XONG P3=350 & P2=999 (HIST.)",
+          "isAlert": false,
+          "table": [
+            {
+              "k": "LSN 20 (P1) & LSN 30 (P2)",
+              "v": "PageLSN (20, 30) >= LogLSN -> SKIP (0 ghi đĩa thừa!)"
+            },
+            {
+              "k": "LSN 40 (P3 — T1 Committed)",
+              "v": "PageLSN 0 < 40 -> REDO P3 = 350, PageLSN = 40"
+            },
+            {
+              "k": "LSN 50 (P2 — T2 Loser!)",
+              "v": "PageLSN 30 < 50 -> REDO P2 = 999, PageLSN = 50 (Repeating History)"
+            },
+            {
+              "k": "Tại sao phải Redo T2?",
+              "v": "Đưa mọi trang về đúng trạng thái vật lý trước crash để Undo luôn đúng"
+            }
+          ]
+        },
+        "double": {
+          "title": "Bước 3: Pha REDO (Lần 2) — Phát lại Chính Bản Ghi CLR LSN 80!",
+          "explanation": "Quét từ LSN 20: P1 (20), P3 (40) và LSN 30/50 của P2 đều có PageLSN >= LogLSN nên được SKIP sạch! Đúng tới bản ghi CLR LSN 80, ARIES thấy P2.PageLSN = 50 < 80 nên phát lại CLR 80 (Redo-Only!): đưa P2 từ 999 trở lại 700 và gắn PageLSN = 80.",
+          "phase": "2. REDO (#2)",
+          "activeLSNs": [
+            80
+          ],
+          "wal": [
+            {
+              "lsn": 10,
+              "txn": null,
+              "type": "CKPT",
+              "prevLSN": null,
+              "page": null,
+              "desc": "BEGIN/END CKPT (ATT={}, DPT={})"
+            },
+            {
+              "lsn": 20,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P1",
+              "before": 100,
+              "after": 150,
+              "desc": "T1: P1 100 -> 150"
+            },
+            {
+              "lsn": 30,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P2",
+              "before": 500,
+              "after": 700,
+              "desc": "T2: P2 500 -> 700"
+            },
+            {
+              "lsn": 40,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": 20,
+              "page": "P3",
+              "before": 300,
+              "after": 350,
+              "desc": "T1: P3 300 -> 350"
+            },
+            {
+              "lsn": 50,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": 30,
+              "page": "P2",
+              "before": 700,
+              "after": 999,
+              "desc": "T2: P2 700 -> 999"
+            },
+            {
+              "lsn": 60,
+              "txn": "T1",
+              "type": "COMMIT",
+              "prevLSN": 40,
+              "page": null,
+              "desc": "T1 COMMIT"
+            },
+            {
+              "lsn": 70,
+              "txn": "T1",
+              "type": "END",
+              "prevLSN": 60,
+              "page": null,
+              "desc": "T1 END"
+            },
+            {
+              "lsn": 80,
+              "txn": "T2",
+              "type": "CLR",
+              "prevLSN": 50,
+              "page": "P2",
+              "before": 999,
+              "after": 700,
+              "undoNextLSN": 30,
+              "desc": "CLR T2: P2->700 (UndoNext=30)"
+            }
+          ],
+          "pages": {
+            "P1": {
+              "val": 150,
+              "pageLSN": 20,
+              "note": "Đã xả đĩa"
+            },
+            "P2": {
+              "val": 700,
+              "pageLSN": 80,
+              "note": "REDO CLR @ LSN 80"
+            },
+            "P3": {
+              "val": 350,
+              "pageLSN": 40,
+              "note": "Đã xong ở lần Redo trước"
+            }
+          },
+          "att": "{T2: RUNNING, lastLSN=80}",
+          "dpt": "{P1:20, P2:30, P3:40}",
+          "redoStart": "Xong Redo (CLR 80)",
+          "nextUndo": "LSN 80 -> nhảy tới 30!",
+          "verdict": "REDO CLR 80 -> P2=700, PageLSN=80",
+          "isAlert": false,
+          "table": [
+            {
+              "k": "LSN 20, 30, 40, 50",
+              "v": "Đĩa đã có PageLSN (20, 50, 40) >= LogLSN -> SKIP toàn bộ!"
+            },
+            {
+              "k": "LSN 80 (CLR — Redo-Only)",
+              "v": "P2.PageLSN (50) < 80 -> REDO CLR 80: P2 = 700, PageLSN = 80"
+            },
+            {
+              "k": "Bản chất của CLR",
+              "v": "CLR vừa là bằng chứng đã Undo LSN 50, vừa có khả năng Redo tự động!"
+            },
+            {
+              "k": "Trạng thái trước Pha Undo",
+              "v": "P2 đã ở mức 700 (bước Undo 50 đã được bảo toàn!)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "byMode": {
+        "single": {
+          "title": "Bước 4: Pha UNDO (Bước 1) — Hoàn tác LSN 50 & Ghi CLR LSN 80",
+          "explanation": "ARIES lấy LSN lớn nhất trong tập ToUndo là 50 (của T2), khôi phục P2 từ 999 về giá trị cũ 700 và ghi ngay bản ghi bù đắp CLR LSN 80 xuống WAL với UndoNextLSN = prevLSN(50) = 30. Sau bước này, T2 tiếp tục lùi về LSN 30.",
+          "phase": "3. UNDO (Step 1)",
+          "activeLSNs": [
+            50,
+            80
+          ],
+          "wal": [
+            {
+              "lsn": 10,
+              "txn": null,
+              "type": "CKPT",
+              "prevLSN": null,
+              "page": null,
+              "desc": "BEGIN/END CKPT (ATT={}, DPT={})"
+            },
+            {
+              "lsn": 20,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P1",
+              "before": 100,
+              "after": 150,
+              "desc": "T1: P1 100 -> 150"
+            },
+            {
+              "lsn": 30,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P2",
+              "before": 500,
+              "after": 700,
+              "desc": "T2: P2 500 -> 700"
+            },
+            {
+              "lsn": 40,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": 20,
+              "page": "P3",
+              "before": 300,
+              "after": 350,
+              "desc": "T1: P3 300 -> 350"
+            },
+            {
+              "lsn": 50,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": 30,
+              "page": "P2",
+              "before": 700,
+              "after": 999,
+              "desc": "T2: P2 700 -> 999"
+            },
+            {
+              "lsn": 60,
+              "txn": "T1",
+              "type": "COMMIT",
+              "prevLSN": 40,
+              "page": null,
+              "desc": "T1 COMMIT"
+            },
+            {
+              "lsn": 70,
+              "txn": "T1",
+              "type": "END",
+              "prevLSN": 60,
+              "page": null,
+              "desc": "T1 END"
+            },
+            {
+              "lsn": 80,
+              "txn": "T2",
+              "type": "CLR",
+              "prevLSN": 50,
+              "page": "P2",
+              "before": 999,
+              "after": 700,
+              "undoNextLSN": 30,
+              "desc": "CLR T2: P2->700 (UndoNext=30)"
+            }
+          ],
+          "pages": {
+            "P1": {
+              "val": 150,
+              "pageLSN": 20,
+              "note": "Đã xả đĩa (Sạch)"
+            },
+            "P2": {
+              "val": 700,
+              "pageLSN": 80,
+              "note": "Undo LSN 50 + CLR(80)"
+            },
+            "P3": {
+              "val": 350,
+              "pageLSN": 40,
+              "note": "REDO @ LSN 40"
+            }
+          },
+          "att": "{T2: UNDOING -> 30}",
+          "dpt": "{P1:20, P2:30, P3:40}",
+          "redoStart": "Đã xong",
+          "nextUndo": "LSN 30 (qua CLR.UndoNextLSN)",
+          "verdict": "GHI CLR LSN 80 (UndoNextLSN = 30)",
+          "isAlert": false,
+          "table": [
+            {
+              "k": "Thao tác đang Undo",
+              "v": "LSN 50 (T2: P2 700 -> 999), prevLSN = 30"
+            },
+            {
+              "k": "Sửa trang P2",
+              "v": "P2 = before_image(700), P2.PageLSN = 80 (LSN của CLR!)"
+            },
+            {
+              "k": "Bản ghi WAL mới (CLR)",
+              "v": "LSN 80: CLR T2, P2->700, UndoNextLSN = 30"
+            },
+            {
+              "k": "An toàn nếu sập điện lúc này",
+              "v": "Chuyển sang tab 'Mất Điện Lần 2' để xem CLR 80 cứu nguy!"
+            }
+          ]
+        },
+        "double": {
+          "title": "Bước 4: Pha UNDO (Lần 2) — Gặp CLR 80 -> NHẢY VỌT qua UndoNextLSN = 30!",
+          "explanation": "Pha Undo mở mục đầu tiên ở LSN 80. Thay vì hoàn tác lại LSN 50 (sẽ làm hỏng dữ liệu!), ARIES nhận ra 80 là bản ghi CLR nên KHÔNG Undo nó mà đọc thẳng trường UndoNextLSN = 30 -> nhảy vọt qua 50 để hoàn tác LSN 30 (P2: 700->500) và ghi CLR LSN 90!",
+          "phase": "3. UNDO (#2 JUMP!)",
+          "activeLSNs": [
+            80,
+            30,
+            90
+          ],
+          "wal": [
+            {
+              "lsn": 10,
+              "txn": null,
+              "type": "CKPT",
+              "prevLSN": null,
+              "page": null,
+              "desc": "BEGIN/END CKPT (ATT={}, DPT={})"
+            },
+            {
+              "lsn": 20,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P1",
+              "before": 100,
+              "after": 150,
+              "desc": "T1: P1 100 -> 150"
+            },
+            {
+              "lsn": 30,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P2",
+              "before": 500,
+              "after": 700,
+              "desc": "T2: P2 500 -> 700"
+            },
+            {
+              "lsn": 40,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": 20,
+              "page": "P3",
+              "before": 300,
+              "after": 350,
+              "desc": "T1: P3 300 -> 350"
+            },
+            {
+              "lsn": 50,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": 30,
+              "page": "P2",
+              "before": 700,
+              "after": 999,
+              "desc": "T2: P2 700 -> 999"
+            },
+            {
+              "lsn": 60,
+              "txn": "T1",
+              "type": "COMMIT",
+              "prevLSN": 40,
+              "page": null,
+              "desc": "T1 COMMIT"
+            },
+            {
+              "lsn": 70,
+              "txn": "T1",
+              "type": "END",
+              "prevLSN": 60,
+              "page": null,
+              "desc": "T1 END"
+            },
+            {
+              "lsn": 80,
+              "txn": "T2",
+              "type": "CLR",
+              "prevLSN": 50,
+              "page": "P2",
+              "before": 999,
+              "after": 700,
+              "undoNextLSN": 30,
+              "desc": "CLR T2: P2->700 (UndoNext=30)"
+            },
+            {
+              "lsn": 90,
+              "txn": "T2",
+              "type": "CLR",
+              "prevLSN": 80,
+              "page": "P2",
+              "before": 700,
+              "after": 500,
+              "undoNextLSN": null,
+              "desc": "CLR T2: P2->500 (UndoNext=NULL)"
+            }
+          ],
+          "pages": {
+            "P1": {
+              "val": 150,
+              "pageLSN": 20,
+              "note": "Đã xả đĩa (Sạch)"
+            },
+            "P2": {
+              "val": 500,
+              "pageLSN": 90,
+              "note": "Hoàn tác sạch T2!"
+            },
+            "P3": {
+              "val": 350,
+              "pageLSN": 40,
+              "note": "REDO @ LSN 40"
+            }
+          },
+          "att": "{T2: UNDOING -> NULL}",
+          "dpt": "{P1:20, P2:30, P3:40}",
+          "redoStart": "Đã xong",
+          "nextUndo": "None (Sắp kết thúc T2)",
+          "verdict": "NHẢY TẮT 80 -> 30! KHÔNG UNDO LẶP 50",
+          "isAlert": false,
+          "table": [
+            {
+              "k": "Xử lý LSN 80 (CLR)",
+              "v": "Không Undo CLR! Đọc UndoNextLSN = 30 -> đẩy 30 vào ToUndo"
+            },
+            {
+              "k": "Bỏ qua vĩnh viễn LSN 50",
+              "v": "LSN 50 không bao giờ bị Undo lần thứ 2 -> Bất biến Idempotence!"
+            },
+            {
+              "k": "Hoàn tác LSN 30",
+              "v": "P2: 700 -> 500, ghi CLR LSN 90 (UndoNextLSN = NULL)"
+            },
+            {
+              "k": "Trạng thái dữ liệu sau Undo",
+              "v": "P1=150, P2=500, P3=350 (Chính xác 100%!)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "byMode": {
+        "single": {
+          "title": "Bước 5: Hoàn tất UNDO LSN 30 -> Ghi CLR 90 & END T2 (LSN 100)",
+          "explanation": "ARIES tiếp tục hoàn tác LSN 30 (đưa P2 từ 700 về 500), ghi CLR LSN 90 (UndoNextLSN = NULL) và ghi bản ghi kết thúc END T2 (LSN 100). Kết quả cuối cùng đạt chuẩn ACID tuyệt đối: P1=150, P3=350 (T1 thắng), P2=500 (T2 biến mất không dấu vết).",
+          "phase": "RECOVERY COMPLETE",
+          "activeLSNs": [
+            30,
+            90,
+            100
+          ],
+          "wal": [
+            {
+              "lsn": 10,
+              "txn": null,
+              "type": "CKPT",
+              "prevLSN": null,
+              "page": null,
+              "desc": "BEGIN/END CKPT (ATT={}, DPT={})"
+            },
+            {
+              "lsn": 20,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P1",
+              "before": 100,
+              "after": 150,
+              "desc": "T1: P1 100 -> 150"
+            },
+            {
+              "lsn": 30,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P2",
+              "before": 500,
+              "after": 700,
+              "desc": "T2: P2 500 -> 700"
+            },
+            {
+              "lsn": 40,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": 20,
+              "page": "P3",
+              "before": 300,
+              "after": 350,
+              "desc": "T1: P3 300 -> 350"
+            },
+            {
+              "lsn": 50,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": 30,
+              "page": "P2",
+              "before": 700,
+              "after": 999,
+              "desc": "T2: P2 700 -> 999"
+            },
+            {
+              "lsn": 60,
+              "txn": "T1",
+              "type": "COMMIT",
+              "prevLSN": 40,
+              "page": null,
+              "desc": "T1 COMMIT"
+            },
+            {
+              "lsn": 70,
+              "txn": "T1",
+              "type": "END",
+              "prevLSN": 60,
+              "page": null,
+              "desc": "T1 END"
+            },
+            {
+              "lsn": 80,
+              "txn": "T2",
+              "type": "CLR",
+              "prevLSN": 50,
+              "page": "P2",
+              "before": 999,
+              "after": 700,
+              "undoNextLSN": 30,
+              "desc": "CLR T2: P2->700 (UndoNext=30)"
+            },
+            {
+              "lsn": 90,
+              "txn": "T2",
+              "type": "CLR",
+              "prevLSN": 80,
+              "page": "P2",
+              "before": 700,
+              "after": 500,
+              "undoNextLSN": null,
+              "desc": "CLR T2: P2->500 (UndoNext=NULL)"
+            },
+            {
+              "lsn": 100,
+              "txn": "T2",
+              "type": "END",
+              "prevLSN": 90,
+              "page": null,
+              "desc": "T2 END"
+            }
+          ],
+          "pages": {
+            "P1": {
+              "val": 150,
+              "pageLSN": 20,
+              "note": "Đã xả đĩa (Sạch)"
+            },
+            "P2": {
+              "val": 500,
+              "pageLSN": 90,
+              "note": "Hoàn tác sạch T2!"
+            },
+            "P3": {
+              "val": 350,
+              "pageLSN": 40,
+              "note": "REDO @ LSN 40"
+            }
+          },
+          "att": "{} (Trống sạch!)",
+          "dpt": "Sẵn sàng phục vụ",
+          "redoStart": "Hoàn tất",
+          "nextUndo": "None",
+          "verdict": "PHỤC HỒI XONG: P1=150, P2=500, P3=350",
+          "isAlert": false,
+          "table": [
+            {
+              "k": "Hoàn tác LSN 30",
+              "v": "P2 = 500, P2.PageLSN = 90, ghi CLR 90 (UndoNextLSN = NULL)"
+            },
+            {
+              "k": "Đóng giao dịch Loser",
+              "v": "Ghi LSN 100: END T2 -> xóa T2 khỏi ATT"
+            },
+            {
+              "k": "Kết quả cuối trên Đĩa",
+              "v": "P1=150 (T1), P2=500 (đã hoàn tác T2), P3=350 (T1)"
+            },
+            {
+              "k": "Kiểm định ACID",
+              "v": "Atomicity (T2 0%) & Durability (T1 100%) được đảm bảo tuyệt đối"
+            }
+          ]
+        },
+        "double": {
+          "title": "Bước 5: Hoàn tất Phục hồi Kép — Ghi END T2 (LSN 100) & Mở Cổng Kết nối",
+          "explanation": "Sau khi CLR LSN 90 hoàn tất việc đưa P2 về 500 (UndoNextLSN = NULL), ARIES ghi bản ghi END T2 (LSN 100) khép lại toàn bộ chu trình phục hồi kép. Dù có sập điện 10 lần liên tiếp giữa pha Undo, bất biến CLR + UndoNextLSN đảm bảo tiến độ luôn tiến về phía trước không bao giờ lặp vô tận.",
+          "phase": "RECOVERY COMPLETE (#2)",
+          "activeLSNs": [
+            90,
+            100
+          ],
+          "wal": [
+            {
+              "lsn": 10,
+              "txn": null,
+              "type": "CKPT",
+              "prevLSN": null,
+              "page": null,
+              "desc": "BEGIN/END CKPT (ATT={}, DPT={})"
+            },
+            {
+              "lsn": 20,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P1",
+              "before": 100,
+              "after": 150,
+              "desc": "T1: P1 100 -> 150"
+            },
+            {
+              "lsn": 30,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": null,
+              "page": "P2",
+              "before": 500,
+              "after": 700,
+              "desc": "T2: P2 500 -> 700"
+            },
+            {
+              "lsn": 40,
+              "txn": "T1",
+              "type": "UPDATE",
+              "prevLSN": 20,
+              "page": "P3",
+              "before": 300,
+              "after": 350,
+              "desc": "T1: P3 300 -> 350"
+            },
+            {
+              "lsn": 50,
+              "txn": "T2",
+              "type": "UPDATE",
+              "prevLSN": 30,
+              "page": "P2",
+              "before": 700,
+              "after": 999,
+              "desc": "T2: P2 700 -> 999"
+            },
+            {
+              "lsn": 60,
+              "txn": "T1",
+              "type": "COMMIT",
+              "prevLSN": 40,
+              "page": null,
+              "desc": "T1 COMMIT"
+            },
+            {
+              "lsn": 70,
+              "txn": "T1",
+              "type": "END",
+              "prevLSN": 60,
+              "page": null,
+              "desc": "T1 END"
+            },
+            {
+              "lsn": 80,
+              "txn": "T2",
+              "type": "CLR",
+              "prevLSN": 50,
+              "page": "P2",
+              "before": 999,
+              "after": 700,
+              "undoNextLSN": 30,
+              "desc": "CLR T2: P2->700 (UndoNext=30)"
+            },
+            {
+              "lsn": 90,
+              "txn": "T2",
+              "type": "CLR",
+              "prevLSN": 80,
+              "page": "P2",
+              "before": 700,
+              "after": 500,
+              "undoNextLSN": null,
+              "desc": "CLR T2: P2->500 (UndoNext=NULL)"
+            },
+            {
+              "lsn": 100,
+              "txn": "T2",
+              "type": "END",
+              "prevLSN": 90,
+              "page": null,
+              "desc": "T2 END"
+            }
+          ],
+          "pages": {
+            "P1": {
+              "val": 150,
+              "pageLSN": 20,
+              "note": "Đã xả đĩa (Sạch)"
+            },
+            "P2": {
+              "val": 500,
+              "pageLSN": 90,
+              "note": "Hoàn tác sạch T2!"
+            },
+            "P3": {
+              "val": 350,
+              "pageLSN": 40,
+              "note": "REDO @ LSN 40"
+            }
+          },
+          "att": "{} (Trống sạch!)",
+          "dpt": "Sẵn sàng phục vụ",
+          "redoStart": "Hoàn tất",
+          "nextUndo": "None",
+          "verdict": "PHỤC HỒI KÉP: P1=150, P2=500, P3=350",
+          "isAlert": false,
+          "table": [
+            {
+              "k": "Tổng số bản ghi CLR",
+              "v": "2 CLR (LSN 80 từ lần 1 + LSN 90 ở lần phục hồi 2)"
+            },
+            {
+              "k": "Bản ghi kết thúc",
+              "v": "LSN 100: END T2 (xác nhận T2 đã đóng vĩnh viễn)"
+            },
+            {
+              "k": "Kết quả cuối trên Đĩa",
+              "v": "P1=150, P2=500, P3=350 (Khớp 100% kịch bản 1 lần sập!)"
+            },
+            {
+              "k": "Liên hệ Cloud-Native 2026",
+              "v": "Aurora/Neon đẩy pha Redo chạy nền liên tục tại Storage Pageserver"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function () {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  function notifyReady() {
+    try {
+      if (window.parent && window.parent.postMessage) {
+        window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+      }
+    } catch (err) {}
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var svgElNode = document.getElementById("diagram");
+  var SVG_NS = svgElNode.namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) el.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function getPills(mode, st) {
+    return [
+      { k: "Pha ARIES", v: st.phase },
+      { k: "ATT (Losers)", v: st.att },
+      { k: "DPT (recLSN)", v: st.dpt },
+      { k: "Next Undo / Redo", v: st.nextUndo }
+    ];
+  }
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+    var isAlert = !!st.isAlert;
+    svg.appendChild(svgEl("text", { x: 16, y: 22, fill: "var(--muted)", "font-size": 10, "font-weight": 700, class: "svg-mono" }, "ARIES CRASH RECOVERY"));
+    svg.appendChild(svgEl("rect", {
+      x: 242, y: 8, width: 302, height: 22, rx: 11,
+      fill: isAlert ? "var(--danger-soft)" : "var(--ok-soft)",
+      stroke: isAlert ? "var(--danger)" : "var(--ok)", "stroke-width": 1.3
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 393, y: 22, "text-anchor": "middle",
+      fill: isAlert ? "var(--danger)" : "var(--ok)",
+      "font-size": 8.9, "font-weight": 700, class: "svg-mono"
+    }, st.verdict));
+
+    // Left Panel: WAL Log Stream (x=16, y=38, w=276, h=242)
+    svg.appendChild(svgEl("rect", { x: 16, y: 38, width: 276, height: 242, rx: 8, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.2 }));
+    svg.appendChild(svgEl("text", { x: 26, y: 55, fill: "var(--accent)", "font-size": 9.3, "font-weight": 700, class: "svg-mono" }, "WAL STREAM (LSN / prevLSN)"));
+
+    var activeSet = {};
+    (st.activeLSNs || []).forEach(function (lsn) { activeSet[lsn] = true; });
+    (st.wal || []).forEach(function (rec, idx) {
+      var ry = 63 + idx * 21;
+      var isAct = !!activeSet[rec.lsn];
+      var isCLR = rec.type === "CLR";
+      var rFill = isAct ? (isCLR ? "var(--ok-soft)" : "var(--accent-soft)") : "var(--card)";
+      var rStroke = isAct ? (isCLR ? "var(--ok)" : "var(--accent)") : "var(--border)";
+      svg.appendChild(svgEl("rect", { x: 24, y: ry, width: 260, height: 18, rx: 4, fill: rFill, stroke: rStroke, "stroke-width": isAct ? 1.5 : 0.9 }));
+      var prevTxt = rec.prevLSN === null ? "-" : String(rec.prevLSN);
+      var line = String(rec.lsn) + " | p:" + prevTxt + " | " + rec.desc;
+      svg.appendChild(svgEl("text", { x: 30, y: ry + 12.5, fill: isCLR ? "var(--ok)" : "var(--text)", "font-size": 8.4, "font-weight": isAct ? 700 : 600, class: "svg-mono" }, line));
+    });
+
+    // Right Top Panel: Disk Pages (x=302, y=38, w=242, h=148)
+    svg.appendChild(svgEl("rect", { x: 302, y: 38, width: 242, height: 148, rx: 8, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.2 }));
+    svg.appendChild(svgEl("text", { x: 312, y: 55, fill: "var(--blue)", "font-size": 9.3, "font-weight": 700, class: "svg-mono" }, "DISK PAGES (Val & PageLSN)"));
+
+    var pages = st.pages || {};
+    ["P1", "P2", "P3"].forEach(function (pid, pi) {
+      var pg = pages[pid] || { val: 0, pageLSN: 0, note: "" };
+      var py = 64 + pi * 39;
+      var isBad = pg.note.indexOf("STEAL") !== -1 || pg.note.indexOf("NO-FORCE") !== -1 || pg.note.indexOf("dở") !== -1;
+      var pFill = isBad ? "var(--warn-soft)" : "var(--card)";
+      var pStroke = isBad ? "var(--warn)" : "var(--ok)";
+      svg.appendChild(svgEl("rect", { x: 310, y: py, width: 226, height: 34, rx: 6, fill: pFill, stroke: pStroke, "stroke-width": 1.2 }));
+      svg.appendChild(svgEl("text", { x: 318, y: py + 13.5, fill: "var(--text)", "font-size": 9.3, "font-weight": 700, class: "svg-mono" }, pid + ": val=" + pg.val + " | PageLSN=" + pg.pageLSN));
+      svg.appendChild(svgEl("text", { x: 318, y: py + 27, fill: isBad ? "var(--warn)" : "var(--muted)", "font-size": 8.2, "font-weight": 600, class: "svg-sans" }, pg.note));
+    });
+
+    // Right Bottom Panel: RAM Tables (x=302, y=194, w=242, h=86)
+    svg.appendChild(svgEl("rect", { x: 302, y: 194, width: 242, height: 86, rx: 8, fill: "var(--card)", stroke: "var(--border)", "stroke-width": 1.2 }));
+    svg.appendChild(svgEl("text", { x: 312, y: 211, fill: "var(--accent)", "font-size": 9.2, "font-weight": 700, class: "svg-mono" }, "RAM RECOVERY TABLES"));
+    svg.appendChild(svgEl("text", { x: 312, y: 231, fill: "var(--text)", "font-size": 8.6, "font-weight": 700, class: "svg-mono" }, "ATT: " + st.att));
+    svg.appendChild(svgEl("text", { x: 312, y: 250, fill: "var(--blue)", "font-size": 8.6, "font-weight": 700, class: "svg-mono" }, "DPT: " + st.dpt));
+    svg.appendChild(svgEl("text", { x: 312, y: 269, fill: "var(--muted)", "font-size": 8.4, "font-weight": 600, class: "svg-mono" }, "RedoStart: " + st.redoStart));
+
+    // Bottom Strip: 3-Phase ARIES Flow (y=288..378)
+    svg.appendChild(svgEl("rect", { x: 16, y: 288, width: 528, height: 88, rx: 8, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.2 }));
+    svg.appendChild(svgEl("text", { x: 26, y: 306, fill: "var(--muted)", "font-size": 9.1, "font-weight": 700, class: "svg-sans" }, "CHU TRÌNH 3 PHA PHỤC HỒI ARIES"));
+
+    var ph = st.phase || "";
+    var phases = [
+      { id: "ANALYSIS", title: "1. ANALYSIS", sub: "Dựng ATT & DPT", active: ph.indexOf("ANALYSIS") !== -1 },
+      { id: "REDO", title: "2. REDO", sub: "PageLSN < LogLSN", active: ph.indexOf("REDO") !== -1 },
+      { id: "UNDO", title: "3. UNDO + CLR", sub: "Lùi prev/UndoNext", active: ph.indexOf("UNDO") !== -1 || ph.indexOf("COMPLETE") !== -1 }
+    ];
+    phases.forEach(function (item, idx) {
+      var px = 26 + idx * 172;
+      var isDone = ph.indexOf("COMPLETE") !== -1;
+      var f = item.active ? (isDone ? "var(--ok-soft)" : "var(--accent-soft)") : "var(--card)";
+      var s = item.active ? (isDone ? "var(--ok)" : "var(--accent)") : "var(--border)";
+      svg.appendChild(svgEl("rect", { x: px, y: 316, width: 162, height: 48, rx: 7, fill: f, stroke: s, "stroke-width": item.active ? 2 : 1 }));
+      svg.appendChild(svgEl("text", { x: px + 81, y: 336, "text-anchor": "middle", fill: item.active ? s : "var(--text)", "font-size": 9.8, "font-weight": 700, class: "svg-mono" }, item.title));
+      svg.appendChild(svgEl("text", { x: px + 81, y: 353, "text-anchor": "middle", fill: "var(--muted)", "font-size": 8.6, class: "svg-mono" }, item.sub));
+    });
+  }
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = LAB_DATA.steps;
+    var baseStep = steps[state.stepIdx];
+    var st = (baseStep.byMode && baseStep.byMode[mode.id]) ? baseStep.byMode[mode.id] : baseStep;
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note-text").textContent = mode.note;
+    document.getElementById("step-heading").textContent = st.title || baseStep.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation || baseStep.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () { state.modeIdx = idx; render(); });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    getPills(mode, st).forEach(function (item) {
+      var p = document.createElement("div"); p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = item.k;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = item.v;
+      p.appendChild(pk); p.appendChild(pv); pills.appendChild(p);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    (st.table || []).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td); tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () { if (state.stepIdx > 0) { state.stepIdx--; render(); } });
+  document.getElementById("btn-next").addEventListener("click", function () { if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); } });
+  document.getElementById("btn-reset").addEventListener("click", function () { state.stepIdx = 0; render(); });
+  render();
+})();
+</script>
+</body>
+</html>

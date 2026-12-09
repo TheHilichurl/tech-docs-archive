@@ -1,0 +1,2197 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Luồng Cực đại: Dinic (Level Graph + Blocking Flow) vs Edmonds-Karp</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.81rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-family: var(--font-mono);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-mono { font-family: var(--font-mono); }
+.svg-sans { font-family: var(--font-sans); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 40%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">DSA · GRAPH NETWORK FLOW LAB</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+  <div class="mode-note">
+    <span class="mode-badge" id="mode-badge"></span>
+    <span id="mode-note-text"></span>
+  </div>
+
+  <section class="stage-card" aria-label="Mô phỏng tương tác">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+    </div>
+
+    <svg id="diagram" class="diagram" viewBox="0 0 560 358" role="img" aria-label="Sơ đồ trạng thái kỹ thuật"></svg>
+
+    <div class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box" aria-live="polite"></div>
+
+    <div class="pills-grid" id="pills-grid"></div>
+
+    <table class="state-table" aria-label="Bảng thông số trạng thái">
+      <tbody id="state-table"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Luồng Cực đại: Dinic (Level Graph + Blocking Flow) vs Edmonds-Karp",
+  "subtitle": "Theo dõi từng pha BFS dựng Đồ thị Tầng, con trỏ current-arc ptr[], cạnh ngược thặng dư và chứng minh Max-Flow = Min-Cut = 17.",
+  "nodes": [
+    {
+      "id": 0,
+      "label": "S",
+      "x": 56,
+      "y": 152
+    },
+    {
+      "id": 1,
+      "label": "A",
+      "x": 196,
+      "y": 78
+    },
+    {
+      "id": 2,
+      "label": "B",
+      "x": 196,
+      "y": 226
+    },
+    {
+      "id": 3,
+      "label": "C",
+      "x": 364,
+      "y": 78
+    },
+    {
+      "id": 4,
+      "label": "D",
+      "x": 364,
+      "y": 226
+    },
+    {
+      "id": 5,
+      "label": "T",
+      "x": 504,
+      "y": 152
+    }
+  ],
+  "modes": [
+    {
+      "id": "dinic",
+      "label": "Dinic (Level Graph BFS + ptr[] DFS)",
+      "badge": "BLOCKING FLOW · O(V^2 E) / O(E sqrt(V))",
+      "note": "Mỗi lần BFS dựng Đồ thị Tầng, Dinic bơm cạn toàn bộ Blocking Flow qua nhiều đường trong 1 pha DFS và loại bỏ cạnh chết vĩnh viễn bằng con trỏ ptr[]."
+    },
+    {
+      "id": "edmonds_karp",
+      "label": "Edmonds-Karp (1 đường mỗi lượt BFS)",
+      "badge": "SINGLE AUGMENTING PATH · O(V E^2)",
+      "note": "Edmonds-Karp phải chạy lại BFS trên toàn bộ đồ thị cho từng đường tăng luồng đơn lẻ, bỏ phí cấu trúc phân tầng vừa khám phá."
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "title": "Bước 1: Pha 1 BFS — Dựng Đồ thị Tầng vs Tìm 1 Đường Đơn",
+      "byMode": {
+        "dinic": {
+          "title": "Bước 1: Dinic Pha 1 BFS — Xây Level Graph (0 -> 14 sắp tới)",
+          "explanation": "Dinic chạy BFS từ nguồn S một lượt để gán độ sâu level[] cho mọi đỉnh: S:0, A:1, B:1, C:2, D:2, T:3. Cạnh ngang D->C bị loại khỏi pha này vì level[D]=level[C]=2, bảo đảm mọi đường tăng luồng chỉ tiến thẳng theo tầng.",
+          "verdict": "LEVEL GRAPH #1 (T=3)",
+          "totalFlow": 0,
+          "bfsCount": 1,
+          "levels": [
+            0,
+            1,
+            1,
+            2,
+            2,
+            3
+          ],
+          "ptr": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "edges": [
+            {
+              "id": 0,
+              "u": "S",
+              "v": "A",
+              "flow": 0,
+              "cap": 10,
+              "rem": 10,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 1,
+              "u": "S",
+              "v": "B",
+              "flow": 0,
+              "cap": 10,
+              "rem": 10,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 2,
+              "u": "A",
+              "v": "C",
+              "flow": 0,
+              "cap": 6,
+              "rem": 6,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 3,
+              "u": "A",
+              "v": "D",
+              "flow": 0,
+              "cap": 4,
+              "rem": 4,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 4,
+              "u": "B",
+              "v": "D",
+              "flow": 0,
+              "cap": 8,
+              "rem": 8,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 5,
+              "u": "C",
+              "v": "T",
+              "flow": 0,
+              "cap": 9,
+              "rem": 9,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 6,
+              "u": "D",
+              "v": "C",
+              "flow": 0,
+              "cap": 3,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": true,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 7,
+              "u": "D",
+              "v": "T",
+              "flow": 0,
+              "cap": 8,
+              "rem": 8,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            }
+          ],
+          "table": [
+            {
+              "k": "Mảng tầng level[] (BFS #1)",
+              "v": "S:0 | A:1 | B:1 | C:2 | D:2 | T:3"
+            },
+            {
+              "k": "Cạnh bị lọc khỏi Pha 1",
+              "v": "D->C (cùng tầng 2 -> 2, không tiến tầng)"
+            },
+            {
+              "k": "Mảng con trỏ ptr[]",
+              "v": "[0, 0, 0, 0, 0, 0]"
+            },
+            {
+              "k": "Tổng luồng / Số lần BFS",
+              "v": "0 / 17 | BFS = 1"
+            }
+          ]
+        },
+        "edmonds_karp": {
+          "title": "Bước 1: Edmonds-Karp BFS #1 — Đẩy 1 đường S->A->C->T (+6)",
+          "explanation": "Edmonds-Karp chạy BFS tìm đúng một đường đi ngắn nhất đầu tiên S->A->C->T có nút cổ chai min(10, 6, 9) = 6 và lập tức hủy toàn bộ thông tin BFS vừa quét. Tổng luồng tăng từ 0 lên 6.",
+          "verdict": "FLOW = 6 (+6, 1 BFS)",
+          "totalFlow": 6,
+          "bfsCount": 1,
+          "levels": null,
+          "ptr": null,
+          "edges": [
+            {
+              "id": 0,
+              "u": "S",
+              "v": "A",
+              "flow": 6,
+              "cap": 10,
+              "rem": 4,
+              "saturated": false,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 1,
+              "u": "S",
+              "v": "B",
+              "flow": 0,
+              "cap": 10,
+              "rem": 10,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 2,
+              "u": "A",
+              "v": "C",
+              "flow": 6,
+              "cap": 6,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 3,
+              "u": "A",
+              "v": "D",
+              "flow": 0,
+              "cap": 4,
+              "rem": 4,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 4,
+              "u": "B",
+              "v": "D",
+              "flow": 0,
+              "cap": 8,
+              "rem": 8,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 5,
+              "u": "C",
+              "v": "T",
+              "flow": 6,
+              "cap": 9,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 6,
+              "u": "D",
+              "v": "C",
+              "flow": 0,
+              "cap": 3,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 7,
+              "u": "D",
+              "v": "T",
+              "flow": 0,
+              "cap": 8,
+              "rem": 8,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            }
+          ],
+          "table": [
+            {
+              "k": "Đường BFS #1 chọn",
+              "v": "S -> A -> C -> T (bottleneck = 6)"
+            },
+            {
+              "k": "Cạnh bão hòa mới",
+              "v": "A->C (6/6)"
+            },
+            {
+              "k": "Vấn đề lãng phí",
+              "v": "Phải vứt bỏ cây BFS, chạy lại từ đầu ở bước sau"
+            },
+            {
+              "k": "Tổng luồng / Số lần BFS",
+              "v": "6 / 17 | BFS = 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "title": "Bước 2: Dinic Blocking Flow 3 đường cùng lúc vs Edmonds-Karp BFS #2",
+      "byMode": {
+        "dinic": {
+          "title": "Bước 2: Dinic Pha 1 DFS — Blocking Flow 3 đường (+6 +4 +4 = 14)",
+          "explanation": "Trên CÙNG Level Graph #1, DFS đẩy liên tiếp 3 đường S->A->C->T (+6), S->A->D->T (+4) và S->B->D->T (+4), nâng tổng luồng vọt lên 14! Khi S->A và A->C/A->D bão hòa, con trỏ ptr[A] tiến hết sang 2 để mọi nhánh sau bỏ qua vĩnh viễn.",
+          "verdict": "BLOCKING FLOW = 14 (1 BFS!)",
+          "totalFlow": 14,
+          "bfsCount": 1,
+          "levels": [
+            0,
+            1,
+            1,
+            2,
+            2,
+            3
+          ],
+          "ptr": [
+            1,
+            2,
+            1,
+            1,
+            2,
+            0
+          ],
+          "edges": [
+            {
+              "id": 0,
+              "u": "S",
+              "v": "A",
+              "flow": 10,
+              "cap": 10,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 10,
+              "revActive": false
+            },
+            {
+              "id": 1,
+              "u": "S",
+              "v": "B",
+              "flow": 4,
+              "cap": 10,
+              "rem": 6,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            },
+            {
+              "id": 2,
+              "u": "A",
+              "v": "C",
+              "flow": 6,
+              "cap": 6,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 3,
+              "u": "A",
+              "v": "D",
+              "flow": 4,
+              "cap": 4,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": true
+            },
+            {
+              "id": 4,
+              "u": "B",
+              "v": "D",
+              "flow": 4,
+              "cap": 8,
+              "rem": 4,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            },
+            {
+              "id": 5,
+              "u": "C",
+              "v": "T",
+              "flow": 6,
+              "cap": 9,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 6,
+              "u": "D",
+              "v": "C",
+              "flow": 0,
+              "cap": 3,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 7,
+              "u": "D",
+              "v": "T",
+              "flow": 8,
+              "cap": 8,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 8,
+              "revActive": false
+            }
+          ],
+          "table": [
+            {
+              "k": "3 đường trong Pha 1 DFS",
+              "v": "S-A-C-T (+6), S-A-D-T (+4), S-B-D-T (+4)"
+            },
+            {
+              "k": "Cạnh bão hòa & ptr[]",
+              "v": "S->A, A->C, A->D, D->T đầy | ptr[A]=2, ptr[S]=1"
+            },
+            {
+              "k": "Cạnh ngược thặng dư sinh ra",
+              "v": "D->A (rev=4), C->A (rev=6), T->D (rev=8)"
+            },
+            {
+              "k": "Tổng luồng / Số lần BFS",
+              "v": "14 / 17 | Chỉ 1 lần BFS!"
+            }
+          ]
+        },
+        "edmonds_karp": {
+          "title": "Bước 2: Edmonds-Karp BFS #2 — Đẩy đường S->A->D->T (+4)",
+          "explanation": "Edmonds-Karp buộc phải quét lại đồ thị bằng BFS lần thứ 2 để tìm thấy đường S->A->D->T (nút cổ chai min(4, 4, 8) = 4). Tổng luồng mới nhích lên 10 và đã tốn 2 lần BFS.",
+          "verdict": "FLOW = 10 (+4, 2 BFS)",
+          "totalFlow": 10,
+          "bfsCount": 2,
+          "levels": null,
+          "ptr": null,
+          "edges": [
+            {
+              "id": 0,
+              "u": "S",
+              "v": "A",
+              "flow": 10,
+              "cap": 10,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 10,
+              "revActive": false
+            },
+            {
+              "id": 1,
+              "u": "S",
+              "v": "B",
+              "flow": 0,
+              "cap": 10,
+              "rem": 10,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 2,
+              "u": "A",
+              "v": "C",
+              "flow": 6,
+              "cap": 6,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 3,
+              "u": "A",
+              "v": "D",
+              "flow": 4,
+              "cap": 4,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            },
+            {
+              "id": 4,
+              "u": "B",
+              "v": "D",
+              "flow": 0,
+              "cap": 8,
+              "rem": 8,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 5,
+              "u": "C",
+              "v": "T",
+              "flow": 6,
+              "cap": 9,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 6,
+              "u": "D",
+              "v": "C",
+              "flow": 0,
+              "cap": 3,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 7,
+              "u": "D",
+              "v": "T",
+              "flow": 4,
+              "cap": 8,
+              "rem": 4,
+              "saturated": false,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            }
+          ],
+          "table": [
+            {
+              "k": "Đường BFS #2 chọn",
+              "v": "S -> A -> D -> T (bottleneck = 4)"
+            },
+            {
+              "k": "Cạnh bão hòa mới",
+              "v": "S->A (10/10), A->D (4/4)"
+            },
+            {
+              "k": "Đường còn lại chưa lấy",
+              "v": "S->B->D->T vẫn đang đợi lượt BFS #3"
+            },
+            {
+              "k": "Tổng luồng / Số lần BFS",
+              "v": "10 / 17 | BFS = 2"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "title": "Bước 3: Pha 2 Level Graph (Độ sâu tăng 3 -> 4) vs BFS #3",
+      "byMode": {
+        "dinic": {
+          "title": "Bước 3: Dinic Pha 2 BFS — Tầng mới T=4 qua cạnh D->C",
+          "explanation": "Vì D->T đã đầy 8/8 và S->A đầy 10/10, BFS lần 2 phải đi vòng qua cạnh D->C tạo đồ thị tầng sâu hơn: S:0, B:1, D:2, C:3, A:3 (chạm qua cạnh ngược D->A!) và T:4. Khoảng cách level[T] tăng chặt từ 3 lên 4.",
+          "verdict": "LEVEL GRAPH #2 (T=4)",
+          "totalFlow": 14,
+          "bfsCount": 2,
+          "levels": [
+            0,
+            3,
+            1,
+            3,
+            2,
+            4
+          ],
+          "ptr": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "edges": [
+            {
+              "id": 0,
+              "u": "S",
+              "v": "A",
+              "flow": 10,
+              "cap": 10,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 10,
+              "revActive": false
+            },
+            {
+              "id": 1,
+              "u": "S",
+              "v": "B",
+              "flow": 4,
+              "cap": 10,
+              "rem": 6,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            },
+            {
+              "id": 2,
+              "u": "A",
+              "v": "C",
+              "flow": 6,
+              "cap": 6,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 3,
+              "u": "A",
+              "v": "D",
+              "flow": 4,
+              "cap": 4,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": true
+            },
+            {
+              "id": 4,
+              "u": "B",
+              "v": "D",
+              "flow": 4,
+              "cap": 8,
+              "rem": 4,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            },
+            {
+              "id": 5,
+              "u": "C",
+              "v": "T",
+              "flow": 6,
+              "cap": 9,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 6,
+              "u": "D",
+              "v": "C",
+              "flow": 0,
+              "cap": 3,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 7,
+              "u": "D",
+              "v": "T",
+              "flow": 8,
+              "cap": 8,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 8,
+              "revActive": false
+            }
+          ],
+          "table": [
+            {
+              "k": "Mảng tầng level[] (BFS #2)",
+              "v": "S:0 | A:3 | B:1 | C:3 | D:2 | T:4"
+            },
+            {
+              "k": "Đường tới A=3 thế nào?",
+              "v": "S(0) -> B(1) -> D(2) -> A(3) qua cạnh ngược D->A!"
+            },
+            {
+              "k": "Cạnh D->C được mở khóa",
+              "v": "level[D]=2 -> level[C]=3 (hợp lệ trong Pha 2)"
+            },
+            {
+              "k": "Tổng luồng / Số lần BFS",
+              "v": "14 / 17 | BFS = 2"
+            }
+          ]
+        },
+        "edmonds_karp": {
+          "title": "Bước 3: Edmonds-Karp BFS #3 — Đẩy đường S->B->D->T (+4)",
+          "explanation": "Lượt BFS lần thứ 3 quét lại từ S và đẩy +4 qua S->B->D->T, lúc này mới đuổi kịp mức tổng luồng 14 mà Dinic đã đạt được ngay từ Pha 1! Chi phí BFS của Edmonds-Karp đã gấp 3 lần.",
+          "verdict": "FLOW = 14 (+4, 3 BFS)",
+          "totalFlow": 14,
+          "bfsCount": 3,
+          "levels": null,
+          "ptr": null,
+          "edges": [
+            {
+              "id": 0,
+              "u": "S",
+              "v": "A",
+              "flow": 10,
+              "cap": 10,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 10,
+              "revActive": false
+            },
+            {
+              "id": 1,
+              "u": "S",
+              "v": "B",
+              "flow": 4,
+              "cap": 10,
+              "rem": 6,
+              "saturated": false,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            },
+            {
+              "id": 2,
+              "u": "A",
+              "v": "C",
+              "flow": 6,
+              "cap": 6,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 3,
+              "u": "A",
+              "v": "D",
+              "flow": 4,
+              "cap": 4,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            },
+            {
+              "id": 4,
+              "u": "B",
+              "v": "D",
+              "flow": 4,
+              "cap": 8,
+              "rem": 4,
+              "saturated": false,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            },
+            {
+              "id": 5,
+              "u": "C",
+              "v": "T",
+              "flow": 6,
+              "cap": 9,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 6,
+              "u": "D",
+              "v": "C",
+              "flow": 0,
+              "cap": 3,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 0,
+              "revActive": false
+            },
+            {
+              "id": 7,
+              "u": "D",
+              "v": "T",
+              "flow": 8,
+              "cap": 8,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 8,
+              "revActive": false
+            }
+          ],
+          "table": [
+            {
+              "k": "Đường BFS #3 chọn",
+              "v": "S -> B -> D -> T (bottleneck = 4)"
+            },
+            {
+              "k": "Cạnh bão hòa mới",
+              "v": "D->T (8/8)"
+            },
+            {
+              "k": "So sánh tiến độ",
+              "v": "Edmonds-Karp mất 3 BFS mới tới flow=14 (Dinic: 1 BFS)"
+            },
+            {
+              "k": "Tổng luồng / Số lần BFS",
+              "v": "14 / 17 | BFS = 3"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "title": "Bước 4: Chốt luồng 17/17 qua đường S->B->D->C->T",
+      "byMode": {
+        "dinic": {
+          "title": "Bước 4: Dinic Pha 2 DFS — Đẩy +3 qua S->B->D->C->T (Max = 17)",
+          "explanation": "Trong Pha 2 DFS, Dinic tìm ra đường S->B->D->C->T với nút cổ chai min(6, 4, 3, 3) = 3, bão hòa đồng thời hai cạnh D->C (3/3) và C->T (9/9). Tổng luồng đạt cực đại 17.",
+          "verdict": "FLOW = 17 (+3, 2 PHA)",
+          "totalFlow": 17,
+          "bfsCount": 2,
+          "levels": [
+            0,
+            3,
+            1,
+            3,
+            2,
+            4
+          ],
+          "ptr": [
+            2,
+            2,
+            1,
+            1,
+            2,
+            0
+          ],
+          "edges": [
+            {
+              "id": 0,
+              "u": "S",
+              "v": "A",
+              "flow": 10,
+              "cap": 10,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 10,
+              "revActive": false
+            },
+            {
+              "id": 1,
+              "u": "S",
+              "v": "B",
+              "flow": 7,
+              "cap": 10,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 7,
+              "revActive": false
+            },
+            {
+              "id": 2,
+              "u": "A",
+              "v": "C",
+              "flow": 6,
+              "cap": 6,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 3,
+              "u": "A",
+              "v": "D",
+              "flow": 4,
+              "cap": 4,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            },
+            {
+              "id": 4,
+              "u": "B",
+              "v": "D",
+              "flow": 7,
+              "cap": 8,
+              "rem": 1,
+              "saturated": false,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 7,
+              "revActive": false
+            },
+            {
+              "id": 5,
+              "u": "C",
+              "v": "T",
+              "flow": 9,
+              "cap": 9,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 9,
+              "revActive": false
+            },
+            {
+              "id": 6,
+              "u": "D",
+              "v": "C",
+              "flow": 3,
+              "cap": 3,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": true,
+              "active": true,
+              "blocked": false,
+              "revCap": 3,
+              "revActive": false
+            },
+            {
+              "id": 7,
+              "u": "D",
+              "v": "T",
+              "flow": 8,
+              "cap": 8,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 8,
+              "revActive": false
+            }
+          ],
+          "table": [
+            {
+              "k": "Đường tăng luồng Pha 2",
+              "v": "S -> B -> D -> C -> T (bottleneck = 3)"
+            },
+            {
+              "k": "Cạnh bão hòa cuối",
+              "v": "D->C (3/3), C->T (9/9), D->T (8/8), S->A (10/10)"
+            },
+            {
+              "k": "Độ dư còn lại trên S->B->D",
+              "v": "S->B còn 3/10, B->D còn 1/8 nhưng tắc ở C,T"
+            },
+            {
+              "k": "Tổng luồng / Số lần BFS",
+              "v": "17 / 17 | BFS = 2"
+            }
+          ]
+        },
+        "edmonds_karp": {
+          "title": "Bước 4: Edmonds-Karp BFS #4 — Đẩy +3 qua S->B->D->C->T",
+          "explanation": "Edmonds-Karp chạy lượt BFS thứ 4 để tìm cùng đường dài 4 cạnh S->B->D->C->T (+3), nâng tổng luồng lên 17. Bốn đường đơn giản đã tiêu tốn trọn 4 lần BFS toàn đồ thị.",
+          "verdict": "FLOW = 17 (+3, 4 BFS)",
+          "totalFlow": 17,
+          "bfsCount": 4,
+          "levels": null,
+          "ptr": null,
+          "edges": [
+            {
+              "id": 0,
+              "u": "S",
+              "v": "A",
+              "flow": 10,
+              "cap": 10,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 10,
+              "revActive": false
+            },
+            {
+              "id": 1,
+              "u": "S",
+              "v": "B",
+              "flow": 7,
+              "cap": 10,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 7,
+              "revActive": false
+            },
+            {
+              "id": 2,
+              "u": "A",
+              "v": "C",
+              "flow": 6,
+              "cap": 6,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 3,
+              "u": "A",
+              "v": "D",
+              "flow": 4,
+              "cap": 4,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            },
+            {
+              "id": 4,
+              "u": "B",
+              "v": "D",
+              "flow": 7,
+              "cap": 8,
+              "rem": 1,
+              "saturated": false,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 7,
+              "revActive": false
+            },
+            {
+              "id": 5,
+              "u": "C",
+              "v": "T",
+              "flow": 9,
+              "cap": 9,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 9,
+              "revActive": false
+            },
+            {
+              "id": 6,
+              "u": "D",
+              "v": "C",
+              "flow": 3,
+              "cap": 3,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": true,
+              "blocked": false,
+              "revCap": 3,
+              "revActive": false
+            },
+            {
+              "id": 7,
+              "u": "D",
+              "v": "T",
+              "flow": 8,
+              "cap": 8,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 8,
+              "revActive": false
+            }
+          ],
+          "table": [
+            {
+              "k": "Đường BFS #4 chọn",
+              "v": "S -> B -> D -> C -> T (bottleneck = 3)"
+            },
+            {
+              "k": "Cạnh bão hòa cuối",
+              "v": "D->C (3/3), C->T (9/9)"
+            },
+            {
+              "k": "Tổng số lần BFS đã chạy",
+              "v": "4 lần (mỗi đường tăng luồng = 1 lần BFS mới)"
+            },
+            {
+              "k": "Tổng luồng / Số lần BFS",
+              "v": "17 / 17 | BFS = 4"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "title": "Bước 5: Chứng minh Max-Flow = Min-Cut = 17 & Dừng thuật toán",
+      "byMode": {
+        "dinic": {
+          "title": "Bước 5: Pha 3 BFS Dừng — Lát cắt Cực tiểu {S,A,B,D} | {C,T} = 17",
+          "explanation": "Lượt BFS thứ 3 chỉ chạm được tập {S, B, D, A} (với A qua cạnh ngược D->A) và trả về level[T] = -1. Tổng sức chứa các cạnh xuôi đi từ {S,A,B,D} sang {C,T} là A->C(6) + D->C(3) + D->T(8) = 17, chứng minh Max-Flow = Min-Cut tuyệt đối!",
+          "verdict": "MAX-FLOW = MIN-CUT = 17",
+          "totalFlow": 17,
+          "bfsCount": 3,
+          "levels": [
+            0,
+            3,
+            1,
+            -1,
+            2,
+            -1
+          ],
+          "ptr": [
+            2,
+            2,
+            1,
+            1,
+            2,
+            0
+          ],
+          "edges": [
+            {
+              "id": 0,
+              "u": "S",
+              "v": "A",
+              "flow": 10,
+              "cap": 10,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 10,
+              "revActive": false
+            },
+            {
+              "id": 1,
+              "u": "S",
+              "v": "B",
+              "flow": 7,
+              "cap": 10,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": true,
+              "active": false,
+              "blocked": false,
+              "revCap": 7,
+              "revActive": false
+            },
+            {
+              "id": 2,
+              "u": "A",
+              "v": "C",
+              "flow": 6,
+              "cap": 6,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": true,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 3,
+              "u": "A",
+              "v": "D",
+              "flow": 4,
+              "cap": 4,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": true
+            },
+            {
+              "id": 4,
+              "u": "B",
+              "v": "D",
+              "flow": 7,
+              "cap": 8,
+              "rem": 1,
+              "saturated": false,
+              "inLevel": true,
+              "active": false,
+              "blocked": false,
+              "revCap": 7,
+              "revActive": false
+            },
+            {
+              "id": 5,
+              "u": "C",
+              "v": "T",
+              "flow": 9,
+              "cap": 9,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 9,
+              "revActive": false
+            },
+            {
+              "id": 6,
+              "u": "D",
+              "v": "C",
+              "flow": 3,
+              "cap": 3,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": true,
+              "revCap": 3,
+              "revActive": false
+            },
+            {
+              "id": 7,
+              "u": "D",
+              "v": "T",
+              "flow": 8,
+              "cap": 8,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": true,
+              "revCap": 8,
+              "revActive": false
+            }
+          ],
+          "table": [
+            {
+              "k": "Tập đạt được S-side (BFS #3)",
+              "v": "{S(0), B(1), D(2), A(3 via D->A)} | T không tới được"
+            },
+            {
+              "k": "Lát cắt Cực tiểu (Min-Cut)",
+              "v": "A->C(6) + D->C(3) + D->T(8) = 17"
+            },
+            {
+              "k": "Hiệu suất Dinic thực tế",
+              "v": "2 pha Blocking Flow (3 BFS) cho mọi đường"
+            },
+            {
+              "k": "Độ phức tạp tổng quát",
+              "v": "O(V^2 E) chung | O(E sqrt(V)) trên mạng đơn vị"
+            }
+          ]
+        },
+        "edmonds_karp": {
+          "title": "Bước 5: BFS #5 Dừng — Tổng kết So sánh với Dinic",
+          "explanation": "Lượt BFS thứ 5 thất bại khi không tìm thấy đường tới T, kết luận Max-Flow = 17. Dù hai thuật toán cùng cho kết quả 17, Edmonds-Karp tốn 5 lần BFS (thậm chí O(VE^2) trên mạng lớn) trong khi Dinic chỉ mất 2 pha Blocking Flow.",
+          "verdict": "HOÀN TẤT: 17 (5 BFS vs 3 BFS)",
+          "totalFlow": 17,
+          "bfsCount": 5,
+          "levels": null,
+          "ptr": null,
+          "edges": [
+            {
+              "id": 0,
+              "u": "S",
+              "v": "A",
+              "flow": 10,
+              "cap": 10,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 10,
+              "revActive": false
+            },
+            {
+              "id": 1,
+              "u": "S",
+              "v": "B",
+              "flow": 7,
+              "cap": 10,
+              "rem": 3,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 7,
+              "revActive": false
+            },
+            {
+              "id": 2,
+              "u": "A",
+              "v": "C",
+              "flow": 6,
+              "cap": 6,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": true,
+              "revCap": 6,
+              "revActive": false
+            },
+            {
+              "id": 3,
+              "u": "A",
+              "v": "D",
+              "flow": 4,
+              "cap": 4,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 4,
+              "revActive": false
+            },
+            {
+              "id": 4,
+              "u": "B",
+              "v": "D",
+              "flow": 7,
+              "cap": 8,
+              "rem": 1,
+              "saturated": false,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 7,
+              "revActive": false
+            },
+            {
+              "id": 5,
+              "u": "C",
+              "v": "T",
+              "flow": 9,
+              "cap": 9,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": false,
+              "revCap": 9,
+              "revActive": false
+            },
+            {
+              "id": 6,
+              "u": "D",
+              "v": "C",
+              "flow": 3,
+              "cap": 3,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": true,
+              "revCap": 3,
+              "revActive": false
+            },
+            {
+              "id": 7,
+              "u": "D",
+              "v": "T",
+              "flow": 8,
+              "cap": 8,
+              "rem": 0,
+              "saturated": true,
+              "inLevel": false,
+              "active": false,
+              "blocked": true,
+              "revCap": 8,
+              "revActive": false
+            }
+          ],
+          "table": [
+            {
+              "k": "Lát cắt Cực tiểu (Min-Cut)",
+              "v": "A->C(6) + D->C(3) + D->T(8) = 17"
+            },
+            {
+              "k": "Tổng số BFS của Edmonds-Karp",
+              "v": "5 lần BFS cho 4 đường tăng luồng"
+            },
+            {
+              "k": "So sánh với Dinic",
+              "v": "Dinic chỉ dùng 3 BFS (nhờ gộp 3 đường ở Pha 1)"
+            },
+            {
+              "k": "Độ phức tạp Edmonds-Karp",
+              "v": "O(V E^2) — chậm hơn rõ rệt trên đồ thị lớn"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function initThemeSync() {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  function notifyReady() {
+    if (window.parent && window.parent.postMessage) {
+      try { window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*"); } catch (err) {}
+    }
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var svgElNode = document.getElementById("diagram");
+  var SVG_NS = svgElNode.namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) el.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+
+  function addArrowDefs(svg) {
+    var defs = svgEl("defs", {});
+    function mk(id, color) {
+      var m = svgEl("marker", {
+        id: id, viewBox: "0 0 10 10", refX: "8.5", refY: "5",
+        markerWidth: "5.5", markerHeight: "5.5", orient: "auto-start-reverse"
+      });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mk("arr-ok", "var(--ok)"));
+    defs.appendChild(mk("arr-danger", "var(--danger)"));
+    defs.appendChild(mk("arr-blue", "var(--blue)"));
+    defs.appendChild(mk("arr-accent", "var(--accent)"));
+    defs.appendChild(mk("arr-muted", "var(--muted)"));
+    svg.appendChild(defs);
+  }
+
+  function getPills(mode, st) {
+    var isDinic = mode.id === "dinic";
+    return [
+      { k: "Thuật toán", v: isDinic ? "Dinic (Level + ptr[])" : "Edmonds-Karp (BFS)" },
+      { k: "Tổng luồng", v: st.totalFlow + " / 17" },
+      { k: "Số lượt BFS", v: st.bfsCount + " lượt BFS" },
+      { k: isDinic ? "level[T]" : "Trạng thái", v: isDinic ? (st.levels[5] === -1 ? "∞ (Dừng)" : ("Tầng " + st.levels[5])) : st.verdict }
+    ];
+  }
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addArrowDefs(svg);
+    var isDinic = mode.id === "dinic";
+    var nodes = LAB_DATA.nodes;
+
+    // Header strip
+    svg.appendChild(svgEl("text", { x: 14, y: 22, fill: "var(--muted)", "font-size": 10, "font-weight": 700, class: "svg-mono" },
+      "FLOW NETWORK (6 NODES, MAX-FLOW = MIN-CUT = 17)"));
+    svg.appendChild(svgEl("rect", {
+      x: 326, y: 7, width: 220, height: 22, rx: 11,
+      fill: st.totalFlow === 17 ? "var(--ok-soft)" : "var(--accent-soft)",
+      stroke: st.totalFlow === 17 ? "var(--ok)" : "var(--accent)",
+      "stroke-width": 1.3
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 436, y: 21.5, "text-anchor": "middle",
+      fill: st.totalFlow === 17 ? "var(--ok)" : "var(--accent)",
+      "font-size": 9.1, "font-weight": 700, class: "svg-mono"
+    }, st.verdict));
+
+    // Draw edges with shrunk endpoints so arrows land cleanly outside node circles (r=20)
+    var nodeMap = {};
+    nodes.forEach(function (n) { nodeMap[n.label] = n; });
+
+    st.edges.forEach(function (e) {
+      var nu = nodeMap[e.u];
+      var nv = nodeMap[e.v];
+      var dx = nv.x - nu.x;
+      var dy = nv.y - nu.y;
+      var len = Math.hypot(dx, dy);
+      var ux = dx / len;
+      var uy = dy / len;
+      var x1 = nu.x + ux * 22;
+      var y1 = nu.y + uy * 22;
+      var x2 = nv.x - ux * 23;
+      var y2 = nv.y - uy * 23;
+
+      var stroke = "var(--muted)";
+      var sw = 1.6;
+      var dash = "none";
+      var marker = "url(#arr-muted)";
+      if (e.saturated) {
+        stroke = "var(--danger)";
+        sw = 2.0;
+        dash = "4 2";
+        marker = "url(#arr-danger)";
+      } else if (e.active) {
+        stroke = "var(--accent)";
+        sw = 2.5;
+        marker = "url(#arr-accent)";
+      } else if (e.inLevel && isDinic) {
+        stroke = "var(--blue)";
+        sw = 2.0;
+        marker = "url(#arr-blue)";
+      }
+      if (e.blocked && !e.saturated) {
+        dash = "3 3";
+      }
+
+      svg.appendChild(svgEl("line", {
+        x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1),
+        stroke: stroke, "stroke-width": sw, "stroke-dasharray": dash, "marker-end": marker
+      }));
+
+      // Reverse residual dashed arc for A->D when D->A has revCap > 0
+      if (e.revActive && e.revCap > 0) {
+        svg.appendChild(svgEl("path", {
+          d: "M " + (nv.x - 16) + " " + (nv.y - 16) + " Q " + (nu.x + 120) + " " + (nv.y - 46) + " " + (nu.x + 16) + " " + (nu.y + 14),
+          fill: "none", stroke: "var(--ok)", "stroke-width": 1.6, "stroke-dasharray": "4 2", "marker-end": "url(#arr-ok)"
+        }));
+        svg.appendChild(svgEl("rect", { x: 282, y: 120, width: 48, height: 15, rx: 4, fill: "var(--ok-soft)", stroke: "var(--ok)", "stroke-width": 1 }));
+        svg.appendChild(svgEl("text", { x: 306, y: 130.5, "text-anchor": "middle", fill: "var(--ok)", "font-size": 8.2, "font-weight": 700, class: "svg-mono" }, "rev=" + e.revCap));
+      }
+
+      // Edge capacity pill centered cleanly on midpoint (shifted slightly on D->C to avoid A->D)
+      var mx = (nu.x + nv.x) / 2;
+      var my = (nu.y + nv.y) / 2;
+      if (e.u === "A" && e.v === "D") { mx -= 22; my += 16; }
+      if (e.u === "D" && e.v === "C") { mx += 26; }
+      var lbl = e.flow + "/" + e.cap;
+      var pFill = e.saturated ? "var(--danger-soft)" : (e.active ? "var(--accent-soft)" : "var(--card)");
+      var pStroke = e.saturated ? "var(--danger)" : (e.active ? "var(--accent)" : "var(--border)");
+      var pTxt = e.saturated ? "var(--danger)" : (e.active ? "var(--accent)" : "var(--text)");
+      svg.appendChild(svgEl("rect", { x: mx - 20, y: my - 9, width: 40, height: 17, rx: 4, fill: pFill, stroke: pStroke, "stroke-width": 1.1 }));
+      svg.appendChild(svgEl("text", { x: mx, y: my + 3, "text-anchor": "middle", fill: pTxt, "font-size": 9.1, "font-weight": 700, class: "svg-mono" }, lbl));
+    });
+
+    // Draw nodes
+    nodes.forEach(function (n, idx) {
+      var reachable = isDinic ? (st.levels[idx] !== -1) : true;
+      var fill = reachable ? "var(--surface)" : "var(--danger-soft)";
+      var stroke = (n.label === "S" || n.label === "T") ? "var(--accent)" : (reachable ? "var(--blue)" : "var(--danger)");
+      svg.appendChild(svgEl("circle", { cx: n.x, cy: n.y, r: 20, fill: fill, stroke: stroke, "stroke-width": 2.1 }));
+      svg.appendChild(svgEl("text", { x: n.x, y: n.y - 1, "text-anchor": "middle", fill: "var(--text)", "font-size": 12, "font-weight": 700, class: "svg-mono" }, n.label));
+      var sub = isDinic ? ("L=" + (st.levels[idx] === -1 ? "∞" : st.levels[idx])) : (idx === 0 ? "SRC" : (idx === 5 ? "SNK" : "V" + idx));
+      svg.appendChild(svgEl("text", { x: n.x, y: n.y + 12, "text-anchor": "middle", fill: stroke, "font-size": 8.6, "font-weight": 700, class: "svg-mono" }, sub));
+    });
+
+    // Bottom state strip (y=282..348): level[] & ptr[] for Dinic, OR BFS comparison for Edmonds-Karp
+    svg.appendChild(svgEl("text", { x: 14, y: 292, fill: "var(--muted)", "font-size": 9.3, "font-weight": 700, class: "svg-mono" },
+      isDinic ? "TRẠNG THÁI LEVEL[] & CURRENT-ARC PTR[] TỪNG ĐỈNH:" : "TIẾN ĐỘ TĂNG LUỒNG THEO TỪNG LƯỢT BFS RIÊNG LẺ:"));
+
+    if (isDinic) {
+      nodes.forEach(function (n, idx) {
+        var bx = 14 + idx * 89.5;
+        var bw = 83;
+        var bh = 46;
+        var reached = st.levels[idx] !== -1;
+        svg.appendChild(svgEl("rect", {
+          x: bx, y: 300, width: bw, height: bh, rx: 7,
+          fill: reached ? "var(--blue-soft)" : "var(--danger-soft)",
+          stroke: reached ? "var(--blue)" : "var(--danger)", "stroke-width": 1.2
+        }));
+        svg.appendChild(svgEl("text", { x: bx + 8, y: 317, fill: "var(--text)", "font-size": 9.5, "font-weight": 700, class: "svg-mono" },
+          n.label + ": L=" + (reached ? st.levels[idx] : "∞")));
+        svg.appendChild(svgEl("text", { x: bx + 8, y: 335, fill: "var(--muted)", "font-size": 9.0, "font-weight": 600, class: "svg-mono" },
+          "ptr=" + st.ptr[idx]));
+      });
+    } else {
+      var ekRuns = [
+        { lbl: "BFS #1", path: "S-A-C-T", delta: "+6", done: st.bfsCount >= 1 },
+        { lbl: "BFS #2", path: "S-A-D-T", delta: "+4", done: st.bfsCount >= 2 },
+        { lbl: "BFS #3", path: "S-B-D-T", delta: "+4", done: st.bfsCount >= 3 },
+        { lbl: "BFS #4", path: "S-B-D-C-T", delta: "+3", done: st.bfsCount >= 4 },
+        { lbl: "BFS #5", path: "DỪNG", delta: "Max 17", done: st.bfsCount >= 5 }
+      ];
+      ekRuns.forEach(function (r, idx) {
+        var bx = 14 + idx * 107.5;
+        var bw = 101;
+        var bh = 46;
+        svg.appendChild(svgEl("rect", {
+          x: bx, y: 300, width: bw, height: bh, rx: 7,
+          fill: r.done ? "var(--accent-soft)" : "var(--surface)",
+          stroke: r.done ? "var(--accent)" : "var(--border)", "stroke-width": 1.2
+        }));
+        svg.appendChild(svgEl("text", { x: bx + 7, y: 317, fill: r.done ? "var(--accent)" : "var(--muted)", "font-size": 9.2, "font-weight": 700, class: "svg-mono" },
+          r.lbl + " (" + r.delta + ")"));
+        svg.appendChild(svgEl("text", { x: bx + 7, y: 335, fill: "var(--text)", "font-size": 8.4, "font-weight": 600, class: "svg-mono" }, r.path));
+      });
+    }
+  }
+
+
+function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = LAB_DATA.steps;
+    var baseStep = steps[state.stepIdx];
+    var st = (baseStep.byMode && baseStep.byMode[mode.id]) ? baseStep.byMode[mode.id] : baseStep;
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note-text").textContent = mode.note;
+    document.getElementById("step-heading").textContent = st.title || baseStep.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation || baseStep.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    getPills(mode, st).forEach(function (item) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = item.k;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = item.v;
+      p.appendChild(pk); p.appendChild(pv);
+      pills.appendChild(p);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    (st.table || []).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

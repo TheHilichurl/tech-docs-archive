@@ -1,0 +1,361 @@
+{
+  "categories": [
+    "Vật lý Lưu trữ & Bố cục Trang",
+    "Cây Chỉ mục & LSM-Tree",
+    "Bộ đệm & Thực thi Truy vấn",
+    "Đồng thời & Phục hồi ARIES"
+  ],
+  "terms": [
+    {
+      "id": "ssd-ftl-write-amplification",
+      "term": "FTL & Khuếch đại Ghi trên SSD (Flash Translation Layer & WAF)",
+      "en": "Flash Translation Layer (FTL) & Write Amplification Factor",
+      "category": "Vật lý Lưu trữ & Bố cục Trang",
+      "chapters": [
+        "01",
+        "03"
+      ],
+      "status2026": "evolved",
+      "summary": "Bộ vi điều khiển bên trong SSD duy trì bảng ánh xạ địa chỉ logic LBA sang trang NAND vật lý vì bộ nhớ Flash không thể ghi đè tại chỗ mà bắt buộc phải xóa trọn cả Erase Block (vài MB) trước khi ghi trang 4KB–16KB mới.",
+      "deepDive": "Khi SSD gần đầy, bộ dọn rác (GC) nội tại phải đọc các trang sống trong một Erase Block, chép sang khối mới rồi xóa khối cũ, đẩy Write Amplification Factor (WAF) lên 3–10×; đây là lý do ghi ngẫu nhiên của B+ Tree gây hao mòn chip NAND nhanh hơn ghi tuần tự theo lô của LSM-Tree hoặc ZNS SSD.",
+      "matchTerms": [
+        "Write Amplification Factor",
+        "Flash Translation Layer",
+        "Khuếch đại Ghi trên SSD",
+        "FTL",
+        "WAF"
+      ]
+    },
+    {
+      "id": "double-buffering-o-direct",
+      "term": "Bộ đệm Kép & Cờ O_DIRECT (Double Buffering vs Direct I/O)",
+      "en": "OS Page Cache Double Buffering & O_DIRECT",
+      "category": "Vật lý Lưu trữ & Bố cục Trang",
+      "chapters": [
+        "00",
+        "01",
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Khi cơ sở dữ liệu gọi hàm read()/write() thông thường, nhân hệ điều hành sao chép dữ liệu vào OS Page Cache rồi mới chép tiếp vào Buffer Pool của DB — lãng phí gấp đôi RAM và đánh mất quyền kiểm soát thứ tự xả trang xuống đĩa.",
+      "deepDive": "Đa số engine chuyên dụng (MySQL InnoDB, RocksDB, ClickHouse) mở tệp bằng cờ O_DIRECT để DMA truyền thẳng trang từ bộ nhớ User Space ra bộ điều khiển NVMe, bỏ qua OS Page Cache. Lưu ý O_DIRECT đòi hỏi địa chỉ buffer và kích thước đọc/ghi phải căn chỉnh đúng bội số sector (512B hoặc 4KB).",
+      "matchTerms": [
+        "OS Page Cache Double Buffering",
+        "Double Buffering",
+        "Cờ O_DIRECT",
+        "Bộ đệm Kép",
+        "Direct I",
+        "O_DIRECT"
+      ]
+    },
+    {
+      "id": "slotted-page-indirection",
+      "term": "Trang Có Khe & Con trỏ Gián tiếp (Slotted Page Architecture)",
+      "en": "Slotted Page Layout & Record ID (RID) Indirection",
+      "category": "Vật lý Lưu trữ & Bố cục Trang",
+      "chapters": [
+        "01"
+      ],
+      "status2026": "valid",
+      "summary": "Bố cục trang đĩa tiêu chuẩn lưu các bản ghi có độ dài biến thiên bằng cách cho mảng Slot (chứa cặp offset, length) mọc từ đầu trang xuống, còn dữ liệu tuple thật mọc ngược từ cuối trang lên.",
+      "deepDive": "Nhờ giữ nguyên cặp định danh (PageID, SlotID) làm Record ID (RID), động cơ lưu trữ có thể nén dồn (compact) vùng trống bị phân mảnh bên trong trang mà không cần cập nhật hàng triệu con trỏ từ các chỉ mục B+ Tree trỏ vào.",
+      "matchTerms": [
+        "Slotted Page Architecture",
+        "Record ID Indirection",
+        "Slotted Page Layout",
+        "Con trỏ Gián tiếp",
+        "Trang Có Khe",
+        "RID"
+      ]
+    },
+    {
+      "id": "torn-page-doublewrite-fpw",
+      "term": "Trang Xé Nửa, Doublewrite Buffer & Full-Page Writes",
+      "en": "Torn Page Protection (Doublewrite Buffer / Full-Page Writes)",
+      "category": "Vật lý Lưu trữ & Bố cục Trang",
+      "chapters": [
+        "01",
+        "06"
+      ],
+      "status2026": "valid",
+      "summary": "Trang dữ liệu của DB thường rộng 8KB–16KB trong khi đơn vị ghi nguyên tử của phần cứng đĩa chỉ là 512B–4KB; nếu mất điện giữa chừng khi đang xả trang, đĩa sẽ chứa một trang nửa cũ nửa mới bị hỏng hoàn toàn (Torn Page).",
+      "deepDive": "PostgreSQL phòng chống bằng Full-Page Writes (ghi trọn ảnh trang vào WAL ở lần sửa đầu sau Checkpoint); MySQL InnoDB dùng Doublewrite Buffer (ghi tuần tự trang ra vùng đệm liên tiếp trên đĩa rồi fsync trước khi ghi đè vào vị trí chính).",
+      "matchTerms": [
+        "Torn Page Protection",
+        "Doublewrite Buffer",
+        "Full-Page Writes",
+        "Trang Xé Nửa"
+      ]
+    },
+    {
+      "id": "bplustree-fanout-sibling",
+      "term": "Cây B+ Tree, Hệ số Nhánh & Liên kết Lá (B+ Tree Fanout & Sibling Pointers)",
+      "en": "B+ Tree High Fanout & Doubly-Linked Leaf Pages",
+      "category": "Cây Chỉ mục & LSM-Tree",
+      "chapters": [
+        "02"
+      ],
+      "status2026": "valid",
+      "summary": "Khác với B-Tree lưu cả dữ liệu ở nút trong, B+ Tree chỉ giữ khóa định tuyến và con trỏ trang ở nút trong, đẩy toàn bộ bản ghi (hoặc RID) xuống các trang lá nối với nhau thành danh sách liên kết đôi.",
+      "deepDive": "Với trang 16KB và cặp khóa-con trỏ 16 byte, một nút trong đạt fanout ~1,000 nhánh, giúp cây 4 tầng quản lý tới 10^9 khóa chỉ với 3–4 lần nhảy trang, đồng thời biến truy vấn khoảng WHERE k BETWEEN a AND b thành thao tác duyệt ngang thuần túy qua sibling pointers.",
+      "matchTerms": [
+        "Doubly-Linked Leaf Pages",
+        "B+ Tree High Fanout",
+        "Sibling Pointers",
+        "B+ Tree Fanout",
+        "Cây B+ Tree",
+        "Hệ số Nhánh",
+        "Liên kết Lá"
+      ]
+    },
+    {
+      "id": "latch-crabbing-optimistic",
+      "term": "Latch Crabbing / Lock Coupling (Bi quan vs Lạc quan)",
+      "en": "Latch Crabbing (Lock Coupling) — Pessimistic vs Optimistic",
+      "category": "Cây Chỉ mục & LSM-Tree",
+      "chapters": [
+        "02"
+      ],
+      "status2026": "evolved",
+      "summary": "Giao thức khóa bộ nhớ vật lý ngăn các luồng giẫm chân nhau khi duyệt và tách/gộp trang B+ Tree theo chiều từ gốc xuống lá để triệt tiêu hoàn toàn nguy cơ deadlock cấu trúc cây.",
+      "deepDive": "Bản bi quan giữ X-latch trên nút cha cho tới khi xác nhận nút con 'an toàn' (chưa đầy khi chèn hoặc còn hơn nửa sức chứa khi xóa) mới nhả cha; bản lạc quan đi suốt xuống lá bằng S-latch (với giả định hiếm khi split/merge) và chỉ thử lại bằng X-latch nếu lá thực sự cần tách.",
+      "matchTerms": [
+        "Latch Crabbing",
+        "Lock Coupling",
+        "Pessimistic",
+        "Optimistic",
+        "Lạc quan",
+        "Bi quan"
+      ]
+    },
+    {
+      "id": "b-link-tree-lehman-yao",
+      "term": "Cây B-Link Tree (Lehman–Yao High-Key & Right-Link)",
+      "en": "B-Link Tree (High-Key & Right-Sibling Link)",
+      "category": "Cây Chỉ mục & LSM-Tree",
+      "chapters": [
+        "02"
+      ],
+      "status2026": "valid",
+      "summary": "Biến thể B+ Tree kinh điển của Lehman & Yao bổ sung High-Key (khóa trần lớn nhất của trang) và con trỏ Right-Link ở MỌI tầng nút (cả nút trong lẫn lá) để luồng đọc không cần giữ latch đồng thời trên nút cha và nút con.",
+      "deepDive": "Nếu một nút vừa bị luồng khác tách nửa đôi ngay lúc luồng đọc đang đi tới, luồng đọc nhận thấy khóa tìm kiếm lớn hơn High-Key của trang hiện tại và đi tiếp sang trang anh em qua Right-Link — giải pháp đang chạy thực tế trong PostgreSQL `nbtree`.",
+      "matchTerms": [
+        "Lehman–Yao High-Key",
+        "Right-Sibling Link",
+        "Cây B-Link Tree",
+        "B-Link Tree",
+        "Right-Link",
+        "High-Key"
+      ]
+    },
+    {
+      "id": "lsm-memtable-sstable",
+      "term": "LSM-Tree: MemTable, Immutable MemTable & SSTable",
+      "en": "Log-Structured Merge-Tree (MemTable & Sorted String Table)",
+      "category": "Cây Chỉ mục & LSM-Tree",
+      "chapters": [
+        "03"
+      ],
+      "status2026": "evolved",
+      "summary": "Thay vì cập nhật ngẫu nhiên từng trang 4KB–16KB như B+ Tree, LSM-Tree ghi mọi biến đổi nối đuôi vào WAL và cấu trúc sắp xếp trên RAM (MemTable — SkipList/ART), rồi xả tuần tự thành các tệp SSTable bất biến đã sắp khóa.",
+      "deepDive": "Mỗi SSTable chia thành các Data Block (4–64KB), Index Block (mốc khóa đầu block), Filter Block (Bloom/Ribbon Filter) và Footer cố định cuối tệp. Tính bất biến giúp tránh hoàn toàn khóa trang khi xả đĩa và đạt tỷ lệ nén LZ4/Zstd cao.",
+      "matchTerms": [
+        "Log-Structured Merge-Tree",
+        "Sorted String Table",
+        "Immutable MemTable",
+        "LSM-Tree: MemTable",
+        "MemTable",
+        "SSTable"
+      ]
+    },
+    {
+      "id": "rum-conjecture",
+      "term": "Giả thuyết RUM (Read–Update–Memory Amplification)",
+      "en": "The RUM Conjecture (Read, Update/Write, Memory/Space Overheads)",
+      "category": "Cây Chỉ mục & LSM-Tree",
+      "chapters": [
+        "03"
+      ],
+      "status2026": "valid",
+      "summary": "Định luật đánh đổi bất khả kháng của mọi phương pháp truy cập dữ liệu: giảm chi phí của bất kỳ hai trong ba trục Khuếch đại Đọc (Read), Khuếch đại Ghi (Update/Write) và Khuếch đại Dung lượng (Memory/Space) tất yếu làm xấu đi trục thứ ba.",
+      "deepDive": "B+ Tree tối ưu Đọc (Read ~1–4 I/O) nhưng chịu Ghi cao (WAF 10–30×) và phân mảnh dung lượng (~30% trống); Size-Tiered LSM-Tree tối ưu Ghi (WAF thấp) nhưng Read & Space Amplification cao; Leveled LSM-Tree cân bằng lại Read và Space bằng cách trả thêm Write Amplification trong Compaction.",
+      "matchTerms": [
+        "Read–Update–Memory Amplification",
+        "The RUM Conjecture",
+        "Space Overheads",
+        "Giả thuyết RUM"
+      ]
+    },
+    {
+      "id": "leveled-vs-tiered-compaction",
+      "term": "Chiến lược Compaction: Size-Tiered vs Leveled vs FIFO",
+      "en": "LSM Compaction Strategies (STCS vs LCS vs FIFO)",
+      "category": "Cây Chỉ mục & LSM-Tree",
+      "chapters": [
+        "03"
+      ],
+      "status2026": "evolved",
+      "summary": "Quá trình chạy ngầm gộp các SSTable (Merge-Sort k-way) để hợp nhất khóa trùng và dọn bản ghi đã xóa nhằm giữ ổn định tốc độ đọc và dung lượng đĩa.",
+      "deepDive": "Size-Tiered (STCS) gom các tệp đồng cỡ thành tệp lớn hơn — WAF thấp nhất nhưng tốn tới 2× không gian tạm khi gộp; Leveled (LCS, mặc định RocksDB) chia tầng tăng gấp 10× dung lượng với các SSTable không chồng lấn dải khóa ở L1+, giữ Space Amplification ~1.1× và Read thấp; FIFO chỉ xóa tệp cũ nhất cho dữ liệu chuỗi thời gian TTL.",
+      "matchTerms": [
+        "Chiến lược Compaction: Size-Tiered",
+        "LSM Compaction Strategies",
+        "FIFO",
+        "STCS",
+        "LCS"
+      ]
+    },
+    {
+      "id": "tombstone-range-tombstone",
+      "term": "Bản ghi Bia mộ (Point & Range Tombstones)",
+      "en": "Point Tombstones & Range Tombstone Pitfalls",
+      "category": "Cây Chỉ mục & LSM-Tree",
+      "chapters": [
+        "03"
+      ],
+      "status2026": "evolved",
+      "summary": "Vì SSTable là tệp bất biến trên đĩa, lệnh DELETE trong LSM-Tree không thể xóa vật lý byte cũ mà phải chèn thêm một bản ghi đánh dấu xóa gọi là Tombstone để che khuất các phiên bản cũ ở tầng sâu hơn.",
+      "deepDive": "Một bẫy kinh điển là quét dải (Range Scan) trên hàng triệu khóa vừa bị xóa bằng Point Tombstone nhưng chưa Compaction xuống tận tầng đáy: iterator phải đọc qua toàn bộ bia mộ vô hình dẫn đến độ trễ đột biến. RocksDB/Pebble dùng Range Tombstone [start, end) và kích hoạt Compaction chủ động theo mật độ tombstone.",
+      "matchTerms": [
+        "Range Tombstone Pitfalls",
+        "Point Tombstones",
+        "Range Tombstones",
+        "Bản ghi Bia mộ"
+      ]
+    },
+    {
+      "id": "buffer-pool-pin-dirty",
+      "term": "Buffer Pool: Frame Table, Page Table, Pin Count & Dirty Flag",
+      "en": "Buffer Pool Manager (Frame Metadata, Pin Count & Dirty Flag)",
+      "category": "Bộ đệm & Thực thi Truy vấn",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "valid",
+      "summary": "Quản lý một mảng khung nhớ cấp phát sẵn (Frames) trên RAM khớp kích thước trang đĩa và một bảng băm (Page Table) ánh xạ PageID -> FrameID; không luồng nào được đọc trực tiếp trang đĩa mà không qua Buffer Pool.",
+      "deepDive": "Mỗi Frame giữ biến đếm Pin Count (số worker đang ghim sử dụng trang; chỉ khi pin_count == 0 trang mới đủ điều kiện bị đuổi khỏi RAM) và cờ Dirty Flag (báo trang đã sửa khác bản đĩa và bắt buộc phải ghi trả xuống đĩa + kiểm tra WAL LSN trước khi thay thế).",
+      "matchTerms": [
+        "Buffer Pool: Frame Table",
+        "Buffer Pool Manager",
+        "Frame Metadata",
+        "Dirty Flag",
+        "Page Table",
+        "Pin Count"
+      ]
+    },
+    {
+      "id": "clock-lruk-s3fifo",
+      "term": "Chính sách Thay thế Bộ đệm: Clock, LRU-K & S3-FIFO",
+      "en": "Buffer Replacement Policies (Clock, LRU-2, 2Q & S3-FIFO)",
+      "category": "Bộ đệm & Thực thi Truy vấn",
+      "chapters": [
+        "04"
+      ],
+      "status2026": "evolved",
+      "summary": "Các thuật toán chọn trang nạn nhân để đuổi khỏi Buffer Pool nhằm chống lại thảm họa Sequential Flooding — khi một lượt quét toàn bảng đẩy sạch các trang chỉ mục nóng khỏi RAM trong LRU truyền thống.",
+      "deepDive": "Clock dùng bit tham chiếu vòng tròn tránh mutex danh sách liên kết; LRU-K (tiêu chuẩn PostgreSQL/InnoDB với K=2) xét thời điểm truy cập thứ K gần nhất để phân biệt trang nóng lặp lại với trang quét 1 lần; năm 2024–2026 S3-FIFO dùng 3 hàng đợi FIFO tĩnh đạt tỷ lệ trúng tương đương LRU-K mà không cần khóa toàn cục.",
+      "matchTerms": [
+        "Buffer Replacement Policies",
+        "S3-FIFO",
+        "LRU-2",
+        "LRU-K"
+      ]
+    },
+    {
+      "id": "external-merge-sort-kway",
+      "term": "Sắp xếp Trộn Ngoài (External Merge Sort trên B Khung Đệm)",
+      "en": "External K-Way Merge Sort with B Buffer Pages",
+      "category": "Bộ đệm & Thực thi Truy vấn",
+      "chapters": [
+        "05"
+      ],
+      "status2026": "valid",
+      "summary": "Thuật toán sắp xếp tập dữ liệu N trang lớn hơn nhiều so với số trang đệm RAM khả dụng B (ORDER BY, tạo chỉ mục, Sort-Merge Join) bằng cách chia làm pha tạo các đường chạy đã sắp (Sorted Runs) và nhiều lượt trộn (B-1)-way.",
+      "deepDive": "Với B khung đệm, Pass 0 tạo ceil(N/B) runs kích thước B trang; mỗi lượt trộn sau gộp tối đa (B-1) runs bằng Min-Heap trên RAM và 1 khung đệm xuất ra đĩa, đạt tổng số lượt đọc/ghi đúng 2 * N * (1 + ceil(log_{B-1}(ceil(N/B)))).",
+      "matchTerms": [
+        "Sắp xếp Trộn Ngoài"
+      ]
+    },
+    {
+      "id": "grace-hash-vs-sort-merge-join",
+      "term": "Thuật toán Join Đĩa: Grace Hash Join vs Sort-Merge Join",
+      "en": "Grace Hash Join (Partitioned Spill) vs Sort-Merge Join",
+      "category": "Bộ đệm & Thực thi Truy vấn",
+      "chapters": [
+        "05"
+      ],
+      "status2026": "valid",
+      "summary": "Khi bảng xây dựng (Build side) lớn hơn RAM work_mem, Grace Hash Join dùng hàm băm h1 chia cả hai bảng R và S thành B-1 phân vùng đĩa tương ứng sao cho các khóa khớp luôn rơi vào cùng cặp phân vùng (R_i, S_i), rồi nạp từng phân vùng vừa RAM để băm bằng h2.",
+      "deepDive": "Grace Hash Join đạt chi phí I/O khoảng 3*(|R|+|S|) với dữ liệu phân bố đều nhưng suy biến nặng nếu khóa bị lệch (Hash Skew); khi cần đầu ra đã sắp thứ tự hoặc khóa có sẵn chỉ mục B+ Tree, Sort-Merge Join tránh hoàn toàn rủi ro tràn RAM đột biến.",
+      "matchTerms": [
+        "Partitioned Spill",
+        "Grace Hash Join",
+        "Sort-Merge Join"
+      ]
+    },
+    {
+      "id": "volcano-vectorized-jit",
+      "term": "Mô hình Thực thi: Volcano vs Vectorized SIMD vs JIT Compilation",
+      "en": "Query Execution Models (Volcano Iterator, Vectorized & Data-Centric JIT)",
+      "category": "Bộ đệm & Thực thi Truy vấn",
+      "chapters": [
+        "05"
+      ],
+      "status2026": "evolved",
+      "summary": "Ba triết lý thiết kế bộ thực thi truy vấn: Volcano kéo từng dòng qua hàm ảo Next(), Vectorized xử lý lô DataChunk 1.024–2.048 giá trị theo cột, và Data-Centric JIT sinh mã máy hợp nhất toàn bộ toán tử trong thanh ghi CPU.",
+      "deepDive": "Volcano (PostgreSQL, MySQL) tốn ít RAM nhưng chi phí virtual call + L1i miss cao; Vectorized (DuckDB, ClickHouse, Velox) tận dụng tối đa vòng lặp không nhánh và lệnh AVX2/AVX-512; Data-Centric Codegen (HyPer, Umbra) đẩy dữ liệu từ toán tử dưới lên trên (Push-based) và giữ bản ghi trong thanh ghi mà không ghi trung gian.",
+      "matchTerms": [
+        "Mô hình Thực thi: Volcano",
+        "Query Execution Models",
+        "Data-Centric JIT",
+        "Volcano Iterator",
+        "JIT Compilation",
+        "Vectorized SIMD",
+        "Vectorized"
+      ]
+    },
+    {
+      "id": "strict-2pl-occ-deadlock",
+      "term": "Khóa Hai Pha Nghiêm ngặt (Strict 2PL) & Kiểm soát Lạc quan (OCC)",
+      "en": "Strict Two-Phase Locking (2PL), Wait-For Graph & OCC",
+      "category": "Đồng thời & Phục hồi ARIES",
+      "chapters": [
+        "06"
+      ],
+      "status2026": "valid",
+      "summary": "Strict 2PL cấp khóa S/X trong pha Tăng trưởng và giữ toàn bộ khóa X cho đến tận khi giao dịch COMMIT/ABORT để đảm bảo lịch trình khả tuần tự và tránh đọc dây chuyền (Cascading Abort); OCC bỏ qua khóa lúc chạy và chỉ xác thực xung đột trước khi commit.",
+      "deepDive": "2PL đối mặt nguy cơ Deadlock nên phải chạy phát hiện chu trình trên đồ thị Wait-For Graph hoặc phòng ngừa theo dấu thời gian (Wait-Die non-preemptive vs Wound-Wait preemptive); OCC gồm 3 pha Read -> Validate -> Write, vượt trội khi tỷ lệ tranh chấp thấp nhưng tốn công lặp lại khi xung đột cao.",
+      "matchTerms": [
+        "Khóa Hai Pha Nghiêm ngặt",
+        "Strict Two-Phase Locking",
+        "Kiểm soát Lạc quan",
+        "Wait-For Graph",
+        "Strict 2PL",
+        "2PL",
+        "OCC"
+      ]
+    },
+    {
+      "id": "aries-wal-lsn-clr",
+      "term": "Phục hồi Sự cố ARIES (LSN, DPT, ATT & Ba pha Analysis–Redo–Undo)",
+      "en": "ARIES Crash Recovery (LSN, PageLSN, DPT, ATT & CLR)",
+      "category": "Đồng thời & Phục hồi ARIES",
+      "chapters": [
+        "06"
+      ],
+      "status2026": "valid",
+      "summary": "Giao thức phục hồi chuẩn vàng cho chính sách Buffer Pool Steal/No-Force: gán mã số tăng đơn điệu LSN cho mọi bản ghi WAL và lưu PageLSN trong header mỗi trang đĩa để biết chính xác biến đổi nào đã xuống đĩa.",
+      "deepDive": "Khi khởi động sau sập nguồn, ARIES chạy 3 pha: (1) Analysis quét từ Checkpoint để dựng lại Bảng Giao dịch Hoạt động (ATT) và Bảng Trang Bẩn (DPT với recLSN); (2) Redo lặp lại toàn bộ lịch sử từ min(recLSN) (Repeating History) cho các trang có PageLSN < logLSN; (3) Undo lùi theo prevLSN của các giao dịch dở dang và ghi Compensation Log Record (CLR) có UndoNextLSN để chịu lỗi ngay cả khi sập nguồn lần hai.",
+      "matchTerms": [
+        "Ba pha Analysis–Redo–Undo",
+        "ARIES Crash Recovery",
+        "Phục hồi Sự cố ARIES",
+        "PageLSN",
+        "ATT",
+        "CLR",
+        "DPT",
+        "LSN"
+      ]
+    }
+  ]
+}

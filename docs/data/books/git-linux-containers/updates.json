@@ -1,0 +1,102 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật 2026: Git Internals, Linux Primitives & Hệ sinh thái Container",
+  "subtitle": "Kiểm chứng thực tế kỹ thuật năm 2026 cho mô hình lưu trữ định địa chỉ nội dung (CAS) của Git và toàn bộ ngăn xếp cô lập tiến trình Linux — từ cấu trúc đối tượng SHA-256, Reftable, Sparse Index đến cgroups v2, OverlayFS metacopy/Composefs, eBPF network/security, crun/youki và Firecracker MicroVMs.",
+  "pillars": [
+    {
+      "id": "git-hash-and-storage-2026",
+      "title": "1. Hàm băm đối tượng Git & Tối ưu kho mã nguồn khổng lồ (SHA-1 → SHA-256 · Partial Clone · Reftable)",
+      "status": "evolved",
+      "statusLabel": "Cấu trúc DAG giữ nguyên; nâng cấp định dạng SHA-256, Commit-Graph, MIDX, Reftable & Sparse Index",
+      "originalText": "Kho Git truyền thống (Pro Git 2014) dùng mặc định SHA-1 160-bit, tải trọn bộ lịch sử khi clone, lưu tham chiếu bằng hàng nghìn tệp phẳng trong .git/refs/ và packed-refs, cùng bảng .git/index đầy đủ mọi tệp.",
+      "reality2026": "Mô hình 4 đối tượng cốt lõi (blob, tree, commit, tag) và thuật toán nén delta trong Packfile hoàn toàn bất biến, nhưng hạ tầng Git 2.45–2.51+ năm 2026 đã trưởng thành vượt bậc cho monorepo hàng chục GB: hỗ trợ chính thức định dạng SHA-256 (git init --object-format=sha256) chống đụng độ mật mã, backend lưu tham chiếu nhị phân Reftable xóa bỏ xung đột tên nhánh phân biệt hoa/thường và lock contention, Multi-Pack Index (MIDX) kết hợp Reachability Bitmaps, tệp commit-graph với Generation Numbers tăng tốc git log/merge-base hàng trăm lần, cùng Partial Clone (--filter=blob:none) + Sparse-Checkout (cone mode) + Scalar.",
+      "verdict": "Hiểu sâu nội tại .git/objects, Packfile và .git/index là chìa khóa lý giải vì sao cả hệ sinh thái Git 2026 mở rộng mượt mà hàng triệu commit mà vẫn giữ nguyên tính bất biến Merkle."
+    },
+    {
+      "id": "cgroups-v1-to-v2-psi",
+      "title": "2. Kiểm soát Tài nguyên Nhân Linux: Khai tử cgroups v1 → Thống nhất cgroups v2 & PSI",
+      "status": "evolved",
+      "statusLabel": "Chuyển dịch triệt để sang cây hợp nhất cgroups v2 & điều tiết chủ động bằng PSI",
+      "originalText": "Thập kỷ đầu của Docker (2013–2020) dựa vào cgroups v1 với nhiều cây phân cấp tách rời nhau cho cpu, memory, blkio và pids, gây sai lệch kế toán page cache writeback giữa hai tiến trình thuộc khác nhóm memory/blkio.",
+      "reality2026": "Đến năm 2026, cgroups v1 đã bị loại bỏ khỏi các bản phân phối Linux lớn và Kubernetes (1.31+ loại bỏ hỗ trợ mặc định v1). cgroups v2 thiết lập một cây hợp nhất duy nhất (/sys/fs/cgroup) với quy tắc No Internal Process, kiểm soát mềm memory.high trước khi chạm ngưỡng OOM memory.max, và đặc biệt cung cấp Pressure Stall Information (PSI — *.pressure) giúp systemd-oomd và kubelet phát hiện ngạt tài nguyên chính xác trước khi hệ thống treo cứng.",
+      "verdict": "Mọi kỹ sư hệ thống năm 2026 bắt buộc phải đọc thông số từ cgroups v2 (cpu.max, memory.max, memory.high, memory.pressure) và hiểu bẫy CPU throttling ở ứng dụng đa luồng."
+    },
+    {
+      "id": "rootless-userns-hardening",
+      "title": "3. Bảo mật Quyền hạn Container: Từ Root Docker Daemon → Rootless & Pod User Namespaces",
+      "status": "evolved",
+      "statusLabel": "Đặc quyền tối thiểu đa lớp: UserNS + CapBnd Drop + seccomp-bpf + Landlock LSM",
+      "originalText": "Các bản Docker cổ điển chạy daemon với quyền root hệ thống, mọi container mặc định chạy dưới UID 0 thực thụ của host và chỉ dựa vào chroot/capabilities sơ khai.",
+      "reality2026": "Năm 2026, chuẩn mực sản xuất là loại bỏ hoàn toàn UID 0 thật của host khỏi container: Rootless Podman/Docker kết hợp User Namespace (uid_map/gid_map ánh xạ UID 0 trong container sang UID >= 100000 vô hại ngoài host), Kubernetes User Namespaces (hostUsers: false đạt GA trên K8s 1.33+), thả toàn bộ CapBnd trước execve, lọc syscall bằng seccomp-bpf, bảo vệ bổ sung bằng Landlock LSM và khóa ghi rootfs (readOnlyRootFilesystem: true). Đồng thời các distro Ubuntu 24.04+ siết unprivileged user namespaces bằng AppArmor để chặn leo thang đặc quyền qua lỗi kernel subsystem.",
+      "verdict": "Phân biệt rõ ranh giới UID 0 bên trong UserNS với UID 0 thật của nhân là kỹ năng phòng thủ tối quan trọng khi vận hành container đa người dùng."
+    },
+    {
+      "id": "overlayfs-composefs-lazy-pull",
+      "title": "4. Hệ thống Tệp Lớp & Ảnh OCI: OverlayFS metacopy, Composefs (fs-verity) & Lazy Pulling",
+      "status": "evolved",
+      "statusLabel": "OverlayFS giữ vai trò trụ cột; bổ sung metacopy, Composefs chống sửa dữ liệu & eStargz/Nydus",
+      "originalText": "Container thế hệ đầu dùng AUFS rồi chuyển sang OverlayFS cơ bản, mỗi thao tác chown/chmod trên tệp lớn ở lowerdir kích hoạt copy-up toàn bộ dữ liệu sang upperdir và phải tải xong 100% tarball mọi layer mới khởi động được container.",
+      "reality2026": "OverlayFS vẫn là storage driver mặc định tuyệt đối năm 2026 nhưng được tối ưu mạnh bằng metacopy=on (chỉ sao chép inode metadata khi đổi quyền, không copy dữ liệu), index=on, native user-namespace overlay (Linux 5.11+ cho rootless không cần fuse-overlayfs chậm chạp) và Composefs (kết hợp OverlayFS + Linux fs-verity kiểm chứng Merkle mật mã mỗi page đọc từ đĩa). Ở tầng phân phối ảnh, eStargz, Nydus và AWS SOCI cho phép khởi động container chỉ bằng tải vài phần trăm dữ liệu cần thiết (lazy pulling).",
+      "verdict": "Hiểu cơ chế copy-up, whiteout char(0,0) và opaque dir giải thích ngay tại sao một lệnh chmod -R trong Dockerfile có thể làm phình gấp đôi dung lượng image."
+    },
+    {
+      "id": "container-networking-and-runtime-2026",
+      "title": "5. Mạng, Runtime OCI & Ran giới Cô lập: Từ iptables/runc → eBPF Cilium, crun & Firecracker MicroVMs",
+      "status": "evolved",
+      "statusLabel": "veth + bridge + NAT là nền tảng nhận thức; sản xuất chuyển sang nftables/eBPF, crun & MicroVM",
+      "originalText": "Mô hình mạng kinh điển dùng veth pair cắm vào Linux bridge docker0 cùng chuỗi quy tắc iptables DNAT/MASQUERADE, còn runtime OCI chuẩn mặc định là runc viết bằng Go.",
+      "reality2026": "Ở quy mô nút đơn, veth + bridge + nftables (thay iptables legacy) và pasta (thay slirp4netns cho rootless) vẫn vận hành gọn ghẽ. Ở quy mô cụm Kubernetes 2026, eBPF (Cilium) gắn thẳng vào hook TC/XDP để định tuyến gói tin trực tiếp không qua cầu nối Linux hay chuỗi netfilter O(N), kết hợp thực thi chính sách bảo mật syscall thời gian thực (Tetragon/Falco). Ở tầng runtime, crun (C) thay thế dần runc (Go) trên Fedora/Podman/CRI-O vì khởi động nhanh gấp đôi và tốn ít RAM hơn; còn với code AI/multi-tenant không tin cậy, MicroVM (Firecracker, Kata Containers) và gVisor thay thế ranh giới chia sẻ chung nhân Linux bằng KVM ảo hóa phần cứng dưới 125 ms.",
+      "verdict": "Nắm vững đường đi gói tin qua veth/bridge/NAT và cấu trúc OCI config.json giúp kỹ sư làm chủ cả việc gỡ lỗi mạng cục bộ lẫn việc lựa chọn đúng giữa namespace container và MicroVM."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "00",
+      "title": "Bức tranh Đầu–Cuối & Lộ trình Từ Git DAG đến Linux Container",
+      "originalTopic": "Tư duy tổng hợp Content-Addressable Store (Git) và Process Isolation (Linux), 5 lệnh tự kiểm chứng và tháo gỡ 5 ngộ nhận kinh điển",
+      "status2026": "valid",
+      "modern2026": "Liên kết tư duy Merkle DAG bất biến của Git với chuỗi digest OCI Image và quy trình cô lập tiến trình Linux hiện đại"
+    },
+    {
+      "ch": "01",
+      "title": "Kho Đối tượng Bất biến .git/objects, Đồ thị Merkle DAG & Packfile",
+      "originalTopic": "blob, tree (binary raw 20-byte OID + mode), commit, annotated tag, zlib deflate, cấu trúc .pack (OFS_DELTA/REF_DELTA) & .idx v2",
+      "status2026": "evolved",
+      "modern2026": "Hỗ trợ định dạng đối tượng SHA-256 32-byte, Multi-Pack Index (MIDX), EWAH Reachability Bitmaps và commit-graph generation numbers"
+    },
+    {
+      "ch": "02",
+      "title": "Định dạng .git/index, Con trỏ HEAD, Merge/Rebase/Reset & Phục hồi Reflog",
+      "originalTopic": ".git/index nhị phân DIRC v2/v3/v4, stat cache, stage 0/1/2/3, HEAD vs Detached HEAD, reset (soft/mixed/hard), restore, merge 3-way, rebase & reflog/gc",
+      "status2026": "evolved",
+      "modern2026": "Merge-ORT nhanh gấp bội trong rebase dài, Sparse Index + FSMonitor daemon cho monorepo và Reftable binary backend (Git 2.45+)"
+    },
+    {
+      "ch": "03",
+      "title": "Tiến trình Linux, VFS, pivot_root, Capabilities & Lọc Syscall seccomp-bpf",
+      "originalTopic": "VFS (super_block/inode/dentry/struct file), clone(2)/clone3(2), chroot escape vs pivot_root + MNT_DETACH, /proc hardening, 5 mặt nạ Capabilities, seccomp-bpf",
+      "status2026": "valid",
+      "modern2026": "API mount mới (fsopen/fsmount), pidfd + CLONE_INTO_CGROUP, kiểm tra AUDIT_ARCH trong cBPF và lớp phòng thủ đường dẫn Landlock LSM"
+    },
+    {
+      "ch": "04",
+      "title": "8 Linux Namespaces & Kiến trúc Phân cấp Thống nhất cgroups v2",
+      "originalTopic": "8 namespaces (mnt/pid/net/ipc/uts/user/cgroup/time), /proc/<pid>/ns/*, unshare vs setns, cgroups v2 unified hierarchy, cpu.max, memory.max/high, pids.max, PSI",
+      "status2026": "evolved",
+      "modern2026": "Khai tử hoàn toàn cgroups v1, systemd-oomd điều khiển bằng PSI, nhận thức giới hạn cgroups trong JVM/Go/Python và Pod UserNS (K8s 1.33+ GA)"
+    },
+    {
+      "ch": "05",
+      "title": "Hệ thống Tệp Lớp OverlayFS, Ảnh OCI & Mạng Container (veth · bridge · NAT)",
+      "originalTopic": "OverlayFS (lowerdir/upperdir/workdir/merged, copy-up, whiteout 0/0, opaque dir), OCI manifest/config/diff_ids, veth pair, Linux bridge, ARP, MASQUERADE & DNAT",
+      "status2026": "evolved",
+      "modern2026": "OverlayFS metacopy=on & native rootless userns, Composefs (fs-verity), lazy-pulling (eStargz/Nydus), nftables/pasta & Cilium eBPF bỏ qua bridge/iptables"
+    },
+    {
+      "ch": "06",
+      "title": "Tự dựng Container Runtime từ Số 0, Chuẩn OCI (runc/crun) & An ninh 2026",
+      "originalTopic": "Hiện thực runtime bằng Bash/C (clone3 + cgroups v2 + OverlayFS + pivot_root + caps/seccomp + veth), OCI config.json, containerd-shim, runc vs crun",
+      "status2026": "evolved",
+      "modern2026": "crun (C) và youki (Rust), runwasi cho Wasm OCI, gVisor, Kata/Firecracker MicroVMs cho tải đa thuê bao, Tetragon eBPF, Sigstore/SBOM & Git Partial Clone/Scalar"
+    }
+  ]
+}

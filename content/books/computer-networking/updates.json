@@ -1,0 +1,102 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật 2026: Giao thức Mạng Internet, Hạ tầng Định tuyến & I/O Nhân Linux",
+  "subtitle": "Đối chiếu giáo trình mạng kinh điển (Kurose–Ross, Beej's Guide, Stevens TCP/IP Illustrated) với thực tế hạ tầng năm 2026 — từ IPv6/CGNAT, BBRv3, RPKI/BGP, DNS DoH/SVCB, TLS 1.3 ECH + PQC X25519MLKEM768, HTTP/3 trên QUIC đến io_uring, MSG_ZEROCOPY và XDP/AF_XDP.",
+  "pillars": [
+    {
+      "id": "congestion-control-cubic-to-bbrv3",
+      "title": "1. Kiểm soát Tắc nghẽn Tầng Giao vận: Từ Reno/CUBIC Loss-Based → BBRv3 & ECN/L4S",
+      "status": "evolved",
+      "statusLabel": "Máy trạng thái TCP bất biến; thuật toán cửa sổ dịch chuyển sang BBRv3 & L4S",
+      "originalText": "Giáo trình truyền thống tập trung vào TCP Tahoe/Reno (AIMD) và coi mất gói (packet drop) là tín hiệu tắc nghẽn duy nhất; phần lớn máy chủ Linux dùng CUBIC mặc định khiến hàng đợi tại router phình to gây Bufferbloat.",
+      "reality2026": "Năm 2026, TCP CUBIC vẫn là mặc định an toàn trong nhiều bản phân phối Linux, nhưng các CDN, hyperscaler (Google, Cloudflare, Meta) và hệ thống truyền phát video sử dụng rộng rãi BBRv3 (sửa triệt để bất công bằng và mất gói thái quá của BBRv1 khi chạy chung với CUBIC), kết hợp thông báo tắc nghẽn rõ ràng ECN/L4S (RFC 9330) và bộ phát hiện mất gói theo thời gian RACK-TLP (RFC 8985) thay thế ngưỡng 3 DupACK cứng nhắc.",
+      "verdict": "Nắm vững mối quan hệ giữa BDP, cwnd, rwnd và cơ chế paced sending của BBRv3 giúp kỹ sư chẩn đoán chính xác nguyên nhân rớt thông lượng trên đường truyền WAN có độ trễ cao hoặc Wi-Fi/5G nhiễu."
+    },
+    {
+      "id": "routing-security-bgp-rpki-dns",
+      "title": "2. Định tuyến Liên miền & DNS: Từ BGP Tin cậy Mù quáng & UDP 512B → RPKI, Anycast & HTTPS/ECH",
+      "status": "evolved",
+      "statusLabel": "OSPF/BGP-4 vẫn là xương sống; RPKI ROA, EDNS0 & DoH/SVCB trở thành chuẩn thực tế",
+      "originalText": "BGP-4 nguyên bản tin tưởng tuyệt đối vào mọi thông báo tiền tố từ AS láng giềng khiến nhầm lẫn cấu hình hoặc tấn công BGP Hijack làm sập dịch vụ toàn cầu; DNS mặc định dùng UDP/53 bản rõ giới hạn 512 byte.",
+      "reality2026": "Đến năm 2026, hơn 50% tiền tố IPv4/IPv6 toàn cầu đã được xác thực nguồn gốc bằng RPKI Route Origin Authorizations (ROA) và các nhà mạng Tier-1 tự động hủy tuyến RPKI Invalid. Ở tầng DNS, bản ghi SVCB/HTTPS (RFC 9460) truyền trực tiếp cấu hình ALPN HTTP/3 và khóa công khai ECH ngay trong một lượt phân giải DNS qua DoH/DoT có EDNS0.",
+      "verdict": "Thiết kế hệ thống phân tán độ tin cậy cao bắt buộc phải hiểu cả cơ chế BGP Anycast lẫn vòng đời TTL, negative caching và bảo mật kênh DNS."
+    },
+    {
+      "id": "web-transport-tls13-quic-pqc",
+      "title": "3. Mật mã & Giao vận Web: Từ TLS 1.2 + HTTP/1.1 → TLS 1.3 (ECH + PQC) & HTTP/3 trên QUIC",
+      "status": "evolved",
+      "statusLabel": "Loại bỏ hoàn toàn RSA key transport & TLS 1.0/1.1; QUIC & PQC hybrid định hình chuẩn mới",
+      "originalText": "HTTPS truyền thống mất 1–2 RTT cho bắt tay TCP rồi 2 RTT nữa cho TLS 1.2 (với chứng chỉ truyền bản rõ), chạy trên HTTP/1.1 hoặc HTTP/2 vốn dễ kẹt toàn bộ luồng khi mất một gói TCP (TCP HoL Blocking).",
+      "reality2026": "TLS 1.3 thống trị Internet với 1-RTT ECDHE/HKDF, chứng chỉ mã hóa và tùy chọn 0-RTT; đặc biệt đến 2026, Encrypted Client Hello (ECH) bảo vệ SNI khỏi kiểm duyệt thụ động và thuật toán trao đổi khóa lai Hậu lượng tử X25519MLKEM768 (NIST FIPS 203 ML-KEM) đã bật mặc định trên Chrome, Firefox, Cloudflare và OpenSSL 3.5+ — kéo theo bản tin ClientHello lớn hơn 1.500 byte. HTTP/3 trên QUIC chiếm hơn 30% lưu lượng Web toàn cầu nhờ tách luồng độc lập và Connection Migration.",
+      "verdict": "Hiểu giải phẫu khung nhị phân QUIC, rủi ro phát lại của 0-RTT và giới hạn MSS khi ClientHello tăng kích thước là kiến thức sống còn của kỹ sư backend/hạ tầng."
+    },
+    {
+      "id": "linux-io-datapath-epoll-iouring-zerocopy",
+      "title": "4. Lập trình Socket & Đường dẫn Dữ liệu Nhân: Từ select/poll → epoll ET, io_uring & Kernel Bypass",
+      "status": "evolved",
+      "statusLabel": "POSIX Socket & epoll giữ vai trò chuẩn mực; io_uring, MSG_ZEROCOPY & XDP tăng tốc cực đại",
+      "originalText": "Sách lập trình mạng cổ điển (Beej's Guide, UNP) xoay quanh blocking socket, select/poll O(N) và read()+write() qua user-space với 4 lần copy dữ liệu.",
+      "reality2026": "Hầu hết runtime hiện đại (Nginx, Tokio/Rust, Go netpoller, Netty) vận hành trên non-blocking socket + epoll Edge-Triggered (hoặc kqueue); đồng thời từ Linux 6.x năm 2026, io_uring (với multishot accept/recv, provided buffer rings và SQPOLL) giúp giảm mạnh chi phí syscall trong proxy/storage hiệu năng cực cao, sendfile/kTLS/MSG_ZEROCOPY đẩy dữ liệu thẳng từ kernel sang NIC, và XDP/AF_XDP xử lý hàng chục triệu gói tin/giây trước khi nhân kịp cấp phát sk_buff.",
+      "verdict": "Làm chủ ranh giới giữa user-space và sk_buff của nhân Linux giải quyết tận gốc các bài toán nghẽn Accept Queue, rò rỉ TIME_WAIT và chi phí sao chép bộ nhớ."
+    },
+    {
+      "id": "ipv6-cgnat-and-middleboxes",
+      "title": "5. Thực tế Địa chỉ IPv6, CGNAT & Hộp trung gian (Middlebox) Năm 2026",
+      "status": "evolved",
+      "statusLabel": "IPv4 cạn kiệt khiến CGNAT phổ biến; IPv6 đạt ~45%+ lưu lượng toàn cầu",
+      "originalText": "Thế hệ Internet đầu giả định mỗi thiết bị có một IPv4 công cộng duy nhất, gói tin đi nguyên vẹn đầu–cuối qua các router thuần túy không sửa đổi cổng hay tùy chọn giao vận.",
+      "reality2026": "Năm 2026, mạng di động và hộ gia đình phụ thuộc nặng nề vào Dual-Stack (Happy Eyeballs RFC 8305 ưu tiên IPv6 trước IPv4) và Carrier-Grade NAT (100.64.0.0/10), khiến mọi kết nối P2P/WebRTC phải dựa vào STUN/TURN/ICE và QUIC Connection Migration. Hơn nữa, tình trạng 'middlebox ossification' buộc QUIC phải ngụy trang bên trong UDP thuần và mã hóa cả phần lớn Transport Header để không bị firewall cũ đánh rơi.",
+      "verdict": "Không bao giờ thiết kế giao thức mới bằng các cờ TCP tùy biến không mã hóa hay giả định IPv4 đầu–cuối còn nguyên vẹn trên Internet công cộng."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "00",
+      "title": "Hành trình Đầu–Cuối Một Gói tin HTTPS & Bản đồ Ngăn xếp Mạng",
+      "originalTopic": "Đóng gói dọc ngăn xếp L7->L2, syscall connect(), 5 lệnh thực chiến (ip/ss, dig +trace, tcpdump, curl --http3, socket tối giản) & 5 ngộ nhận kinh điển",
+      "status2026": "valid",
+      "modern2026": "Tích hợp quan sát trực tiếp HTTP/3 (QUIC), TLS 1.3 và bảng socket ss -ti trong cùng một dòng chảy thực hành"
+    },
+    {
+      "ch": "01",
+      "title": "Đóng gói L2–L7, Tầng Liên kết, Địa chỉ IP, CIDR, MTU & NAT",
+      "originalTopic": "Ethernet II, CRC-32, ARP/ARP Spoofing, bit layout IPv4/IPv6, CIDR Longest-Prefix Match, MTU/PMTUD, phân mảnh IP & phân loại NAT",
+      "status2026": "evolved",
+      "modern2026": "Phổ cập IPv6 Dual-Stack Happy Eyeballs, CGNAT 100.64.0.0/10, PLPMTUD RFC 8899 và xử lý ICMP Blackhole"
+    },
+    {
+      "ch": "02",
+      "title": "Tầng Giao vận — UDP, Máy trạng thái TCP, Sliding Window & CUBIC vs BBRv3",
+      "originalTopic": "UDP checksum/pseudo-header, TCP header 20B+options, 3-Way Handshake/SYN Cookies, 4-Way Teardown/TIME_WAIT 2*MSL, Sliding Window/SACK, RTO/Karn",
+      "status2026": "evolved",
+      "modern2026": "Đối chiếu kiểm soát tắc nghẽn loss-based CUBIC với model-based BBRv3, RACK-TLP thay 3 DupACK và ECN/L4S"
+    },
+    {
+      "ch": "03",
+      "title": "Hạ tầng Định tuyến Internet (OSPF · BGP-4 · RPKI) & Hệ thống Tên miền DNS",
+      "originalTopic": "OSPF Link-State LSAs/Dijkstra, BGP-4 Path-Vector/AS-PATH/LocalPref, quy trình DNS recursive/iterative, UDP 512B, A/AAAA/CNAME/SRV, TTL caching",
+      "status2026": "evolved",
+      "modern2026": "Phòng thủ BGP Hijack bằng RPKI ROA & ASPA, bản ghi DNS HTTPS/SVCB, EDNS0, BGP Anycast, DNSSEC, DoT và DoH"
+    },
+    {
+      "ch": "04",
+      "title": "Bảo mật TLS 1.3 & Giao vận Web Hiện đại (HTTP/2 vs HTTP/3 trên QUIC)",
+      "originalTopic": "TLS 1.2 vs TLS 1.3 (1-RTT ECDHE/HKDF, 0-RTT replay), HTTP/1.1 HoL -> HTTP/2 binary framing/HPACK/TCP HoL -> QUIC trên UDP",
+      "status2026": "evolved",
+      "modern2026": "HTTP/3 chiếm >30% web traffic với Connection ID Migration Wi-Fi/5G, QPACK và giải phẫu gói QUIC Initial mã hóa"
+    },
+    {
+      "ch": "05",
+      "title": "POSIX Sockets, I/O Bất đồng bộ (epoll · io_uring) & Zero-Copy trong Nhân",
+      "originalTopic": "struct sockaddr, network byte order, blocking vs non-blocking, select/poll O(N) vs epoll LT/ET & EPOLLONESHOT, read+write vs sendfile/splice",
+      "status2026": "evolved",
+      "modern2026": "io_uring SQ/CQ shared rings + multishot + SQPOLL, kTLS offload, MSG_ZEROCOPY với hàng đợi MSG_ERRQUEUE và EPOLLEXCLUSIVE"
+    },
+    {
+      "ch": "06",
+      "title": "Thiết kế Giao thức Thực chiến, Cạm bẫy Tầng thấp & Chuẩn Mạng 2026",
+      "originalTopic": "Framing trên TCP (length-prefix vs delimiter), Backpressure, bẫy Nagle + Delayed ACK 40ms/200ms, Keepalive vs Heartbeat, XDP/DPDK",
+      "status2026": "evolved",
+      "modern2026": "Chuẩn 2026: triển khai BBRv3, Encrypted Client Hello (ECH), trao đổi khóa lai hậu lượng tử X25519MLKEM768 và cầu nối tới Linux XDP/AF_XDP"
+    }
+  ]
+}

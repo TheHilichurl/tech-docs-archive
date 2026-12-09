@@ -1,0 +1,111 @@
+{
+  "title": "Báo cáo Đối chiếu & Cập nhật 2026: Hạ tầng Internet, Proxy, VPN & Nhân Mạng Linux",
+  "subtitle": "Đối chiếu kiến trúc liên mạng kinh điển với chuẩn sản xuất năm 2026: RPKI & BGP Anycast, L4 Maglev/DSR + Envoy xDS, WebRTC + HTTP/3 QUIC, WireGuard/Tailscale + SPIFFE mTLS, XDP/TC eBPF thay thế iptables/kube-proxy và đường ống AF_XDP.",
+  "pillars": [
+    {
+      "id": "bgp-anycast-rpki-2026",
+      "title": "1. Định tuyến Liên mạng: BGP Anycast, Scrubbing & RPKI Bắt buộc (ROV)",
+      "status": "evolved",
+      "statusLabel": "Giao thức BGP giữ nguyên; RPKI ROV và tự động hóa Anycast/BGP Flowspec là chuẩn bắt buộc 2026",
+      "originalText": "BGP4 nguyên bản tin tưởng tuyệt đối vào lời quảng bá tiền tố từ các AS lân cận, thiếu xác thực mật mã nên dễ sập diện rộng vì rò rỉ tuyến (Route Leak) hoặc BGP Hijacking; việc đẩy lưu lượng qua Scrubbing Center thường kích hoạt thủ công.",
+      "reality2026": "Đến năm 2026, hơn 50% tiền tố toàn cầu đã ký ROA và các nhà mạng Tier-1 (như NTT, Telia/Arelion, Hurricane Electric, Cloudflare) đồng loạt kích hoạt RPKI Route Origin Validation (ROV) tự động drop gói tin có đường đi không hợp lệ. Các PoP Anycast kết hợp kiểm tra sức khỏe tự động bằng ExaBGP/BIRD rút tuyến tức thời (<3 giây với BFD/Graceful Shutdown) và chống bẫy ECMP chia đôi kết nối TCP nhờ state synchronization.",
+      "verdict": "Hiểu bản chất ASN, Peering/Transit tại IXP và bẫy hội tụ BGP/ECMP là nền tảng để vận hành dịch vụ đa vùng không bị đứt kết nối ngầm."
+    },
+    {
+      "id": "l4-maglev-dsr-vs-l7-envoy-xds",
+      "title": "2. Cân bằng tải L4 (DSR · Maglev) & Reverse Proxy L7 (Nginx → Envoy xDS)",
+      "status": "evolved",
+      "statusLabel": "DSR & Maglev O(1) vẫn là chuẩn vàng L4; tầng L7 chuyển dịch mạnh sang Envoy xDS & Gateway API",
+      "originalText": "Hạ tầng web truyền thống dùng HAProxy/LVS-NAT cấu hình tĩnh hoặc Nginx reload tiến trình worker mỗi khi danh sách máy chủ backend thay đổi; thuật toán phân tải phổ biến là Round-Robin hoặc băm modulo đơn giản.",
+      "reality2026": "Ở biên trung tâm dữ liệu, bộ cân bằng tải L4 dựa trên XDP/eBPF (như Katran của Meta hay Cilium DSR) kết hợp bảng hoán vị O(1) Google Maglev và đóng gói IP-in-IP/GRE/GENEVE xử lý hàng chục triệu gói/giây với gián đoạn tối thiểu khi thay đổi backend. Ở tầng L7, Envoy (kiến trúc thread-per-core không chia sẻ khóa + mặt phẳng điều khiển gRPC xDS) trở thành chuẩn mực cho API Gateway, Kubernetes Gateway API và Service Mesh, tích hợp sâu Outlier Detection, Adaptive Concurrency và HTTP/3 QUIC.",
+      "verdict": "Phân biệt rạch ròi bài toán chuyển tiếp gói L4 DSR với chấm dứt hai kết nối TCP tại Proxy L7 giúp thiết kế kiến trúc không nghẽn cổ chai."
+    },
+    {
+      "id": "nat-traversal-ice-webrtc-quic",
+      "title": "3. Xuyên thấu NAT (STUN/TURN/ICE) & Truyền tải Thời gian Thực WebRTC 2026",
+      "status": "valid",
+      "statusLabel": "Nguyên lý STUN/TURN/ICE RFC 8445 bền vững; mở rộng thêm ICE over TCP/TLS & WebTransport",
+      "originalText": "Các ứng dụng gọi thoại/video P2P dựa vào STUN khám phá địa chỉ công cộng, ICE thương lượng cặp ứng viên và TURN làm máy chủ chuyển tiếp dự phòng sau Symmetric NAT, truyền tải qua DTLS-SRTP và SCTP DataChannel.",
+      "reality2026": "Khi mạng di động 5G và ISP cạn kiệt IPv4 đẩy tỷ lệ thuê bao nằm sau CGNAT và Symmetric NAT lên mức rất cao năm 2026, vai trò của ICE Trickle,TURN-over-TLS/TCP (vượt tường lửa chặn UDP 3478) và IPv6 dual-stack ngày càng quyết định tỷ lệ kết nối thành công. Đồng thời, WebTransport (trên nền HTTP/3 QUIC) bổ sung thêm lựa chọn truyền tải client-server độ trễ thấp không cần toàn bộ ngăn xếp SDP/ICE khi không bắt buộc P2P.",
+      "verdict": "Nắm vững phân loại hành vi NAT Mapping/Filtering và thuật toán tính điểm ứng viên ICE giải quyết tận gốc 95% lỗi rớt cuộc gọi WebRTC."
+    },
+    {
+      "id": "wireguard-mesh-zero-trust-mtls",
+      "title": "4. VPN & Bảo mật Mạng Nội bộ: WireGuard, Mesh Overlay & Zero-Trust mTLS",
+      "status": "evolved",
+      "statusLabel": "WireGuard thay thế phần lớn IPSec/OpenVPN; VPN chu vi nhường chỗ cho Zero-Trust mTLS (SPIFFE)",
+      "originalText": "Doanh nghiệp dùng OpenVPN (chậm do nhảy ngữ cảnh tun/user-space qua TLS trên TCP gây TCP-over-TCP meltdown) hoặc IPSec IKEv2 phức tạp hàng trăm nghìn dòng code; bảo mật bên trong mạng tin cậy theo dải IP cố định (Castle-and-Moat).",
+      "reality2026": "WireGuard (~4.000 LoC trong nhân Linux, Noise_IKpsk2, ChaCha20-Poly1305, stateless UDP) trở thành chuẩn mặc định cho đường hầm mã hóa tốc độ cao. Trên lớp điều khiển, kiến trúc Mesh Overlay (Tailscale/Headscale/Netbird với chuyển tiếp DERP trên HTTPS 443) tự động xuyên NAT, còn mô hình Zero-Trust BeyondCorp kết hợp mTLS định danh tải công việc qua SPIFFE/SPIRE SVID ngắn hạn đã xóa bỏ đặc quyền tin cậy theo subnet nội bộ.",
+      "verdict": "Kết hợp mặt phẳng dữ liệu WireGuard hoặc mTLS SPIFFE giúp vừa đạt hiệu năng gần tốc độ dây vừa loại bỏ nguy cơ di chuyển ngang (lateral movement)."
+    },
+    {
+      "id": "linux-kernel-xdp-nftables-conntrack",
+      "title": "5. Ngăn xếp Mạng Nhân Linux: Từ `iptables` O(N) & `sk_buff` sang `nftables`, TCX & XDP",
+      "status": "evolved",
+      "statusLabel": "nftables thay thế iptables; XDP & TC eBPF xử lý lọc/định tuyến trước hoặc tránh conntrack",
+      "originalText": "Mọi gói tin đi qua card mạng đều phải chờ cấp phát sk_buff hoàn chỉnh, leo qua tầng L2/L3 và duyệt tuần tự từng luật trong chuỗi iptables cùng bảng trạng thái nf_conntrack tập trung.",
+      "reality2026": "Các bản phân phối Linux năm 2026 mặc định dùng nftables (backend nf_tables với tập tra cứu hash O(1) và thao tác nguyên tử), trong khi những bài toán độ trễ cực thấp (chống DDoS SYN flood, cân bằng tải L4, chuyển tiếp container) dùng XDP (ngay trong driver NAPI trước khi cấp phát sk_buff) và TC/TCX eBPF (trên kernel 6.6+). Hiểu ngân sách chu kỳ CPU tại tốc độ 10–100 Gbps cho thấy vì sao phải tránh cấp phát sk_buff và tránh nghẽn conntrack cho lưu lượng khổng lồ.",
+      "verdict": "Thành thạo con trỏ sk_buff và phân biệt đúng điểm móc XDP vs TC vs Netfilter là ranh giới giữa kỹ sư mạng phổ thông và kỹ sư hạ tầng nhân."
+    },
+    {
+      "id": "ebpf-service-mesh-afxdp-diagnostics-2026",
+      "title": "6. Vận hành & Chẩn đoán 2026: Cilium eBPF Service Mesh, `AF_XDP` & Quan sát Hạ tầng",
+      "status": "evolved",
+      "statusLabel": "Cilium eBPF & Ambient Mesh giảm chi phí sidecar; AF_XDP và bpftool/ss thống trị chẩn đoán",
+      "originalText": "Cụm Kubernetes quy mô lớn phụ thuộc vào kube-proxy sinh hàng vạn luật iptables gây độ trễ O(N) và bơm sidecar Envoy vào từng Pod tốn hàng trăm MB RAM; chẩn đoán mạng dựa chủ yếu vào ping/traceroute thô.",
+      "reality2026": "Năm 2026, Cilium eBPF thay thế hoàn toàn kube-proxy bằng tra cứu `BPF_MAP_TYPE_HASH` O(1) ngay ở socket (`sock_ops` / `connect`) và hook TC/XDP, giảm 30–50% độ trễ Pod-to-Pod và loại bỏ iptables/conntrack nội cụm. Song song đó, kiến trúc Sidecarless Service Mesh (Cilium Service Mesh / Istio Ambient ztunnel) cắt giảm RAM, còn `AF_XDP` thay thế DPDK trong nhiều ứng dụng user-space tốc độ cao; kỹ sư kết hợp `ss -tanpi`, `tcpdump`, `mtr` hiểu bẫy ICMP rate-limit và `bpftool`/`pwru` để soi từng hàm nhân.",
+      "verdict": "Biết cách phối hợp công cụ user-space kinh điển (`ss`, `tcpdump`, `mtr`) với hệ sinh thái eBPF (`bpftool`, `pwru`) là vũ khí chẩn đoán tối thượng năm 2026."
+    }
+  ],
+  "chapterMatrix": [
+    {
+      "ch": "00",
+      "title": "Bức tranh Đầu–Cuối Hạ tầng Internet & Đường đi Gói tin trong Nhân Linux",
+      "originalTopic": "Hành trình gói tin từ Client -> BGP Anycast -> L4 DSR -> Envoy L7 -> WireGuard -> Linux Kernel RX Ring/XDP/sk_buff/nftables, 5 lệnh kiểm chứng và tháo gỡ ngộ nhận",
+      "status2026": "valid",
+      "modern2026": "Liên kết tư duy toàn diện từ liên mạng BGP toàn cầu xuống từng thanh ghi/vòng đệm DMA trong nhân Linux năm 2026"
+    },
+    {
+      "ch": "01",
+      "title": "Kiến trúc Internet Quy mô Lớn — ASN, Peering/IXP, BGP Anycast & Edge CDN",
+      "originalTopic": "ASN, quan hệ Tier-1/Tier-2/Tier-3 Transit vs Peering, hạ tầng chuyển mạch IXP & Route Server, BGP Anycast + ECMP, CDN PoP & DDoS Scrubbing",
+      "status2026": "evolved",
+      "modern2026": "RPKI Route Origin Validation (ROV) bắt buộc tại Tier-1, BGP Flowspec, tự động rút tuyến Anycast không rớt kết nối và Edge Compute"
+    },
+    {
+      "ch": "02",
+      "title": "Cân bằng tải L4 (DSR · Maglev) & Reverse Proxy L7 (Nginx · Envoy)",
+      "originalTopic": "L4 NAT vs DSR (L2 MAC rewrite, IP-in-IP/GRE & MTU), Consistent Hashing vs Google Maglev permutation table O(1), Nginx worker vs Envoy xDS, TLS Termination, Connection Pool, Token Bucket & Circuit Breaker",
+      "status2026": "evolved",
+      "modern2026": "Katran/Cilium DSR dùng XDP, Envoy xDS động với Kubernetes Gateway API, Adaptive Concurrency và HTTP/3 QUIC ở biên"
+    },
+    {
+      "ch": "03",
+      "title": "Xuyên thấu NAT (STUN · TURN · ICE) & Truyền tải Thời gian Thực WebRTC",
+      "originalTopic": "Hành vi NAT Mapping/Filtering, bẫy CGNAT & Symmetric NAT, STUN Binding XOR-MAPPED-ADDRESS, TURN Relay, ICE Candidate Priority RFC 8445 & Hole Punching, WebRTC DTLS-SRTP & SCTP",
+      "status2026": "valid",
+      "modern2026": "ICE Trickle tối ưu độ trễ thiết lập, TURN-over-TLS 443 vượt tường lửa doanh nghiệp, IPv6 dual-stack & WebTransport trên QUIC"
+    },
+    {
+      "ch": "04",
+      "title": "VPN Hiện đại (WireGuard · Noise_IKpsk2), Mesh Overlay & Zero-Trust mTLS",
+      "originalTopic": "Hạn chế IPSec/OpenVPN, kiến trúc WireGuard (~4.000 LoC, Cryptokey Routing, AllowedIPs), Noise_IKpsk2 1-RTT, ChaCha20-Poly1305, Roaming, Mesh DERP & mTLS SPIFFE/SPIRE BeyondCorp",
+      "status2026": "evolved",
+      "modern2026": "WireGuard tích hợp gốc trong Linux/Windows/BSD, Tailscale/Headscale DERP phân tán và danh tính SPIFFE SVID thay thế mô hình VPN chu vi"
+    },
+    {
+      "ch": "05",
+      "title": "Đường đi Gói tin Nhân Linux — Ring Buffer, sk_buff, XDP/eBPF & nftables",
+      "originalTopic": "NIC RX Ring Buffer, DMA, NAPI Poll, cấu trúc sk_buff (head/data/tail/end/skb_shared_info), XDP (DROP/TX/REDIRECT trước skb), TC eBPF, 5 hook Netfilter/nftables & bẫy tràn bảng conntrack",
+      "status2026": "evolved",
+      "modern2026": "nftables thay iptables legacy, TCX hook trên Linux 6.6+, XDP driver multi-buffer và tối ưu conntrack bypass (`NOTRACK` / eBPF)"
+    },
+    {
+      "ch": "06",
+      "title": "Chẩn đoán Mạng Sản xuất & Thực tế Hạ tầng 2026 (tcpdump, ss, Cilium, AF_XDP)",
+      "originalTopic": "tcpdump & Wireshark BPF bytecode, đọc sâu ss -tanpi (cwnd/rtt/retrans/skmem), giải mã dương tính giả mtr ICMP rate-limit, Cilium eBPF thay kube-proxy, SO_REUSEPORT & AF_XDP",
+      "status2026": "evolved",
+      "modern2026": "Cilium eBPF socket-level load balancing & Sidecarless Ambient Mesh, pwru/bpftool truy vết gói tin nhân thời gian thực và AF_XDP zero-copy"
+    }
+  ]
+}

@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Đường đi Gói tin Nhân Linux: XDP Driver Hook vs sk_buff & nftables conntrack</title>
+<style>
+:root {
+  --bg: #F4EFE6;
+  --surface: #FAF6EF;
+  --card: #FFFDF8;
+  --text: #26211B;
+  --muted: #574D40;
+  --accent: #9A4D2A;
+  --accent-soft: rgba(154, 77, 42, 0.12);
+  --border: #C6B9A1;
+  --code-bg: #211C17;
+  --code-fg: #F4EFE6;
+  --ok: #2B6E4F;
+  --ok-soft: rgba(43, 110, 79, 0.13);
+  --warn: #A85D1A;
+  --warn-soft: rgba(168, 93, 26, 0.14);
+  --danger: #A62B2B;
+  --danger-soft: rgba(166, 43, 43, 0.14);
+  --blue: #2A5C8A;
+  --blue-soft: rgba(42, 92, 138, 0.13);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.48;
+  -webkit-text-size-adjust: 100%;
+}
+.lab-shell {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lab-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.lab-kicker {
+  margin: 0 0 4px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.lab-title {
+  margin: 0 0 4px 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.lab-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-btn {
+  flex: 1 1 150px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  text-align: center;
+}
+.mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.mode-note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.81rem;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mode-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-family: var(--font-mono);
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+.step-heading {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+svg.diagram {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.svg-mono { font-family: var(--font-mono); }
+.svg-sans { font-family: var(--font-sans); }
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+@media (min-width: 520px) {
+  .controls {
+    grid-template-columns: auto 1fr auto auto;
+  }
+}
+.ctrl-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctrl-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFDF8;
+}
+.ctrl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.step-counter {
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.explain-box {
+  background: var(--card);
+  border-left: 4px solid var(--accent);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.pills-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 520px) {
+  .pills-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.pill {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.pill-k {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-v {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.state-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.state-table th, .state-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.state-table tr:last-child td,
+.state-table tr:last-child th {
+  border-bottom: none;
+}
+.state-table th {
+  width: 40%;
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface);
+}
+.state-table td {
+  font-family: var(--font-mono);
+  color: var(--text);
+  word-break: break-word;
+}
+</style>
+</head>
+<body>
+<main class="lab-shell">
+  <header class="lab-header">
+    <p class="lab-kicker">LINUX KERNEL PACKET PATH · XDP vs SK_BUFF LAB</p>
+    <h1 class="lab-title" id="lab-title"></h1>
+    <p class="lab-subtitle" id="lab-subtitle"></p>
+  </header>
+
+  <div class="mode-bar" id="mode-bar" role="group" aria-label="Chế độ mô phỏng"></div>
+  <div class="mode-note">
+    <span class="mode-badge" id="mode-badge"></span>
+    <span id="mode-note-text"></span>
+  </div>
+
+  <section class="stage-card" aria-label="Mô phỏng tương tác">
+    <div class="stage-top">
+      <h2 class="step-heading" id="step-heading"></h2>
+    </div>
+
+    <svg id="diagram" class="diagram" viewBox="0 0 560 368" role="img" aria-label="Sơ đồ mô phỏng kỹ thuật"></svg>
+
+    <div class="controls" aria-label="Điều khiển từng bước">
+      <button type="button" class="ctrl-btn" id="btn-prev">← Trước</button>
+      <div class="step-counter" id="step-counter">Bước 1/5</div>
+      <button type="button" class="ctrl-btn primary" id="btn-next">Tiếp →</button>
+      <button type="button" class="ctrl-btn" id="btn-reset">Đặt lại</button>
+    </div>
+
+    <div class="explain-box" id="explain-box" aria-live="polite"></div>
+    <div class="pills-grid" id="pills-grid"></div>
+    <table class="state-table" aria-label="Bảng thông số trạng thái">
+      <tbody id="state-table"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const LAB_DATA = /* @LAB_DATA_START */ {
+  "title": "Đường đi Gói tin Nhân Linux: XDP Driver Hook vs sk_buff & nftables conntrack",
+  "subtitle": "Theo dõi bộ đệm DMA RX Ring, dịch chuyển con trỏ zero-copy (head/data/tail/end) và ngân sách chu kỳ CPU 67,2 ns trên đường truyền 10GbE 64-byte.",
+  "meta": {
+    "cpuGhz": 3.0,
+    "lineRateMpps": 14.88,
+    "budgetNs": 67.2,
+    "budgetCycles": 201.6,
+    "xdpCycles": 45,
+    "xdpNs": 15.0,
+    "xdpMpps": 66.7,
+    "nftCycles": 703,
+    "nftNs": 234.3,
+    "nftMpps": 4.27,
+    "overbudgetRatio": 3.49,
+    "ptr": {
+      "head": "0xffff888104a00000",
+      "dataL2": "0xffff888104a00100",
+      "dataL3": "0xffff888104a0010e",
+      "dataL4": "0xffff888104a00122",
+      "dataIpip": "0xffff888104a000ec",
+      "tailSyn": "0xffff888104a00140",
+      "end": "0xffff888104a00800"
+    }
+  },
+  "modes": [
+    {
+      "id": "xdp",
+      "label": "XDP Driver Hook (Trước sk_buff · Tốc độ dây)",
+      "badge": "XDP_DROP ~45 CYCLES (15.0ns < 67.2ns)",
+      "note": "Chương trình XDP chạy thẳng trên trang DMA trong napi_poll trước khi cấp phát sk_buff hay chạm vào nf_conntrack: đạt 66.7 Mpps/core, đánh bại ngân sách 67.2 ns!"
+    },
+    {
+      "id": "nft",
+      "label": "Đường đi Cổ điển (sk_buff + nftables + conntrack)",
+      "badge": "NFTABLES ~703 CYCLES (234.3ns — TRÀN RX RING!)",
+      "note": "Phải cấp phát sk_buff (~240B) + skb_shared_info (~320B), tra bảng trạng thái conntrack và chạy chuỗi luật nftables: tốn 234.3 ns/gói (gấp 3.49x giới hạn 67,2 ns)!"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "byMode": {
+        "xdp": {
+          "title": "Bước 1: NIC DMA Ghi Khung Ethernet vào RX Ring (Kèm 256B Headroom)",
+          "explanation": "Chip NIC tính băm RSS chọn RX Queue #0 và đẩy thẳng khung TCP SYN 64B qua DMA vào trang RAM tại 0xffff888104a00100 (đã chừa sẵn 256 byte XDP_PACKET_HEADROOM phía trước). CPU hoàn toàn chưa phải chạm vào từng byte sao chép dữ liệu.",
+          "stage": "dma",
+          "cycles": 12,
+          "ns": 4.0,
+          "skbAllocated": false,
+          "dataOffset": "+0x100 (Eth L2)",
+          "verdict": "DMA RING WRITE OK (0 sk_buff)",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "DMA data ptr",
+              "v": "+0x100 (256B Headroom)"
+            },
+            {
+              "k": "data_end ptr",
+              "v": "+0x140 (64B SYN)"
+            },
+            {
+              "k": "struct sk_buff",
+              "v": "Chưa cấp phát (0B)"
+            },
+            {
+              "k": "Ngân sách 10GbE",
+              "v": "67.2 ns (201.6 cyc)"
+            }
+          ],
+          "table": [
+            {
+              "k": "Buffer Base (head)",
+              "v": "0xffff888104a00000"
+            },
+            {
+              "k": "XDP Headroom",
+              "v": "256 bytes (0x000..0x0FF) dành cho chèn header"
+            },
+            {
+              "k": "Frame Window [data..data_end]",
+              "v": "[+0x100 .. +0x140] (14B Eth + 20B IP + 20B TCP + pad)"
+            },
+            {
+              "k": "Tín hiệu CPU",
+              "v": "1 HardIRQ duy nhất -> Bật NET_RX_SOFTIRQ"
+            }
+          ]
+        },
+        "nft": {
+          "title": "Bước 1: NIC DMA Ghi Khung Ethernet vào RX Ring Buffer",
+          "explanation": "Quá trình phần cứng giống hệt: NIC dùng DMA ghi khung 64B vào trang RAM (+0x100) và bắn một HardIRQ để đánh thức NET_RX_SOFTIRQ trên nhân CPU #0. Điểm khác biệt chí mạng sẽ bắt đầu ngay sau bước NAPI poll.",
+          "stage": "dma",
+          "cycles": 12,
+          "ns": 4.0,
+          "skbAllocated": false,
+          "dataOffset": "+0x100 (Eth L2)",
+          "verdict": "DMA RING WRITE OK",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "DMA data ptr",
+              "v": "+0x100 (Eth L2)"
+            },
+            {
+              "k": "data_end ptr",
+              "v": "+0x140 (64B SYN)"
+            },
+            {
+              "k": "struct sk_buff",
+              "v": "Chuẩn bị alloc_skb()"
+            },
+            {
+              "k": "Ngân sách 10GbE",
+              "v": "67.2 ns (201.6 cyc)"
+            }
+          ],
+          "table": [
+            {
+              "k": "Buffer Base",
+              "v": "0xffff888104a00000"
+            },
+            {
+              "k": "RSS Queue Affinity",
+              "v": "RX Queue #0 -> CPU Core #0"
+            },
+            {
+              "k": "HardIRQ Mitigation",
+              "v": "Tắt ngắt NIC, chuyển sang chế độ NAPI polling"
+            },
+            {
+              "k": "Chu kỳ tích lũy",
+              "v": "12 cycles (4.0 ns)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 2,
+      "byMode": {
+        "xdp": {
+          "title": "Bước 2: NAPI Poll Kích hoạt XDP Hook — KHÔNG Tạo sk_buff!",
+          "explanation": "Vòng lặp napi_poll() tắt ngắt NIC và gọi thẳng hàm eBPF xdp_syn_ddos_drop(ctx) ngay trên con trỏ struct xdp_md (chỉ 28 chu kỳ cộng dồn). Nhờ bỏ qua hoàn toàn alloc_skb(), ta tiết kiệm ngay ~180 chu kỳ và 560 byte siêu dữ liệu skb + skb_shared_info.",
+          "stage": "napi_xdp",
+          "cycles": 28,
+          "ns": 9.3,
+          "skbAllocated": false,
+          "dataOffset": "+0x100 (xdp_md)",
+          "verdict": "IN XDP HOOK (28 cyc · 0B skb)",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "Context struct",
+              "v": "struct xdp_md (20B)"
+            },
+            {
+              "k": "alloc_skb() cost",
+              "v": "0 cycles (Bỏ qua 100%!)"
+            },
+            {
+              "k": "Chu kỳ hiện tại",
+              "v": "28 / 201.6 cyc"
+            },
+            {
+              "k": "Bộ đệm skb_shared",
+              "v": "Không khởi tạo"
+            }
+          ],
+          "table": [
+            {
+              "k": "NAPI Budget",
+              "v": "net.core.netdev_budget = 300 (64 gói/lượt driver)"
+            },
+            {
+              "k": "Đầu vào eBPF Verifier",
+              "v": "data=+0x100, data_end=+0x140 (Đọc trực tiếp L1/DMA)"
+            },
+            {
+              "k": "Tiết kiệm bộ nhớ",
+              "v": "Tránh cấp phát 240B sk_buff + 320B skb_shared_info"
+            },
+            {
+              "k": "Chu kỳ tích lũy",
+              "v": "28 cycles (9.3 ns)"
+            }
+          ]
+        },
+        "nft": {
+          "title": "Bước 2: NAPI Poll Cấp phát struct sk_buff (240B) + skb_shared_info (320B)",
+          "explanation": "Không có XDP chặn trước, driver buộc phải gọi alloc_skb()/napi_build_skb() cấp phát 240B struct sk_buff từ SLUB, khởi tạo 320B skb_shared_info ở +0x800, rồi đẩy qua GRO và netif_receive_skb(). Chỉ riêng khâu dựng khung sk_buff đã ngốn 303 chu kỳ — VƯỢT TRẦN ngân sách!",
+          "stage": "napi_skb",
+          "cycles": 303,
+          "ns": 101.0,
+          "skbAllocated": true,
+          "dataOffset": "+0x100 (Eth L2)",
+          "verdict": "SKB ALLOCATED (303 cyc!)",
+          "isWarn": true,
+          "pills": [
+            {
+              "k": "struct sk_buff",
+              "v": "~240B (SLUB Allocator)"
+            },
+            {
+              "k": "skb_shared_info",
+              "v": "~320B (tại end +0x800)"
+            },
+            {
+              "k": "Chu kỳ tích lũy",
+              "v": "303 cyc (Vượt trần!)"
+            },
+            {
+              "k": "GRO + netif_receive",
+              "v": "+95 cycles"
+            }
+          ],
+          "table": [
+            {
+              "k": "Con trỏ head / end",
+              "v": "+0x000 .. +0x800 (skb_shared_info tại +0x800)"
+            },
+            {
+              "k": "Con trỏ data / tail",
+              "v": "+0x100 .. +0x140 (skb->len = 64 bytes)"
+            },
+            {
+              "k": "Hao tổn alloc_skb + init",
+              "v": "+180 cycles (reset trường + atomic_set)"
+            },
+            {
+              "k": "Hao tổn GRO + L2 parse",
+              "v": "+95 cycles -> Tổng 303 cycles"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 3,
+      "byMode": {
+        "xdp": {
+          "title": "Bước 3: Số học Con trỏ Zero-Copy (Bounds Check & bpf_xdp_adjust_head)",
+          "explanation": "Chương trình XDP kiểm tra biên (eth+1 <= data_end), đọc thẳng EtherType 0x0800 và IP->saddr bằng dịch con trỏ tức thời (0 byte memcpy). Nếu làm L4 DSR (XDP_TX), bpf_xdp_adjust_head(-20) lùi con trỏ data về +0x0EC vào Headroom để chèn vỏ IP-in-IP ngay tại chỗ!",
+          "stage": "parse",
+          "cycles": 35,
+          "ns": 11.7,
+          "skbAllocated": false,
+          "dataOffset": "+0x100 (hoặc -20B -> +0x0EC)",
+          "verdict": "ZERO-COPY POINTER CHECK (35 cyc)",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "Đọc Eth+IP+TCP",
+              "v": "Offsets +0 / +14 / +34"
+            },
+            {
+              "k": "XDP DSR Adjust",
+              "v": "data - 20B -> +0x0EC"
+            },
+            {
+              "k": "Số byte memcpy",
+              "v": "0 bytes (100% Zero-Copy)"
+            },
+            {
+              "k": "Kiểm tra Verifier",
+              "v": "Bounds-checked tại nạp"
+            }
+          ],
+          "table": [
+            {
+              "k": "Ethernet Header",
+              "v": "[+0x100 .. +0x10E] (14B, h_proto = 0x0800)"
+            },
+            {
+              "k": "IPv4 + TCP Header",
+              "v": "[+0x10E .. +0x136] (20B IP + 20B TCP SYN)"
+            },
+            {
+              "k": "Nếu chèn vỏ DSR IPIP",
+              "v": "bpf_xdp_adjust_head(-20) -> data = +0x0EC"
+            },
+            {
+              "k": "Chu kỳ tích lũy",
+              "v": "35 cycles (11.7 ns)"
+            }
+          ]
+        },
+        "nft": {
+          "title": "Bước 3: Bóc Header Bằng skb_pull() (+14B -> +20B) Với 0 Byte Sao chép",
+          "explanation": "Khi đi lên L3 (ip_rcv), nhân gọi skb_pull(skb, 14) chỉ đơn giản tăng skb->data thêm 14 byte (từ +0x100 lên +0x10E) và giảm skb->len còn 50B — không hề memcpy payload! Tương tự nếu đóng gói WireGuard đi xuống, skb_push() lùi data vào Headroom.",
+          "stage": "parse",
+          "cycles": 303,
+          "ns": 101.0,
+          "skbAllocated": true,
+          "dataOffset": "+0x10E (sau skb_pull 14)",
+          "verdict": "skb_pull(+14B) ZERO-COPY",
+          "isWarn": true,
+          "pills": [
+            {
+              "k": "eth_type_trans()",
+              "v": "skb->data + 14 -> +0x10E"
+            },
+            {
+              "k": "Nếu vào WireGuard",
+              "v": "skb_push(-60) vào Headroom"
+            },
+            {
+              "k": "skb->len hiện tại",
+              "v": "50 bytes (IP+TCP)"
+            },
+            {
+              "k": "Chu kỳ vẫn đang ở",
+              "v": "303 cyc (Chưa qua FW!)"
+            }
+          ],
+          "table": [
+            {
+              "k": "Trước skb_pull (L2)",
+              "v": "skb->data = 0xffff888104a00100 (+0x100)"
+            },
+            {
+              "k": "Sau skb_pull(14) (L3)",
+              "v": "skb->data = 0xffff888104a0010e (+0x10E)"
+            },
+            {
+              "k": "Nếu skb_pull(20) (L4)",
+              "v": "skb->data = 0xffff888104a00122 (+0x122)"
+            },
+            {
+              "k": "Điểm yếu",
+              "v": "Dù bóc header nhanh O(1), gói vẫn sắp chạm conntrack!"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 4,
+      "byMode": {
+        "xdp": {
+          "title": "Bước 4: Tra cứu eBPF Hash Map O(1) -> Phán quyết XDP_DROP!",
+          "explanation": "Hàm bpf_map_lookup_elem(&syn_blocklist, &src_ip) tra bảng băm không khóa per-CPU trong ~10 chu kỳ. Phát hiện IP nguồn nằm trong danh sách tấn công SYN Flood, chương trình trả về XDP_DROP và tái chế ngay ô nhớ RX Ring (tổng 45 chu kỳ = 15.0 ns).",
+          "stage": "policy",
+          "cycles": 45,
+          "ns": 15.0,
+          "skbAllocated": false,
+          "dataOffset": "Recycled to RX Ring",
+          "verdict": "XDP_DROP (45 cyc = 15.0 ns)",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "eBPF Map Lookup",
+              "v": "BPF_MAP_TYPE_HASH O(1)"
+            },
+            {
+              "k": "Phán quyết XDP",
+              "v": "XDP_DROP (Ngừng tại driver!)"
+            },
+            {
+              "k": "Tổng chu kỳ XDP",
+              "v": "45 cycles (15.0 ns)"
+            },
+            {
+              "k": "Chạm Netfilter/conntrack?",
+              "v": "0% (Bỏ qua hoàn toàn)"
+            }
+          ],
+          "table": [
+            {
+              "k": "Chi phí tra cứu Map",
+              "v": "+10 cycles (L1/L2 cached hash lookup + atomic add)"
+            },
+            {
+              "k": "Tổng tiêu thụ XDP",
+              "v": "45 cycles = 15.0 ns / gói"
+            },
+            {
+              "k": "Tác động lên bảng conntrack",
+              "v": "0 bản ghi được tạo (Miễn nhiễm tràn conntrack!)"
+            },
+            {
+              "k": "Hành động DMA Page",
+              "v": "Trả thẳng page về lại RX Ring cho gói tiếp theo"
+            }
+          ]
+        },
+        "nft": {
+          "title": "Bước 4: Netfilter PREROUTING -> nf_conntrack_in() + nft_do_chain()",
+          "explanation": "Tại móc NF_INET_PRE_ROUTING, nhân gọi nf_conntrack_in() (+260 chu kỳ) băm 5-tuple, lấy spinlock bucket và cấp phát struct nf_conn (~320B) cho gói SYN giả mạo trước khi nft_do_chain() (+140 chu kỳ) chạy luật drop! Tổng cộng đốt tới 703 chu kỳ (234.3 ns).",
+          "stage": "policy",
+          "cycles": 703,
+          "ns": 234.3,
+          "skbAllocated": true,
+          "dataOffset": "kfree_skb() -> DROP",
+          "verdict": "NFT DROP SAU 703 CYC (234.3ns)",
+          "isWarn": true,
+          "pills": [
+            {
+              "k": "nf_conntrack_in()",
+              "v": "+260 cyc (Lock + Hash)"
+            },
+            {
+              "k": "nft_do_chain()",
+              "v": "+140 cyc (VM eval)"
+            },
+            {
+              "k": "Tổng chu kỳ NFT",
+              "v": "703 cycles (234.3 ns)"
+            },
+            {
+              "k": "Nguy cơ tràn bảng",
+              "v": "nf_conntrack_max bị cạn!"
+            }
+          ],
+          "table": [
+            {
+              "k": "Hook thực thi",
+              "v": "NF_INET_PRE_ROUTING (raw -300 -> conntrack -200 -> filter 0)"
+            },
+            {
+              "k": "nf_conntrack_in()",
+              "v": "+260 cycles (cấp phát ~320B nf_conn nếu chưa notrack)"
+            },
+            {
+              "k": "nft_do_chain()",
+              "v": "+140 cycles -> kfree_skb() hủy 560B vừa tạo!"
+            },
+            {
+              "k": "Tổng tiêu thụ cổ điển",
+              "v": "703 cycles = 234.3 ns / gói"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": 5,
+      "byMode": {
+        "xdp": {
+          "title": "Bước 5: Đối chiếu Ngân sách 10GbE — 15.0 ns < 67.2 ns (Sống sót 100%)",
+          "explanation": "Ở tốc độ dây 10GbE (14.88 Mpps), mỗi gói chỉ được phép tiêu tốn 67.2 ns. Đường XDP chỉ mất 15.0 ns (45 chu kỳ) đạt 66.7 Mpps/nhân — dư tới 52.2 ns để lưu lượng hợp pháp đi tiếp lên socket mà không rớt một gói nào!",
+          "stage": "budget",
+          "cycles": 45,
+          "ns": 15.0,
+          "skbAllocated": false,
+          "dataOffset": "0% RX Ring Loss",
+          "verdict": "BEAT WIRE BUDGET: 66.7 Mpps/core!",
+          "isWarn": false,
+          "pills": [
+            {
+              "k": "XDP / Ngân sách",
+              "v": "15.0 ns / 67.2 ns"
+            },
+            {
+              "k": "Thông lượng 1 nhân",
+              "v": "66.7 Mpps (vượt 14.88!)"
+            },
+            {
+              "k": "Tỷ lệ mất gói sạch",
+              "v": "0.0% rx_dropped"
+            },
+            {
+              "k": "Ứng dụng 2026",
+              "v": "Katran, Cilium XDP, AF_XDP"
+            }
+          ],
+          "table": [
+            {
+              "k": "Ngân sách 10GbE 64B",
+              "v": "67.2 ns (201.6 cycles @ 3.0 GHz)"
+            },
+            {
+              "k": "Chi phí XDP_DROP",
+              "v": "15.0 ns (45 cycles) -> Dư 52.2 ns!"
+            },
+            {
+              "k": "Khả năng 1 nhân CPU",
+              "v": "66.7 Mpps (gấp 4.5x 10GbE line rate)"
+            },
+            {
+              "k": "Gói sạch tiếp theo",
+              "v": "Nhận XDP_PASS đi êm lên TCP/Envoy/WireGuard"
+            }
+          ]
+        },
+        "nft": {
+          "title": "Bước 5: Quá tải 3.49x Ngân sách — Tràn RX Ring & Sập Conntrack!",
+          "explanation": "Đường đi sk_buff + conntrack + nftables tiêu tốn 234.3 ns/gói — vượt gấp 3.49 lần trần 67.2 ns, khiến 1 nhân chỉ đỡ nổi 4.27 Mpps! Kết quả là RX Ring tràn ngập (rx_missed_errors tăng vọt), ksoftirqd khóa cứng 100% và bảng conntrack vứt bỏ cả khách hàng thật.",
+          "stage": "budget",
+          "cycles": 703,
+          "ns": 234.3,
+          "skbAllocated": true,
+          "dataOffset": "RX RING OVERFLOW!",
+          "verdict": "OVER BUDGET 3.49x (4.27 Mpps max)",
+          "isWarn": true,
+          "pills": [
+            {
+              "k": "NFT / Ngân sách",
+              "v": "234.3 ns / 67.2 ns"
+            },
+            {
+              "k": "Thông lượng 1 nhân",
+              "v": "Chỉ 4.27 Mpps (< 14.88!)"
+            },
+            {
+              "k": "Vượt trần cho phép",
+              "v": "Gấp 3.49x ngân sách dây"
+            },
+            {
+              "k": "Cách khắc phục",
+              "v": "XDP_DROP hoặc nft raw notrack"
+            }
+          ],
+          "table": [
+            {
+              "k": "Ngân sách 10GbE 64B",
+              "v": "67.2 ns (201.6 cycles @ 3.0 GHz)"
+            },
+            {
+              "k": "Chi phí nft + conntrack",
+              "v": "234.3 ns (703 cycles) -> Vượt 3.49x!"
+            },
+            {
+              "k": "Hậu quả vật lý",
+              "v": "rx_missed_errors + nf_conntrack: table full"
+            },
+            {
+              "k": "Giải pháp giảm nhẹ",
+              "v": "Đưa drop lên XDP (Ch.05) hoặc dùng raw notrack"
+            }
+          ]
+        }
+      }
+    }
+  ]
+} /* @LAB_DATA_END */;
+
+(function () {
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "TECHDOCS_THEME") return;
+    var t = e.data.tokens || {};
+    var cv = t.cssVars || {};
+    var root = document.documentElement.style;
+    var bg = t.bg || cv["--bg-base"] || t.bgBase;
+    var surface = t.surface || cv["--bg-surface"] || t.bgSurface;
+    var card = t.card || cv["--bg-card"] || t.bgCard || surface;
+    var text = t.text || cv["--text-primary"] || t.textPrimary;
+    var muted = t.muted || cv["--text-muted"] || t.textMuted || cv["--text-secondary"];
+    var accent = t.accent || cv["--accent"];
+    var border = t.border || cv["--border-strong"] || t.borderStrong || cv["--border-subtle"];
+    var codeBg = t.codeBg || cv["--code-bg"];
+    var codeFg = t.codeText || cv["--code-text"];
+    if (bg) root.setProperty("--bg", bg);
+    if (surface) root.setProperty("--surface", surface);
+    if (card) root.setProperty("--card", card);
+    if (text) root.setProperty("--text", text);
+    if (muted) root.setProperty("--muted", muted);
+    if (accent) root.setProperty("--accent", accent);
+    if (border) root.setProperty("--border", border);
+    if (codeBg) root.setProperty("--code-bg", codeBg);
+    if (codeFg) root.setProperty("--code-fg", codeFg);
+    var isDark = e.data.colorMode === "dark" || t.colorMode === "dark";
+    if (isDark) {
+      root.setProperty("--ok", "#5EC28E");
+      root.setProperty("--ok-soft", "rgba(94, 194, 142, 0.16)");
+      root.setProperty("--danger", "#F07178");
+      root.setProperty("--danger-soft", "rgba(240, 113, 120, 0.16)");
+      root.setProperty("--blue", "#7AA2F7");
+      root.setProperty("--blue-soft", "rgba(122, 162, 247, 0.16)");
+      root.setProperty("--warn", "#E0AF68");
+      root.setProperty("--warn-soft", "rgba(224, 175, 104, 0.16)");
+      root.setProperty("--accent-soft", "rgba(224, 175, 104, 0.15)");
+    } else {
+      root.setProperty("--ok", "#2B6E4F");
+      root.setProperty("--ok-soft", "rgba(43, 110, 79, 0.13)");
+      root.setProperty("--danger", "#A62B2B");
+      root.setProperty("--danger-soft", "rgba(166, 43, 43, 0.14)");
+      root.setProperty("--blue", "#2A5C8A");
+      root.setProperty("--blue-soft", "rgba(42, 92, 138, 0.13)");
+      root.setProperty("--warn", "#A85D1A");
+      root.setProperty("--warn-soft", "rgba(168, 93, 26, 0.14)");
+      root.setProperty("--accent-soft", "rgba(154, 77, 42, 0.12)");
+    }
+  });
+  function notifyReady() {
+    try {
+      if (window.parent && window.parent.postMessage) {
+        window.parent.postMessage({ type: "TECHDOCS_LAB_READY" }, "*");
+      }
+    } catch (_) {}
+  }
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", notifyReady);
+  } else {
+    notifyReady();
+  }
+})();
+
+(function () {
+  var state = { modeIdx: 0, stepIdx: 0 };
+  var svgElNode = document.getElementById("diagram");
+  var SVG_NS = svgElNode.namespaceURI;
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) el.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function addArrowDefs(svg) {
+    var defs = svgEl("defs", {});
+    function mk(id, color) {
+      var m = svgEl("marker", {
+        id: id, viewBox: "0 0 10 10", refX: "8", refY: "5",
+        markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse"
+      });
+      m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+    defs.appendChild(mk("arr-ok", "var(--ok)"));
+    defs.appendChild(mk("arr-danger", "var(--danger)"));
+    defs.appendChild(mk("arr-blue", "var(--blue)"));
+    defs.appendChild(mk("arr-accent", "var(--accent)"));
+    defs.appendChild(mk("arr-muted", "var(--muted)"));
+    svg.appendChild(defs);
+  }
+
+  function drawHeaderStrip(svg, leftTxt, verdict, isWarn, isGood) {
+    svg.appendChild(svgEl("text", { x: 14, y: 22, fill: "var(--muted)", "font-size": 9.8, "font-weight": 700, class: "svg-mono" }, leftTxt));
+    var fill = isWarn ? "var(--danger-soft)" : (isGood ? "var(--ok-soft)" : "var(--accent-soft)");
+    var stroke = isWarn ? "var(--danger)" : (isGood ? "var(--ok)" : "var(--accent)");
+    svg.appendChild(svgEl("rect", { x: 318, y: 8, width: 228, height: 22, rx: 11, fill: fill, stroke: stroke, "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("text", { x: 432, y: 22, "text-anchor": "middle", fill: stroke, "font-size": 8.9, "font-weight": 700, class: "svg-mono" }, verdict));
+  }
+
+  function drawBox(svg, x, y, w, h, title, line2, tone, dashed) {
+    var fill = "var(--surface)";
+    var stroke = "var(--border)";
+    var sw = 1.3;
+    var tCol = "var(--blue)";
+    if (tone === "danger") { fill = "var(--danger-soft)"; stroke = "var(--danger)"; sw = 2.0; tCol = "var(--danger)"; }
+    else if (tone === "ok") { fill = "var(--ok-soft)"; stroke = "var(--ok)"; sw = 2.0; tCol = "var(--ok)"; }
+    else if (tone === "accent") { fill = "var(--accent-soft)"; stroke = "var(--accent)"; sw = 2.0; tCol = "var(--accent)"; }
+    else if (tone === "blue") { fill = "var(--blue-soft)"; stroke = "var(--blue)"; sw = 1.8; tCol = "var(--blue)"; }
+    var attrs = { x: x, y: y, width: w, height: h, rx: 8, fill: fill, stroke: stroke, "stroke-width": sw };
+    if (dashed) attrs["stroke-dasharray"] = "5 3";
+    svg.appendChild(svgEl("rect", attrs));
+    svg.appendChild(svgEl("text", { x: x + 9, y: y + 17, fill: tCol, "font-size": 9.8, "font-weight": 700, class: "svg-mono" }, title));
+    if (line2) {
+      svg.appendChild(svgEl("text", { x: x + 9, y: y + 34, fill: "var(--text)", "font-size": 9.2, "font-weight": 600, class: "svg-mono" }, line2));
+    }
+  }
+
+
+  function renderDiagram(mode, st) {
+    var svg = document.getElementById("diagram");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    addArrowDefs(svg);
+
+    var m = LAB_DATA.meta;
+    var isXdp = mode.id === "xdp";
+    drawHeaderStrip(svg, "10GbE 64B Budget: " + m.budgetNs + " ns (" + m.budgetCycles + " cyc)", st.verdict, !!st.isWarn, !st.isWarn && (st.stage === "policy" || st.stage === "budget"));
+
+    // Tier 1: DMA / sk_buff Linear Buffer Map
+    svg.appendChild(svgEl("text", { x: 14, y: 48, fill: "var(--text)", "font-size": 9.6, "font-weight": 700, class: "svg-sans" }, "Bố cục Bộ đệm Gói tin DMA & Con trỏ Không Sao chép (" + st.dataOffset + ")"));
+
+    var segs = [
+      { x: 14, w: 96, t: "Headroom", sub: "256B", fill: "var(--surface)", stroke: "var(--border)" },
+      { x: 110, w: 66, t: "Eth", sub: "14B", fill: st.stage === "parse" && !isXdp ? "var(--surface)" : "var(--blue-soft)", stroke: "var(--blue)" },
+      { x: 176, w: 72, t: "IPv4", sub: "20B", fill: "var(--accent-soft)", stroke: "var(--accent)" },
+      { x: 248, w: 72, t: "TCP SYN", sub: "20B", fill: "var(--accent-soft)", stroke: "var(--accent)" },
+      { x: 320, w: 46, t: "Pad", sub: "10B", fill: "var(--surface)", stroke: "var(--border)" },
+      { x: 366, w: 68, t: "Tailroom", sub: "1.6KB", fill: "var(--surface)", stroke: "var(--border)" },
+      { x: 434, w: 112, t: st.skbAllocated ? "skb_shared_info" : "(No sk_buff!)", sub: st.skbAllocated ? "320B + 240B skb" : "Tiết kiệm 560B", fill: st.skbAllocated ? "var(--danger-soft)" : "var(--ok-soft)", stroke: st.skbAllocated ? "var(--danger)" : "var(--ok)" }
+    ];
+    segs.forEach(function (s) {
+      svg.appendChild(svgEl("rect", { x: s.x, y: 58, width: s.w, height: 38, rx: 4, fill: s.fill, stroke: s.stroke, "stroke-width": 1.3 }));
+      svg.appendChild(svgEl("text", { x: s.x + s.w / 2, y: 74, "text-anchor": "middle", fill: "var(--text)", "font-size": 8.9, "font-weight": 700, class: "svg-mono" }, s.t));
+      svg.appendChild(svgEl("text", { x: s.x + s.w / 2, y: 89, "text-anchor": "middle", fill: "var(--muted)", "font-size": 8.1, class: "svg-mono" }, s.sub));
+    });
+
+    // Pointer markers (head, data, tail)
+    var dataX = (!isXdp && (st.stage === "parse" || st.stage === "policy" || st.stage === "budget")) ? 176 : 110;
+    svg.appendChild(svgEl("text", { x: 14, y: 112, fill: "var(--muted)", "font-size": 8.5, "font-weight": 700, class: "svg-mono" }, "^head"));
+    svg.appendChild(svgEl("text", { x: dataX, y: 112, fill: "var(--accent)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "^data (" + (dataX === 176 ? "+0x10E" : "+0x100") + ")"));
+    svg.appendChild(svgEl("text", { x: 344, y: 112, fill: "var(--blue)", "font-size": 8.5, "font-weight": 700, class: "svg-mono" }, "^tail"));
+
+    // Tier 2: 4 Kernel Pipeline Stages
+    svg.appendChild(svgEl("line", { x1: 14, y1: 124, x2: 546, y2: 124, stroke: "var(--border)", "stroke-width": 1 }));
+    var stages = [
+      { id: "dma", x: 14, title: "1. DMA RX", sub: "12 cycles" },
+      { id: "napi", x: 150, title: isXdp ? "2. NAPI + XDP" : "2. NAPI + skb", sub: isXdp ? "16 cyc (No skb)" : "291 cyc (+560B)" },
+      { id: "parse", x: 286, title: isXdp ? "3. xdp_md Ptr" : "3. skb_pull()", sub: isXdp ? "+7 cyc (Zero-copy)" : "Skipped/Pull" },
+      { id: "policy", x: 422, title: isXdp ? "4. BPF Hash" : "4. nft+conntrack", sub: isXdp ? "+10 cyc -> DROP" : "+400 cyc -> DROP" }
+    ];
+    stages.forEach(function (stBox, idx) {
+      var bypassed = isXdp && st.stage === "napi_xdp" && idx > 1;
+      var active = (st.stage === "dma" && idx === 0) ||
+                   ((st.stage === "napi_xdp" || st.stage === "napi_skb") && idx === 1) ||
+                   (st.stage === "parse" && idx === 2) ||
+                   ((st.stage === "policy" || st.stage === "budget") && idx <= 3);
+      var tone = "normal";
+      if (active) tone = isXdp ? "ok" : (idx >= 1 ? "danger" : "blue");
+      if (bypassed) tone = "normal";
+      drawBox(svg, stBox.x, 140, 124, 48, stBox.title, stBox.sub, tone, false);
+      if (idx < 3) {
+        svg.appendChild(svgEl("line", {
+          x1: stBox.x + 124, y1: 164, x2: stBox.x + 134, y2: 164,
+          stroke: active ? (isXdp ? "var(--ok)" : "var(--danger)") : "var(--muted)",
+          "stroke-width": 1.8, "marker-end": active ? (isXdp ? "url(#arr-ok)" : "url(#arr-danger)") : "url(#arr-muted)"
+        }));
+      }
+    });
+
+    // Tier 3: 10GbE 64B CPU Cycle / Nanosecond Budget Bar
+    svg.appendChild(svgEl("line", { x1: 14, y1: 204, x2: 546, y2: 204, stroke: "var(--border)", "stroke-width": 1 }));
+    svg.appendChild(svgEl("text", { x: 14, y: 222, fill: "var(--text)", "font-size": 9.8, "font-weight": 700, class: "svg-sans" }, "Ngân sách Thời gian Xử lý Tốc độ dây 10GbE (Giới hạn: " + m.budgetNs + " ns = " + m.budgetCycles + " chu kỳ @ 3GHz)"));
+
+    var maxScaleNs = 260;
+    var barX = 14;
+    var barW = 532;
+    var barY = 236;
+    svg.appendChild(svgEl("rect", { x: barX, y: barY, width: barW, height: 28, rx: 6, fill: "var(--surface)", stroke: "var(--border)", "stroke-width": 1.2 }));
+
+    var curW = Math.min(barW, Math.max(8, Math.round((st.ns / maxScaleNs) * barW)));
+    var over = st.ns > m.budgetNs;
+    svg.appendChild(svgEl("rect", {
+      x: barX, y: barY, width: curW, height: 28, rx: 6,
+      fill: over ? "var(--danger-soft)" : "var(--ok-soft)",
+      stroke: over ? "var(--danger)" : "var(--ok)",
+      "stroke-width": 1.6
+    }));
+    svg.appendChild(svgEl("text", { x: barX + curW + 8 > 430 ? barX + curW - 8 : barX + curW + 8, y: barY + 18, "text-anchor": barX + curW + 8 > 430 ? "end" : "start", fill: over ? "var(--danger)" : "var(--ok)", "font-size": 9.6, "font-weight": 700, class: "svg-mono" }, st.cycles + " cyc = " + st.ns + " ns"));
+
+    // Threshold line 67.2 ns
+    var thrX = barX + Math.round((m.budgetNs / maxScaleNs) * barW);
+    svg.appendChild(svgEl("line", { x1: thrX, y1: barY - 6, x2: thrX, y2: barY + 38, stroke: "var(--danger)", "stroke-dasharray": "4 3", "stroke-width": 2 }));
+    svg.appendChild(svgEl("text", { x: thrX + 4, y: barY + 46, fill: "var(--danger)", "font-size": 8.8, "font-weight": 700, class: "svg-mono" }, "Trần 10GbE: " + m.budgetNs + " ns (" + m.lineRateMpps + " Mpps)"));
+
+    // Summary Comparison Cards
+    drawBox(svg, 14, 298, 258, 56, "XDP_DROP Tổng: " + m.xdpCycles + " cyc (" + m.xdpNs + " ns)", "Đạt " + m.xdpMpps + " Mpps/core · 0% rx_dropped", isXdp ? "ok" : "normal", false);
+    drawBox(svg, 288, 298, 258, 56, "nft + conntrack Tổng: " + m.nftCycles + " cyc (" + m.nftNs + " ns)", "Chỉ đạt " + m.nftMpps + " Mpps · Vượt " + m.overbudgetRatio + "x trần!", !isXdp ? "danger" : "normal", false);
+  }
+
+
+  function render() {
+    var mode = LAB_DATA.modes[state.modeIdx];
+    var steps = LAB_DATA.steps;
+    var baseStep = steps[state.stepIdx];
+    var st = (baseStep.byMode && baseStep.byMode[mode.id]) ? baseStep.byMode[mode.id] : baseStep;
+
+    document.getElementById("lab-title").textContent = LAB_DATA.title;
+    document.getElementById("lab-subtitle").textContent = LAB_DATA.subtitle;
+    document.getElementById("mode-badge").textContent = mode.badge;
+    document.getElementById("mode-note-text").textContent = mode.note;
+    document.getElementById("step-heading").textContent = st.title || baseStep.title;
+    document.getElementById("step-counter").textContent = "Bước " + (state.stepIdx + 1) + "/" + steps.length;
+    document.getElementById("explain-box").textContent = st.explanation || baseStep.explanation;
+
+    document.getElementById("btn-prev").disabled = state.stepIdx === 0;
+    document.getElementById("btn-next").disabled = state.stepIdx === steps.length - 1;
+
+    var mbar = document.getElementById("mode-bar");
+    while (mbar.firstChild) mbar.removeChild(mbar.firstChild);
+    LAB_DATA.modes.forEach(function (m, idx) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-btn";
+      btn.textContent = m.label;
+      btn.setAttribute("aria-pressed", String(idx === state.modeIdx));
+      btn.addEventListener("click", function () {
+        state.modeIdx = idx;
+        render();
+      });
+      mbar.appendChild(btn);
+    });
+
+    var pills = document.getElementById("pills-grid");
+    while (pills.firstChild) pills.removeChild(pills.firstChild);
+    (st.pills || []).forEach(function (item) {
+      var p = document.createElement("div");
+      p.className = "pill";
+      var pk = document.createElement("span"); pk.className = "pill-k"; pk.textContent = item.k;
+      var pv = document.createElement("span"); pv.className = "pill-v"; pv.textContent = item.v;
+      p.appendChild(pk); p.appendChild(pv);
+      pills.appendChild(p);
+    });
+
+    var tbl = document.getElementById("state-table");
+    while (tbl.firstChild) tbl.removeChild(tbl.firstChild);
+    (st.table || []).forEach(function (r) {
+      var tr = document.createElement("tr");
+      var th = document.createElement("th"); th.textContent = r.k;
+      var td = document.createElement("td"); td.textContent = r.v;
+      tr.appendChild(th); tr.appendChild(td);
+      tbl.appendChild(tr);
+    });
+
+    renderDiagram(mode, st);
+  }
+
+  document.getElementById("btn-prev").addEventListener("click", function () {
+    if (state.stepIdx > 0) { state.stepIdx--; render(); }
+  });
+  document.getElementById("btn-next").addEventListener("click", function () {
+    if (state.stepIdx < LAB_DATA.steps.length - 1) { state.stepIdx++; render(); }
+  });
+  document.getElementById("btn-reset").addEventListener("click", function () {
+    state.stepIdx = 0;
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
