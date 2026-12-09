@@ -295,26 +295,31 @@ summarize_expenses(logs)
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây tổng hợp các mẫu cú pháp R hiện đại (4.1–4.4+) kèm giải nghĩa ngắn gọn để bạn tra cứu và viết mã ngay mà không cần quay lại các mục trên.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Chạy script từ terminal | `Rscript app.R arg1` | Chạy file `.R` tuần tự từ trên xuống |
-| Gán biến chuẩn | `x <- 42` | Gán giá trị (`=` chỉ dùng cho đối số hàm) |
-| Chú thích một dòng | `# Ghi chú` | Bỏ qua phần còn lại trên dòng |
-| In có định dạng | `cat(sprintf("%s: %.1f\n", s, v))` | Ghép chuỗi sạch và xuống dòng |
-| Tạo vector & dãy số | `c(10, 20, 30)` / `1:5` | Mảng đồng nhất 1 chiều (đếm từ `1`) |
-| Đọc, sửa & xóa phần tử | `v[1]`, `v[-1]`, `v[v > 10]` | Lấy vị trí `1`, bỏ vị trí `1`, lọc điều kiện |
-| Kiểm tra thiếu/rỗng | `is.na(x)` / `is.null(x)` | Tránh bẫy so sánh `x == NA` |
-| Tạo & đọc List (Dict) | `u <- list(a = 1); u[["a"]]` | `[[` hoặc `$` lấy thẳng giá trị |
-| Tạo & lọc Data Frame | `df[df$diem >= 8, ]` | Lọc dòng thỏa điều kiện, giữ mọi cột |
-| Rẽ nhánh điều kiện | `if (a > 0 && b > 0) ... else ...` | Dùng `&&` cho điều kiện đơn |
-| Rẽ nhánh theo vector | `ifelse(v >= 5, "Đạt", "Trượt")` | Biến đổi từng phần tử trong một dòng |
-| Vòng lặp an toàn | `for (i in seq_along(v)) { ... }` | An toàn khi `v` rỗng (tránh `1:0`) |
-| Định nghĩa hàm & lambda | `f <- function(x = 1) x * 2` / `\(x) x * 2` | Tự trả biểu thức cuối; `\(x)` từ R 4.1+ |
-| Tách & ghép chuỗi | `strsplit(s, ",")[[1]]` / `paste(v, collapse = ",")` | Tách thành vector và nối ngược lại |
-| Bắt lỗi an toàn | `tryCatch(fn(), error = \(e) NULL)` | Chặn crash, trả giá trị dự phòng |
-| Nạp file hoặc gọi gói | `source("u.R")` / `pkg::fn()` | Nạp script hoặc gọi rõ hàm từ gói |
+| Khởi chạy & quản lý gói (`CLI`) | `Rscript app.R arg1` / `R` / `install.packages("pkg")` | Chạy script `.R` từ terminal, mở REPL hoặc cài gói (có thể dùng `pak::pkg_install`) |
+| Chú thích mã nguồn (*Comment*) | `# Ghi chú một dòng` | Trình thông dịch bỏ qua phần sau `#`; R không có cú pháp `/* ... */` nhiều dòng |
+| Nhập tệp & gọi gói/mô-đun | `source("utils.R")` / `library(pkg)` / `pkg::fn(x)` | Nạp script khác, nạp toàn bộ gói hoặc gọi đích danh `pkg::fn` để tránh trùng tên |
+| Tạo biến & gán giá trị | `x <- 42` / `ten <- "An"` | Kiểu động không cần khai báo trước; quy ước dùng `<-` (chỉ dùng `=` cho đối số hàm) |
+| Khai báo hằng số | `VAT <- 0.08; lockBinding("VAT", environment())` | R không có `const`; quy ước đặt tên HOA và khóa biến bằng `lockBinding()` |
+| Kiểu cơ bản & kiểm tra rỗng | `3.14` (`double`), `42L` (`integer`), `TRUE`, `"text"`, `NA`, `NULL` | Số thường mặc định là `double` (thêm `L` thành nguyên); kiểm tra thiếu bằng `is.na(x)` / `is.null(x)` |
+| Ép kiểu dữ liệu tường minh | `as.integer("42")` / `as.numeric(x)` / `as.character(x)` | Chuyển đổi kiểu tường minh giữa chuỗi, số nguyên, số thực và logic |
+| Nhập / Xuất & định dạng chuỗi (`I/O`) | `readline("Nhập: ")` / `cat(sprintf("%s: %.1f\n", s, v))` | Đọc chuỗi từ bàn phím; `cat(sprintf(...))` in sạch không kèm `[1]`, còn `print(x)` để debug |
+| Xử lý chuỗi phổ biến | `trimws(s)` / `substr(s, 1L, 3L)` / `strsplit(s, ",")[[1L]]` / `paste(v, collapse = ", ")` | Làm sạch khoảng trắng, lấy đoạn con (đếm từ `1`), tách thành vector và nối chuỗi |
+| Rẽ nhánh `if / else` & `switch` | `if (a > 0 && b > 0) { ... } else { ... }` / `switch(k, a = 1, b = 2, 0)` | Dùng `&&`/`\|\|` cho điều kiện đơn trong `if`; giữ `} else {` cùng dòng; `switch` chọn theo khóa |
+| Rẽ nhánh vector hóa | `ifelse(v >= 5, "Đạt", "Trượt")` / `v[v > 10 & !is.na(v)]` | Dùng `&`/`\|` đối chiếu từng phần tử vector và `ifelse` biến đổi hàng loạt |
+| Vòng lặp (`for` & `while`) | `for (i in seq_along(v)) { ... }` / `while (cond) { ... }` | Dùng `seq_along(v)` thay `1:length(v)` tránh lỗi vector rỗng; hỗ trợ `next` và `break` |
+| Định nghĩa hàm & thoát sớm | `f <- function(a, vat = 0.08, ...) { if (a < 0) return(NA); a * (1 + vat) }` | Tự trả về biểu thức cuối cùng; dùng `return()` khi thoát sớm; `...` chuyển tiếp đối số phụ |
+| Hàm ẩn danh (`Lambda`) & Pipe | `\(x) x * 2` / `v \|> sapply(\(x) round(x, 1))` | Cú pháp lambda `\(x)` (R 4.1+) kết hợp `\|>` chuyền kết quả sang trái hàm kế (dùng `_` nếu khác vị trí 1) |
+| Vector & Tập hợp (`Set`) | `v <- c(10, 20, 30); v[1]; v[-1]` / `intersect(a, b)` | Chỉ mục bắt đầu từ `1`; `v[-1]` bỏ phần tử đầu; `unique`, `union`, `intersect`, `setdiff` xử lý tập hợp |
+| Từ điển / Bản ghi (`Named List`) | `u <- list(ten = "An", tuoi = 25L); u[["ten"]]; u$k <- NULL` | Chứa đa kiểu; dùng `[[...]]` hoặc `$` lấy thẳng giá trị; gán `NULL` để xóa khóa |
+| Bảng dữ liệu (`Data Frame`) | `df <- data.frame(ten = c("An", "Bình"), diem = c(8, 9)); df[df$diem >= 8, ]` | Bảng 2 chiều gồm các cột vector cùng độ dài; truy xuất cột qua `df$cot` hoặc `df[["cot"]]` |
+| Kiểu tự định nghĩa (`S3` Record) | `u <- structure(list(ten = "An", diem = 9), class = "Student")` | Tạo đối tượng S3 gọn nhẹ bằng cách gắn thuộc tính `class` cho `list` (S4/R6/S7 học sâu ở Chương 2) |
+| Xử lý lỗi & dọn tài nguyên | `tryCatch(fn(), error = \(e) NULL, finally = ...)` / `stop("Lỗi")` / `on.exit(...)` | Bắt ngoại lệ trả giá trị dự phòng, phát lỗi chủ động bằng `stop()` và dọn tài nguyên khi thoát hàm |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm vững cú pháp nền tảng ở Chương 0:

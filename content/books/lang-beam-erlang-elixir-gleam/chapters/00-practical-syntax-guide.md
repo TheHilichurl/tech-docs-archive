@@ -354,24 +354,32 @@ if errors != [], do: IO.puts("Cảnh báo (#{length(errors)}): #{Enum.join(error
 5. **Gọi hàm tự viết trong `when`:** Guard `when` chỉ chấp nhận hàm chuẩn an toàn (`is_integer/1`, `length/1`, `rem/2`...), không gọi được hàm bất kỳ do bạn tự định nghĩa.
 :::
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây đối chiếu trực tiếp cú pháp **Elixir**, **Erlang (OTP 27)** và **Gleam (1.x)** cho 14 tác vụ lập trình hàng ngày trên máy ảo BEAM:
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Chạy script & REPL | `elixir app.exs` / `iex` | Chạy file Elixir ngay hoặc mở shell thử lệnh |
-| Comment 1 dòng | `# Elixir` / `% Erlang` / `// Gleam` | Chú thích cho người đọc (không có `/* */`) |
-| In & đọc bàn phím | `IO.puts("Hi #{x}")` / `IO.gets("> ")` | Xuất chuỗi nội suy; đọc 1 dòng từ terminal |
-| Hằng số module | `@rate 0.1` / `-define(R, 0.1).` / `const r = 0.1` | Giá trị cố định gắn lúc biên dịch |
-| Chuỗi UTF-8 chuẩn | `"abc"` (Elixir/Gleam), `~"abc"` (OTP 27) | Chuỗi hiện đại, tránh dùng nháy đơn `'abc'` |
-| Chia lấy nguyên & dư | `div(7, 2)` và `rem(7, 2)` | `/` trên Elixir/Erlang luôn ra float (`3.5`) |
-| Rẽ nhánh nhiều điều kiện | `cond do a -> 1; true -> 2 end` | Thay thế chuỗi `if / else if`; `true` là mặc định |
-| Khớp mẫu giá trị | `case res do {:ok, v} -> v; _ -> 0 end` | Kiểm tra cấu trúc và tách luôn giá trị `v` |
-| Lặp biến đổi & lọc | `Enum.map(xs, &(&1 * 2))` / `Enum.filter/2` | Duyệt danh sách bất biến thay cho `for` |
-| Lặp có dừng sớm | `Enum.reduce_while(xs, 0, fn x, a -> ... end)` | Trả `{:cont, a}` để tiếp tục, `{:halt, a}` để dừng |
-| Hàm & tham số mặc định | `def f(x, y \\ 1), do: x + y` | Tự trả biểu thức cuối, không dùng `return` |
-| Gọi hàm ẩn danh | `f = fn x -> x + 1 end; f.(5)` | Bắt buộc có dấu chấm `.` trước ngoặc trong Elixir |
-| Đường ống dữ liệu | `s \|> String.trim() \|> String.upcase()` | Đẩy kết quả bước trước làm đối số đầu bước sau |
-| Cập nhật Map & xử lý lỗi | `%{u \| age: 26}` / `with {:ok, v} <- f() do` | Cập nhật khóa đã có; nối chuỗi tác vụ có thể lỗi |
+| Khởi tạo dự án & chạy / REPL | `Elixir:` `mix new app` / `elixir a.exs` / `iex` · `Erlang:` `erlc a.erl && erl -noshell -s a run -s init stop` · `Gleam:` `gleam new app && gleam run` | Elixir chạy thẳng script `.exs`; Erlang dùng `rebar3` cho dự án; Gleam kiểm tra kiểu tĩnh trước khi chạy |
+| Chú thích mã nguồn (Comment) | `Elixir:` `# 1 dòng` / `@doc """..."""` · `Erlang:` `% 1 dòng` · `Gleam:` `// 1 dòng` / `/// doc` | Không ngôn ngữ BEAM nào dùng `/* ... */`; Elixir viết tài liệu nhiều dòng qua `@moduledoc`/`@doc` |
+| Khai báo module & nhập hàm | `Elixir:` `defmodule A do alias B.C; import Enum, only: [map: 2] end` · `Erlang:` `-module(a). -export([run/0]).` · `Gleam:` `import gleam/io` | Erlang mặc định giấu mọi hàm nếu không `-export`; Gleam `import` thẳng theo đường dẫn tệp |
+| Tạo biến & bất biến | `Elixir:` `x = 1; x = x + 1; ^x = 2` · `Erlang:` `X = 1, X1 = X + 1.` · `Gleam:` `let x = 1 let x = x + 1` | Elixir cho rebind (`^x` để khớp giá trị cũ); Erlang biến viết HOA và chỉ gán 1 lần; Gleam dùng `let` shadowing |
+| Khai báo hằng số | `Elixir:` `@vat 0.1` · `Erlang:` `-define(VAT, 0.1).` (dùng `?VAT`) · `Gleam:` `const vat = 0.1` | Giá trị cố định gắn lúc biên dịch; Erlang dùng macro tiền xử lý `-define` |
+| Kiểu cơ bản, chuỗi & Atom | `Elixir:` `:ok`, `"UTF-8"`, `nil` · `Erlang:` `ok`, `~"UTF-8"` · `Gleam:` `True`, `"UTF-8"`, `Some(1)` / `None` | Erlang OTP 27 dùng `~"abc"` tạo chuỗi UTF-8 binary; Gleam không có `nil`, thay bằng `Option(a)` |
+| Phép chia & ép kiểu tường minh | `Elixir:` `div(7, 2)`, `String.to_integer("42")` · `Erlang:` `7 div 2`, `list_to_integer("42")` · `Gleam:` `7 / 2`, `7.0 /. 2.0`, `int.parse("42")` | Trong Elixir/Erlang `/` luôn trả float; Gleam tách `/` (`Int`) và `/.` (`Float`), `int.parse` trả `Result` |
+| Nhập / Xuất (`I/O`) & nội suy | `Elixir:` `IO.puts("Hi #{x}")` / `IO.gets("> ")` · `Erlang:` `io:format("~ts: ~p~n", [S, X])` · `Gleam:` `io.println("Hi " <> x)` | Elixir nội suy bằng `#{...}` và debug bằng `IO.inspect/2`; cả Elixir và Gleam ghép chuỗi qua `<>` |
+| Rẽ nhánh `if / cond` | `Elixir:` `if ok, do: 1, else: 0` / `cond do a -> 1; true -> 2 end` · `Erlang:` `if X > 0 -> 1; true -> 0 end` | `cond` (Elixir) và `if` (Erlang) cần `true` làm nhánh mặc định; Gleam thay toàn bộ bằng `case` |
+| Khớp mẫu đa nhánh (`case + when`) | `Elixir:` `case r do {:ok, v} when v > 0 -> v; _ -> 0 end` · `Erlang:` `case R of {ok, V} -> V; _ -> 0 end` · `Gleam:` `case r { Ok(v) -> v Error(_) -> 0 }` | Khớp cấu trúc và tách biến trực tiếp; guard `when` chỉ chấp nhận hàm chuẩn an toàn (BIF) |
+| Biến đổi, lọc & Comprehension | `Elixir:` `for n <- 1..5, rem(n, 2) == 0, do: n * n` / `Enum.map(xs, &(&1 * 2))` · `Erlang:` `[X * 2 \|\| X <- Xs]` · `Gleam:` `list.map(xs, fn(x) { x * 2 })` | Không có `for(i=0...)` hay `while`; dùng `Enum`/`list` module hoặc comprehension tạo danh sách mới |
+| Dừng sớm & đệ quy thay `while` | `Elixir:` `Enum.reduce_while(xs, 0, fn x, a -> {:cont, a + x} end)` / `def f(0), do: :ok` | Trả `{:halt, acc}` để dừng sớm như `break` trong `reduce_while`; đệ quy đuôi thay `while` vô định |
+| Định nghĩa hàm & tham số mặc định | `Elixir:` `def f(x, y \\ 1), do: x + y` / `defp g(x), do: x` · `Erlang:` `f(X) -> f(X, 1).` · `Gleam:` `pub fn f(x: Int, y: Int) -> Int { x + y }` | Biểu thức cuối tự trả về (không `return`); hàm BEAM phân biệt theo `ten/arity`; đa mệnh đề thay `if` |
+| Toán tử đường ống (Pipe `\|>`) | `Elixir:` `s \|> String.trim() \|> String.upcase()` · `Gleam:` `s \|> string.trim \|> string.uppercase` | Đẩy kết quả vế trái làm **đối số đầu tiên** của hàm vế phải |
+| Hàm ẩn danh (`Lambda`) & Closure | `Elixir:` `f = fn x -> x + 1 end; f.(5)` / `&(&1 + 1)` · `Erlang:` `F = fun(X) -> X + 1 end, F(5).` · `Gleam:` `let f = fn(x) { x + 1 } f(5)` | Gọi hàm ẩn danh qua biến trong Elixir bắt buộc có dấu chấm `.(`; Erlang & Gleam gọi trực tiếp `F(5)` |
+| `Struct` / `Record` / Kiểu tùy chỉnh | `Elixir:` `defstruct [:name, role: :member]` (`%U{name: "An"}`) · `Erlang:` `-record(u, {name, role = member}).` · `Gleam:` `pub type User { User(name: String, pts: Int) }` | Gleam dùng `pub type` cho cả Struct và ADT/Enum; `defstruct` Elixir kiểm tra tên trường lúc biên dịch |
+| `List` & `Tuple` bất biến | `Elixir:` `[0 \| xs]`, `{a, b}` · `Erlang:` `[0 \| Xs]`, `{A, B}` · `Gleam:` `[0, ..xs]`, `#(a, b)` | Thêm đầu List là `O(1)` (đọc phần tử dùng `Enum.at`, không `list[0]`); Tuple Gleam viết `#(a, b)` |
+| `Map` (Từ điển) & `Set` | `Elixir:` `%{a: 1}`, `%{m \| a: 2}`, `Map.put(m, :b, 3)` · `Erlang:` `#{a => 1}`, `M#{a := 2}` · `Gleam:` `dict.from_list([#("a", 1)])` | `%{m \| k: v}` (Elixir) và `M#{k := v}` (Erlang) cập nhật khóa **đã có**; Tập hợp dùng `MapSet` / `sets` / `gleam/set` |
+| Chuỗi lỗi `Ok/Error` (`with` / `maybe`) | `Elixir:` `with {:ok, v} <- f(), do: v` · `Erlang:` `maybe {ok, V} ?= f(), V end` · `Gleam:` `use v <- result.try(f())` | Nối nhiều bước có thể lỗi mà không lồng `case` bậc thang; `maybe` chuẩn từ Erlang OTP 25–27 |
+| Bắt ngoại lệ bất ngờ (`try / rescue`) | `Elixir:` `try do f() rescue e -> e.message end` · `Erlang:` `try f() catch _:Err -> Err end` | Dùng cho lỗi I/O hoặc thư viện ngoài; logic thông thường luôn ưu tiên trả `{:ok, _}` / `{:error, _}` |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 - **Chương 1–2:** Đi sâu bản chất `=` (Pattern Matching), tách gói tin nhị phân (`<<h::8, body::binary>>`), hệ kiểu tập hợp Elixir 1.17+, Macro AST và `use` trong Gleam.

@@ -333,25 +333,32 @@ puts "Tổng cộng      : #{format('%10d VND', totals_by_cat.values.sum)}"
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
-| --- | --- | --- |
-| Chạy script / REPL | `ruby app.rb` / `irb` | Chạy tệp `.rb` hoặc mở shell tương tác |
-| Nhập/xuất dòng lệnh | `name = gets.to_s.chomp` | Đọc bàn phím và xóa ký tự xuống dòng `\n` |
-| Nội suy chuỗi | `"Tổng: #{qty * price}"` | Tính biểu thức trong ngoặc kép, tự gọi `.to_s` |
-| Biến & hằng số | `age = 25` / `MAX_TRY = 3` | Biến `snake_case`; hằng số viết hoa chữ đầu |
-| Chuỗi vs Symbol | `"Hà Nội"` vs `:pending` | Chuỗi cho văn bản; Symbol làm nhãn/khóa `Hash` |
-| Chia thực & ép kiểu | `7.0 / 2` / `"42".to_i` | Cần 1 vế `Float` để chia lẻ; ép bằng `.to_i`, `.to_f` |
-| Rẽ nhánh điều kiện | `if ... elsif ... else ... end` | Dùng `elsif`; `unless` cho phủ định đơn |
-| Rẽ nhánh nhiều nhánh | `case x when 1..5 ... end` | Khớp giá trị hoặc `Range` và trả về kết quả |
-| Gọi an toàn khi `nil` | `user&.name` | Trả về `nil` thay vì lỗi nếu `user` là `nil` |
-| Vòng lặp chuẩn Ruby | `3.times` / `items.each do ... end` | Lặp N lần hoặc duyệt tập hợp không cần biến đếm |
-| Bỏ qua / thoát vòng | `next if skip` / `break if done` | `next` = `continue`; `break` thoát vòng lặp |
-| Hàm & tham số từ khóa | `def pay(amount:, fee: 0) ... end` | Tham số rõ nghĩa; dòng cuối tự động trả về |
-| Lambda (Closure) | `fn = ->(x) { x * 2 }; fn.call(5)` | Hàm ẩn danh lưu vào biến, nhớ biến ngoài |
-| Mảng & Hash an toàn | `arr << 4` / `h.dig(:a, :b)` | `<<` thêm cuối `Array`; `.dig` đọc lồng an toàn |
-| Bắt lỗi ngoại lệ | `begin ... rescue => e ... end` | Tương đương `try/catch`; mặc định bắt `StandardError` |
+Tra cứu nhanh cú pháp **Ruby 3.3 / 3.4** để viết mã tự nhiên và an toàn ngay từ dòng đầu tiên — lưu ý mọi thứ đều là đối tượng, không cần `;` và biểu thức cuối hàm tự động trả về.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
+| :--- | :--- | :--- |
+| Khởi tạo dự án & gem (`CLI`) | `bundle init && bundle add httparty` | Tạo tệp `Gemfile` và quản lý thư viện (gem) cô lập cho từng dự án |
+| Chạy tệp & mở REPL (`CLI`) | `ruby app.rb` / `bundle exec ruby app.rb` / `irb` | Chạy trực tiếp kịch bản `.rb` hoặc mở shell tương tác `irb` để thử lệnh |
+| Chú thích mã nguồn (`Comment`) | `# 1 dòng` / `=begin ... =end` | `#` bỏ qua phần sau trên dòng; `=begin` và `=end` phải đặt sát lề trái (không thụt dòng) |
+| Nhập thư viện / tệp nội bộ | `require "json"` / `require_relative "lib/helper"` | `require` nạp thư viện chuẩn/gem; `require_relative` nạp tệp theo đường dẫn file hiện tại |
+| Tạo biến & nhãn `Symbol` | `age = 25` / `@balance = 0` / `:pending` | Không cần `var`/`let`; biến cục bộ viết `snake_case`, `@var` thuộc đối tượng, `:sym` làm nhãn bất biến |
+| Khai báo hằng số | `MAX_TRY = 3` / `ROLES = %w[admin user].freeze` | Tên bắt đầu bằng chữ HOA; Ruby chỉ cảnh báo khi gán lại biến, `.freeze` khóa nội dung bên trong |
+| Kiểu cơ bản & quy tắc chân trị | `Integer`, `Float`, `String`, `Symbol`, `nil` | Chỉ `false` và `nil` là sai; `0`, `""`, `[]` đều là **đúng** (`truthy`); kiểm tra rỗng bằng `.nil?` |
+| Ép kiểu, chia số & gọi an toàn | `7.0 / 2`, `"42".to_i`, `Integer("42")`, `user&.name` | `7 / 2` cho `3` (chia nguyên); `Integer()` báo lỗi khi chuỗi bẩn; `&.` tránh lỗi nếu đối tượng là `nil` |
+| Xuất dữ liệu & nội suy chuỗi | `puts "Tổng: #{format('%.2f', total)}"` / `p obj` | `puts` xuống dòng, `print` giữ cùng dòng, `p` in thô để debug; `#{...}` chỉ chạy trong ngoặc kép `"..."` |
+| Đọc nhập liệu bàn phím (`I/O`) | `name = gets.to_s.chomp` | `.to_s` tránh lỗi khi EOF, `.chomp` xóa ký tự xuống dòng `\n` ở cuối chuỗi |
+| Rẽ nhánh điều kiện (`if`/`unless`) | `if ok ... elsif x > 0 ... else ... end` / `unless err` | Từ khóa là `elsif` (không có `e`); `unless` cho phủ định đơn; dạng hậu tố: `return if invalid` |
+| Khớp nhánh & mẫu (`case`) | `case x when 1..5 then "Thấp" else "Cao" end` / `case h in { a: }` | `case/when` khớp giá trị hoặc `Range`; `case/in` (Ruby 3+) khớp cấu trúc Pattern Matching |
+| Vòng lặp chuẩn Ruby (`each`/`times`) | `3.times { \|i\| puts i }` / `items.each { \|x\| puts x }` | Ưu tiên `.times`, `.each`, `.each_with_index`; khối nhiều dòng viết `do \|x\| ... end` |
+| Vòng lặp có điều kiện (`while`) | `while ok ... next if skip; break if done; end` | `next` tương đương `continue` (nhảy sang lượt kế); `break` thoát vòng lặp ngay |
+| Định nghĩa hàm & tham số từ khóa | `def pay(amount:, fee: 0) amount + fee end` | Tham số từ khóa (`amount:`) rõ nghĩa khi gọi; giá trị của biểu thức cuối tự động được trả về |
+| Hàm ẩn danh (`Lambda` / `Proc`) | `fn = ->(x) { x * 2 }; fn.call(5)` / `items.map(&:strip)` | Lambda `->(...) { ... }` kiểm tra chặt số đối số và đóng gói biến ngoài thành closure |
+| Kiểu tự định nghĩa (`Data.define`/`class`) | `Expense = Data.define(:cat, :amt)` / `class Wallet; attr_reader :bal; end` | `Data.define` (3.2+) tạo bản ghi giá trị bất biến gọn; `class` dùng `@var` và `module` Mixin |
+| Mảng động (`Array`) & biến đổi | `arr = [1, 2]; arr << 3; arr.select { \|x\| x > 1 }.map { \|x\| x * 2 }` | `<<` thêm cuối mảng; `.select`/`.map` trả mảng mới (thêm `!` như `.map!` để sửa mảng gốc) |
+| Từ điển (`Hash`) & Tập hợp (`Set`) | `h = { a: { b: 1 } }; h.dig(:a, :b)` / `Set["a", "b"]` | `{ a: 1 }` có khóa là Symbol `:a` (khác `"a"`); `.dig` đọc lồng sâu an toàn, trả `nil` nếu thiếu nhánh |
+| Xử lý lỗi (`begin`/`rescue`/`ensure`) | `begin ... rescue ArgumentError => e ... ensure ... end` | Bắt lớp cụ thể (mặc định `StandardError`); tránh `rescue Exception`; ném lỗi bằng `raise` |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 - **Chương 1 (Cú pháp Cốt lõi)**: Mô hình "mọi thứ là đối tượng", `Data.define`, **Pattern Matching** (`case ... in`), chilled strings và tham số `it` (Ruby 3.4).

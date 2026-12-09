@@ -334,23 +334,29 @@ main :-
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
-| --- | --- | --- |
-| Khai báo sự kiện (Fact) | `edge(a, b).` | Khẳng định dữ liệu đúng, kết thúc bằng `.` |
-| Khai báo luật (Rule) | `path(X, Y) :- edge(X, Y).` | `:-` là "nếu", `,` là VÀ, `.` kết thúc luật |
-| Comment 1 / nhiều dòng | `% ghi chú` / `/* ... */` | Soufflé Datalog dùng `//` cho 1 dòng |
-| Đọc dòng & In định dạng | `read_line_to_string(user_input, S)` / `format('~w ~d~n', [S, N])` | Đọc stdin và in giá trị (`~w`), số nguyên (`~d`), xuống dòng (`~n`) |
-| Gán đơn / Khớp mẫu | `X = 10`, `pair(A, B) = pair(1, 2)` | Hợp nhất cấu trúc; mỗi nhánh chỉ gán biến 1 lần |
-| Tính toán số học | `Sum is A + B * 2` | `is` ép tính vế phải rồi gán cho `Sum` |
-| So sánh giá trị số | `A =:= B`, `A =\= B`, `A =< B` | So sánh bằng, khác, nhỏ hơn bằng (`=<`) |
-| Phủ định (NOT) | `\+ member(X, List)` | Đúng khi mục tiêu sau thất bại (Datalog: `!rel(X)`) |
-| Rẽ nhánh `if / else` | `( X > 0 -> R = ok ; R = err )` | Bọc ngoặc `( ... )`; `->` là "thì", `;` là "ngược lại" |
-| Chốt nhánh (Green Cut) | `max(X, Y, M) :- X >= Y, !, M = X.` | Ngăn thử tiếp các luật bên dưới khi đã đúng |
-| Lặp dải số & Duyệt hết | `forall(between(1, 5, I), writeln(I))` | Chạy từ 1 đến 5 không cần biến đếm `i++` |
-| Tách đầu–đuôi danh sách | `[Head\|Tail] = [1, 2, 3]` | Tách `Head = 1` và phần còn lại `Tail = [2, 3]` |
-| Thao tác Dict (SWI) | `D = u{a: 1}, V = D.a, D2 = D.put(b, 2)` | Tạo map bất biến, đọc `a` và tạo bản sao thêm `b` |
-| Chuỗi Split & Join | `split_string(S, ",", " ", L)` / `atomics_to_string(L, "-", R)` | Tách kèm trim hai đầu, hoặc nối list thành chuỗi |
-| Module & Bắt lỗi | `:- module(m, [p/1]).` / `catch(Goal, Err, Handle)` | Xuất khẩu vị từ công khai; bắt lỗi từ `throw/1` |
-| Khai báo & Xuất Datalog | `.decl p(x: symbol, n: number)` / `.output p(IO=stdout)` | Định nghĩa bảng kiểu tĩnh và in ra terminal |
+Bảng dưới đây đối chiếu nhanh cú pháp **Prolog (SWI-Prolog 9.x / ISO)** và **Soufflé Datalog (2.4+)** cho 14 tác vụ lập trình logic và truy vấn hàng ngày:
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
+| :--- | :--- | :--- |
+| Chạy file, REPL & biên dịch | `Prolog:` `swipl -q -s app.pl -g main -t halt` / `swipl` · `Datalog:` `souffle app.dl` / `souffle -c -o bin app.dl` | `swipl` chạy trực tiếp hoặc mở REPL `?- `; `souffle -c` biên dịch luật Datalog ra nhị phân C++ |
+| Chú thích mã nguồn (Comment) | `Prolog:` `% 1 dòng` / `/* nhiều dòng */` · `Datalog:` `// 1 dòng` / `/* nhiều dòng */` | Prolog dùng `%` ở đầu comment 1 dòng; Soufflé Datalog dùng `//`; cả hai đều hỗ trợ `/* ... */` |
+| Khai báo module & nạp thư viện | `Prolog:` `:- module(m, [p/1]).` / `:- use_module(library(lists)).` · `Datalog:` `.include "rules.dl"` | Prolog xuất khẩu vị từ theo `Ten/Arity` (`p/1`); Soufflé nạp tệp ngoài qua `.include` hoặc dùng `.comp` |
+| Biến, Atom & Đơn gán (Unification) | `Prolog:` `X = 10, User = alice, _ = skip` · `Datalog:` `path(X, Y) :- edge(X, Y).` | Chữ **HOA** hoặc `_` là **biến**; chữ **thường** là **atom/hằng**. Biến Prolog chỉ gán 1 lần mỗi nhánh |
+| Khai báo hằng số / Bảng dữ liệu | `Prolog:` `tax_rate(0.1).` · `Datalog:` `.decl cfg(k: symbol, v: float)` / `.input cfg` | Prolog lưu hằng bằng fact; Soufflé Datalog bắt buộc khai báo lược đồ `.decl` tĩnh trước khi dùng |
+| Kiểu cơ bản & ép kiểu tường minh | `Prolog:` `number_string(N, S)`, `atom_string(A, S)` · `Datalog:` `symbol`, `number`, `unsigned`, `float`, `to_number("42")` | SWI-Prolog phân biệt `"..."` (String) và `'...'` (Atom); Datalog kiểm tra kiểu tĩnh nghiêm ngặt |
+| Tính số học & so sánh giá trị | `Prolog:` `Sum is A + B * 2`, `A =:= B`, `A =\= B`, `A =< B` · `Datalog:` `Sum = A + B * 2, A <= B, A != B` | Prolog bắt buộc dùng `is` để tính toán (không dùng `=`) và viết nhỏ hơn bằng là **`=<`** (không phải `<=`) |
+| Nhập / Xuất (`I/O`) & định dạng | `Prolog:` `read_line_to_string(user_input, S)` / `format('~w: ~d~n', [S, N])` · `Datalog:` `.output res(IO=stdout)` | `format` dùng `~w` (giá trị), `~d` (nguyên), `~2f` (thực), `~n` (xuống dòng); Datalog xuất cả quan hệ |
+| Rẽ nhánh `if / else` nội dòng | `Prolog:` `( X > 0 -> R = ok ; R = err )` · `Datalog:` `r(X, "ok") :- X > 0. r(X, "err") :- X <= 0.` | Trong Prolog luôn bọc ngoặc `( ... )`; `->` là "thì", `;` là "ngược lại" (HOẶC) |
+| Nhiều nhánh, Cut (`!`) & Phủ định | `Prolog:` `f(X, a) :- X < 0, !.` / `\+ member(X, L)` · `Datalog:` `ok(U) :- user(U), !blocked(U).` | **Chú ý:** trong Prolog `!` là **Cut** (chốt nhánh) và `\+` là **NOT**; trong Soufflé Datalog `!` chính là **NOT** |
+| Lặp dải số & gom nghiệm | `Prolog:` `forall(between(1, 5, I), writeln(I))` / `findall(X, p(X), Xs)` | `forall` duyệt mọi nghiệm để in/kiểm tra (không cần `i++`); `findall` gom tất cả nghiệm vào List `Xs` |
+| Đệ quy tích lũy & Fixpoint | `Prolog:` `sum([], A, A). sum([H\|T], A, S) :- A1 is A+H, sum(T, A1, S).` · `Datalog:` `p(X, Z) :- p(X, Y), e(Y, Z).` | Prolog dùng biến tích lũy `Acc` (dừng sớm ở mệnh đề cơ sở); Datalog tự lặp tới điểm cố định an toàn |
+| Định nghĩa Sự kiện & Luật (Predicate) | `Prolog:` `edge(a, b).` / `path(X, Y) :- edge(X, Y).` · `Datalog:` `path(X, Y) :- edge(X, Y).` | Mọi câu kết thúc bằng `.`; `:-` đọc là "nếu", `,` là **VÀ**; trả nhiều đầu ra qua tham số `-Out` |
+| Tham số mặc định theo arity | `Prolog:` `greet(N) :- greet(N, 'Chao'). greet(N, P) :- ...` | Vị từ phân biệt theo `Ten/SoThamSo` (`greet/1` ≠ `greet/2`), nên viết luật ít tham số gọi sang bản đầy đủ |
+| Hàm ẩn danh (`Lambda`) & Higher-order | `Prolog:` `maplist({K}/[X, Y]>>(Y is X + K), Xs, Ys)` / `include([X]>>(X > 0), Xs, Pos)` | Dùng `library(apply)` + `library(yall)` (SWI-Prolog); `{K}/` bắt biến ngoài kiểu Closure |
+| Cấu trúc dữ liệu & Kiểu tùy chỉnh | `Prolog:` `user("An", dev, 3)` / `some(V)` / `none` · `Datalog:` `.type User <: symbol` / `.decl e(a: Node, b: Node)` | Prolog dùng compound term (functor) hoặc `some(V)`/`none` thay `null`; Soufflé tạo kiểu con bằng `.type` |
+| Danh sách (`List`) & tách đầu–đuôi | `Prolog:` `[H\|T] = [1, 2, 3]`, `nth0(0, L, E)`, `select(Old, L, New, L2)` | Dữ liệu bất biến; `[H\|T]` tách/thêm phần tử đầu trong `O(1)`; `member(X, L)` kiểm tra tồn tại |
+| `Dict` (Map) & `Set` | `Prolog:` `D = u{a: 1}, V = D.a, D2 = D.put(b, 2)`, `sort(Raw, Set)` · `Datalog:` mọi quan hệ là Set | `u{...}` là Dict của SWI-Prolog (ISO/Scryer dùng `library(assoc)`); `sort/2` tự sắp xếp và khử trùng |
+| Xử lý chuỗi (`SWI-Prolog`) | `Prolog:` `split_string(S, ",", " ", L)` / `atomics_to_string(L, " \| ", R)` | `split_string` vừa tách vừa cắt khoảng trắng hai đầu; `atomics_to_string` nối List thành chuỗi |
+| Xử lý lỗi & dọn tài nguyên | `Prolog:` `catch(Goal, error(E, _), Handle)` / `throw(error(bad, _))` / `setup_call_cleanup(O, G, C)` | Phân biệt `false` (không khớp logic) với `throw/catch` (ngoại lệ định dạng/`I/O`); `setup_call_cleanup` luôn đóng file |

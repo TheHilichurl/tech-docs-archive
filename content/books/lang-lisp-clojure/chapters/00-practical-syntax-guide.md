@@ -374,25 +374,32 @@ Giải thích nhanh 3 điểm hay trong bài tập: `(fnil + 0.0)` tự thay `ni
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây đặt song song cú pháp **Clojure (`Clj`)**, **Common Lisp (`CL`)** và **Scheme/Racket (`Scheme`)** cho 14 tác vụ lập trình hàng ngày:
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Comment 1 dòng & nhiều dòng | `; ghi chú` / `(comment ...)` / `#\| ... \|#` | `;` cho 1 dòng; `(comment ...)` ở Clojure, `#\| ... \|#` ở CL/Scheme |
-| In & đọc nhập liệu | `(println "Hi")` / `(read-line)` / `(format t "~a~%" x)` | `println` + `read-line` (Clojure); `format` + `read-line` (CL) |
-| Hằng / biến toàn cục | `(def tax 0.1)` / `(defparameter *tax* 0.1)` | `def` (Clojure), `defparameter`/`defconstant` (CL), `define` (Scheme) |
-| Biến cục bộ tạm thời | `(let [x 1 y 2] (+ x y))` / `(let* ((x 1) (y 2)) ...)` | Clojure dùng `[...]`; CL & Scheme dùng `((x 1) (y 2))` |
-| Toán tử & so sánh nối | `(+ 1 2 3)` / `(< 1 x 10)` / `(= a b)` | Toán tử đứng đầu ngoặc; `=` dùng 1 dấu bằng; nối nhiều so sánh |
-| Ép kiểu chuỗi & số | `(parse-long "42")` / `(parse-integer "42")` | Không tự ép kiểu ngầm; dùng `str` để chuyển ngược sang chuỗi |
-| Rẽ nhánh `if` và `when` | `(if ok? a b)` / `(when ok? (f1) (f2))` | `if` nhận 1 biểu thức mỗi nhánh; `when` chứa được nhiều dòng |
-| Rẽ nhánh nhiều nhánh | `(cond (< n 0) "âm" :else "dương")` | Clojure bỏ ngoặc phụ; CL bọc từng cặp `((< n 0) "âm")` |
-| Hàm & giá trị mặc định | `(defn f ([x] (f x 1)) ([x y] (+ x y)))` | Biểu thức cuối tự trả về; CL dùng `(defun f (x &optional (y 1)) ...)` |
-| Hàm ẩn danh (Lambda) | `(fn [x] (* x 2))` / `#(* % 2)` / `(lambda (x) ...)` | `#(...)` là viết tắt ở Clojure; CL truyền tên hàm qua `#'ten-ham` |
-| Biến đổi & lọc dữ liệu | `(map #(* % 2) xs)` / `(filter pos? xs)` / `(reduce + 0 xs)` | Không sửa danh sách gốc; CL dùng `mapcar`, `remove-if-not` |
-| Vòng lặp trạng thái / duyệt | `(loop [i 0] ... (recur (inc i)))` / `(doseq [x xs] ...)` | `loop`/`recur` thay `while` ở Clojure; CL dùng `(loop for x in xs ...)` |
-| Vector & List | `[1 2 3]` / `(conj v 4)` / `'(1 2 3)` / `(first xs)` | `conj` thêm cuối Vector `[...]` nhưng thêm đầu List `'(...)` |
-| Map (Từ điển) CRUD | `{:a 1}` / `(:a m)` / `(assoc m :b 2)` / `(dissoc m :a)` | Keyword `:a` gọi được như hàm; CL dùng `make-hash-table` / alist |
-| Tổ chức file & bắt lỗi | `(ns app (:require ...))` / `(try ... (catch Exception e ...))` | Tên file Clojure đổi `-` thành `_`; CL dùng `defpackage` & `handler-case` |
+| Khởi tạo & chạy / REPL | `Clj:` `bb app.clj` / `clojure -M app.clj` · `CL:` `sbcl --script app.lisp` · `Scheme:` `racket app.rkt` | `bb` (Babashka) chạy script Clojure tức thì; `deps.edn` cho dự án lớn; mở REPL bằng `clj` / `sbcl` |
+| Chú thích mã nguồn (Comment) | `Clj:` `;; 1 dòng` / `(comment ...)` · `CL/Scheme:` `; 1 dòng` / `#\| nhiều dòng \|#` | `;` bỏ qua tới hết dòng; Clojure dùng `(comment ...)` bọc mã nháp, CL/Scheme dùng `#\| ... \|#` |
+| Namespace & nạp thư viện | `Clj:` `(ns app (:require [clojure.string :as str]))` · `CL:` `(load "u.lisp")` / `(defpackage ...)` · `Scheme:` `(require "u.rkt")` | Tên file Clojure đổi `-` thành `_` (`my-ns` → `my_ns.clj`); CL dùng `defpackage`/`in-package` |
+| Biến cục bộ bất biến | `Clj:` `(let [x 10 y (+ x 5)] y)` · `CL/Scheme:` `(let* ((x 10) (y (+ x 5))) y)` | Biến chỉ sống trong khối `let`; `let*` ở CL/Scheme cho phép biến sau dùng ngay biến trước |
+| Biến toàn cục & trạng thái khả biến | `Clj:` `(def a (atom 0))` / `(swap! a inc)` · `CL:` `(defparameter *x* 1)` / `(setf *x* 2)` · `Scheme:` `(define x 1)` / `(set! x 2)` | Clojure bọc trạng thái bằng `atom` (đọc `@a`) để an toàn đa luồng; CL gán qua `setf`, Scheme qua `set!` |
+| Khai báo hằng số | `Clj:` `(def tax-rate 0.1)` · `CL:` `(defconstant +pi+ 3.14159)` · `Scheme:` `(define pi-val 3.14159)` | Clojure dùng tên `kebab-case` gắn bất biến; Common Lisp quy ước đặt `+...+` cho `defconstant` |
+| Kiểu cơ bản & toán tử tiền tố | `Clj:` `1/3`, `\A`, `:ok`, `nil` · `CL:` `'ok`, `#\A`, `nil`/`t` · `Scheme:` `#t`/`#f`, `'()` | Phép tính viết tiền tố `(+ 1 (* 2 3))`; `0` và `""` là ĐÚNG (chỉ `false`/`nil` ở Clj, `nil` ở CL, `#f` ở Scheme là SAI) |
+| Ép kiểu tường minh (chuỗi ↔ số) | `Clj:` `(parse-long "42")`, `(str 42)` · `CL:` `(parse-integer "42")`, `(write-to-string 42)` · `Scheme:` `(string->number "42")`, `(number->string 42)` | Lisp không tự cộng chuỗi với số; ép số thực ở Clojure dùng `(parse-double "3.5")` |
+| Nhập / Xuất (`I/O`) & định dạng | `Clj:` `(println (format "%s: %d" s n))` / `(read-line)` · `CL:` `(format t "~a: ~d~%" s n)` / `(read-line)` | Ở CL, `t` xuất ra stdout còn `nil` trả chuỗi; gọi `(flush)` (Clj) hoặc `(finish-output)` (CL) trước `read-line` |
+| Rẽ nhánh `if / when` & so sánh | `Clj:` `(if (= a b) x y)` / `(when ok (f1) (f2))` · `CL:` `(if (= a b) (progn ...) y)` | So sánh dùng một dấu `=`; `if` nhận đúng 1 biểu thức mỗi nhánh (nhiều dòng bọc `progn` ở CL, `begin` ở Scheme) |
+| Rẽ nhánh nhiều nhánh (`cond / case`) | `Clj:` `(cond (< n 0) "âm" :else "dương")` / `(case r :a 1 0)` · `CL:` `(cond ((< n 0) "âm") (t "dương"))` | Clojure bỏ ngoặc quanh từng cặp `cond`; CL bọc `((đk) kq)` và dùng `t` cho nhánh mặc định |
+| Biến đổi, lọc & gộp dữ liệu | `Clj:` `(->> xs (filter pos?) (map #(* % 2)) (reduce + 0))` · `CL:` `(mapcar #'1+ (remove-if-not #'plusp xs))` | Không sửa dữ liệu gốc; CL là Lisp-2 nên truyền tên hàm làm đối số bắt buộc thêm tiền tố `#'` |
+| Vòng lặp trạng thái & duyệt tác vụ | `Clj:` `(loop [i 0] (when (< i 3) (recur (inc i))))` / `(doseq [x xs] ...)` · `CL:` `(loop for i from 1 to 5 sum i)` | `loop`/`recur` (Clj) và named `let` (Scheme) tái sử dụng stack; `doseq`/`dolist` chạy tác vụ in ấn |
+| Định nghĩa hàm & tham số mặc định | `Clj:` `(defn f ([x] (f x 1)) ([x y] (+ x y)))` · `CL:` `(defun f (x &optional (y 1)) (+ x y))` · `Scheme:` `(define (f x y) (+ x y))` | Biểu thức cuối tự là giá trị trả về (không có `return`); Clj hỗ trợ multi-arity & `& rest`, CL có `&optional`/`&key` |
+| Hàm ẩn danh (`Lambda`) & Closure | `Clj:` `(fn [x] (* x 2))` / `#(* % 2)` · `CL/Scheme:` `(lambda (x) (* x 2))` | `#(...)` là lambda rút gọn trong Clojure (`%1`, `%2` khi nhiều tham số); tất cả hỗ trợ Closure |
+| Kiểu dữ liệu tự định nghĩa (Record/Struct) | `Clj:` `(defrecord Product [sku price])` / `(->Product "A" 10)` · `CL:` `(defstruct product sku price)` · `Scheme:` `(struct product (sku price))` | Record Clojure cập nhật bản sao qua `(assoc p :price 20)`; có thể dùng Map thuần khi chưa cần kiểu định danh |
+| `Vector` & `List` bất biến | `Clj:` `[1 2]`, `(conj [1 2] 3)`, `'(1 2)`, `(first xs)` · `CL/Scheme:` `'(1 2 3)`, `(cons 0 xs)`, `(car xs)`, `(cdr xs)` | Trong Clojure, `conj` thêm vào **cuối** Vector `[1 2 3]` nhưng thêm vào **đầu** List `'(0 1 2)` |
+| `Map` (Từ điển) & `Set` | `Clj:` `(-> {:a 1} (assoc :b 2) (dissoc :a))`, `#{"x" "y"}` · `CL:` `(make-hash-table :test 'equal)`, `(gethash "k" ht)` | Keyword `:a` gọi được như hàm `(:a m)`; Clojure có `get-in`/`assoc-in`/`update` cho Map lồng nhau |
+| Xử lý chuỗi phổ biến | `Clj:` `(str/split (str/trim s) #",")`, `(str/join " \| " xs)` · `CL:` `(string-trim " " s)`, `(concatenate 'string a b)` | Clojure dùng `clojure.string` (`as str`); CL nối chuỗi qua `format nil` hoặc `concatenate 'string` |
+| Xử lý lỗi & ngoại lệ | `Clj:` `(try ... (catch Exception e (.getMessage e)))` / `(ex-info "lỗi" {:k v})` · `CL:` `(handler-case (f) (error (e) ...))` | `ex-info` đính kèm Map ngữ cảnh vào ngoại lệ Clojure; CL dùng `handler-case` bắt `(error ...)` |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm vững cú pháp thực hành ở Chương 0, bạn đã sẵn sàng đi vào phần kiến trúc sâu hơn:

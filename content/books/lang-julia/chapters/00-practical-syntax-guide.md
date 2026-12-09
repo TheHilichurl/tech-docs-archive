@@ -353,26 +353,31 @@ Lưu đoạn mã trên thành `orders.jl` và chạy `julia orders.jl`: bạn s�
 6. **Bất ngờ vì lần chạy đầu tiên hơi khựng**: Lần đầu chạy một hàm mới hoặc nạp gói lớn, Julia tốn khoảng 1–2 giây để biên dịch mã đó sang mã máy (hiện tượng TTFX); từ lần gọi thứ hai trong cùng phiên REPL, mã chạy với tốc độ gốc cực nhanh.
 :::
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
-| --- | --- | --- |
-| Chạy tệp / Mở REPL | `julia app.jl` / `julia` | Chạy kịch bản `.jl` hoặc mở chế độ gõ lệnh tương tác |
-| Ghi chú (Comment) | `# 1 dòng` và `#= nhiều dòng =#` | Phần chú thích được bỏ qua khi chạy chương trình |
-| In & đọc bàn phím | `println("Chào $name")`, `readline()` | In có xuống dòng (nội suy `$`) và đọc 1 dòng chuỗi |
-| Khai báo biến / hằng | `x = 10`, `const PI = 3.14` | Gán biến động; `const` dùng cho hằng số toàn cục |
-| Chuyển kiểu dữ liệu | `parse(Int, "42")`, `round(Int, 3.7)` | Đổi chuỗi sang số, làm tròn số thực sang số nguyên |
-| Phép chia & lũy thừa | `7 / 2` (`3.5`), `7 ÷ 2` (`3`), `2^3` (`8`) | `/` chia thực, `div` hoặc `÷` chia nguyên, `^` lũy thừa |
-| Nối & định dạng chuỗi | `"A" * "B"`, `"Tổng: $(a+b)"` | Dùng `*` nối chuỗi và `$` chèn biến/biểu thức |
-| Rẽ nhánh nhiều điều kiện | `if c1 ... elseif c2 ... else ... end` | Lưu ý `elseif` viết liền và kết thúc khối bằng `end` |
-| Toán tử điều kiện 3 ngôi | `res = ok ? "Đạt" : "Trượt"` | Bắt buộc có dấu cách bao quanh `?` và `:` |
-| Vòng lặp `for` & `while` | `for i in 1:5 ... end`, `break` / `continue` | Dãy `1:5` lấy cả 1 và 5; mọi khối đều đóng bằng `end` |
-| Định nghĩa hàm | `f(x) = x^2` hoặc `function f(x; k=1) ... end` | Tham số từ khóa đặt sau dấu `;`; `!` báo hàm sửa tại chỗ |
-| Hàm ẩn danh (Lambda) | `map(x -> x * 2, [1, 2, 3])` | Tạo hàm ngắn không tên truyền vào `map`, `filter`, `sort` |
-| Phát tán dấu chấm | `[1, 2, 3] .* 10`, `round.(arr)` | Áp dụng phép toán/hàm lên từng phần tử mảng không cần vòng lặp |
-| Mảng & Từ điển | `v = [10, 20]`, `d = Dict("a" => 1)` | Chỉ mục mảng tính từ `1` (`v[1]`, `v[end]`); đọc an toàn bằng `get` |
-| Bản ghi `struct` | `struct User; name::String; end` | Kiểu dữ liệu tự định nghĩa (mặc định bất biến, thêm `mutable` nếu cần sửa) |
-| Xử lý ngoại lệ | `try ... catch err ... finally ... end` | Bắt lỗi lúc chạy tránh sập chương trình; ném lỗi bằng `throw` |
+Bảng dưới đây tổng hợp các mẫu cú pháp Julia cốt lõi kèm giải nghĩa ngắn để bạn tra cứu tức thì khi viết mã hàng ngày.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
+| :--- | :--- | :--- |
+| Khởi chạy, REPL & quản lý gói (`CLI`) | `julia app.jl` / `julia` / `julia -e 'using Pkg; Pkg.add("JSON3")'` | Thực thi script `.jl`, mở REPL tương tác hoặc cài gói qua `Pkg` tích hợp |
+| Chú thích mã nguồn (*Comment*) | `# Ghi chú 1 dòng` / `#= Ghi chú nhiều dòng =#` | Phần chú thích được trình biên dịch bỏ qua hoàn toàn |
+| Nhập thư viện, tệp & mô-đun | `using Printf` / `include("lib.jl")` / `module M; export f; end` | Nạp gói chuẩn/ngoài, nhúng mã tệp khác hoặc đóng gói không gian tên (`using .M` với module nội bộ) |
+| Tạo biến & chú thích kiểu | `x = 10` / `name::String = "An"` | Gán trực tiếp không cần `var`/`let`; hỗ trợ gán chú thích kiểu `::T` bên trong hàm |
+| Khai báo hằng số | `const TAX_RATE = 0.1` | Khai báo hằng ở phạm vi toàn cục/module (cố định kiểu để JIT sinh mã máy tối ưu) |
+| Kiểu cơ bản & giá trị rỗng | `42` (`Int64`), `3.14` (`Float64`), `3.14f0` (`Float32`), `'A'` (`Char`), `"abc"`, `nothing` | Nháy đơn `'A'` chỉ cho 1 ký tự; chuỗi dùng `"..."`; kiểm tra rỗng bằng `isnothing(x)` |
+| Ép kiểu & chuyển đổi tường minh | `parse(Int, "42")` / `round(Int, 3.7)` / `Float64(x)` / `string(x)` | Đọc số từ chuỗi (`tryparse` để trả `nothing` nếu sai); dùng `round`/`floor`/`ceil` cho số thực |
+| Nhập / Xuất & nội suy chuỗi (`I/O`) | `s = strip(readline())` / `println("Tổng: $(a + b)")` / `@printf("%.2f\n", x)` | Đọc 1 dòng từ bàn phím; nội suy biến/biểu thức bằng `$` hoặc định dạng kiểu C với `@printf` |
+| Xử lý chuỗi phổ biến | `"A" * "B"` / `strip.(split(s, ","))` / `join(v, "-")` / `first(s, 3)` | Nối chuỗi dùng `*` (không dùng `+`); cắt chuỗi tiếng Việt UTF-8 bằng `first`/`split`, tránh `s[1:3]` |
+| Rẽ nhánh điều kiện & 3 ngôi | `if c1 ... elseif c2 ... else ... end` / `ok ? "Đạt" : "Trượt"` | `elseif` viết liền và đóng khối bằng `end`; toán tử 3 ngôi bắt buộc có dấu cách quanh `?` và `:` |
+| Vòng lặp & phát tán dấu chấm | `for i in 1:5 ... end` / `while c ... end` / `[1, 2, 3] .* 10` | Dãy `1:5` lấy cả 1 và 5 (`break`/`continue`); dấu chấm `.` áp dụng phép toán lên cả mảng |
+| Định nghĩa hàm & quy ước `!` | `function f(x::Int, k=1; tax=0.1) ... end` / `sq(x) = x^2` | Tham số từ khóa đặt sau `;`; biểu thức cuối tự trả về; hậu tố `!` báo hàm sửa trực tiếp đối số |
+| Hàm ẩn danh (`Lambda` & `do`) | `map(x -> x * 2, arr)` / `map(arr) do x; ...; end` | Viết lambda ngắn với `->`; dùng khối `do ... end` khi hàm truyền vào dài nhiều dòng |
+| Đa phân phối (`Multiple Dispatch`) | `show_v(x::Int) = "Số: $x"; show_v(x::String) = "Chữ: $x"` | Cùng tên hàm nhưng Julia tự chọn phương thức khớp với kiểu đối số lúc chạy |
+| Kiểu tự định nghĩa (`struct`) | `struct User; name::String; end` / `mutable struct W; bal::Float64; end` | `struct` mặc định bất biến và tối ưu; thêm `mutable` nếu cần sửa giá trị các trường |
+| Mảng (`Vector` & `Matrix`) | `v = ["A", "B"]; push!(v, "C"); v[1]; v[end]` / `[1 2; 3 4]` | Chỉ mục luôn đếm từ `1` (không phải `0`); `Int[]` tạo mảng rỗng định kiểu; `v[end]` là phần tử cuối |
+| Từ điển (`Dict`) | `d = Dict("a" => 1); d["b"] = 2; get(d, "c", 0); delete!(d, "a")` | Lưu cặp khóa–giá trị; dùng `get(d, k, mac_dinh)` đọc an toàn không gây `KeyError` |
+| Tập hợp (`Set`) & Bộ (`NamedTuple`) | `Set([1, 2, 1])` / `u = (name = "An", role = "Dev"); u.name` | `Set` loại trùng và hỗ trợ `intersect`; `NamedTuple` bất biến đọc trường gọn qua dấu `.` |
+| Xử lý ngoại lệ (`try / catch`) | `try ... catch err ... finally ... end` / `x > 0 \|\| throw(ArgumentError("Sai"))` | Bắt lỗi lúc chạy bằng `try/catch`, dọn tài nguyên trong `finally` và ném lỗi qua `throw(...)` |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã đọc hiểu và tự gõ chạy được toàn bộ ví dụ ở Chương 0, bạn đã có đủ vốn cú pháp để bước vào phần chuyên sâu kỹ thuật của cuốn sách:

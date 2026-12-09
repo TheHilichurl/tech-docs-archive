@@ -446,25 +446,32 @@ Chép đoạn mã trên vào `src/main.rs` của một dự án Cargo và chạy
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây tổng hợp nhanh cú pháp chuẩn **Rust Edition 2024** theo 14 nhóm tác vụ cốt lõi để bạn tra cứu tức thì khi viết mã.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Tạo & chạy dự án Cargo | `cargo new app` rồi `cargo run` | Khởi tạo dự án chuẩn và biên dịch chạy ngay |
-| In định dạng / Debug | `println!("{x:.2} - {:?}", list);` | In `x` lấy 2 số lẻ và in nhanh `list` |
-| Đọc 1 dòng bàn phím | `io::stdin().read_line(&mut s)?;` | Đọc dữ liệu nhập vào chuỗi khả biến `s` |
-| Biến & khả biến | `let x = 1; let mut y = 2;` | Mặc định chỉ đọc (`let`); sửa được thêm `mut` |
-| Hằng số biên dịch | `const MAX_CONN: usize = 64;` | Bắt buộc ghi rõ kiểu, không đổi giá trị |
-| Chuỗi sang số | `let n: i32 = s.trim().parse()?;` | Cắt trắng rồi phân tích thành số có kiểm lỗi |
-| Ép kiểu số tường minh | `let r = a as f64 / b as f64;` | Tránh chia nguyên và lỗi khác kiểu |
-| Rẽ nhánh trả giá trị | `let tag = if ok { "Y" } else { "N" };` | Không ngoặc `()`, nhánh cuối không có `;` |
-| Khớp mẫu vét cạn | `match code { 200 => "OK", _ => "Err" }` | Phải phủ hết mọi giá trị (nhánh mặc định `_`) |
-| Vòng lặp an toàn | `for i in 0..10 { ... }` / `for x in &v` | Lặp `0..9` (`0..=10` gồm 10) hoặc duyệt mượn |
-| Hàm nhận mượn đọc | `fn sum(nums: &[i32]) -> i32 { ... }` | Mượn đọc `&[...]`, biểu thức cuối là giá trị trả |
-| Danh sách động `Vec` | `let mut v = vec![1, 2]; v.push(3);` | Mảng co giãn; đọc an toàn bằng `v.get(idx)` |
-| Cộng dồn `HashMap` | `*map.entry(k).or_insert(0) += 1;` | Khởi tạo `0` nếu chưa có khóa, rồi tăng `1` |
-| Chuyển tiếp lỗi `?` | `let val = fallible_fn()?;` | Lấy giá trị `Ok`/`Some` hoặc trả lỗi ra ngoài |
-| Lọc & biến đổi | `v.iter().copied().filter(\|x\| *x > 0).collect()` | Kết hợp Iterator + Closure gọn trên một dòng |
+| Khởi tạo & chạy / biên dịch (CLI) | `cargo new app && cd app && cargo run` · `rustc main.rs && ./main` | `cargo` tạo dự án chuẩn và tự biên dịch/chạy; `rustc` dịch nhanh một tệp đơn lẻ. |
+| Chú thích mã nguồn (Comment) | `// Ghi chú 1 dòng` · `/* Nhiều dòng */` · `/// Doc comment` | `///` sinh tài liệu cho hàm/`struct` ngay bên dưới; `//!` mô tả toàn bộ tệp hoặc mô-đun. |
+| Nhập thư viện & khai báo Mô-đun | `mod auth;` · `use std::collections::{HashMap, HashSet};` · `cargo add serde` | `mod` nạp tệp/khối con; `use` mở phạm vi tên; `cargo add` thêm crate ngoài vào `Cargo.toml`. |
+| Tạo biến bất biến, khả biến & Shadowing | `let x = 10; let mut y = 20; let x = x.to_string();` | Mặc định bất biến (`let`); thêm `mut` để sửa; shadowing cho phép đặt lại tên và đổi kiểu. |
+| Khai báo hằng số & biến tĩnh | `const MAX_CONN: usize = 64;` · `static APP: &str = "TechDocs";` | Bắt buộc ghi rõ kiểu; `const` được nội tuyến lúc biên dịch, viết tên theo chuẩn `UPPER_SNAKE_CASE`. |
+| Kiểu cơ bản & ép kiểu tường minh | `let a: i64 = 1_000; let ok: bool = true;` · `let r = a as f64 / b as f64;` · `let n: i32 = s.trim().parse()?;` | Rust không tự ép kiểu khác loại; dùng `as` giữa các kiểu số và `.parse()` khi đổi từ chuỗi. |
+| Chuỗi (`&str` vs `String`) & `Option` | `let s: &str = "hi"; let mut buf = String::from("Rust");` · `let opt: Option<i32> = Some(5);` | `&str` là lát cắt chỉ đọc; `String` sở hữu trên Heap; `Option<T>` (`Some`/`None`) thay thế `null`. |
+| Nhập / Xuất (`I/O`) & định dạng | `println!("{x:.2} - {:?}", list);` · `io::stdin().read_line(&mut line)?;` | `println!` tự xuống dòng (`{:?}` in Debug); `print!` cần `.flush()` khi in lời nhắc nhập liệu. |
+| Rẽ nhánh `if` / `else` (biểu thức) | `let tag = if ok { "OK" } else { "NO" };` · `if let Some(v) = opt { ... }` | Không dùng ngoặc `()` quanh điều kiện (`bool`); bỏ `;` ở biểu thức cuối để trả giá trị. |
+| Khớp mẫu vét cạn (`match`) | `match code { 200 => "OK", 301 \| 302 => "Redir", 400..=499 => "Client", _ => "Err" }` | Phải phủ kín mọi trường hợp (dùng `_` cho phần còn lại); hỗ trợ gộp `\|` và dải `..=`. |
+| Vòng lặp `for` theo dải & bộ sưu tập | `for i in 0..10 { ... }` · `for x in &items { ... }` · `for x in &mut items { *x += 1; }` | `0..10` chạy `0..9`, `0..=10` gồm cả `10`; `&items` mượn đọc mà không lấy mất quyền sở hữu. |
+| Vòng lặp `while` & `loop` | `while cond { ... }` · `let res = loop { if done { break 42; } };` | `loop` lặp vô tận và có thể trả về giá trị bằng `break val;`; `continue` nhảy sang lượt kế. |
+| Định nghĩa hàm & mượn tham số | `fn sum(nums: &[i32]) -> i32 { nums.iter().sum() }` · `fn bump(v: &mut Vec<i32>)` | Biểu thức cuối thiếu `;` là giá trị trả về; dùng `&[T]`/`&str` để đọc, `&mut` để sửa biến gốc. |
+| Hàm ẩn danh (Closure) & Iterator | `let mul = \|x: i32\| x * k;` · `v.iter().copied().filter(\|x\| *x > 0).collect::<Vec<_>>()` | Closure viết trong `\|...\|` tự bắt biến xung quanh và xử lý chuỗi bước gọn trên Iterator. |
+| Kiểu tự định nghĩa (`struct` & `enum`) | `#[derive(Debug)] struct User { name: String }` · `enum Status { Paid, Due(u32) }` | `struct` gom trường dữ liệu; `enum` biểu diễn nhiều biến thể có thể đính kèm dữ liệu riêng. |
+| Phương thức (`impl`) & Giao diện (`trait`) | `impl User { fn new(n: &str) -> Self { Self { name: n.into() } } }` · `trait Draw { fn draw(&self); }` | `impl` gắn hàm tạo và phương thức (`&self`/`&mut self`); `trait` định nghĩa hành vi dùng chung. |
+| Mảng cố định & Danh sách động (`Vec`) | `let arr = [1, 2, 3];` · `let mut v = vec![1, 2]; v.push(3); v.get(1)` | `v.get(i)` trả về `Option<&T>` an toàn hơn `v[i]` để tránh panic khi truy cập vượt chỉ số. |
+| Từ điển (`HashMap`) & Tập hợp (`HashSet`) | `let mut m = HashMap::new(); *m.entry(k).or_insert(0) += 1;` · `let mut st = HashSet::new();` | `.entry(k).or_insert(0)` rất tiện để khởi tạo mặc định và đếm/cộng dồn giá trị theo khóa. |
+| Xử lý lỗi `Result<T, E>` & toán tử `?` | `fn read_num(s: &str) -> Result<i32, ParseIntError> { Ok(s.trim().parse()?) }` | `?` lấy giá trị `Ok` hoặc trả ngay `Err` ra hàm gọi; dùng `match`/`unwrap_or` thay `.unwrap()`. |
+| Dọn tài nguyên tự động (`Drop` / RAII) | `{ let f = File::open("a.txt")?; } // tự đóng khi rời khối` | Rust tự thu hồi bộ nhớ, tệp, khóa ngay khi biến hết phạm vi mà không cần Garbage Collector. |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Sau khi thành thạo Chương 0, các chương tiếp theo mở rộng chiều sâu kỹ thuật:

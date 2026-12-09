@@ -370,24 +370,32 @@ void main() {
 }
 ```
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Tra nhanh cú pháp chuẩn **Dart 3** ở cột giữa cùng quy tắc Null Safety, kiểu tĩnh và các bẫy hay gặp ở cột phải.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Khởi chạy & in ra màn hình | `void main() { print('Hi $name'); }` | Điểm vào chương trình; `$name` nhúng biến vào chuỗi |
-| Đọc một dòng từ bàn phím | `final s = stdin.readLineSync() ?? '';` | Cần `import 'dart:io';`; `?? ''` tránh giá trị `null` |
-| Biến đổi được / gán 1 lần / hằng số | `var a = 1; final b = f(); const c = 3;` | Ưu tiên `final`; dùng `const` khi biết trước lúc biên dịch |
-| Biến cho phép rỗng & giá trị mặc định | `String? tag; final v = tag ?? 'none';` | Dấu `?` cho phép `null`; `??` thay thế nếu rỗng |
-| Ép chuỗi sang số an toàn | `final n = int.tryParse(txt) ?? 0;` | Trả về `null` nếu sai định dạng thay vì văng lỗi |
-| Chia lấy phần nguyên | `final q = 17 ~/ 5;` | `/` trả về `double` (`3.4`); `~/` trả về `int` (`3`) |
-| Rẽ nhánh gọn bằng `switch` | `final s = switch (x) { >= 8 => 'Tốt', _ => 'Khác' };` | Không cần `break`, trả về giá trị trực tiếp |
-| Duyệt từng phần tử danh sách | `for (final item in list) { ... }` | Cách duyệt an toàn và phổ biến nhất |
-| Hàm có tham số đặt tên bắt buộc | `void open({required String url, int port = 80})` | Gọi rõ tên `open(url: '...')`, dễ đọc và ít nhầm |
-| Trả về nhiều giá trị (Record) | `({int min, int max}) range() => (min: 1, max: 9);` | Đọc bằng `.min`, `.max` hoặc giải nén `final (a, b) = ...` |
-| Lọc và biến đổi danh sách | `nums.where((x) => x > 0).map((x) => x * 2).toList()` | Kết hợp lambda ngắn gọn; nhớ `.toList()` nếu cần `List` |
-| Đọc và cập nhật `Map` | `map['k'] = (map['k'] ?? 0) + 1;` | `map['k']` trả về kiểu nullable vì khóa có thể vắng mặt |
-| Tạo `class` gọn & thuộc tính ẩn | `class User { final String name; int _age; User(this.name, this._age); }` | `this.name` gán thẳng vào trường; `_age` ẩn ở cấp tệp |
-| Bắt lỗi chọn lọc | `try { ... } on FormatException catch (e) { ... }` | Chỉ bắt đúng loại ngoại lệ bạn dự đoán và xử lý được |
+| Khởi tạo, chạy & biên dịch (CLI) | `dart create app && cd app && dart run` · `dart compile exe app.dart -o app` | Tạo dự án CLI chuẩn bằng `dart create`, chạy trực tiếp với `dart run` hoặc đóng gói thành tệp thực thi gốc (`exe`). |
+| Chú thích mã nguồn (Comment) | `// 1 dòng` · `/* nhiều dòng */` · `/// Doc comment` | Dùng `///` trước lớp/hàm để công cụ `dart doc` sinh tài liệu và hiện gợi ý trong IDE. |
+| Nhập thư viện & gói ngoài (`import`) | `import 'dart:io';` · `import 'dart:math' as math;` · `import 'package:http/http.dart' as http;` | Nạp thư viện chuẩn (`dart:*`), tệp nội bộ hoặc gói từ `pubspec.yaml` (`package:*`); `as` đặt tên gọi tránh xung đột. |
+| Tạo biến (`var`, `final`, `late`) | `var a = 1; final b = compute(); late String cfg;` | Ưu tiên `final` (gán 1 lần lúc chạy); tránh viết `var x;` bỏ trống vì `x` sẽ biến thành `dynamic`. |
+| Khai báo hằng số (`const`) | `const double pi = 3.14159;` · `const items = [1, 2];` | Hằng số cố định biết trước hoàn toàn lúc biên dịch; giúp trình biên dịch dùng chung một bản thể trong bộ nhớ. |
+| Kiểu cơ bản, Chia nguyên & Ép kiểu | `final n = int.tryParse(txt) ?? 0;` · `final q = 17 ~/ 5;` · `x.toDouble()` | `/` luôn trả về `double` (`17 / 5 == 3.4`), dùng `~/` để chia lấy phần nguyên; `tryParse` trả `null` nếu sai định dạng. |
+| An toàn `null` (Null Safety) | `String? tag; final v = tag ?? 'none';` · `tag ??= 'default';` · `tag?.trim()` | Biến mặc định không thể chứa `null`; gắn `?` khi cho phép rỗng; tránh `!` nếu chưa kiểm tra khác `null`. |
+| Xuất màn hình & Nội suy chuỗi | `print('Chào $name (${name.length} ký tự)');` · `stdout.write('Nhập: ');` | Ưu tiên nháy đơn `'...'`; dùng `$tenBien` hoặc `${bieu_thuc}` để nhúng giá trị trực tiếp vào chuỗi. |
+| Đọc dữ liệu bàn phím (`stdin`) | `final line = (stdin.readLineSync() ?? '').trim();` | Cần `import 'dart:io';`; đọc đồng bộ 1 dòng văn bản và dùng `?? ''` để chuyển an toàn từ `String?`. |
+| Rẽ nhánh điều kiện (`if / else`) | `if (ok) { ... } else if (b) { ... } else { ... }` · `if (x case int n when n > 0) { }` | Điều kiện bắt buộc mang kiểu `bool`; Dart 3 hỗ trợ `if-case` để vừa khớp mẫu vừa giải nén biến. |
+| Biểu thức `switch` & Pattern Matching | `final s = switch (code) { >= 200 && < 300 => 'OK', 401 \|\| 403 => 'Cấm', _ => 'Khác' };` | Không cần `break` và không tự trôi nhánh; biểu thức `switch` bắt buộc phủ đủ mọi trường hợp (dùng `_` mặc định). |
+| Vòng lặp `for` & `for-in` | `for (final item in list) { ... }` · `for (var i = 0; i < n; i++) { ... }` | Ưu tiên `for-in` khi không cần chỉ số; cũng viết được `[for (var x in a) x * 2]` lồng thẳng trong tập hợp. |
+| Vòng lặp `while` / `do-while` | `while (ok) { ... if (skip) continue; if (stop) break; }` · `do { ... } while (cond);` | Dùng khi chưa biết trước số lần lặp; `do-while` bảo đảm thân vòng lặp chạy ít nhất một lần. |
+| Định nghĩa hàm & Tham số đặt tên | `void open({required String url, int port = 80}) { ... }` · `int add(int a, int b) => a + b;` | `{...}` tạo tham số đặt tên (gắn `required` nếu bắt buộc); `[...]` tạo tham số vị trí tùy chọn; `=>` cho hàm 1 biểu thức. |
+| Hàm ẩn danh (`Lambda` / `Closure`) | `nums.where((x) => x > 0).map((x) => x * 2).toList()` | `.where`/`.map` trả về `Iterable` lười; gọi `.toList()` khi cần thu về danh sách cụ thể ngay. |
+| Lớp (`class`), Đóng gói (`_`) & `Record` | `class User { final String name; int _age; User(this.name, this._age); }` · `final (a, b) = (1, 'ok');` | Tiền tố `_` ẩn thành phần khỏi các tệp `.dart` khác; `Record` trả về nhiều giá trị gọn không cần tạo `class`. |
+| Kiểu liệt kê (`enum`) & Lớp đóng (`sealed`) | `enum Role { admin, user }` · `sealed class Result {}` · `abstract interface class Repo { void save(); }` | `sealed class` giúp `switch` kiểm tra đủ nhánh lúc biên dịch; `interface class` chỉ cho `implements`, không cho `extends`. |
+| Cấu trúc dữ liệu: `List` & `Set` | `final a = <int>[1, 2]..add(3);` · `final s = <String>{'dart', 'sql'};` | Toán tử `..` gọi nối tiếp nhiều hàm trên cùng đối tượng; `{}` là `Map` rỗng, `Set` rỗng phải viết `<T>{}`. |
+| Cấu trúc dữ liệu: `Map` (Từ điển) | `final m = <String, int>{'a': 1}; m['b'] = (m['b'] ?? 0) + 1; m.remove('a');` | Tra cứu `m[key]` trả về `V?` vì khóa có thể vắng; hỗ trợ `[...a, ...b]` trải phần tử cho cả `List`, `Set`, `Map`. |
+| Xử lý lỗi (`try / on / catch / finally`) | `try { ... } on FormatException catch (e) { ... } finally { ... }` · `throw ArgumentError('...');` | Dùng `on TênLỗi` bắt chọn lọc đúng ngoại lệ dự đoán được; `finally` luôn chạy sau cùng để dọn dẹp tài nguyên. |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã quen tay với toàn bộ cú pháp trong Chương 0, bạn đã sẵn sàng bước vào phần kiến thức chuyên sâu của cuốn tài liệu:

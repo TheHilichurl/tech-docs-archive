@@ -366,24 +366,32 @@ Write-Host "Chậm (>= ${SlowMs}ms): $slowText"
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Tra cứu nhanh song song giữa **Bash (5.2–5.3)** và **PowerShell (`pwsh` 7.4–7.5)** — chú ý tuyệt đối dấu cách quanh `=`, ngoặc kép `"$var"` trong Bash và toán tử `-gt`/`-eq` thay cho `>`/`==`.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Chạy script từ terminal | Bash: `bash app.sh` / PS: `pwsh ./app.ps1` | Thực thi trực tiếp không cần biên dịch |
-| Comment 1 & nhiều dòng | Bash: `# ...` / PS: `# ...` và `<# ... #>` | Ghi chú giải thích cho người đọc |
-| Khai báo biến & hằng | Bash: `x="hi"`, `readonly K=5` / PS: `$x = "hi"`, `Set-Variable K 5 -Option Constant` | Bash cấm dấu cách quanh `=`; PS luôn có `$` |
-| Nhập từ bàn phím | Bash: `read -r -p "Tên: " n` / PS: `$n = Read-Host "Tên"` | Nhận chuỗi người dùng gõ từ terminal |
-| In có định dạng | Bash: `printf '%s: %d\n' "$s" "$n"` / PS: `"{0}: {1}" -f $s, $n` | Kiểm soát chính xác bố cục và kiểu |
-| Mặc định khi rỗng | Bash: `${v:-def}` / PS: `$v ?? "def"` | Trả `"def"` nếu chưa đặt hoặc rỗng |
-| So sánh số & logic | Bash: `[[ $a -gt 5 && $b -eq 1 ]]` / PS: `$a -gt 5 -and $b -eq 1` | Không dùng `>` trong `[[ ]]` hay PS |
-| Kiểm tra tệp tồn tại | Bash: `[[ -f "$p" ]]` / PS: `Test-Path $p -PathType Leaf` | Kiểm tra tệp trước khi đọc/xóa |
-| Rẽ nhánh nhiều giá trị | Bash: `case "$c" in a) ... ;; esac` / PS: `switch ($c) { "a" { ...; break } }` | Gọn hơn nhiều nhánh `elif` / `elseif` |
-| Duyệt danh sách (For) | Bash: `for x in "${arr[@]}"; do ...; done` / PS: `foreach ($x in $arr) { ... }` | Duyệt an toàn phần tử có khoảng trắng |
-| Đọc tệp từng dòng | Bash: `while IFS= read -r l; do ...; done < f` / PS: `foreach ($l in Get-Content f) { ... }` | Giữ nguyên khoảng trắng đầu/cuối dòng |
-| Hàm & Tham số | Bash: `fn() { local a="$1"; }` / PS: `function Fn { param([string]$a) }` | Bash dùng `$1`, `$@`; PS dùng `param` |
-| Trả dữ liệu từ hàm | Bash: `printf '%s' "$v"` + `$(fn)` / PS: `return $v` | Bash `return` chỉ trả mã lỗi `0..255` |
-| Mảng, Map & An toàn | Bash: `a=(x y)`, `declare -A m`, `set -euo pipefail` / PS: `@()`, `@{k=v}`, `try/catch` | Cấu trúc dữ liệu và bẫy lỗi cơ bản |
+| Kiểm tra tĩnh & cấp quyền (`CLI`) | `Bash: chmod +x app.sh && shellcheck app.sh` / `PS: Invoke-ScriptAnalyzer app.ps1` | Cấp quyền chạy cho `.sh` (xuống dòng **LF**) và kiểm tra bẫy cú pháp trước khi chạy |
+| Chạy script & shebang (`CLI`) | `Bash: #!/usr/bin/env bash` + `bash app.sh` / `PS: pwsh ./app.ps1` | Thực thi trực tiếp không cần biên dịch; gõ `bash` hoặc `pwsh` để mở shell tương tác |
+| Chú thích mã nguồn (`Comment`) | `Bash: # 1 dòng` / `PS: # 1 dòng` & `<# Nhiều dòng #>` | Cả hai dùng `#` cho 1 dòng; Bash nhiều dòng nên đặt `#` đầu từng dòng (hoặc `: ' ... '`) |
+| Nhập thư viện / tệp dùng chung | `Bash: source "$SCRIPT_DIR/utils.sh"` / `PS: . "$PSScriptRoot/utils.ps1"` hoặc `Import-Module` | Nạp hàm dùng chung từ tệp khác vào phiên chạy hiện tại (dot-sourcing trong PS) |
+| Tạo biến & quy tắc khoảng trắng | `Bash: name="An"` / `PS: $name = "An"; [int]$n = 5` | Bash **cấm dấu cách** quanh `=` và mặc định coi là chuỗi; PS luôn có `$` và hỗ trợ ép kiểu |
+| Khai báo hằng số | `Bash: readonly MAX=5` / `PS: Set-Variable MAX 5 -Option Constant` | Ngăn ghi đè giá trị; trong PS dùng `-Option ReadOnly` nếu muốn cho phép xóa biến về sau |
+| Kiểu dữ liệu & giá trị mặc định | `Bash: ${v:-def}` / `PS: [string], [int], $null; $v ?? "def"` | Bash mở rộng tham số trả `"def"` nếu rỗng; PowerShell truyền **đối tượng có kiểu** qua pipeline |
+| Ép kiểu & xử lý chuỗi | `Bash: $((a + b)); "${s//old/new}"` / `PS: [int]"42"; $s.Trim().Split(",")` | Bash tính số nguyên trong `$(( ... ))`; PowerShell gọi trực tiếp các phương thức .NET |
+| Xuất dữ liệu & định dạng chuỗi | `Bash: printf '%s: %d\n' "$s" "$n"` / `PS: "{0}: {1}" -f $s, $n` | `printf` trong Bash an toàn hơn `echo` khi có `-` hoặc `\`; PS hỗ trợ cả nội suy `"$s: $n"` |
+| Đọc nhập liệu bàn phím (`I/O`) | `Bash: read -r -p "Tên: " name` / `PS: $name = Read-Host "Tên"` | Cờ `-r` trong Bash giữ nguyên `\`; `Read-Host` luôn đọc vào dưới dạng chuỗi |
+| Rẽ nhánh điều kiện (`if`/`elif`) | `Bash: if [[ $a -gt 5 && -f "$p" ]]; then ... elif ... fi` / `PS: if ($a -gt 5 -and (Test-Path $p)) { ... } elseif ...` | Không dùng `>` để so sánh vì sẽ **ghi đè ra tệp**; luôn bọc `"$p"` trong Bash và dùng `-gt`, `-eq` |
+| Rẽ nhánh nhiều nhánh (`case`/`switch`) | `Bash: case "$c" in a\|b) ... ;; esac` / `PS: switch ($c) { "a" { ...; break } }` | Bash kết thúc nhánh bằng `;;` và gộp mẫu bằng `\|`; PS cần `break` để không rơi nhánh dưới |
+| Vòng lặp duyệt danh sách | `Bash: for x in "${arr[@]}"; do ...; done` / `PS: foreach ($x in $arr) { ... }` | `"${arr[@]}"` trong Bash giữ nguyên phần tử có khoảng trắng; PS có thêm `$arr \| ForEach-Object` |
+| Vòng lặp điều kiện & đọc tệp | `Bash: while IFS= read -r l; do ...; done < f` / `PS: foreach ($l in Get-Content f) { ... }` | `IFS= read -r` đọc tệp từng dòng không mất khoảng trắng đầu/cuối; hỗ trợ `break`, `continue` |
+| Định nghĩa hàm & trả kết quả | `Bash: fn() { local a="$1"; printf '%s' "$a"; }` / `PS: function Fn { param([string]$a) return $a }` | Bash `return` chỉ trả mã `0..255`, muốn trả chuỗi phải in ra và hứng bằng `res=$(fn)` |
+| Khối lệnh / Pipeline (`Closure`) | `Bash: cmd \| awk '{print $1}'` / `PS: $fn = { param($x) $x * 2 }; & $fn 5` | Bash truyền luồng dữ liệu qua ống `\|`; PowerShell đóng gói khối lệnh ScriptBlock `{ ... }` gọi qua `&` |
+| Kiểu tự định nghĩa (`Object`/`class`) | `Bash: dùng hàm + declare -A` / `PS: [PSCustomObject]@{ Id = 1; Name = "An" }` | Bash thuần không có struct/class; PS dùng `PSCustomObject` hoặc `class` để lọc, xuất JSON/CSV |
+| Mảng động (`Array`) | `Bash: a=(x y); a+=(z); echo "${#a[@]}"` / `PS: $a = [System.Collections.Generic.List[string]]::new(); $a.Add("z")` | Mảng `@(...)` trong PS kích thước cố định (`+=` chậm khi lặp lớn); nên dùng `List[T]` |
+| Từ điển (`Map` / `Hashtable`) | `Bash: declare -A m=([k]="v"); echo "${m[k]:-}"` / `PS: $m = @{ k = "v" }; $m["k"]` | `declare -A` yêu cầu Bash 4.0+; PowerShell có `@{}` hoặc `[ordered]@{}` giữ nguyên thứ tự khóa |
+| Xử lý lỗi & bẫy pipeline | `Bash: set -euo pipefail; trap cleanup EXIT` / `PS: $ErrorActionPreference = 'Stop'; try { ... } catch { ... }` | `set -euo pipefail` dừng khi lỗi, cấm biến rỗng và bắt lỗi giữa `\|`; PS cần `-ErrorAction Stop` |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm vững cú pháp thực hành ở Chương 0, bạn có thể đi tiếp vào góc nhìn kỹ sư của Chương 1–6:

@@ -434,26 +434,32 @@ Khi chạy tệp trên bằng `verilator --binary --timing --assert temp_guard.s
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
-| --- | --- | --- |
-| Khai báo khối mạch/test | `module top(input logic a, output logic y); ... endmodule` | Mọi mã đều nằm trong `module`, gom lệnh bằng `begin ... end`. |
-| Khai báo tín hiệu RTL | `logic [7:0] data;` *(Verilog cũ: `wire` / `reg`)* | Khai báo bus 8 bit 4 trạng thái (`0`, `1`, `x`, `z`). |
-| Biến phần mềm & chuỗi | `int i = 0; string s = "hi";` | Kiểu 2 trạng thái và chuỗi động dùng trong testbench. |
-| Hằng số & tham số | `localparam W = 8; parameter N = 4;` | `localparam` cố định nội bộ; `parameter` chỉnh được từ ngoài. |
-| Viết số theo hệ cơ số | `8'd10`, `8'b1010_0001`, `8'hFF`, `'0` | `<bit>'<hệ><giá_trị>`; `'0` tự điền toàn số 0 theo biến đích. |
-| Comment & in log | `// ghi chú` ; `$display("x=%0d", x);` | In giá trị kèm xuống dòng; dùng `%0d` để bỏ khoảng trắng thừa. |
-| Đọc tham số / kết thúc | `$value$plusargs("N=%d", n);` ; `$finish;` | Đọc cờ `+N=...` từ dòng lệnh và dừng bộ mô phỏng. |
-| Mạch tổ hợp (không nhớ) | `always_comb begin y = 0; if (en) y = a; end` | Tự tính lại khi đầu vào đổi; gán bằng `=`, nhớ giá trị mặc định. |
-| Mạch đồng bộ xung nhịp | `always_ff @(posedge clk) q <= d;` | Chỉ cập nhật ở sườn lên đồng hồ `clk`; bắt buộc gán bằng `<=`. |
-| Rẽ nhánh nhiều giá trị | `case (sel) 2'b00: y=a; default: y=b; endcase` | Không cần `break;` giữa các nhánh; luôn nên có `default:`. |
-| Ghép & cắt bit | `bus = {hi, lo}; low = bus[3:0];` | `{}` ghép dây; `[3:0]` lấy 4 bit từ vị trí 3 xuống 0. |
-| Phép rút gọn bus | `any_one = \|bus; parity = ^bus;` | Gộp toàn bộ các bit của `bus` qua cổng OR hoặc XOR thành 1 bit. |
-| Vòng lặp | `for (int i = 0; i < 4; i++) ...` ; `foreach (q[i])` | `for` trong mạch cần cận tĩnh; `foreach` duyệt gọn mảng/queue. |
-| Hàm & tác vụ có thời gian | `function automatic int f(int x = 1);` / `task automatic` | `function` chạy 0ns (dùng được ở RTL); `task` được chờ `#`/`@`. |
-| Queue & Map (Testbench) | `int q[$]; q.push_back(1); int m[string];` | Danh sách co giãn `[$]` và từ điển `[string]` cho kiểm thử. |
-| Định dạng chuỗi & kiểm lỗi | `s = $sformatf("%0d", v);` ; `assert(ok) else $error("fail");` | Tạo chuỗi động và báo lỗi ngay nếu điều kiện kiểm chứng sai. |
+Bảng dưới đây đối chiếu nhanh cú pháp **SystemVerilog (IEEE 1800-2023)** và **Verilog-2001 (IEEE 1364)** theo 14 nhóm tác vụ cốt lõi, phân tách rõ phần tổng hợp mạch (`RTL`) và kiểm thử mô phỏng (`TB`).
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
+| :--- | :--- | :--- |
+| Biên dịch & mô phỏng (CLI) | `SV: verilator --binary --timing --assert top.sv && ./obj_dir/Vtop` · `Icarus: iverilog -g2012 -o sim top.sv && vvp sim` | Biên dịch thiết kế và testbench thành trình mô phỏng; `--assert` kích hoạt kiểm tra `assert` SV. |
+| Chú thích & chỉ thị thời gian | `// Ghi chú 1 dòng` · `/* Nhiều dòng */` · `` `timescale 1ns/1ps `` | Dùng comment giống C; chỉ thị `` `timescale `` quy định đơn vị và độ chi tiết bước trễ `#delay`. |
+| Nạp gói & tệp dùng chung (`package`) | `SV: package pkg; ... endpackage` + `import pkg::*;` · `V2001:` `` `include "defs.vh" `` | `import pkg::*;` nhập `typedef`/`localparam`/`function` sạch sẽ hơn `` `include `` chép thô văn bản. |
+| Khai báo `module` & nối cổng | `module top(input logic clk, output logic y); ... endmodule` · `sub u0 (.clk, .y(w));` | Mọi mạch và testbench nằm trong `module`; nối theo tên `.port(sig)` (viết tắt `.clk` nếu trùng tên). |
+| Khai báo tín hiệu RTL & biến phần mềm | `SV: logic [7:0] bus; int i = 0; string s = "hi";` · `V2001: wire [7:0] w; reg [7:0] r; integer i;` | `logic` (4 trạng thái `0,1,x,z`) thay thế hầu hết `wire`/`reg`; `int`/`string` (2 trạng thái) cho testbench. |
+| Hằng số & tham số (`localparam`/`parameter`) | `localparam int W = 8;` · `module m #(parameter N = 4) (...);` | `localparam` cố định nội bộ; `parameter` ghi đè được khi lắp đặt module (`m #(.N(16)) u0`). |
+| Số kèm độ rộng bit & ép kiểu | `8'd10, 8'b1010_0001, 8'hFF, '0` · `SV: int'(val), 16'(byte_v)` · `V2001: $rtoi(val)` | `<bit>'<hệ><giá_trị>`; `'0` điền toàn số `0` theo biến đích; luôn dùng `'()` để đổi độ rộng sạch cảnh báo. |
+| Ghép dây, cắt bit & phép rút gọn | `bus = {hi, lo}; low = bus[3:0]; part = bus[idx +: 4];` · `any = \|bus; par = ^bus;` | `{}` chỉ dùng ghép bit/chuỗi (KHÔNG mở khối lệnh); `[i +: W]` cắt `W` bit tính từ vị trí biến `i`. |
+| Nhập / Xuất mô phỏng (`I/O`) & định dạng | `$display("x=%0d h=0x%h", x, x);` · `$value$plusargs("ID=%d", id);` · `s = $sformatf("%s:%0d", k, v);` | `%0d` bỏ khoảng trắng thừa ở đầu; `$value$plusargs` đọc cờ dòng lệnh `+ID=42`; kết thúc bằng `$finish;`. |
+| Chuỗi động & thao tác chuỗi (`string`, SV) | `s = {s1, "_", s2}; n = s.len(); sub = s.substr(0, 2); s.toupper()` | Không dùng `+` nối chuỗi trong SV (phải dùng `{}`); `substr(i, j)` lấy gồm cả hai đầu `i` và `j`. |
+| Rẽ nhánh `if` / `else` & kiểm tra `x`/`z` | `if (en) begin ... end else begin ... end` · `if (sig === 1'bx) ...` | Gom nhiều lệnh bằng `begin ... end`; kiểm tra trạng thái `x`/`z` trong testbench phải dùng `===` / `!==`. |
+| Rẽ nhánh nhiều giá trị (`case` / `casez`) | `case (sel) 2'b00: y = a; 2'b01, 2'b10: y = b; default: y = '0; endcase` | Không cần `break;`; luôn đặt `default:` để tránh sinh latch; dùng `casez` khi cần bit don't-care `?`. |
+| Mạch tổ hợp & mạch đồng bộ xung nhịp (RTL) | `SV: always_comb begin y = 0; if (en) y = a; end` · `always_ff @(posedge clk) q <= d;` | Mạch tổ hợp dùng `=` kèm gán mặc định; mạch flip-flop dùng `<=` (V2001 dùng `always @(*)`). |
+| Vòng lặp (`for`, `foreach`, `repeat`) | `for (int i = 0; i < 4; i++) ...` · `foreach (q[i]) ...` · `repeat (4) @(posedge clk);` | `for` trong RTL cần cận tĩnh để trải mạch; `foreach` duyệt mảng/queue; `repeat` đợi số nhịp clock. |
+| Hàm (`function`) & Tác vụ (`task`) | `function automatic int f(int x = 1); return x * 2; endfunction` · `task automatic wait_clk(ref int c);` | `function` chạy `0ns` (dùng được ở RTL); `task` được chờ `#`/`@`; luôn thêm `automatic` để an toàn đệ quy. |
+| Đa hình thay cho Lambda / Closure | `(Không có lambda)` · `SV: class Op; virtual function int run(int x);` · `module #(parameter OP=0)` | HDL không truyền hàm ẩn danh như biến bậc nhất; dùng `parameter`/`generate` (RTL) hoặc `class` (testbench). |
+| Kiểu tự định nghĩa (`typedef struct`, `enum`, `class`) | `typedef enum logic [1:0] {IDLE, RUN} st_t;` · `typedef struct packed { logic v; logic [6:0] d; } pkt_t;` | `packed struct` tổng hợp được thành bó dây phần cứng; `class` chỉ dùng lập trình testbench OOP. |
+| Mảng cố định (RTL) & Queue (Testbench) | `logic [7:0] mem [0:15];` · `SV: int dyn[] = new[2]; int q[$] = '{10, 20}; q.push_back(30);` | Mảng tĩnh ánh xạ thành dây/BRAM; `[$]` là queue co giãn hai đầu (`pop_front`, `delete`) trong testbench. |
+| Từ điển (`Associative Array`) & Set (Testbench) | `SV: int map[string]; map["An"] = 95; if (map.exists("An")) map.delete("An");` | Mảng kết hợp chỉ cấp phát ô nhớ khi ghi khóa; dùng `bit seen[int];` để làm tập hợp chống trùng. |
+| Báo lỗi RTL & Kiểm chứng Testbench (`assert`) | `RTL: output logic err_o` · `TB: assert (ok) else $error("Sai!");` / `$fatal(1, "Dung");` | Phần cứng không có `try/catch` nên xuất cờ lỗi `err_o`; testbench dùng `assert` tức thời hoặc SVA. |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm vững cú pháp thực tế ở Chương 0, bạn đã sẵn sàng bước vào kiến thức kỹ sư phần cứng chuyên sâu ở các chương tiếp theo:

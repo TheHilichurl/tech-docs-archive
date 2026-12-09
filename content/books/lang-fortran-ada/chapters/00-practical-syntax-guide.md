@@ -450,24 +450,32 @@ end program sensor_report
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây đối chiếu trực tiếp cú pháp **Modern Fortran (2018/2023)** và **Ada (2012/2022)** theo 14 nhóm tác vụ cốt lõi để bạn tra cứu song song ngay khi viết mã.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Comment 1 dòng | `! Note` (Fortran) · `-- Note` (Ada) | Không có block comment `/* ... */` |
-| Biên dịch & chạy | `gfortran app.f90 -o app` · `gnatmake app.adb` | Tạo thẳng file thực thi native |
-| In ra màn hình | `print *, "X =", x` · `Put_Line ("X =" & Integer'Image (X));` | Xuất dữ liệu ra màn hình và xuống dòng |
-| Khai báo & gán | `integer :: x` rồi `x = 10` · `X : Integer := 10;` | Tách dòng gán trong hàm Fortran để tránh `save` ngầm |
-| Hằng số bất biến | `real, parameter :: G = 9.8` · `G : constant := 9.8;` | Trình biên dịch cấm sửa đổi giá trị |
-| So sánh & Logic | `a /= b`, `.and.`, `.not.` (F) · `A /= B`, `and then` (Ada) | Không dùng `!=`; Ada có `and then` ngắn mạch |
-| Rẽ nhánh `if` | `if (c) then ... else if ... end if` · `if C then ... elsif ... end if;` | Ada viết liền `elsif` không có `e` |
-| Chọn theo giá trị | `select case (x) ... end select` · `case X is when ... => ... end case;` | Không tự trôi nhánh dưới; Ada bắt buộc đủ nhánh |
-| Vòng lặp đếm | `do i = 1, 10` ... `end do` · `for I in 1 .. 10 loop ... end loop;` | Dùng bước `-1` (Fortran) hoặc `reverse` (Ada) |
-| Lặp điều kiện | `do while (c)`, `exit`, `cycle` · `while C loop`, `exit when ĐK;` | `exit` = `break`; `cycle` = `continue` |
-| Hàm trả 1 giá trị | `function f(x) result(r)` · `function F (X : T) return R` | Gọi trực tiếp trong biểu thức |
-| Thủ tục nhiều đầu ra | `subroutine s(x, y)` (`intent(out)`) · `procedure S (Y : out T)` | Fortran gọi bằng `call s(...)`; Ada gọi thẳng |
-| Mảng động & Cắt lát | `integer, allocatable :: a(:)`, `a(2:4)` · `Int_Vecs.Vector` | Chỉ số mặc định bắt đầu từ `1` |
-| Module & Xử lý lỗi | `use mod, only: f` + `iostat=ios` · `with Pkg;` + `exception` | Fortran kiểm tra mã lỗi; Ada bắt `exception` |
+| Khởi tạo & chạy / biên dịch (CLI) | `F: gfortran -Wall app.f90 -o app && ./app` (`fpm run`) · `Ada: gnatmake app.adb && ./app` (`alr run`) | Biên dịch ra tệp thực thi native; `fpm` (Fortran) và `alr` (Alire, Ada) quản lý dự án hiện đại. |
+| Chú thích mã nguồn (Comment) | `F: ! Ghi chú 1 dòng` · `Ada: -- Ghi chú 1 dòng` | Cả hai đều không có block comment `/* ... */`; muốn ghi chú nhiều dòng đặt ký tự đầu mỗi dòng. |
+| Nạp thư viện & Mô-đun / Gói | `F: use my_mod, only: f` · `Ada: with Ada.Text_IO; use Ada.Text_IO;` | Fortran dùng `use` (thêm `only:` tránh trùng tên); Ada dùng `with` nạp gói và `use` mở phạm vi. |
+| Chương trình chính & kiểm kiểu | `F: program app / implicit none / ... / end program` · `Ada: procedure App is ... begin ... end App;` | Luôn đặt `implicit none` ở Fortran để cấm đoán kiểu ngầm; tên file Ada `.adb` trùng procedure viết thường. |
+| Tạo biến (khai báo & khởi tạo) | `F: integer :: x` rồi `x = 10` · `Ada: X : Integer := 10;` | Không phân biệt hoa/thường; trong hàm Fortran tách dòng gán để tránh giữ trạng thái `save` ngầm. |
+| Khai báo hằng số bất biến | `F: real(dp), parameter :: PI = 3.14159_dp` · `Ada: Max_N : constant Integer := 100;` | Hằng biên dịch cấm gán đè; `dp => real64` từ `iso_fortran_env` chuẩn hóa độ chính xác 64-bit. |
+| Kiểu cơ bản & ép kiểu tường minh | `F: integer, real(dp), logical, character(len=20)` + `real(n)` · `Ada: Integer, Long_Float, Boolean, String` + `Float(N)` | Dùng `/=` cho "khác nhau" thay `!=`; không tự ép kiểu làm hẹp số; `nint(x)` làm tròn gần nhất. |
+| Chuỗi ký tự & đổi số ↔ chuỗi | `F: trim(s)`, `adjustl(s)`, `write(buf, '(I0)') n` · `Ada: Unbounded_String`, `Integer'Image(N)`, `Integer'Value("42")` | Fortran `character(len=N)` đệm dấu cách cuối (`trim` để cắt); Ada nối chuỗi bằng `&`. |
+| Nhập / Xuất (`I/O`) & định dạng | `F: read(*, *) x; write(*, '(A, I0)') "N=", x` · `Ada: Get(X); Put_Line("N=" & Integer'Image(X));` | Fortran dùng `print *,` cho xuất nhanh hoặc chuỗi format `(A, I0, F6.2)`; Ada tách `Put` và `Put_Line`. |
+| Rẽ nhánh `if` / `else` & logic ngắn mạch | `F: if (c) then ... else if (c2) then ... end if` · `Ada: if C then ... elsif C2 then ... end if;` | Ada viết liền `elsif`; logic Fortran dùng `.and.`, `.or.`, `.not.`; Ada có `and then`/`or else` ngắn mạch. |
+| Rẽ nhánh nhiều giá trị (`case`) | `F: select case (x) / case (1, 2) / ... / case default / end select` · `Ada: case X is when 1 \| 2 => ... when others => ... end case;` | Không tự trôi giữa các nhánh; trình biên dịch Ada bắt buộc phải phủ kín mọi giá trị có thể của `X`. |
+| Vòng lặp đếm & lặp điều kiện | `F: do i = 1, 10, 2 ... end do` / `do while (c)` · `Ada: for I in reverse 1 .. 10 loop ... end loop;` / `while C loop` | Lệnh thoát vòng là `exit` (Fortran `cycle` = continue; Ada hỗ trợ `exit when ĐK;` rất gọn). |
+| Định nghĩa hàm (`function` trả 1 giá trị) | `F: function f(x) result(r)` · `Ada: function F (X : Integer; W : Float := 1.0) return Float` | Gọi trực tiếp trong biểu thức; Ada hỗ trợ tham số mặc định và hàm biểu thức một dòng `is (...)`. |
+| Thủ tục (`subroutine` / `procedure`) | `F: subroutine s(x, y)` (`intent(in)`/`out`) · `Ada: procedure S (X : in Float; Y : out Float)` | Trả nhiều đầu ra qua `out`/`inout`; Fortran gọi bằng `call s(...)`, Ada gọi thẳng không cần `call`. |
+| Callback & hàm biểu thức thay Lambda | `F: interface / function op(v) ... end interface` · `Ada: function Dbl (V : Int) return Int is (V * 2);` (`access function`) | Truyền hành vi qua tham số hàm có chữ ký tường minh; Ada 2012+ có expression function thay lambda. |
+| Kiểu tự định nghĩa (`type` record & `enum`) | `F: type :: task_t / integer :: id / end type` (`t%id`) · `Ada: type Role is (Admin, User); type Task is record ID : Int; end record;` (`T.ID`) | Fortran truy cập trường bản ghi bằng dấu `%`; Ada dùng dấu `.` và định nghĩa kiểu liệt kê chặt chẽ. |
+| Đóng gói Mô-đun & Đặc tả/Cài đặt | `F: module stats_mod ... contains ... end module` · `Ada: package Pkg is ...` (`.ads`) + `package body Pkg is ...` (`.adb`) | Fortran gom kiểu/hàm vào `module`; Ada tách biệt giao diện công khai (`.ads`) khỏi cài đặt (`.adb`). |
+| Mảng cố định, mảng động & cắt lát | `F: integer, allocatable :: a(:); a = [1, 2]; a(1:2)` · `Ada: package Vec is new Ada.Containers.Vectors(...);` | Chỉ số mặc định bắt đầu từ `1`; Fortran mạnh về phép toán toàn mảng và cắt lát `a(2:4)` đa chiều. |
+| Từ điển (`Map`) & Tập hợp (`Set`) | `F: (không có sẵn trong lõi ngôn ngữ)` · `Ada: Ada.Containers.Indefinite_Ordered_Maps` / `Ordered_Sets` (`Include`, `Contains`, `Delete`) | Fortran tập trung vào mảng số học hiệu năng cao; Ada tích hợp sẵn `Vectors`, `Maps` và `Sets`. |
+| Xử lý lỗi (`iostat` / `exception`) | `F: read(s, *, iostat=ios) x; if (ios /= 0) error stop "err"` · `Ada: begin ... exception when Constraint_Error => ... end;` | Fortran kiểm tra mã trạng thái `iostat`/`stat`; Ada ném (`raise`) và bắt ngoại lệ trong khối `exception`. |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 - **Chương 1–2:** Hệ kiểu tham số hóa `kind`, cắt lát đa chiều `assumed-shape`, `pure`/`elemental`, `do concurrent` của Fortran cùng hệ kiểu `range`/`mod`/`fixed-point`, `discriminated record` và hợp đồng `Pre`/`Post` (SPARK) của Ada.

@@ -278,24 +278,31 @@ ORDER BY d.day_num;
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây tổng hợp các mẫu cú pháp SQL chuẩn ISO:2023 (tương thích PostgreSQL, SQLite và DuckDB) kèm giải nghĩa ngắn để bạn tra cứu và viết truy vấn ngay.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Chú thích mã nguồn | `-- 1 dòng` hoặc `/* nhiều dòng */` | Ghi chú cho người đọc, DBMS bỏ qua |
-| Tạo bảng có ràng buộc | `CREATE TABLE t (id INT PRIMARY KEY, price NUMERIC CHECK (price >= 0));` | Khai báo cột, khóa chính, chặn số âm |
-| Thêm hoặc cập nhật khi trùng | `INSERT INTO t VALUES (...) ON CONFLICT (id) DO UPDATE SET ...;` | Upsert: thêm mới hoặc sửa nếu trùng khóa |
-| Lấy cột, bỏ trùng & giới hạn | `SELECT DISTINCT col FROM t ORDER BY col DESC LIMIT 10;` | Khử trùng, xếp giảm dần, lấy 10 dòng |
-| Lọc điều kiện & kiểm tra rỗng | `WHERE status IN ('A', 'B') AND deleted_at IS NULL` | Khớp danh sách; kiểm tra `NULL` đúng chuẩn |
-| Ghép nhiều bảng liên quan | `FROM orders o LEFT JOIN users u ON u.id = o.user_id` | Giữ toàn bộ `orders`, nối thêm từ `users` |
-| Gom nhóm & lọc theo nhóm | `GROUP BY dept_id HAVING COUNT(*) >= 5` | Thống kê nhóm và giữ nhóm đủ ngưỡng |
-| Rẽ nhánh & xử lý `NULL` | `CASE WHEN x >= 8 THEN 'Tốt' ELSE 'Thường' END` | Thay `if/else`; kết hợp `COALESCE` / `NULLIF` |
-| Ép kiểu dữ liệu tường minh | `CAST(qty AS NUMERIC)` hoặc `qty::NUMERIC` | Đổi kiểu chuẩn ISO (`::` ở Postgres/DuckDB) |
-| Xử lý chuỗi văn bản | `UPPER(TRIM(name))` và `SUBSTR(code, 1, 3)` | Bỏ khoảng trắng, viết hoa, cắt chuỗi từ vị trí 1 |
-| Tách bước logic bằng CTE | `WITH s1 AS (SELECT ...), s2 AS (SELECT ... FROM s1) SELECT * FROM s2;` | Chia truy vấn dài thành từng bước dễ đọc |
-| Vòng lặp / Tạo dãy bằng đệ quy | `WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM r WHERE n < 5)` | Sinh dãy số hoặc duyệt cây chuẩn ISO |
-| Sửa & Xóa an toàn | `UPDATE t SET x = 1 WHERE id = 5;` / `DELETE FROM t WHERE id = 5;` | Luôn có `WHERE` khoanh vùng dòng tác động |
-| Giao dịch nguyên tử | `BEGIN; UPDATE ...; INSERT ...; COMMIT;` | Thành công toàn bộ hoặc `ROLLBACK;` hủy sạch |
+| Khởi chạy & thực thi tệp (`CLI`) | `psql -d mydb -f app.sql` / `sqlite3 app.db ".read app.sql"` / `duckdb -c "SELECT 1;"` | Chạy kịch bản `.sql` trên PostgreSQL, SQLite hoặc chạy nhanh một lệnh trên DuckDB |
+| Chú thích mã nguồn (*Comment*) | `-- Ghi chú 1 dòng` / `/* Ghi chú nhiều dòng */` | Phần mô tả được DBMS bỏ qua (MySQL yêu cầu có dấu cách sau `--`) |
+| Tổ chức schema & nạp tệp | `CREATE SCHEMA sales;` / `ATTACH 'sub.db' AS s;` / `\i helper.sql` | Phân nhóm bảng theo schema (Postgres/DuckDB), gắn DB phụ (SQLite) hoặc nạp tệp trong `psql` |
+| Biến tạm (`CTE`) & tham số | `WITH cfg AS (SELECT 0.1 AS rate)` / `$1` (Postgres) / `?` (SQLite) | Dùng CTE tạo bảng/biến tạm dùng trong câu lệnh; `$1` hoặc `?` nhận tham số từ ứng dụng |
+| Hằng số & giá trị mặc định | `tax NUMERIC DEFAULT 0.08` / `WITH k(vat) AS (VALUES (0.08))` | Gán giá trị mặc định khi chèn thiếu cột hoặc định nghĩa hằng dùng chung qua CTE |
+| Kiểu cơ bản & kiểm tra `NULL` | `INT`, `BIGINT`, `NUMERIC(12,2)`, `TEXT`, `BOOLEAN`, `TIMESTAMPTZ` | Dùng `NUMERIC` cho tiền tệ chính xác; kiểm tra rỗng bắt buộc viết `IS NULL` / `IS NOT NULL` |
+| Ép kiểu dữ liệu tường minh | `CAST(qty AS NUMERIC)` / `qty::NUMERIC` | Chuyển đổi kiểu chuẩn ISO (`::` là cú pháp viết tắt ở PostgreSQL và DuckDB) |
+| Nhập, xuất & định dạng chuỗi (`I/O`) | `INSERT INTO t(a, b) VALUES (1, 'An') RETURNING *;` / `SELECT a \|\| ' - ' \|\| b;` | Chèn dữ liệu (trả lại dòng vừa ghi bằng `RETURNING *`) và xuất/nối chuỗi bằng `\|\|` |
+| Lọc, bỏ trùng & giới hạn kết quả | `SELECT DISTINCT col FROM t WHERE st IN ('A','B') ORDER BY col DESC LIMIT 10;` | Khử dòng trùng, lọc theo danh sách, sắp xếp giảm dần và giới hạn 10 dòng đầu |
+| Ghép bảng & gom nhóm thống kê | `FROM a LEFT JOIN b ON b.id = a.b_id GROUP BY a.grp HAVING COUNT(*) >= 2` | Giữ toàn bộ bảng trái `a`, nối thêm cột từ `b`, gom nhóm và lọc các nhóm đạt ngưỡng |
+| Rẽ nhánh điều kiện & xử lý `NULL` | `CASE WHEN x >= 8 THEN 'Tốt' ELSE 'Thường' END` / `COALESCE(x, 0)` / `NULLIF(d, 0)` | Thay `if/else`; `COALESCE` lấy giá trị khác `NULL` đầu tiên; `NULLIF` chặn lỗi chia `0` |
+| Vòng lặp & sinh dãy bằng đệ quy | `WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM r WHERE n < 5)` | Tạo dãy số hoặc duyệt cấu trúc cây; SQL xử lý tập hợp nên hiếm khi cần `FOR`/`WHILE` |
+| Định nghĩa hàm, Macro & View | `CREATE FUNCTION f(x NUMERIC DEFAULT 1) RETURNS NUMERIC LANGUAGE SQL AS $$ SELECT x*2; $$;` | Tạo hàm tái sử dụng ở Postgres (`CREATE MACRO` ở DuckDB; dùng `CREATE VIEW` ở SQLite) |
+| Hàm cửa sổ & `LATERAL` (Lambda) | `SUM(x) OVER (PARTITION BY dept ORDER BY id)` / `CROSS JOIN LATERAL (SELECT ...)` | Tính toán trên từng nhóm dòng mà không gộp hàng; `LATERAL` đọc được cột của bảng trái |
+| Kiểu tự định nghĩa (`CREATE TABLE`) | `CREATE TABLE u (id INT PRIMARY KEY, age INT CHECK (age >= 0), d_id INT REFERENCES d(id));` | Định nghĩa cấu trúc bảng, khóa chính, ràng buộc kiểm tra và khóa ngoại tham chiếu |
+| Sửa, xóa & Upsert khi trùng khóa | `INSERT INTO t VALUES (...) ON CONFLICT (id) DO UPDATE SET v = EXCLUDED.v;` | Tự cập nhật nếu trùng khóa; khi `UPDATE`/`DELETE` luôn gắn `WHERE` để khoanh vùng dòng |
+| Mảng, tập hợp & trích xuất JSON | `ARRAY[1, 2]` / `SELECT ... EXCEPT SELECT ...` / `payload ->> 'user'` | Thao tác mảng (Postgres/DuckDB), phép tập hợp (`UNION`/`INTERSECT`/`EXCEPT`) và đọc JSON |
+| Xử lý chuỗi văn bản | `UPPER(TRIM(s))` / `SUBSTR(s, 1, 3)` / `REPLACE(s, 'a', 'b')` | Xóa khoảng trắng, đổi chữ hoa, cắt chuỗi (chỉ mục đếm từ `1`) và thay thế chuỗi con |
+| Xử lý lỗi & giao dịch nguyên tử | `BEGIN; UPDATE ...; COMMIT;` / `ROLLBACK;` | Bọc chuỗi lệnh thành khối nguyên tử; nếu phát sinh lỗi thì `ROLLBACK` hủy sạch thay đổi |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 - **Chương 1 (Cú pháp Cốt lõi)**: Thứ tự thực thi logic (`FROM` → `WHERE` → `GROUP BY` → `SELECT` → `ORDER BY`), Logic 3 giá trị (3VL) với `NULL`, `DOMAIN` và `RANGE`.

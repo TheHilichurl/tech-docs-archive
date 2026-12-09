@@ -294,25 +294,32 @@ let () =
 6. **Dùng `Hashtbl.add` để cập nhật:** `add` chồng thêm khóa trùng; luôn dùng `Hashtbl.replace` để ghi đè.
 :::
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây tổng hợp nhanh cú pháp OCaml 5.x và Dune cho 14 tác vụ lập trình hàng ngày kèm ý nghĩa và quy tắc cần nhớ:
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Khai báo hằng số / biến | `let x = 10` | Tên bất biến `x` gắn giá trị `10` |
-| Biến cục bộ trong khối | `let y = x + 1 in y * 2` | `y` chỉ tồn tại sau `in` |
-| Biến thay đổi được | `let c = ref 0` / `!c` / `c := 1` | Đọc bằng `!`, ghi bằng `:=` |
-| Phép toán số thực | `a +. b *. 2.0` | Toán tử `float` luôn kèm dấu chấm |
-| Giá trị có thể rỗng | `Some 42` / `None` | Thay `null`, mở qua `match` / `Option.value` |
-| Rẽ nhánh trả về giá trị | `if cond then a else b` | Hai nhánh phải cùng kiểu |
-| Khớp mẫu đa nhánh | `match x with \| 0 -> "a" \| _ -> "b"` | Thay `switch`, kiểm tra thiếu nhánh |
-| Vòng lặp đếm / điều kiện | `for i = 0 to n - 1 do ... done` | Hoặc `while !ok do ... done` |
-| Định nghĩa hàm & đệ quy | `let f a b = a + b` / `let rec g n = ...` | Gọi `f 2 3`; đệ quy thêm `rec` |
-| Hàm ẩn danh & Pipe | `xs \|> List.map (fun x -> x + 1)` | Đưa kết quả trái làm đối số cuối |
-| Danh sách bất biến | `let xs = [1; 2; 3]` / `0 :: xs` | Ngăn bởi `;`, gắn đầu `::` O(1) |
-| Mảng sửa tại chỗ | `let a = [\|1; 2\|]` / `a.(0) <- 9` | Đọc `a.(i)`, gán `<-` |
-| Bản ghi (Struct) | `type u = { id : int; mutable ok : bool }` | Tạo bản sao `{ u with id = 2 }` |
-| Từ điển băm | `Hashtbl.replace d k v` / `Hashtbl.find_opt d k` | Ghi đè với `replace`, tra cứu `option` |
-| Xử lý lỗi tường minh | `Ok v` / `Error e` / `try ... with ...` | `result` cho logic, `try/with` cho I/O |
+| Khởi tạo dự án & chạy / biên dịch | `dune init proj app && dune exec app` / `ocaml app.ml` / `ocamlopt -o app app.ml` | `dune` quản lý dự án; `ocaml` chạy script; `ocamlopt` biên dịch native; `utop` mở REPL (kết thúc bằng `;;`) |
+| Chú thích mã nguồn (Comment) | `(* 1 dòng hoặc nhiều dòng *)` / `(** doc comment *)` | Hỗ trợ lồng nhau `(* ngoài (* trong *) *)`; `(** ... *)` dùng cho tài liệu `odoc` |
+| Module & nạp thư viện | `module M = struct let x = 1 end` / `open Printf` / `Printf.(sprintf "%d" x)` | Mỗi tệp `utils.ml` là module `Utils`; ưu tiên `M.f` hoặc mở cục bộ `M.(...)` thay `open` tràn lan |
+| Biến bất biến & cục bộ | `let x = 10` / `let y = x + 1 in y * 2` | `let` gắn tên bất biến (viết lại chỉ che tên cũ); biến cục bộ trong hàm luôn kết thúc bằng `in` |
+| Biến khả biến (`ref`) | `let c = ref 0 in c := !c + 1; incr c` | Đọc giá trị bằng `!c`, gán lại bằng `:=`, tăng/giảm nhanh bằng `incr` / `decr` |
+| Khai báo hằng số cấp module | `let vat_rate = 0.1` | Không có từ khóa `const` riêng; `let` cấp cao nhất mặc định là giá trị cố định bất biến |
+| Kiểu cơ bản & toán tử số thực | `let a : int = 5 and b : float = 2.0 in float_of_int a +. b` | Không tự trộn `int` và `float`; toán tử số thực luôn có dấu chấm (`+.`, `-.`, `*.`, `/.`, `**`) |
+| Ép kiểu chuỗi ↔ số & so sánh | `int_of_string_opt "42"` / `string_of_int 42` / `a <> b` | `int_of_string_opt` trả `Some`/`None` an toàn; so sánh khác giá trị dùng `<>`, phủ định dùng `not` |
+| Nhập / Xuất (`I/O`) & định dạng | `print_endline "Hi"` / `let s = read_line ()` / `Printf.printf "%s: %d\n" k v` | Gọi `flush stdout` trước `read_line ()` để hiện câu nhắc ngay; `;` nối các lệnh `unit` |
+| Rẽ nhánh biểu thức (`if / else`) | `if cond then a else b` | Trả về giá trị nên hai nhánh phải cùng kiểu; chỉ được bỏ `else` khi nhánh `then` trả về `()` |
+| Khớp mẫu đa nhánh (`match`) | `match x with \| 0 -> "zero" \| n when n > 0 -> "pos" \| _ -> "neg"` | Thay `switch`; trình biên dịch kiểm tra đủ nhánh và hỗ trợ điều kiện phụ `when` |
+| Vòng lặp mệnh lệnh (`for / while`) | `for i = 0 to n - 1 do ... done` / `while !ok do ... done` | Dùng `downto` để đếm ngược; không có `break`/`continue` (thay bằng đệ quy hoặc exception nhẹ) |
+| Xử lý tập hợp & Pipeline (`\|>`) | `[1; 2; 3] \|> List.filter (fun x -> x > 1) \|> List.fold_left (+) 0` | `\|>` đẩy kết quả bên trái làm đối số cuối bên phải; truyền toán tử nhân nhớ viết `( * )` |
+| Định nghĩa hàm & đệ quy | `let add a b = a + b` / `let rec fact n = if n <= 1 then 1 else n * fact (n - 1)` | Gọi `add 2 3` không ngoặc; tự trả biểu thức cuối; hàm đệ quy bắt buộc có `rec` |
+| Tham số nhãn & tùy chọn | `let greet ?(pre = "Chào") ~name () = pre ^ " " ^ name` | Gọi không cần đúng thứ tự `greet ~name:"An" ()`; thêm `()` cuối để điền mặc định |
+| Hàm ẩn danh (`Lambda`) & Closure | `fun x -> x + 1` / `function \| Some v -> v \| None -> 0` | `fun` tạo closure giữ biến ngoài; `function` rút gọn cho `fun x -> match x with ...` |
+| Kiểu dữ liệu tự định nghĩa (Variant/Record) | `type role = Admin \| Member of string` / `type u = { id : int; mutable ok : bool }` | Cập nhật bản sao Record `{ u with id = 2 }`; trường `mutable` gán tại chỗ bằng `u.ok <- false` |
+| `List`, `Array` & `Tuple` | `0 :: [1; 2]` / `let a = [\|10; 20\|] in a.(0) <- 99` / `let x, y = (1, 2)` | List ngăn bởi `;` và gắn đầu `::`; Array dùng `[\|...\|]` sửa tại chỗ `a.(i)`; Tuple ngăn bởi `,` |
+| `Map` bất biến & `Hashtbl` | `module SMap = Map.Make(String)` / `Hashtbl.replace t k v` / `Hashtbl.find_opt t k` | `Map.Make` tạo từ điển bất biến; `Hashtbl` khả biến (dùng `replace` thay `add` để ghi đè khóa) |
+| Xử lý lỗi (`option` / `result` / `try`) | `Ok v` / `Error e` / `let ( let* ) = Result.bind` / `try ... with End_of_file -> ...` | Dùng `option`/`result` cho lỗi logic dự kiến; `try ... with` và `Fun.protect ~finally` cho lỗi `I/O` |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm vững cú pháp thực hành ở Chương 0, bạn có thể học tiếp phần chuyên sâu:

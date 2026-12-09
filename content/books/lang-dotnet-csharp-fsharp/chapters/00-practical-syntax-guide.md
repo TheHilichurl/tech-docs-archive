@@ -331,23 +331,29 @@ record Expense(string Category, decimal Amount);
 - **Chương 6**: Đánh giá ngưỡng hiệu năng và đánh đổi khi biên dịch NativeAOT.
 :::
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Tra nhanh cú pháp song song cho **C# (13/14)** và **F# 9** ở cột giữa cùng quy tắc bất biến, kiểu tĩnh và lưu ý thực chiến ở cột phải.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Chạy dự án Console | `dotnet new console -n App` rồi `dotnet run` | Thêm `-lang "F#"` nếu tạo dự án F# |
-| In ra màn hình | C#: `Console.WriteLine($"Hi {x}");` / F#: `printfn "Hi %s" x` | C# dùng chuỗi nội suy `$`; F# kiểm kiểu `%s`, `%d`, `%f` |
-| Đọc bàn phím | C#: `string? s = Console.ReadLine();` / F#: `let s = Console.ReadLine()` | Đọc 1 dòng văn bản đến phím Enter |
-| Biến & Hằng số | C#: `var x = 10; const int K = 5;` / F#: `let x = 10` | F# bất biến mặc định (`let mutable` để sửa) |
-| Tiền tệ chính xác | C#: `decimal p = 50_000m;` / F#: `let p = 50_000M` | Dùng `decimal` tránh sai số dấu phẩy động |
-| Giá trị rỗng an toàn | C#: `string? s = null; s ?? "N/A"` / F#: `Some "ok"` hoặc `None` | C# gắn `?` và `??`; F# dùng `option` |
-| Đọc số an toàn | C#: `int.TryParse(s, out int n)` / F#: `System.Int32.TryParse s` | Kiểm tra hợp lệ trước khi dùng, không sập app |
-| So sánh bằng / khác | C#: `a == b`, `a != b` / F#: `a = b`, `a <> b` | F# dùng một dấu `=` để so sánh bằng |
-| Rẽ nhánh điều kiện | C#: `if (ok) { ... } else { ... }` / F#: `if ok then ... else ...` | F# dùng `elif` cho nhánh phụ và trả về giá trị |
-| Khớp mẫu (Switch) | C#: `x switch { 1 => "A", _ => "B" }` / F#: `match x with` | Ký tự `_` bắt mọi trường hợp mặc định |
-| Duyệt danh sách | C#: `foreach (var i in list) { }` / F#: `for i in list do ...` | Duyệt trực tiếp từng phần tử không cần chỉ số |
-| Định nghĩa hàm | C#: `int Add(int a, int b) => a + b;` / F#: `let add a b = a + b` | F# tự suy kiểu, dòng cuối tự trả về |
-| Lambda ẩn danh | C#: `x => x * 2` / F#: `fun x -> x * 2` | Truyền nhanh biểu thức xử lý vào hàm khác |
-| Danh sách & Từ điển | C#: `List<int>`, `Dictionary<K, V>` / F#: `[1; 2]`, `Map.tryFind` | C# sửa tại chỗ; F# mặc định bất biến |
-| Mô hình dữ liệu | C#: `record User(string Name);` / F#: `type User = { Name: string }` | So sánh bằng tự động theo giá trị trường |
-| Bắt & xử lý lỗi | C#: `try { ... } catch (Exception ex) { }` / F#: `Result` (`Ok`/`Error`) | C# ưu tiên `Try*` + `try/catch`; F# dùng `Result` |
+| Khởi tạo & chạy dự án (CLI) | C#: `dotnet new console -n App && dotnet run`<br>F#: `dotnet new console -lang "F#" -n App && dotnet run` · `dotnet fsi a.fsx` | Tạo dự án console và chạy ngay qua .NET CLI; `dotnet fsi` chạy trực tiếp tệp kịch bản `.fsx` của F#. |
+| Chú thích mã nguồn (Comment) | C#: `// 1 dòng` · `/* nhiều dòng */` · `/// XML Doc`<br>F#: `// 1 dòng` · `(* nhiều dòng *)` · `/// XML Doc` | C# dùng `/* ... */`; F# dùng `(* ... *)` và cho phép lồng nhiều comment khối bên trong nhau. |
+| Không gian tên & Nhập thư viện | C#: `namespace MyApp;` · `using System.IO;`<br>F#: `module MyApp.Billing` · `open System.IO` | C# dùng `using` nạp namespace; F# dùng `open` (thứ tự tệp `.fs` trong `.fsproj` biên dịch nghiêm ngặt từ trên xuống). |
+| Tạo biến (Bất biến vs Khả biến) | C#: `int x = 10;` · `var s = "hi";`<br>F#: `let x = 10` · `let mutable y = 0; y <- 1` | F# bất biến mặc định, muốn gán lại phải gắn `mutable` và dùng toán tử `<-`; C# `var` vẫn là kiểu tĩnh suy luận. |
+| Khai báo hằng số | C#: `const decimal VAT = 0.08m;`<br>F#: `[<Literal>] let Max = 100` (hoặc `let vat = 0.08M`) | `const` (C#) và `[<Literal>]` (F#) được thay trực tiếp lúc biên dịch nên dùng được trong khớp mẫu `switch`/`match`. |
+| Kiểu cơ bản, Tiền tệ & Ép kiểu | C#: `decimal p = 50_000m;` · `(int) 8.75` · `int.TryParse(s, out int n)`<br>F#: `let p = 50_000M` · `int 8.75` · `System.Int32.TryParse s` | Luôn dùng `decimal` (`m`/`M`) cho tiền tệ; ưu tiên `TryParse` thay `Parse` để không văng ngoại lệ khi sai định dạng. |
+| Giá trị rỗng an toàn (`Nullable`/`Option`) | C#: `string? s = null; var v = s ?? "N/A";`<br>F#: `let o: int option = Some 5` · `Option.defaultValue 0 o` | C# dùng `?` và `??` chống `NullReferenceException`; F# dùng `Some x` hoặc `None` bắt buộc xử lý đủ hai nhánh. |
+| Xuất dữ liệu & Định dạng chuỗi | C#: `Console.WriteLine($"Tổng: {total:N0}đ");`<br>F#: `printfn "Tổng: %.0fđ" (float total)` | C# dùng chuỗi nội suy `$"..."`; F# dùng `printfn` kiểm tra đúng kiểu `%s`, `%d`, `%f` ngay lúc biên dịch. |
+| Đọc dữ liệu bàn phím (`stdin`) | C#: `Console.Write("Tên: "); string? s = Console.ReadLine();`<br>F#: `printf "Tên: "; let s = Console.ReadLine()` | `Console.Write` / `printf` giữ con trỏ cùng dòng; `ReadLine()` đọc 1 dòng văn bản cho tới phím Enter. |
+| Rẽ nhánh điều kiện (`if / else`) | C#: `if (ok) { ... } else if (b) { ... } else { ... }`<br>F#: `if ok then ... elif b then ... else ...` | F# xem `if/then/else` là biểu thức trả về giá trị nên hai nhánh phải cùng kiểu (so sánh bằng `=` và khác `<>`). |
+| Khớp mẫu nhiều nhánh (`switch`/`match`) | C#: `var r = x switch { >= 8 => "Giỏi", _ => "Khác" };`<br>F#: `match x with \| n when n >= 8 -> "Giỏi" \| _ -> "Khác"` | Cả hai không tự trôi nhánh và dùng `_` cho trường hợp mặc định; F# cảnh báo ngay nếu liệt kê thiếu nhánh. |
+| Vòng lặp theo chỉ số & điều kiện | C#: `for (int i = 0; i < 5; i++) { }` · `while (ok) { }`<br>F#: `for i = 0 to 4 do ...` · `while ok do ...` | C# có `break`/`continue`; F# không có `break`/`continue` trong vòng lặp, ưu tiên `Seq.takeWhile` hoặc đệ quy `let rec`. |
+| Duyệt bộ sưu tập & Đệ quy | C#: `foreach (var x in list) { ... }`<br>F#: `for x in list do ...` · `let rec loop xs = ...` | Duyệt trực tiếp phần tử không cần chỉ số; F# bắt buộc gắn `rec` cho hàm đệ quy hoặc dùng pipeline xử lý tập hợp. |
+| Định nghĩa hàm, tham số & trả về | C#: `decimal Calc(decimal p, int q = 1) => p * q;`<br>F#: `let calc p q = p * decimal q` | C# hỗ trợ tham số mặc định và đặt tên (`q: 2`); F# không cần `return`, biểu thức cuối tự động trả về (`unit` = `void`). |
+| Hàm ẩn danh (`Lambda`) & Pipeline | C#: `nums.Where(x => x > 0).Select(x => x * 2)`<br>F#: `nums \|> List.filter (fun x -> x > 0) \|> List.map (fun x -> x * 2)` | C# dùng `=>` với LINQ; F# dùng `fun x -> ...` và toán tử chuyển tiếp đẩy kết quả từ trái sang phải. |
+| Kiểu dữ liệu gọn (`record` / `class`) | C#: `record User(string Name, int Age);` · `class Box { ... }`<br>F#: `type User = { Name: string; Age: int }` | `record` (C#) và Record (F#) mặc định bất biến, so sánh bằng theo giá trị và sao chép sửa trường bằng `with`. |
+| Kiểu liệt kê (`enum`/DU) & `interface` | C#: `enum Role { Admin, User }` · `interface IRepo { void Save(); }`<br>F#: `type Res = \| Ok of int \| Err of string` | F# dùng Discriminated Union gắn kèm dữ liệu riêng từng nhánh; `match` kiểm tra đủ mọi nhánh lúc biên dịch. |
+| Cấu trúc dữ liệu: Danh sách & Mảng | C#: `List<int> a = [1, 2]; a.Add(3);` · `int[] b = [1, 2];`<br>F#: `let a = [1; 2]` · `let a2 = 0 :: a` · `let b = [\|1; 2\|]` | C# `List<T>` sửa tại chỗ; F# `[1; 2]` là danh sách liên kết bất biến (`;` phân cách, `::` thêm đầu); mảng .NET dùng cặp ngoặc dọc. |
+| Cấu trúc dữ liệu: Từ điển (`Dictionary`/`Map`) | C#: `var d = new Dictionary<string, int> { ["A"] = 1 }; d.TryGetValue("A", out int v);`<br>F#: `let m = Map [("A", 1)]` · `Map.tryFind "A" m` | Dùng `TryGetValue` (C#) và `Map.tryFind` (F#) để tra cứu khóa an toàn, không gây ngoại lệ nếu thiếu khóa. |
+| Xử lý lỗi (`try/catch`, `Result`) | C#: `try { ... } catch (FormatException ex) { ... }`<br>F#: `match res with \| Ok v -> v \| Error e -> ...` · `try ... with ex -> ...` | C# ưu tiên `Try*` rồi mới `try/catch`; F# mô hình hóa lỗi bằng `Result<'T,'E>` và chỉ dùng `try ... with` khi gọi API .NET. |

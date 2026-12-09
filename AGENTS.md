@@ -76,15 +76,37 @@ Giao cho **1 Sub-Agent độc lập cho mỗi cuốn** để tạo `content/book
 
 ### 4.1. Chuẩn 3 Loại Tài liệu (`docKind`) & Cấu trúc `Ch.00` + `Ch.01..0N`
 
-- **`language` (27 cuốn `lang-*`):** `Ch.00` là *Cẩm nang Cú pháp Thực chiến* (cài toolchain tối thiểu, bảng tra cú pháp cốt lõi, quản lý gói/build, 1 bài toán 40–60 dòng chạy được ngay, bảng định hướng `Ch.01+`); `Ch.01`–`Ch.06` đi sâu mô hình kiểu, quản lý bộ nhớ, runtime/compiler, ABI/FFI, đồng thời và phản biện 2026.
+- **`language` (27 cuốn `lang-*`):** `Ch.00` là *Cẩm nang Cú pháp Thực chiến* (cài toolchain tối thiểu, giải thích từng phần từ biến/kiểu/luồng điều khiển/hàm/struct/lỗi, quản lý gói/build, 1 bài toán 40–60 dòng chạy được ngay, **bảng tra cứu nhanh cú pháp 3 cột `| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |`**, và lộ trình đọc `Ch.01+`); `Ch.01`–`Ch.06` đi sâu mô hình kiểu, quản lý bộ nhớ, runtime/compiler, ABI/FFI, đồng thời và phản biện 2026.
 - **`adapted-book` (13 cuốn chuyển thể/gốc: `ostep`, `xv6-os`, `re4b`, `game-hacking-2016`, `phrack-49-stack-smashing`, `ctf-wiki-re-pwn`, `agner-optimizing-assembly`, `owasp-wstg`, `d2l`, `mml-book`, `llm-foundations-and-optimization`, `google-sre`, `twelve-factor-app`):** Giữ nguyên mạch chương và nội dung gốc (`CẤM` sửa `chapters/*.md` hoặc đổi `chapter.id`); dẫn đường kiến thức tiền đề qua trường `prerequisites` trong `meta.json`.
-- **`domain-guide` (mọi sách chuyên đề tự biên soạn từ đợt 12 cuốn tới trở đi):** Bắt buộc có `Ch.00` mở đầu trực quan (hành trình End-to-End, bản đồ kiến thức, 3–5 lệnh tự kiểm chứng, đủ `:::tip` và `:::note`) + `Ch.01`–`Ch.06+` phân tầng 3 lớp (tối thiểu 7 chương `00`–`06`), mỗi chương **`>= 2,500` từ** và **`>= 4` khối code/lệnh/sơ đồ**.
+- **`domain-guide` (mọi sách chuyên đề tự biên soạn từ đợt 12 cuốn tới trở đi):** Bắt buộc có `Ch.00` mở đầu trực quan (hành trình End-to-End, bản đồ kiến thức + bảng cú pháp/lệnh viết nhanh 3 cột nếu là chuyên đề thao tác/ngôn ngữ, 3–5 lệnh tự kiểm chứng, đủ `:::tip` và `:::note`) + `Ch.01`–`Ch.06+` phân tầng 3 lớp (tối thiểu 7 chương `00`–`06`), mỗi chương **`>= 2,500` từ** và **`>= 4` khối code/lệnh/sơ đồ**.
 
 | Loại tài liệu (`docKind`) | Yêu cầu bắt buộc cho `Ch.00` | Yêu cầu cho các chương `Ch.01` – `Ch.0N` |
 | :--- | :--- | :--- |
-| **`language` (`lang-*`)** | **Cẩm nang Cú pháp Thực chiến từ số 0:** Cài toolchain tối thiểu (1–2 lệnh); bảng tra cú pháp cốt lõi (biến, kiểu, luồng điều khiển, hàm, struct/class, xử lý lỗi); quản lý gói/build; **1 bài toán thực tế hoàn chỉnh (40–60 dòng)** chạy được ngay; và bảng định hướng đọc tiếp `Ch.01+`. *(Với bộ gộp nhiều ngôn ngữ, dùng bảng đối chiếu song song + 1 ví dụ đại diện).* | Đi sâu vào mô hình kiểu, quản lý bộ nhớ, ABI/FFI, đồng thời/bất đồng bộ, runtime/VM/JIT, tối ưu hóa thực chiến và hệ sinh thái 2026. |
+| **`language` (`lang-*`)** | **Cẩm nang Cú pháp Thực chiến từ số 0:** Cài toolchain tối thiểu (1–2 lệnh); giảng giải trực tiếp cách tạo biến, hằng, kiểu dữ liệu, luồng điều khiển, hàm, struct/class, xử lý lỗi; quản lý gói/build; **1 bài toán thực tế hoàn chỉnh (40–60 dòng)** chạy được ngay; và **Bảng Tra cứu Nhanh Cú pháp 3 cột (`Tác vụ \| Cú pháp viết nhanh \| Giải nghĩa`)** đặt ở cuối chương để viết nhanh ngay khi tra cứu (kèm lộ trình đọc `Ch.01+`). *(Với bộ gộp nhiều ngôn ngữ, hiển thị song song cú pháp từng ngôn ngữ trong cột `Cú pháp viết nhanh`).* | Đi sâu vào mô hình kiểu, quản lý bộ nhớ, ABI/FFI, đồng thời/bất đồng bộ, runtime/VM/JIT, tối ưu hóa thực chiến và hệ sinh thái 2026. |
 | **`adapted-book` (13 cuốn nền tảng)** | Bảo toàn nguyên trạng mạch chương gốc (không tự ý chèn hay đánh số lại chương). Gắn đầy đủ `level` và `prerequisites` trong `meta.json` để điều hướng người đọc học phần đệm trước khi vào sách. | Giữ nguyên cấu trúc và `chapter.id` đã nghiệm thu; cập nhật tri thức mới qua các khối đối chiếu 2026 và `updates.json`. |
 | **`domain-guide` (Chuyên đề tự biên soạn mới)** | **Khung Nhập môn Trực quan End-to-End:** Trình bày bức tranh đầu–cuối theo mạch *Tại sao tồn tại → Vận hành ra sao → Mental Model*, bản đồ kiến thức, **3–5 lệnh tự kiểm chứng** thực hành được ngay, và bắt buộc có cả **`:::tip`** lẫn **`:::note`**. Tối thiểu `2,500` từ và `4` khối code/sơ đồ. | Tối thiểu 6 chương chuyên sâu (`01`–`06+`, tổng `>= 7` chương từ `00`), phân tầng 3 lớp rõ ràng, mỗi chương **`>= 2,500` từ** và **`>= 4` khối code/lệnh/sơ đồ**. |
+
+#### Quy chuẩn Bảng Tra cứu Nhanh Cú pháp trong `Ch.00` (bắt buộc cho `language`)
+Mỗi tài liệu `language` (`lang-*`) bắt buộc có **1 bảng tra cứu nhanh cú pháp** trong `Ch.00` (ưu tiên mục `## 7.` ở cuối chương để mở nhanh từ Mục lục) giúp người học tra tức thì để tự viết code theo ngôn ngữ đó:
+- **Cấu trúc 3 cột cố định:** `| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |`
+  - **Cột 1 (`Tác vụ`):** Tên hành động lập trình ngắn gọn, rõ ràng (vd: *Tạo biến / hằng số*, *Định nghĩa hàm*, *Nhập thư viện*...).
+  - **Cột 2 (`Cú pháp viết nhanh`):** Hiển thị trực tiếp mẫu cú pháp ngắn gọn, đúng chuẩn biên dịch/chạy hiện hành (đặt trong backtick `` `...` ``; với tài liệu gộp nhiều ngôn ngữ, ghi rõ nhãn ngắn gọn từng ngôn ngữ như `C:` / `C++:`, `Java:` / `Kt:` / `Sc:`; nhớ escape ký tự `\|` nếu nằm trong nội dung ô).
+  - **Cột 3 (`Giải nghĩa`):** Giải thích ngắn gọn ý nghĩa, quy tắc mặc định hoặc bẫy cần nhớ ngay bên cạnh mẫu cú pháp.
+- **14 nhóm cú pháp cốt lõi bắt buộc phủ đủ (tối thiểu `16–22` dòng; điều chỉnh sát đặc thù với ngôn ngữ khai báo/phần cứng như SQL, Prolog, Verilog, Wasm, GPU):**
+  1. Khởi tạo dự án & chạy / biên dịch (`CLI`).
+  2. Chú thích mã nguồn (*Comment* 1 dòng & nhiều dòng).
+  3. Nhập thư viện / mô-đun (`import` / `use` / `#include` / `require`).
+  4. Tạo biến (bất biến vs khả biến / suy luận kiểu).
+  5. Khai báo hằng số (`const` / `final` / `constexpr`).
+  6. Kiểu dữ liệu cơ bản & ép kiểu tường minh.
+  7. Nhập / Xuất (`I/O`) & định dạng chuỗi.
+  8. Rẽ nhánh điều kiện (`if`/`else`, `switch`/`match`/`when`).
+  9. Vòng lặp (`for`, `while`, duyệt bộ sưu tập / đệ quy).
+  10. Định nghĩa hàm / thủ tục, tham số & giá trị trả về.
+  11. Hàm ẩn danh (`Lambda` / `Closure`).
+  12. Kiểu dữ liệu tự định nghĩa (`struct` / `class` / `record` / `enum` / `interface` / `table`).
+  13. Cấu trúc dữ liệu cốt lõi (Danh sách/Mảng động & Map/Từ điển).
+  14. Xử lý lỗi (`try`/`catch`, `Result`/`Option`/`?`, `if err != nil`, giao dịch `ROLLBACK`...).
 
 ### 4.2. Luật Phân tầng 3 Lớp (Progressive Disclosure) trong từng Mục lớn
 Để cùng một trang tài liệu mà người mới không bị "ngợp" còn người đi làm không thấy "nông", mỗi mục trọng tâm trong `Ch.01+` phải đi theo đúng thứ tự:

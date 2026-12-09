@@ -293,24 +293,32 @@ end
 5. **Xóa phần tử danh sách bằng `arr[i] = nil`**: tạo lỗ hổng khiến `#arr` sai lệch. Khắc phục: dùng `table.remove(arr, i)` cho danh sách, chỉ gán `nil` khi xóa khóa từ điển.
 :::
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Tra cứu nhanh cú pháp **Lua 5.4** và **Luau** đặt song song — luôn nhớ từ khóa `local`, chỉ số mảng bắt đầu từ `1` và chỉ có `false` cùng `nil` là sai.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Comment 1 dòng / nhiều dòng | `-- chú thích` / `--[[ dài ]]` | Bỏ qua khi thực thi |
-| In màn hình / đọc dòng (Lua 5.4) | `print(x)` / `io.read() or ""` | Luau độc lập dùng `print`, Lune dùng `@lune/stdio` |
-| Biến cục bộ & hằng số | `local n = 10` / `local P <const> = 3` | Luôn dùng `local`; `<const>` có ở Lua 5.4 |
-| Kiểu tĩnh & nội suy (Luau) | ``local s: string = `Hi {n}` `` | Bật `--!strict` đầu tệp |
-| Kiểm tra & ép kiểu | `type(v)`, `tonumber(s)`, `tostring(n)` | `tonumber` trả `nil` nếu không hợp lệ |
-| So sánh khác & logic | `a ~= b`, `x and y`, `not ok` | Chỉ `false` và `nil` là sai |
-| Rẽ nhánh điều kiện | `if c then ... elseif c2 then ... end` | Không có `switch`; `elseif` viết liền |
-| Vòng lặp đếm số | `for i = 1, 10, 1 do ... end` | Chạy từ 1 đến hết 10 |
-| Duyệt danh sách & từ điển | `ipairs(list)` / `pairs(map)` | Luau viết gọn thành `for k, v in t do` |
-| Vòng lặp điều kiện | `while cond do ... break end` | Luau có `continue`; `repeat..until` chạy tối thiểu 1 lần |
-| Hàm & đa giá trị trả về | `local function f(x) return x, x*2 end` | Hứng bằng `local a, b = f(5)` |
-| Danh sách (List 1-based) | `table.insert(a, v)` / `table.remove(a, i)` | Độ dài `#a`, phần tử đầu `a[1]` |
-| Từ điển (Map) & chuỗi | `m.k = nil` / `"a" .. "b"` / `table.concat` | Gán `nil` xóa khóa; `table.concat` ghép chuỗi nhanh |
-| Module & bắt lỗi | `return M` / `local ok, res = pcall(fn)` | Nạp bằng `require(...)`; `pcall` thay `try/catch` |
+| Khởi tạo dự án & gói (`CLI`) | `Lua: luarocks install luasocket` / `Luau: pesde init && pesde add ...` | Lua chuẩn dùng LuaRocks quản lý module; hệ sinh thái Luau hiện đại dùng `pesde` |
+| Chạy tệp & phân tích tĩnh (`CLI`) | `Lua: lua app.lua` / `Luau: lune run app.luau` / `luau-analyze app.luau` | Chạy trực tiếp script `.lua`/`.luau`; đặt `--!strict` đầu file Luau để kiểm tra kiểu |
+| Chú thích mã nguồn (`Comment`) | `-- 1 dòng` / `--[[ Nhiều dòng ]]` | Cú pháp giống nhau ở cả Lua 5.4 và Luau; `--!strict` là chỉ thị bật type checker Luau |
+| Nhập mô-đun (`require`) | `Lua: local m = require("mod")` / `Luau: local m = require("./mod")` | Tệp module kết thúc bằng `return M`; Luau hỗ trợ `require` đường dẫn tương đối `./` |
+| Tạo biến & chú thích kiểu | `Lua: local x = 10` / `Luau: local x: number = 10` | Luôn viết `local` để tránh rò rỉ biến toàn cục; Luau thêm chú thích kiểu sau dấu `:` |
+| Khai báo hằng số | `Lua: local MAX <const> = 3` / `Luau: local MAX = 3` | `<const>` khóa biến ở Lua 5.4; Luau chưa có `<const>` nên quy ước đặt tên `UPPER_CASE` |
+| Kiểu cơ bản & giá trị rỗng | `nil`, `boolean`, `number`, `string` / `Luau: type ID = string \| number` | Chỉ `false` và `nil` là sai (`falsy`); số `0` và chuỗi `""` đều là **đúng** (`truthy`) |
+| Ép kiểu & toán tử khác | `tonumber("42")`, `tostring(n)`, `7 // 2`, `a ~= b` | `tonumber()` trả `nil` nếu chuỗi bẩn; khác là `~=`, logic dùng `and` / `or` / `not` |
+| Xuất dữ liệu & định dạng chuỗi | `Lua: print("Hi " .. s); string.format("%.2f", v)` / ``Luau: print(`Hi {s}`)`` | Nối chuỗi bằng `..` (không dùng `+`); Luau hỗ trợ nội suy chuỗi trực tiếp trong backtick |
+| Đọc nhập liệu bàn phím (`I/O`) | `Lua: local s = io.read() or ""` / `Lune: stdio.prompt("text", "Tên: ")` | Thư viện `io` có sẵn trên Lua 5.4; Luau sandbox tắt `io`, cần `@lune/stdio` khi chạy với Lune |
+| Rẽ nhánh điều kiện (`if`/`elseif`) | `if ok then ... elseif x > 0 then ... else ... end` / `Luau: if ok then a else b` | `elseif` viết liền thành một từ; biểu thức điều kiện an toàn trên Luau là `if ... then ... else` |
+| Rẽ nhánh nhiều nhánh | `if c == "a" then ... elseif c == "b" then ... end` / `handlers[c]()` | Cả Lua và Luau không có `switch`; có thể dùng chuỗi `elseif` hoặc bảng tra cứu hàm |
+| Vòng lặp số & duyệt bảng | `for i = 1, 10, 1 do ... end` / `Lua: ipairs(a)` / `Luau: for k, v in t do` | Vòng `for` số chạy gồm cả biên cuối `10`; Luau duyệt bảng trực tiếp không cần `ipairs`/`pairs` |
+| Vòng lặp có điều kiện (`while`) | `while ok do ... break end` / `repeat ... until done` | `repeat...until` chạy ít nhất 1 lần; chỉ **Luau** có `continue` (Lua 5.4 không có sẵn) |
+| Định nghĩa hàm & đa giá trị | `Lua: local function f(x) return x, x*2 end` / `Luau: local function f(x: number): (number, number)` | Trả nhiều giá trị ngăn cách bằng `,` và hứng bằng `local a, b = f(5)` |
+| Hàm ẩn danh (`Lambda` / `Closure`) | `table.sort(arr, function(a, b) return a > b end)` | Hàm là giá trị hạng nhất, tự động đóng gói các biến cục bộ bên ngoài thành closure |
+| Kiểu tự định nghĩa (`Table`/`type`) | `Lua: setmetatable({}, MT)` / `Luau: type User = { id: number, name: string }` | Mô phỏng OOP/struct bằng `table` + `metatable`; Luau thêm `type` kiểm tra cấu trúc tĩnh |
+| Danh sách động (`List` 1-based) | `local a = {"x", "y"}; table.insert(a, "z"); table.remove(a, 1)` | Phần tử đầu ở vị trí **`1`** (`a[1]`, độ dài `#a`); xóa phần tử dùng `table.remove` thay `nil` |
+| Từ điển (`Map`) & nối chuỗi | `local m = { a = 1 }; m.a = nil; table.concat(arr, ",")` | Gán `nil` để xóa khóa khỏi Map; dùng `table.concat` khi ghép nhiều chuỗi thay vì lặp `..` |
+| Xử lý lỗi (`pcall` / `xpcall`) | `local ok, res = pcall(fn, arg)` / `if not ok then return nil, "Lỗi" end` | Không có `try/catch`; `pcall` chặn lỗi sập chương trình, `xpcall` gắn thêm hàm lấy stack trace |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm chắc Chương 0, bạn sẽ dễ dàng theo dõi các chương chuyên sâu tiếp theo:

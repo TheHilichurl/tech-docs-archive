@@ -330,24 +330,32 @@ console.log(`=> Tổng cộng hợp lệ: ${grandTotal.toLocaleString("vi-VN")} 
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Tra cứu nhanh cú pháp **JavaScript (ES2025/2026)** và **TypeScript (5.x)** đặt song song — các dòng không ghi nhãn riêng là dùng chung y hệt giữa cả hai ngôn ngữ.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| In & định dạng chuỗi | `` console.log(`Tổng: ${total}`) `` | Backtick + `${...}` nhúng biến trực tiếp vào chuỗi |
-| Khai báo hằng / biến | `const a = 1; let b = 2;` | `const` không gán lại; `let` cho phép thay đổi |
-| Gán kiểu dữ liệu (TS) | `const user: string = "An";` | Kiểm tra lỗi kiểu trước khi chạy; xóa bỏ lúc chạy |
-| Giá trị mặc định an toàn | `const port = envPort ?? 3000;` | Chỉ thay khi vế trái là `null` hoặc `undefined` |
-| Đọc thuộc tính lồng nhau | `const zip = user?.addr?.zip;` | Trả về `undefined` thay vì lỗi nếu nhánh giữa rỗng |
-| So sánh nghiêm ngặt | `a === b` / `a !== b` | So sánh cả giá trị lẫn kiểu (tránh `==`) |
-| Rẽ nhánh & Duyệt mảng | `if (ok) {}` / `for (const x of arr)` | Kiểm tra điều kiện và lặp từng phần tử gọn gàng |
-| Hàm mũi tên | `const add = (a: number, b: number) => a + b;` | Hàm ngắn; tự `return` khi không mở ngoặc `{ }` |
-| Lọc & biến đổi mảng | `arr.filter(fn).map(fn2)` | Trả về mảng mới, không làm biến đổi mảng gốc |
-| Tách & sao chép object | `const { id } = u; const v = { ...u, id: 2 };` | Lấy nhanh trường và tạo bản sao có cập nhật |
-| Từ điển & Tập không trùng | `new Map<K, V>()` / `new Set<T>()` | `Map` lưu key-value; `Set` tự loại phần tử trùng |
-| Tách & ghép chuỗi | `str.trim().split(",")` / `arr.join(" - ")` | Cắt khoảng trắng, tách chuỗi thành mảng hoặc nối lại |
-| Xuất / Nhập module | `export function f() {}` / `import { f } from "./a.js"` | Chia tách tệp mã theo chuẩn ES Modules |
-| Bắt và xử lý lỗi | `try { ... } catch (e) { ... }` | Xử lý lỗi runtime an toàn, không làm sập chương trình |
+| Khởi tạo dự án & gói (`CLI`) | `npm init -y && npm i zod` / `TS: npx tsc --init` | Tạo `package.json`, cài thư viện và sinh tệp cấu hình kiểu `tsconfig.json` cho TypeScript |
+| Chạy tệp & kiểm tra kiểu (`CLI`) | `JS: node app.mjs` / `TS: node app.ts` hoặc `npx tsx app.ts`; `npx tsc --noEmit` | Node 22.18+/24+ chạy thẳng `.ts` cơ bản; `tsc --noEmit` kiểm tra kiểu mà không xuất file |
+| Chú thích mã nguồn (`Comment`) | `// 1 dòng` / `/* Nhiều dòng */` / `/** JSDoc */` | `//` và `/* ... */` giống nhau ở JS/TS; không được lồng hai khối `/* ... */` vào nhau |
+| Nhập / xuất mô-đun (`ESM`) | `import { f } from "./a.js";` / `TS: import type { User } from "./t.js";` | Đường dẫn nội bộ bắt buộc bắt đầu bằng `./` hoặc `../`; `import type` bị xóa sạch lúc chạy |
+| Tạo biến khả biến & bất biến | `JS: let count = 0; const id = 1;` / `TS: let count: number = 0;` | Ưu tiên `const` (không gán lại tham chiếu); dùng `let` khi cần gán lại, tránh `var` |
+| Khai báo hằng số & khóa sâu | `const PORT = 3000;` / `TS: const ROLES = ["admin", "user"] as const;` | `const` chỉ khóa tham chiếu biến; dùng `Object.freeze()` (JS) hoặc `as const` (TS) để khóa dữ liệu |
+| Kiểu cơ bản & giá trị rỗng | `string`, `number`, `boolean`, `null`, `undefined` / `TS: type ID = string \| number;` | So sánh nghiêm ngặt với `===` và `!==` (tránh `==`); trong TS ưu tiên `unknown` thay `any` |
+| Ép kiểu & toán tử `null` an toàn | `Number("42")`, `String(n)`, `port ?? 3000`, `user?.addr?.zip` | `??` chỉ thay vế trái khi là `null`/`undefined` (giữ được `0`, `""`); `?.` tránh lỗi đọc nhánh rỗng |
+| Xuất dữ liệu & định dạng chuỗi | `` console.log(`Tổng: ${total.toFixed(2)}`); `` | Backtick + `${...}` nhúng biểu thức trực tiếp vào chuỗi; `console.error()` ghi ra luồng lỗi |
+| Đọc nhập liệu bàn phím (Node) | `const rl = readline.createInterface({ input, output }); const s = await rl.question("Tên: ");` | Dùng `node:readline/promises` kết hợp `await` và gọi `rl.close()` sau khi đọc xong |
+| Rẽ nhánh điều kiện (`if`/`else`) | `if (x > 0) { ... } else if (x === 0) { ... } else { ... }` | Điều kiện bắt buộc bọc trong `(...)`; viết gọn 3 ngôi: `const tag = ok ? "OK" : "Lỗi";` |
+| Rẽ nhánh nhiều nhánh (`switch`) | `switch (cmd) { case "a": ... break; default: ... }` | So sánh theo `===`; bắt buộc có `break` (hoặc `return`) để không rơi xuống nhánh dưới |
+| Vòng lặp duyệt mảng / chuỗi | `for (const item of items) { ... }` / `for (let i = 0; i < n; i++)` | `for...of` duyệt giá trị phần tử (ưu tiên cho mảng); `for...in` chỉ dùng duyệt khóa object |
+| Vòng lặp có điều kiện (`while`) | `while (ok) { ... if (skip) continue; if (stop) break; }` | Kiểm tra điều kiện trước mỗi lượt; `do { ... } while (cond);` luôn chạy ít nhất 1 lần |
+| Định nghĩa hàm & tham số mặc định | `JS: function add(a, b = 0) { return a + b; }` / `TS: function add(a: number, b = 0): number` | Hỗ trợ tham số mặc định và rest `(...nums)`; TS kiểm tra kiểu tham số và giá trị trả về |
+| Hàm mũi tên (`Arrow` / `Closure`) | `JS: const dbl = (x) => x * 2;` / `TS: const dbl = (x: number): number => x * 2;` | Không mở `{ }` sẽ tự `return`; giữ `this` theo ngữ cảnh ngoài và nhớ biến bao ngoài (closure) |
+| Kiểu tự định nghĩa (`class`/`interface`) | `JS: class Box { #v; constructor(v) { this.#v = v; } }` / `TS: interface User { readonly id: number; name: string; }` | `#v` là thuộc tính riêng tư thật lúc chạy; `interface`/`type` của TS bị gỡ bỏ khi chạy thành JS |
+| Mảng động & biến đổi bất biến | `arr.push(3); arr.filter(x => x > 1).map(x => x * 2)` | `.push()` sửa mảng gốc; `.filter()`/`.map()` tạo mảng mới; sao chép/cập nhật object với `{ ...u, id: 2 }` |
+| Từ điển (`Map`) & Tập hợp (`Set`) | `JS: new Map(); new Set()` / `TS: new Map<string, number>(); new Set<string>()` | `Map` hỗ trợ mọi kiểu khóa và giữ thứ tự chèn; `Set` tự khử trùng; dùng `.get()`, `.set()`, `.has()` |
+| Xử lý lỗi (`try`/`catch` & `unknown`) | `try { throw new Error("Lỗi"); } catch (e) { ... } finally { ... }` | Trong TS `catch (e: unknown)` cần kiểm tra `e instanceof Error ? e.message : String(e)` |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm vững cú pháp thực tế ở Chương 0, bạn đã sẵn sàng bước vào kiến trúc chuyên sâu:

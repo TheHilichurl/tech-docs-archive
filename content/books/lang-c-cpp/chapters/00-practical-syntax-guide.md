@@ -386,25 +386,32 @@ int main() {
 6. **Biến chưa khởi tạo hoặc vượt biên mảng**: Gây *Undefined Behavior* (crash ngẫu nhiên); luôn gán giá trị đầu và ưu tiên `std::vector`.
 :::
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây đối chiếu nhanh cú pháp **C** (`C17/C23`) và **C++** (`C++20/C++23`) theo 14 nhóm tác vụ cốt lõi để bạn tra cứu và viết mã ngay.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Biên dịch & chạy nhanh | `g++ -std=c++20 -Wall -Wextra a.cpp -o a` | Dịch tệp nguồn kèm cảnh báo, chạy `./a` |
-| Nhập/xuất C++ | `std::getline(std::cin, s); std::cout << s;` | Đọc cả dòng có dấu cách và in ra màn hình |
-| Nhập/xuất C | `scanf("%d", &n); printf("%d\n", n);` | Đọc/in số nguyên; nhớ `&` ở `scanf` |
-| Biến & hằng số | `int x = 0; const double k = 1.5; constexpr int M = 8;` | `const` chỉ đọc; `constexpr` cố định lúc dịch |
-| Suy luận kiểu | `auto total = 10.5;` | Tự suy kiểu từ giá trị khởi tạo |
-| Ép kiểu số thực | `static_cast<double>(a) / b` | Tránh chia nguyên mất phần thập phân |
-| Rẽ nhánh điều kiện | `if (x > 0) { ... } else { ... }` | Điều kiện trong `(...)`, khối trong `{...}` |
-| Chọn giá trị rời rạc | `switch (cmd) { case 1: ...; break; default: ...; }` | Đặt `break;` cuối mỗi nhánh `case` |
-| Duyệt danh sách (C++) | `for (const auto& item : items) { ... }` | Duyệt an toàn không cần biến đếm |
-| Lặp theo điều kiện | `while (cond) { ... }` / `do { ... } while (cond);` | `do-while` chạy ít nhất 1 lần |
-| Hàm truyền tham chiếu | `void f(std::vector<int>& v, const std::string& s)` | `&` sửa trực tiếp; `const&` chỉ đọc không copy |
-| Hàm ẩn danh (Lambda) | `auto ok = [limit](int x) { return x >= limit; };` | Viết hàm ngắn ngay tại chỗ gọi thuật toán |
-| Mảng động & Map | `std::vector<int> v; std::unordered_map<std::string, int> m;` | `v.push_back(x)`, `m["k"] = 1`, `m.contains("k")` |
-| Kiểu dữ liệu tự tạo | `struct User { std::string name; int age; };` | Gom nhiều trường liên quan thành một kiểu |
-| Bắt lỗi cơ bản (C++) | `try { ... } catch (const std::exception& e) { ... }` | Bắt lỗi từ `std::stoi`/`stod` hoặc `.at()` |
+| Khởi tạo & chạy / biên dịch (CLI) | `C: gcc -std=c23 -Wall -Wextra main.c -o app && ./app` · `C++: g++ -std=c++23 -Wall -Wextra main.cpp -o app && ./app` | Biên dịch kèm cảnh báo phổ biến và chạy tệp thực thi (`app.exe` trên Windows). |
+| Chú thích mã nguồn (Comment) | `// Ghi chú 1 dòng` · `/* Ghi chú nhiều dòng */` | Dùng giống nhau ở cả C và C++; trình biên dịch bỏ qua hoàn toàn. |
+| Nhập thư viện / Header / Module | `C: #include <stdio.h>` · `C++: #include <iostream>` · `#include "my_lib.hpp"` · `C++23: import std;` | `<...>` nạp thư viện chuẩn, `"..."` nạp header nội bộ; C++20/23 hỗ trợ Modules. |
+| Điểm khởi chạy & khối lệnh | `C: int main(void) { return 0; }` · `C++: int main() { return 0; }` | Chương trình bắt đầu từ `main`; khối lệnh bọc trong `{ ... }`, kết thúc lệnh bằng `;`. |
+| Tạo biến & suy luận kiểu | `int n = 0; const int ro = 5;` · `C++/C23: auto rate = 0.08;` | Luôn khởi tạo biến để tránh giá trị rác; `const` chỉ đọc lúc chạy; `auto` tự suy kiểu. |
+| Khai báo hằng số biên dịch | `C17: #define MAX 64` · `C23/C++: constexpr int MAX = 64;` | `constexpr` giữ kiểm tra kiểu và phạm vi chặt chẽ, ưu tiên dùng thay `#define`. |
+| Kiểu cơ bản & ép kiểu tường minh | `int64_t id = 1; bool ok = true;` · `C: (double)a / b` · `C++: static_cast<double>(a) / b` | Ép kiểu tránh chia nguyên mất phần lẻ (`5 / 2 == 2`); C17 cần `<stdbool.h>` cho `bool`. |
+| Chuỗi ký tự & đổi chuỗi ↔ số | `C: char s[32] = "42"; long n = strtol(s, NULL, 10);` · `C++: std::string s = "42"; int n = std::stoi(s);` | Chuỗi C kết thúc `'\0'` (so bằng `strcmp(a, b) == 0`); C++ dùng `std::string` (`a == b`). |
+| Nhập / Xuất (I/O) & định dạng | `C: fgets(buf, sizeof(buf), stdin); printf("%s: %.2f\n", s, x);` · `C++: std::getline(std::cin, s); std::cout << s;` | `fgets` đọc trọn dòng an toàn; C++23 có thêm `std::println("{}: {:.2f}", s, x);` (`<print>`). |
+| Rẽ nhánh `if` / `else` & 3 ngôi | `if (x > 0) { ... } else if (x == 0) { ... } else { ... }` · `auto tag = ok ? "Y" : "N";` | Điều kiện đặt trong `(...)`; phép logic dùng `&&`, `\|\|`, `!`. |
+| Rẽ nhánh nhiều giá trị (`switch`) | `switch (cmd) { case 1: ...; break; default: ...; }` | Nhận số nguyên/`char`/`enum`; nhớ đặt `break;` cuối mỗi nhánh để tránh trôi lệnh. |
+| Vòng lặp đếm & duyệt danh sách | `for (int i = 0; i < n; ++i) { ... }` · `C++: for (const auto& x : items) { ... }` | Range-based `for` kèm `const auto&` trong C++ duyệt an toàn mà không sao chép phần tử. |
+| Vòng lặp điều kiện (`while` / `do-while`) | `while (cond) { ... }` · `do { ... } while (cond);` | `while` kiểm tra trước; `do-while` chạy ít nhất 1 lần (`break` thoát, `continue` qua lượt). |
+| Định nghĩa hàm & truyền tham số | `C: void bump(int *p) { (*p)++; }` · `C++: void bump(int& x, int step = 1) { x += step; }` | C truyền con trỏ `&x` để sửa biến gốc; C++ ưu tiên `&` (sửa) và `const T&` (chỉ đọc). |
+| Hàm ẩn danh (Lambda) & Con trỏ hàm | `C: int (*op)(int) = sq;` · `C++: auto ok = [lim](int x) { return x >= lim; };` | C truyền callback qua con trỏ hàm; C++ dùng lambda `[capture](params){ ... }` tại chỗ. |
+| Kiểu tự định nghĩa (`struct`, `enum`, `class`) | `C: typedef struct { int id; } User;` · `C++: struct User { int id; }; class Bank { int bal = 0; public: int get() const; };` | `struct` mặc định `public`, `class` (C++) mặc định `private`; `enum class` tránh trùng tên hằng. |
+| Header & Không gian tên (`namespace`) | `// user.hpp: #pragma once` · `C++: namespace app { void run(); }` | `#pragma once` chống nạp trùng header; `namespace` ngăn xung đột tên hàm và kiểu toàn cục. |
+| Mảng động & Vector (`List`) | `C: int *a = malloc(n * sizeof(int)); free(a);` · `C++: std::vector<int> v = {1, 2}; v.push_back(3);` | C tự cấp phát và `free(a)` thủ công; C++ dùng `std::vector` tự quản lý kích thước theo RAII. |
+| Từ điển (`Map`) & Tập hợp (`Set`) | `C++: std::unordered_map<std::string, int> m = {{"k", 1}}; m.contains("k");` · `std::set<int> st;` | Tra cứu O(1) theo khóa (`.contains` từ C++20); C thuần tự cài hoặc dùng thư viện ngoài. |
+| Xử lý lỗi & Giá trị tùy chọn | `C: if (res != 0) { perror("err"); return -1; }` · `C++: try { ... } catch (const std::exception& e) { ... }` · `std::optional<int>` | C kiểm tra mã lỗi/`NULL`/`errno`; C++ dùng `try/catch` hoặc `std::expected` (C++23). |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm vững cú pháp ở Chương 0, bạn có thể đọc tiếp lộ trình chuyên sâu:

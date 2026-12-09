@@ -320,23 +320,32 @@ main :: IO ()
 main = putStrLn "=== SỔ CHI TIÊU MINI ===" >> vongLap [KhoanChi "cafe" 35000]
 ```
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây tổng hợp nhanh cú pháp Haskell (GHC 9.10+) cho 14 tác vụ lập trình hàng ngày kèm ý nghĩa và quy tắc cần nhớ:
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Chú thích mã nguồn | `-- 1 dòng` / `{- nhiều dòng -}` | Trình biên dịch bỏ qua |
-| Nhập / Xuất cơ bản | `putStrLn "Hi"` / `x <- getLine` | `<-` đọc kết quả từ tác vụ `IO` |
-| Khai báo bất biến | `let x = 10 in x * 2` | `=` gắn cố định, không gán lại |
-| Chú thích & ép kiểu | `n :: Int` / `fromIntegral n` | Không tự trộn `Int` và `Double` |
-| Giá trị rỗng & Lỗi | `Just 42` / `Nothing` / `Left "lỗi"` | `Maybe` & `Either` thay cho `null`/exception |
-| So sánh khác & Logic | `a /= b`, `&&`, `\|\|`, `not ok` | Dấu khác là `/=`, phủ định là `not` |
-| Rẽ nhánh biểu thức | `if c then a else b` | Luôn bắt buộc có `else` |
-| Nhiều nhánh điều kiện | `f x \| x > 0 = 1 \| otherwise = 0` | Guards (`\|`) xét từ trên xuống |
-| Khớp mẫu cấu trúc | `case m of Just v -> v; Nothing -> 0` | Bóc tách dữ liệu thay `switch` |
-| Xử lý danh sách | `map f xs`, `filter p xs`, `foldl' g z xs` | Thay `for` biến đổi, lọc, gộp tổng |
-| Lặp tác vụ `IO` | `forM_ ds $ \x -> print x` | Lặp thực thi `IO` cho từng phần tử |
-| Lambda & bỏ ngoặc | `\x -> x + 1` và `f $ g x` | `\` là lambda; `$` tính vế phải trước |
-| List & Record | `0 : xs`, `xs ++ [4]`, `sp { spGia = 5 }` | Tạo danh sách hoặc bản sao Record mới |
+| Khởi tạo dự án & chạy / biên dịch | `cabal init && cabal run` / `runghc Main.hs` / `ghc -O2 Main.hs -o app` | `cabal` quản lý dự án; `runghc` chạy nhanh 1 file; `ghc -O2` biên dịch native; `ghci` mở REPL |
+| Chú thích mã nguồn (Comment) | `-- 1 dòng` / `{- nhiều dòng -}` | `--` comment tới hết dòng; `{- ... -}` lồng được nhiều lớp và dùng cho khối nhiều dòng |
+| Khai báo module & nhập thư viện | `module Main where` / `import qualified Data.Map.Strict as Map` | Tên file trùng tên module; `qualified ... as` bắt buộc gọi `Map.lookup` để tránh đụng tên |
+| Tạo biến cục bộ & bất biến | `let x = 10 in x * 2` / `f x = y + 1 where y = x * 2` | `=` gắn bất biến, không gán lại; trong khối `do` bỏ `in` và căn thẳng cột |
+| Biến có thể thay đổi (`IORef`) | `r <- newIORef 0; modifyIORef' r (+ 1); v <- readIORef r` | Chỉ dùng trong `IO` (`Data.IORef`) khi cần trạng thái khả biến; `modifyIORef'` tính ngay |
+| Khai báo hằng số cấp module | `thueVAT :: Double; thueVAT = 0.10` | Hằng số thực chất là hàm không tham số, bất biến và chỉ tính một lần khi dùng |
+| Kiểu cơ bản & ép kiểu số | `n :: Int` / `fromIntegral n :: Double` / `round d :: Int` | Không tự trộn `Int` và `Double`; dùng `fromIntegral` ép nguyên sang thực, `/` chỉ chia thực |
+| Chuyển đổi chuỗi ↔ số | `show 42` / `readMaybe "42" :: Maybe Int` | `show` đổi sang `String`; ưu tiên `readMaybe` (`Text.Read`) thay `read` để không crash |
+| Nhập / Xuất (`I/O`) & định dạng | `putStrLn "Hi"` / `s <- getLine` / `printf "%.2f\n" x` | `<-` rút giá trị từ tác vụ `IO`; gọi `hFlush stdout` trước `getLine` để hiện câu nhắc ngay |
+| Rẽ nhánh biểu thức (`if / else`) | `if c then a else b` / `when ok (putStrLn "OK")` | `if` luôn là biểu thức nên bắt buộc có `else`; trong `do` dùng `when` nếu bỏ nhánh sai |
+| Guards & Khớp mẫu (`case`) | `f x \| x > 0 = 1 \| otherwise = 0` / `case m of Just v -> v; Nothing -> 0` | Guards (`\|`) kiểm tra điều kiện từ trên xuống; `case ... of` thay `switch` và bóc dữ liệu |
+| Biến đổi, lọc & Comprehension | `map (+ 1) xs` / `filter even xs` / `[x * x \| x <- [1..6], even x]` | Thay `for` xử lý dữ liệu; dùng `foldl'` (`Data.List`) để gộp tổng tránh tràn stack |
+| Lặp `IO` & đệ quy đuôi | `forM_ xs (\x -> print x)` / `go a [] = a; go a (x:xs) = go (a + x) xs` | `forM_` chạy hành động `IO` cho từng phần tử; đệ quy đuôi thay `while` khi cần dừng sớm |
+| Định nghĩa hàm & gọi hàm | `cong :: Int -> Int -> Int; cong a b = a + b` / `cong 2 3` | Gọi bằng khoảng trắng, không ngoặc; kiểu sau dấu `->` cuối cùng là kiểu trả về |
+| Ghép hàm & bỏ ngoặc (`.` / `$`) | `(map toUpper . trim) s` / `putStrLn . show $ sum xs` | `.` ghép hàm từ phải sang trái; `$` tính vế phải trước giúp bỏ bớt ngoặc tròn |
+| Hàm ẩn danh & áp dụng từng phần | `\x y -> x + y` / `map (* 2) [1, 2, 3]` | `\` là lambda; `(* 2)` là cú pháp *section* tạo ngay hàm nhân đôi |
+| Kiểu dữ liệu tự định nghĩa (ADT/Record) | `data Role = Admin \| User String` / `data SP = SP { ma :: String, gia :: Int }` | `\|` tách các nhánh kiểu cộng; tạo bản sao cập nhật Record bằng `sp { gia = 99 }` |
+| Danh sách (`List`) & `Tuple` | `0 : [1, 2]` / `xs ++ [3]` / `let (a, b) = (1, "ok")` | `:` gắn đầu `O(1)`; `++` nối 2 list cùng kiểu; Tuple cố định kích thước, chứa nhiều kiểu |
+| `Map` & `Set` bất biến | `Map.insert "k" 1 m` / `Map.lookup "k" m` / `Set.member "x" s` | `Data.Map.Strict` và `Data.Set` trả bản sao mới; `Map.lookup` trả `Maybe` an toàn |
+| Xử lý lỗi (`Maybe` / `Either` / `try`) | `Left "lỗi"` / `Right val` / `try (readFile p) :: IO (Either IOException String)` | `Maybe`/`Either` thay `null` và bắt lỗi thuần; `try` (`Control.Exception`) bắt ngoại lệ `IO` |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Từ nền tảng cú pháp Chương 0, các chương tiếp theo đi sâu vào thiết kế ngôn ngữ và trình biên dịch GHC:

@@ -360,25 +360,32 @@ print("Tổng cộng: \(Int(grandTotal)) đ")
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Tra nhanh cú pháp chuẩn **Swift 6** theo từng tác vụ lập trình ở cột giữa cùng quy tắc an toàn kiểu, Optional và bẫy hay gặp ở cột phải.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Khai báo hằng / biến | `let id = 1; var score = 0` | `let` bất biến (ưu tiên), `var` sửa được |
-| Xuất & nội suy chuỗi | `print("Điểm: \(score)")` | Chèn biến/biểu thức vào chuỗi qua `\(...)` |
-| Đọc bàn phím | `let s = readLine() ?? ""` | Đọc 1 dòng stdin, mặc định `""` nếu `nil` |
-| Optional & mặc định | `let age: Int? = nil; let a = age ?? 18` | `?` cho phép `nil`; `??` gán mặc định |
-| Mở Optional sớm | `guard let x = opt else { return }` | Thoát sớm nếu `nil`; giữ `x` dùng phía dưới |
-| Ép kiểu & đọc số | `Double(n)`, `Int("42") ?? 0` | Ép kiểu tường minh; chuyển chuỗi trả `Int?` |
-| Khoảng giá trị | `1...5` và `0..<5` | `...` gồm cuối; `..<` bỏ cuối |
-| Rẽ nhánh `switch` | `switch code { case 200...299: ... default: ... }` | Không cần `break`, bắt buộc đủ nhánh |
-| Vòng lặp mảng | `for (i, v) in arr.enumerated() { ... }` | Duyệt cả chỉ số `i` và giá trị `v` |
-| Hàm & nhãn tham số | `func add(_ a: Int, to b: Int) -> Int` | `_` ẩn nhãn đầu khi gọi `add(1, to: 2)` |
-| Closure rút gọn | `nums.filter { $0 > 0 }.map { $0 * 2 }` | Trailing closure; `$0` là phần tử hiện tại |
-| Mảng (`Array`) CRUD | `var a = [1]; a.append(2); a.remove(at: 0)` | Danh sách có thứ tự theo chỉ số `0` |
-| Từ điển (`Dictionary`) | `var d = ["A": 1]; d["B", default: 0] += 1` | Tra cứu key-value; gán `nil` để xóa |
-| Xử lý chuỗi | `s.trimmingCharacters(in: .whitespaces)` | Cắt trắng; tách `.split`, nối `.joined` |
-| Xử lý lỗi `throws` | `do { let r = try run() } catch { print(error) }` | Hoặc dùng `try? run()` nhận `nil` khi lỗi |
+| Khởi tạo, chạy & biên dịch (CLI) | `swift hello.swift` · `swiftc hello.swift -o app && ./app` · `swift package init --type executable && swift run` | Chạy trực tiếp 1 tệp `.swift`, biên dịch ra nhị phân bằng `swiftc`, hoặc tạo dự án đa tệp bằng SwiftPM. |
+| Chú thích mã nguồn (Comment) | `// 1 dòng` · `/* nhiều /* lồng nhau */ */` · `/// Doc comment` | Comment khối `/* ... */` trong Swift cho phép lồng nhau mà không bị lỗi đóng sớm. |
+| Nhập thư viện & Điểm vào (`@main`) | `import Foundation` · `@main struct App { static func main() { } }` | Nạp thư viện (`Foundation`, `SwiftUI`...); tệp đơn chạy từ trên xuống, dự án đa tệp dùng `main.swift` hoặc `@main`. |
+| Tạo biến (`let` / `var`) | `let id = 1; var score: Int = 0` | `let` tạo biến bất biến (ưu tiên mặc định); `var` cho phép gán lại; bỏ `: Kiểu` để tự suy luận kiểu. |
+| Hằng số kiểu (`static let`) | `enum Config { static let maxRetry = 3; static let pi = 3.14159 }` | Swift không có từ khóa `const`; dùng `static let` trong `enum`/`struct` để lưu hằng số dùng chung. |
+| Kiểu cơ bản & Ép kiểu tường minh | `let x = Double(count); let n = Int("42") ?? 0` | Swift cấm ép kiểu ngầm giữa `Int` và `Double`; chuyển chuỗi sang số trả `Int?` vì chuỗi có thể sai định dạng. |
+| Kiểu `Optional` & Mở gói an toàn | `var s: String? = nil` · `let v = s ?? "N/A"` · `guard let x = s else { return }` | Chỉ biến gắn `?` mới chứa được `nil`; tránh dùng `!` gây crash, ưu tiên `??`, `if let` hoặc thoát sớm với `guard let`. |
+| Xuất màn hình & Nội suy chuỗi | `print("Điểm: \(score)", terminator: "")` | Chèn biến/biểu thức vào chuỗi bằng `\(...)`; đặt `terminator: ""` để con trỏ đứng nguyên trên cùng dòng. |
+| Đọc bàn phím (`stdin`) & Chuỗi | `let s = (readLine() ?? "").trimmingCharacters(in: .whitespaces)` | `readLine()` trả về `String?`; Swift không cho viết `s[0]` mà dùng `.first`, `.split(separator:)`, `.joined(separator:)`. |
+| Rẽ nhánh `if / else` & Ba ngôi | `if score >= 50 { ... } else { ... }` · `let m = ok ? "A" : "B"` | Không cần ngoặc tròn quanh điều kiện nhưng bắt buộc có `{ }`; từ Swift 5.9+, `if/else` có thể gán thẳng giá trị. |
+| Rẽ nhánh `switch` & Khoảng giá trị | `switch code { case 200...299: ... case 404 where debug: ... default: ... }` | Không tự trôi nhánh (không cần `break`), bắt buộc phủ đủ mọi nhánh; `1...5` gồm `5`, `0..<5` bỏ `5`. |
+| Vòng lặp `for-in` & Bước nhảy | `for (i, v) in arr.enumerated() { ... }` · `for x in stride(from: 0, to: 10, by: 2) { }` | Duyệt trực tiếp phần tử, lấy chỉ số qua `.enumerated()`, hoặc dùng `_` khi không cần biến đếm. |
+| Vòng lặp `while` / `repeat-while` | `while retry < 3 { retry += 1 }` · `repeat { ... } while cond` | Swift bỏ toán tử `++`/`--` (dùng `+= 1`); hỗ trợ `break` để thoát và `continue` sang lượt tiếp. |
+| Định nghĩa hàm & Nhãn tham số | `func add(_ a: Int, to b: Int = 0) -> Int { a + b }` | Nhãn ngoài dùng lúc gọi (`add(1, to: 2)`), `_` ẩn nhãn; hàm 1 biểu thức bỏ `return`; thêm `inout` để sửa biến gốc. |
+| Hàm ẩn danh (`Closure`) | `nums.filter { $0 > 0 }.map { x in x * 2 }` | Dùng *trailing closure* đưa `{ ... }` ra ngoài `()`; `$0`, `$1` tự động đại diện lần lượt các tham số. |
+| Kiểu giá trị (`struct`) & `class` | `struct Point { var x: Int; mutating func move() { x += 1 } }` · `class Logger { }` | Ưu tiên `struct` (sao chép giá trị, sửa trường phải gắn `mutating`); dùng `class` khi cần chia sẻ tham chiếu hoặc kế thừa. |
+| Giao thức (`protocol`) & `enum` | `protocol Printable { func show() }` · `enum State { case ok, fail(String) }` | `enum` gắn được dữ liệu kèm theo (*associated value*); `protocol` định nghĩa hợp đồng chung cho `struct`/`class`/`enum`. |
+| Danh sách (`Array`) & Tập hợp (`Set`) | `var a = [1, 2]; a.append(3); a.remove(at: 0)` · `var s: Set<String> = ["a"]` | Cả `Array` và `Set` dùng cơ chế Copy-on-Write; khai báo bằng `let` sẽ khóa luôn việc thêm/xóa phần tử. |
+| Từ điển (`Dictionary`) & `Tuple` | `var d = ["A": 1]; d["B", default: 0] += 1; d["A"] = nil` · `let t = (id: 1, ok: true)` | `d[k]` trả về `V?`; truyền `default:` để cập nhật gọn; gán `nil` để xóa khóa; `Tuple` gom nhanh nhiều giá trị. |
+| Xử lý lỗi (`throws` / `do-try-catch`) | `do { let r = try run() } catch MyErr.bad { ... } catch { print(error) }` | Đánh dấu hàm bằng `throws` (hoặc `throws(MyErr)` ở Swift 6); dùng `try?` nhận `nil` khi lỗi, tránh `try!` gây crash. |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã viết thành thạo cú pháp thực hành ở Chương 0, bạn có thể chuyển sang góc nhìn kỹ sư hệ thống Swift 6 ở các chương sau:

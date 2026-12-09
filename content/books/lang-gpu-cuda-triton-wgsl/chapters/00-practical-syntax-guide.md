@@ -405,25 +405,31 @@ int main() {
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây đối chiếu trực tiếp cú pháp của **CUDA C++**, **OpenAI Triton** và **WebGPU WGSL** theo từng tác vụ lập trình GPU cốt lõi để bạn tra cứu song song ngay lập tức.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| **Khai báo kernel CUDA** | `__global__ void k(float* a, int n)` | Hàm entry-point chạy trên GPU, luôn trả về `void` |
-| **Khai báo kernel Triton** | `@triton.jit` trên `def k(a_ptr, n):` | Decorator biến hàm Python thành kernel chạy theo khối |
-| **Khai báo shader WGSL** | `@compute @workgroup_size(64) fn main(...)` | Entry-point compute shader với nhóm 64 luồng |
-| **Tính chỉ số phần tử toàn cục** | `blockIdx.x * blockDim.x + threadIdx.x` / `gid.x` | Định danh duy nhất của từng luồng (CUDA / WGSL) |
-| **Tính chỉ số khối dữ liệu (Triton)** | `pid = tl.program_id(axis=0)` | Số thứ tự khối hiện tại thay cho từng luồng riêng lẻ |
-| **Khởi chạy kernel từ CPU** | `k<<<blocks, threads>>>(args);` / `k[grid](args)` | Cú pháp launch của CUDA (`<<<>>>`) và Triton (`[...]`) |
-| **Đợi GPU hoàn thành (CUDA)** | `cudaDeviceSynchronize();` | Chặn CPU chờ GPU xử lý xong mọi tác vụ đã gửi |
-| **Hằng số thời điểm biên dịch** | `constexpr int B=64;` / `B: tl.constexpr` / `const B=64u;` | Cố định giá trị trước khi chạy (CUDA / Triton / WGSL) |
-| **Kiểm tra vượt biên mảng** | `if (idx >= n) return;` / `mask = offs < n` | Bảo vệ tránh đọc/ghi lố ra ngoài độ dài mảng cấp phát |
-| **Ép kiểu số tường minh** | `static_cast<float>(i)` / `.to(tl.float32)` / `f32(i)` | Chuyển đổi kiểu an toàn giữa số nguyên và số thực |
-| **Chọn giá trị không rẽ nhánh** | `c ? a : b` / `tl.where(c, a, b)` / `select(b, a, c)` | Lưu ý WGSL đặt giá trị *sai* (`b`) trước giá trị *đúng* (`a`) |
-| **Đọc/ghi bộ nhớ có mặt nạ (Triton)** | `tl.load(ptr + offs, mask=m, other=0.0)` | Tự điền giá trị mặc định `other` cho các ô vượt biên |
-| **Biến dùng chung trong nhóm** | `__shared__ float s[64];` / `var<workgroup> s: array<f32,64>;` | Vùng nhớ nội bộ chia sẻ giữa các luồng cùng nhóm |
-| **In log debug từ trong kernel** | `printf("%d\n", x);` / `tl.device_print("x=", x)` | Có trên CUDA & Triton; WGSL ghi ra buffer cho Host in |
-| **Bắt lỗi thực thi CUDA** | `if (err != cudaSuccess) throw ...;` | Kiểm tra kết quả `cudaMalloc`, `cudaMemcpy` và `cudaGetLastError()` |
+| Biên dịch & chạy (`CLI`) | **CUDA:** `nvcc app.cu -o app && ./app`<br>**Triton:** `python app.py` (`TRITON_INTERPRET=1` chạy CPU)<br>**WGSL:** `naga shader.wgsl` (hoặc nạp qua Host `wgpu`) | Công cụ kiểm tra tĩnh, biên dịch và thực thi kernel/compute shader trên từng nền tảng |
+| Chú thích mã nguồn (*Comment*) | **CUDA & WGSL:** `// 1 dòng` / `/* nhiều dòng */`<br>**Triton:** `# 1 dòng` / `"""chuỗi mô tả"""` | CUDA và WGSL dùng chuẩn C/Rust; Triton kế thừa cú pháp comment của Python |
+| Nhập thư viện & tách mô-đun | **CUDA:** `#include <cuda_runtime.h>` / `#include "u.cuh"`<br>**Triton:** `import triton, triton.language as tl`<br>**WGSL:** Ghép chuỗi `.wgsl` ở phía Host (chưa có `#import` gốc) | Nạp runtime GPU và chia sẻ hàm phụ trợ hoặc cấu trúc dữ liệu giữa các tệp |
+| Khai báo hàm nhân GPU (`Kernel`) | **CUDA:** `__global__ void k(float* a, int n)`<br>**Triton:** `@triton.jit def k(a_ptr, n):`<br>**WGSL:** `@compute @workgroup_size(64) fn main(...)` | Điểm vào chạy song song trên GPU (`__global__` luôn trả `void`; Triton chạy theo khối dữ liệu) |
+| Chỉ số luồng/khối & khởi chạy | **CUDA:** `blockIdx.x * blockDim.x + threadIdx.x` / `k<<<B, T>>>(args);`<br>**Triton:** `pid = tl.program_id(axis=0)` / `k[grid](args)`<br>**WGSL:** `@builtin(global_invocation_id) gid` (`gid.x`) / `pass.dispatchWorkgroups(B)` | Định danh vị trí đang thực thi và cú pháp gửi tác vụ từ CPU sang GPU (`cudaDeviceSynchronize()` để đợi CUDA xong) |
+| Tạo biến (khả biến & bất biến) | **CUDA:** `int x = 0;` / `const int id = ...;`<br>**Triton:** `x = 0` (suy luận kiểu SSA)<br>**WGSL:** `var x: i32 = 0;` / `let id: u32 = gid.x;` | Trong WGSL, `let` là bất biến lúc chạy còn `var` cho phép cập nhật lại giá trị |
+| Hằng số thời điểm biên dịch | **CUDA:** `constexpr int B = 64;`<br>**Triton:** `B: tl.constexpr`<br>**WGSL:** `const B: u32 = 64u;` (hoặc `override`) | Cố định giá trị trước khi sinh mã GPU (`override` của WGSL cho phép đổi trước lúc tạo pipeline) |
+| Kiểu dữ liệu cơ bản | **CUDA:** `int`, `float`, `double`, `__half`, `bool`<br>**Triton:** `tl.int32`, `tl.float32`, `tl.float16`, `tl.bfloat16`<br>**WGSL:** `i32`, `u32`, `f32`, `f16` (`enable f16;`), `bool` | Không có kiểu `string` trong kernel GPU; WGSL tách chặt `i32` có dấu với `u32` (hậu tố `0u`) |
+| Ép kiểu dữ liệu tường minh | **CUDA:** `static_cast<float>(i)`<br>**Triton:** `x.to(tl.float32)`<br>**WGSL:** `f32(i)` / `i32(x)` / `u32(v)` | Chuyển đổi kiểu rõ ràng; WGSL báo lỗi ngay nếu cộng trộn trực tiếp `i32`/`u32` với `f32` |
+| Nhập / Xuất & in log debug (`I/O`) | **CUDA:** Host `std::cin`/`std::cout`; GPU `printf("%d\n", x);`<br>**Triton:** Host `print()`; GPU `tl.device_print("x=", x)`<br>**WGSL:** Host nạp/đọc `storage` buffer (không có `printf`) | Dữ liệu vào/ra đi qua Host–Device buffer; chỉ CUDA và Triton hỗ trợ in debug trực tiếp trong kernel |
+| Rẽ nhánh điều kiện (`if` / `switch` / mask) | **CUDA:** `if (c) ... else ...` / `switch (m) { case 1: ... break; }`<br>**Triton:** `mask = (a > 0) & (b > 0)` (dùng `&`, `\|`, `~`)<br>**WGSL:** `if (c) { ... } else { ... }` / `switch (m) { case 1: {} default: {} }` | Triton ghép điều kiện mảng bằng `&`/`\|`/`~` (cấm `and`/`or`); `switch` WGSL bắt buộc có `default:` |
+| Chọn giá trị không rẽ nhánh | **CUDA:** `cond ? a : b`<br>**Triton:** `tl.where(cond, a, b)`<br>**WGSL:** `select(b, a, cond)` | Tránh phân nhánh warp; chú ý WGSL đặt **giá trị sai (`b`) trước**, **đúng (`a`) sau** |
+| Chặn biên & đọc/ghi có mặt nạ | **CUDA:** `if (idx >= n) return;`<br>**Triton:** `tl.load(ptr + offs, mask=m, other=0.0)`<br>**WGSL:** `if (gid.x >= arrayLength(&buf)) { return; }` | Ngăn các luồng dư ở block cuối đọc/ghi lố ra ngoài bộ nhớ cấp phát (`tl.store` cũng dùng `mask=m`) |
+| Vòng lặp (`for` / `while` / `loop`) | **CUDA:** `for (int i = idx; i < n; i += stride) {}` / `while`<br>**Triton:** `for k in range(0, n, BLOCK): ...`<br>**WGSL:** `for (var i = 0u; i < n; i++) {}` / `loop { continuing { break if c; } }` | Hỗ trợ `break`/`continue`; vòng grid-stride ở CUDA giúp xử lý mảng lớn hơn tổng số luồng |
+| Hàm phụ trợ GPU & tham số | **CUDA:** `__device__ float f(float x, float k = 2.0f)`<br>**Triton:** `@triton.jit def f(x, k=2.0): return x * k`<br>**WGSL:** `fn f(x: f32, p: ptr<function, f32>) -> f32` | Hàm gọi từ bên trong kernel; WGSL không có tham số mặc định và dùng `ptr<function, T>` để sửa biến gốc |
+| Hàm ẩn danh (`Lambda` / `Closure`) | **CUDA:** `auto fn = [=] __device__ (float v) { return v * 2.0f; };`<br>**Triton:** `grid = lambda meta: (triton.cdiv(n, meta["B"]),)`<br>**WGSL:** Không hỗ trợ lambda (viết `fn` đặt tên ở cấp module) | CUDA cần cờ `--extended-lambda` cho GPU lambda; Triton hay dùng `lambda meta:` tính lưới chạy trên Host |
+| Kiểu tự định nghĩa (`struct` & vector) | **CUDA:** `struct Item { float p; int q; };` / `float4`<br>**Triton:** Các tensor phẳng tách cột (SoA) / Host `tuple`<br>**WGSL:** `struct Sample { pos: vec2<f32>, val: f32 };` | Gom trường dữ liệu liên quan trên buffer; vector đóng gói (`float4`, `vec2<f32>`) truy cập qua `.x`, `.y` |
+| Bộ nhớ dùng chung & bộ sưu tập | **CUDA:** `__shared__ float s[64];` / Host `std::vector`<br>**Triton:** Tile trên SRAM (`tl.zeros(...)`) / Host `list`, `dict`, `set`<br>**WGSL:** `var<workgroup> s: array<f32, 64>;` / `var<storage, read_write>` | Vùng nhớ nội bộ chia sẻ giữa các luồng cùng nhóm; xử lý chuỗi và `Map`/`Set` thực hiện ở phía Host |
+| Xử lý lỗi & kiểm tra hợp lệ | **CUDA:** `if (err != cudaSuccess) throw ...;` + `cudaGetLastError()`<br>**Triton:** `assert x.is_cuda` + `try: ... except RuntimeError:`<br>**WGSL:** `getCompilationInfo()` + `device.pushErrorScope("validation")` | Kernel chạy bất đồng bộ nên cần kiểm tra mã lỗi trả về hoặc bật validation scope ở WebGPU |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã viết và chạy được chương trình từ Chương 0, bạn có thể chuyển thẳng sang các chương chuyên sâu:

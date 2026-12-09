@@ -389,25 +389,32 @@ pub fn main() !void {
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây tóm tắt nhanh cú pháp **Zig 0.13–0.15+** theo 14 nhóm tác vụ cốt lõi để bạn tra cứu trực tiếp khi viết chương trình.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Chạy / biên dịch | `zig run main.zig` / `zig build-exe main.zig` | Chạy ngay hoặc tạo tệp thực thi |
-| Hằng số & biến | `const x: i32 = 10;` / `var y: i32 = 0;` | `const` bất biến; `var` có thể gán lại |
-| Hủy giá trị thừa | `_ = expr;` | Bỏ qua kết quả tường minh |
-| In nhanh ra màn hình | `std.debug.print("x={d}, s={s}\n", .{ x, s });` | In ra `stderr` trên mọi bản Zig |
-| Điều kiện trả giá trị | `const tag = if (a > b) "L" else "S";` | Thay `? :`, bắt buộc điều kiện `bool` |
-| Rẽ nhánh nhiều giá trị | `switch (n) { 1...5 => "it", else => "nhieu" }` | Bắt buộc phủ kín mọi nhánh |
-| Duyệt mảng kèm chỉ số | `for (arr, 0..) \|item, i\| { ... }` | Lấy phần tử và vị trí từ `0` |
-| Sửa phần tử khi lặp | `for (&arr) \|*item\| { item.* += 1; }` | Sửa trực tiếp phần tử gốc |
-| Vòng lặp điều kiện | `while (optFn()) \|val\| { ... }` | Lặp tới khi trả `null` |
-| Mở hộp Optional | `const v = opt orelse 0;` / `if (opt) \|v\|` | Lấy mặc định hoặc giải nén an toàn |
-| Ép kiểu tường minh | `@floatFromInt(n)` / `@intFromFloat(f)` | Chuyển kiểu số, không mất dữ liệu ngầm |
-| So sánh hai chuỗi | `std.mem.eql(u8, s1, s2)` | So sánh từng byte của slice `[]const u8` |
-| Danh sách động (0.14+) | `var a: std.ArrayListUnmanaged(i32) = .empty;` | Nhớ `defer a.deinit(gpa);` |
-| Bảng băm khóa chuỗi | `var m: std.StringHashMapUnmanaged(u32) = .empty;` | `put(gpa, k, v)`, `get(k)` trả `?u32` |
-| Xử lý lỗi & dọn dẹp | `const r = try fnA();` / `fnA() catch 0;` | `try` đẩy lỗi; `catch` bắt; `defer` dọn |
+| Khởi tạo & chạy / biên dịch (CLI) | `zig init && zig build run` · `zig run main.zig` · `zig build-exe main.zig` | `zig init` tạo `build.zig`; `zig run` chạy nhanh một tệp; `zig fmt .` tự chuẩn hóa mã nguồn. |
+| Chú thích mã nguồn (Comment) | `// Ghi chú 1 dòng` · `/// Doc comment hàm/struct` · `//! Doc comment đầu tệp` | Zig không có chú thích khối `/* ... */` để tránh lỗi lồng nhau; dùng `//` đầu mỗi dòng khi cần. |
+| Nhập thư viện chuẩn & Mô-đun tệp | `const std = @import("std");` · `const math = @import("math.zig");` | Mỗi tệp `.zig` là một mô-đun; gắn `pub` ở tệp nguồn để tệp khác gọi được qua `@import`. |
+| Tạo biến & hủy giá trị thừa | `const x: i32 = 10; var y: i32 = 0; _ = unused_val;` | `const` chỉ đọc; `var` bắt buộc phải được sửa; giá trị không dùng gây lỗi (gán `_ = ...;`). |
+| Hằng số & bộ đệm `undefined` | `const MAX: usize = 64;` · `var buf: [256]u8 = undefined;` | `const` tính lúc biên dịch (`comptime`); `undefined` cấp vùng nhớ chưa ghi (phải ghi trước khi đọc). |
+| Kiểu cơ bản & ép kiểu tường minh | `i32, u8, usize, f64, bool` · `@floatFromInt(n)` · `@intFromFloat(f)` · `@intCast(x)` | Không tự ép kiểu làm mất dữ liệu; `'A'` là byte `u8`; chuỗi là lát cắt `[]const u8`. |
+| Giá trị tùy chọn (`Optional ?T`) | `var opt: ?u32 = null; const v = opt orelse 0; if (opt) \|val\| { ... }` | Kiểu thường không được nhận `null`; thêm `?` phía trước và mở hộp bằng `orelse` hoặc `if`. |
+| Nhập / Xuất (`I/O`) & định dạng | `std.debug.print("x={d}, s={s}\n", .{ x, s });` · `try stdout.print("...", .{}); try stdout.flush();` | `std.debug.print` in ra `stderr`; đối số đặt trong tuple `.{ ... }`, bản 0.15+ nhớ gọi `flush()`. |
+| Rẽ nhánh `if` / `else` (biểu thức) | `const tag = if (a > b and ok) "L" else "S";` | Thay toán tử 3 ngôi; điều kiện bắt buộc `bool`; phép logic dùng chữ `and`, `or`, `!` (không `&&`, `\|\|`). |
+| Rẽ nhánh nhiều giá trị (`switch`) | `const msg = switch (n) { 1...5 => "it", 6, 7 => "vua", else => "nhieu" };` | Bắt buộc phủ kín mọi giá trị có thể của biểu thức; không tự trôi nhánh nên không cần `break`. |
+| Vòng lặp `for` duyệt mảng & chỉ số | `for (items, 0..) \|item, idx\| { ... }` · `for (&items) \|*it\| { it.* += 1; }` | Bắt phần tử và chỉ số trong `\|...\|`; dùng `&items` và `*it` khi cần sửa trực tiếp phần tử gốc. |
+| Vòng lặp `while` (điều kiện & `?T`) | `while (i < n) : (i += 1) { ... }` · `while (it.next()) \|tok\| { ... }` | Biểu thức sau `:` luôn chạy cuối mỗi lượt kể cả khi gặp `continue`; lặp `?T` tự dừng khi `null`. |
+| Định nghĩa hàm & sửa qua con trỏ | `pub fn add(a: i32, b: i32) i32 { return a + b; }` · `fn bump(p: *i32) void { p.* += 1; }` | Tham số mặc định bất biến; muốn sửa biến ngoài phải truyền con trỏ `*T` và gán qua `p.*`. |
+| Con trỏ hàm & struct tùy chọn | `fn apply(cb: *const fn (i32) i32)` · `const Opts = struct { w: u32 = 1 };` | Zig không có closure bắt biến ẩn hay tham số mặc định; dùng con trỏ hàm và `struct` có giá trị sẵn. |
+| Kiểu tự định nghĩa (`struct`, `enum`, `union`) | `const Role = enum { admin, user };` · `const User = struct { name: []const u8, fn hi(self: User) void {} };` | `struct` chứa cả trường dữ liệu lẫn phương thức; dùng `const Self = @This();` để tham chiếu chính nó. |
+| Chuỗi & thao tác chuỗi (`std.mem` / `fmt`) | `std.mem.eql(u8, s1, s2)` · `std.mem.trim(u8, s, " ")` · `try std.fmt.bufPrint(&buf, "{d}", .{n})` | Không dùng `==` so sánh 2 chuỗi slice `[]const u8`; luôn dùng `std.mem.eql` để so từng byte. |
+| Mảng cố định & Danh sách động (`ArrayList`) | `const arr = [_]i32{ 1, 2, 3 };` · `var a: std.ArrayListUnmanaged(i32) = .empty; defer a.deinit(gpa); try a.append(gpa, 9);` | Zig không giấu cấp phát ngầm; danh sách động nhận `Allocator` tường minh và giải phóng qua `defer`. |
+| Bảng băm (`StringHashMap`) & Set | `var m: std.StringHashMapUnmanaged(u32) = .empty; try m.put(gpa, "k", 1); const v = m.get("k") orelse 0;` | `get(k)` trả `?V`; dùng `StringHashMapUnmanaged(void)` với giá trị `{}` để biểu diễn tập hợp (Set). |
+| Xử lý lỗi (`error`, `!T`, `try`, `catch`) | `const Err = error{ Bad };` · `const v = try parse();` · `const safe = parse() catch 0;` | Hàm có thể lỗi mang kiểu `!T`; `try` đẩy lỗi lên hàm cha, `catch` xử lý tại chỗ (`catch \|err\|`). |
+| Dọn tài nguyên chắc chắn (`defer` / `errdefer`) | `defer gpa.free(buf);` · `errdefer file.close();` | `defer` chạy khi thoát khối ở mọi nhánh; `errdefer` chỉ kích hoạt khi hàm thoát ra kèm lỗi. |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm chắc Chương 0, bạn đã sẵn sàng đọc sâu vào bản chất hệ thống của Zig:

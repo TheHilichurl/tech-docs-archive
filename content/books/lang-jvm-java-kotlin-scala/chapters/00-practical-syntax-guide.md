@@ -334,26 +334,32 @@ Hàm `parseExpenses` tách từng dòng bằng dấu phẩy; dòng `"Lỗi"` b�
 5. **Tên file Java không khớp tên `public class`**: Lưu `public class MyApp` vào file `myapp.java` sẽ lỗi biên dịch. **Khắc phục**: Đặt tên file khớp chính xác chữ hoa/thường (`MyApp.java`).
 :::
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Tra nhanh cú pháp song song cho **Java (21–25)**, **Kotlin (2.x)** và **Scala 3** ở cột giữa cùng quy tắc mặc định và bẫy hay gặp ở cột phải.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Điểm vào chương trình | Java: `public static void main(String[] args)` · Kt: `fun main()` · Sc: `@main def app(): Unit =` | Hàm đầu tiên JVM tìm và thực thi khi khởi chạy |
-| In kèm định dạng | Java: `System.out.printf("%s: %d%n", s, n)` · Kt: `println("$s: $n")` · Sc: `println(s"$s: $n")` | Xuất thông tin ra màn hình kèm giá trị biến |
-| Đọc 1 dòng bàn phím | Java: `scanner.nextLine()` · Kt: `readln()` · Sc: `scala.io.StdIn.readLine()` | Chờ người dùng nhập chữ và nhấn Enter |
-| Hằng / biến chỉ đọc | Java: `final int x = 10;` · Kt: `val x = 10` · Sc: `val x = 10` | Không thể gán lại biến sau lần khởi tạo |
-| Biến thay đổi được | Java: `var x = 10;` · Kt: `var x = 10` · Sc: `var x = 10` | Cho phép cập nhật giá trị mới về sau |
-| Xử lý rỗng an toàn | Java: `Optional.ofNullable(s).orElse("")` · Kt: `s ?: ""` · Sc: `opt.getOrElse("")` | Lấy giá trị dự phòng khi biến không có dữ liệu |
-| Đổi chuỗi sang số | Java: `Integer.parseInt("42")` · Kt: `"42".toIntOrNull()` · Sc: `"42".toIntOption` | Bản `OrNull` và `Option` không làm sập chương trình |
-| Rẽ nhánh trả giá trị | Java: `(a > b) ? a : b` · Kt: `if (a > b) a else b` · Sc: `if a > b then a else b` | Gán trực tiếp kết quả của điều kiện vào biến |
-| Chọn nhiều nhánh | Java: `switch (x) { case 1 -> "A"; default -> "B"; }` · Kt: `when (x)` · Sc: `x match` | Gọn sạch, không bị trôi nhầm xuống nhánh dưới |
-| Vòng lặp dải số | Java: `for (int i = 1; i <= 5; i++)` · Kt: `for (i in 1..5)` · Sc: `for i <- 1 to 5 do` | Lặp qua dãy số liên tiếp từ 1 đến 5 |
-| Hàm & tham số mặc định | Java: overload 2 hàm · Kt: `fun f(x: Int = 1)` · Sc: `def f(x: Int = 1)` | Giảm lặp code khi gọi hàm với giá trị phổ thông |
-| Hàm ẩn danh (Lambda) | Java: `x -> x * 2` · Kt: `{ it * 2 }` · Sc: `_ * 2` | Viết nhanh logic truyền vào `.filter`, `.map` |
-| Danh sách sửa được | Java: `new ArrayList<>()` · Kt: `mutableListOf()` · Sc: `ListBuffer()` | Thêm, đọc, sửa, xóa phần tử linh hoạt |
-| Từ điển Khóa → Giá trị | Java: `new HashMap<>()` · Kt: `mutableMapOf()` · Sc: `Map("a" -> 1)` | Tra cứu dữ liệu theo khóa thay vì chỉ số |
-| Mô hình dữ liệu gọn | Java: `record P(int x) {}` · Kt: `data class P(val x: Int)` · Sc: `case class P(x: Int)` | Tự tạo hàm đọc, so sánh và in chuỗi |
-| Bắt lỗi an toàn | Java: `try { ... } catch (Exception e) { ... }` · Kt: `runCatching { ... }` · Sc: `Try { ... }` | Ngăn dữ liệu sai làm sập toàn bộ chương trình |
+| Chạy nhanh & biên dịch (CLI) | Java: `java Main.java` · `javac Main.java && java Main`<br>Kt: `kotlinc Main.kt -include-runtime -d app.jar && java -jar app.jar`<br>Sc: `scala run Main.scala` | Java 11+ chạy trực tiếp 1 tệp `.java`; Scala CLI (`scala run`) biên dịch và chạy ngay tệp `.scala`. |
+| Khởi tạo dự án & Điểm vào `main` | Java: `public static void main(String[] args) { ... }`<br>Kt: `fun main(args: Array<String>) { ... }`<br>Sc: `@main def app(): Unit = ...` | Hàm đầu tiên JVM tìm khi khởi chạy; Java 25 cho phép rút gọn thành `void main()`; Kotlin có thể bỏ `args`. |
+| Chú thích mã nguồn (Comment) | Java / Kt / Sc: `// 1 dòng` · `/* nhiều dòng */` · `/** Doc */` | Cả 3 ngôn ngữ dùng chung cú pháp; riêng Kotlin và Scala cho phép lồng cặp `/* /* ... */ */` bên trong nhau. |
+| Khai báo gói & Nhập thư viện | Java: `package app;` · `import java.util.*;`<br>Kt: `package app` · `import kotlin.math.max`<br>Sc: `package app` · `import scala.io.StdIn.*` | Java dùng `*` và bắt buộc `;`; Kotlin bỏ `;`; Scala 3 dùng dấu `*` thay `_` cũ để nhập mọi thành phần. |
+| Tạo biến (Chỉ đọc vs Sửa được) | Java: `final var x = 1;` · `var y = 2;`<br>Kt: `val x = 1` · `var y = 2`<br>Sc: `val x = 1` · `var y = 2` | Ưu tiên `final` / `val` (chỉ gán lại được khi dùng `var`); cả 3 đều suy luận kiểu tĩnh tại chỗ. |
+| Hằng số biên dịch & hằng lớp | Java: `static final int MAX = 100;`<br>Kt: `const val MAX = 100`<br>Sc: `inline val MAX = 100` | Hằng cố định toàn cục; `const val` (Kotlin) đặt ngoài hàm/`object`; `inline val` (Scala 3) thay trực tiếp lúc biên dịch. |
+| Kiểu cơ bản & Ép kiểu tường minh | Java: `int a = (int) 3.9;` · `Integer.parseInt("42")`<br>Kt: `val a = 3.9.toInt()` · `"42".toIntOrNull()`<br>Sc: `val a = 3.9.toInt` · `"42".toIntOption` | Cả 3 là kiểu tĩnh; Kotlin/Scala bắt buộc gọi `.toInt()` tường minh và có `*OrNull`/`*Option` để đọc chuỗi không crash. |
+| Xử lý rỗng an toàn (`null` / `Option`) | Java: `Optional.ofNullable(s).orElse("N/A")`<br>Kt: `val len = s?.length ?: 0`<br>Sc: `val res = opt.getOrElse("N/A")` | Kotlin chặn `NullPointerException` khi thiếu `?`; `?.` gọi an toàn và `?:` gán mặc định; Scala 3 dùng `Some`/`None`. |
+| Xuất màn hình & Định dạng chuỗi | Java: `System.out.printf("%s: %d%n", s, n);`<br>Kt: `println("$s: ${n + 1}")`<br>Sc: `println(s"$s: ${n + 1}")` · `println(f"$p%.2f")` | Nội suy chuỗi trực tiếp trong Kotlin (`"..."`) và Scala (`s"..."`, `f"..."`); Java dùng `printf` hoặc `.formatted(...)`. |
+| Đọc dữ liệu bàn phím (`stdin`) | Java: `var sc = new Scanner(System.in); sc.nextLine()`<br>Kt: `val line = readln()` (hoặc `readlnOrNull()`)<br>Sc: `val line = scala.io.StdIn.readLine()` | Luôn đọc cả dòng rồi mới ép sang số để tránh lỗi kẹt dấu Enter còn sót như `nextInt()` trong Java `Scanner`. |
+| Rẽ nhánh `if / else` (trả giá trị) | Java: `var s = (x >= 5) ? "Đạt" : "Trượt";`<br>Kt: `val s = if (x >= 5) "Đạt" else "Trượt"`<br>Sc: `val s = if x >= 5 then "Đạt" else "Trượt"` | `if/else` của Kotlin và Scala 3 là biểu thức trả về giá trị trực tiếp nên không cần toán tử ba ngôi `? :`. |
+| Khớp mẫu nhiều nhánh (`switch`/`when`/`match`) | Java: `switch (c) { case 200, 201 -> "OK"; default -> "Khác"; }`<br>Kt: `when (c) { in 200..299 -> "OK"; else -> "Khác" }`<br>Sc: `c match { case 200 \| 201 => "OK"; case _ => "Khác" }` | Cả 3 không tự trôi nhánh (`fall-through`); Scala dùng dấu đứng ghép mẫu và nhánh `_` mặc định. |
+| Vòng lặp theo chỉ số / dải số (`for`) | Java: `for (int i = 0; i < 5; i++) { ... }`<br>Kt: `for (i in 0..<5) { ... }`<br>Sc: `for i <- 0 until 5 do ...` | Duyệt `0..4`; Kotlin dùng `1..5` (gồm `5`) hoặc `0..<5` (bỏ `5`); Scala 3 dùng `1 to 5` hoặc `0 until 5`. |
+| Vòng lặp `while` & Duyệt bộ sưu tập | Java: `for (var x : list) { }` · `while (ok) { }`<br>Kt: `for (x in list) { }` · `while (ok) { }`<br>Sc: `for x <- list do ...` · `while ok do ...` | Dùng `for` duyệt phần tử không cần chỉ số; `while` khi chưa biết trước số lượt (`break`/`continue` có ở Java & Kotlin). |
+| Định nghĩa hàm & tham số mặc định | Java: `static int add(int a, int b) { return a + b; }`<br>Kt: `fun add(a: Int, b: Int = 0) = a + b`<br>Sc: `def add(a: Int, b: Int = 0): Int = a + b` | Kotlin/Scala hỗ trợ tham số mặc định và gọi theo tên (`add(b = 2, a = 1)`); Java phải viết nhiều hàm nạp chồng. |
+| Hàm ẩn danh (`Lambda` / `Closure`) | Java: `list.stream().map(x -> x * 2).toList()`<br>Kt: `list.map { it * 2 }`<br>Sc: `list.map(_ * 2)` (hoặc `x => x * 2`) | Kotlin rút gọn 1 tham số thành `it`; Scala rút gọn thành `_`; Java cần mở `.stream()` trước khi `.map()`/`.filter()`. |
+| Kiểu dữ liệu gọn (`record` / `data` / `case`) | Java: `record User(int id, String name) {}`<br>Kt: `data class User(val id: Int, var name: String)`<br>Sc: `case class User(id: Int, name: String)` | Tự sinh `equals`, `hashCode`, `toString`; Kotlin và Scala có sẵn `.copy(...)` để tạo bản sao sửa vài trường. |
+| Kiểu liệt kê (`enum`) & Giao diện (`interface`) | Java: `enum Role { ADMIN, USER }` · `sealed interface Res {}`<br>Kt: `enum class Role { ADMIN, USER }` · `sealed interface Res`<br>Sc: `enum Role: case ADMIN, USER` · `trait Res` | `sealed` khóa cây kiểu con trong cùng gói/file để `switch`/`when`/`match` kiểm tra đủ mọi nhánh lúc biên dịch. |
+| Cấu trúc dữ liệu: Danh sách & Map | Java: `new ArrayList<String>()` · `new HashMap<String, Integer>()`<br>Kt: `mutableListOf("A")` · `mutableMapOf("A" to 1)`<br>Sc: `ListBuffer("A")` · `mutable.Map("A" -> 1)` | `List.of(...)` (Java), `listOf(...)` (Kotlin), `List(...)` (Scala) tạo danh sách bất biến; thêm `mutable*`/`ArrayList` để sửa. |
+| Xử lý lỗi (`try/catch`, `runCatching`, `Try`) | Java: `try { ... } catch (Exception e) { ... }`<br>Kt: `runCatching { ... }.getOrElse { 0 }`<br>Sc: `Try { ... }.getOrElse(0)` (gói `scala.util.Try`) | Bắt lỗi không làm sập luồng; Java bắt buộc xử lý checked exception (`IOException`); Kotlin/Scala có thể gói thành `Result`/`Try`. |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Sau khi đã chạy thành thạo các ví dụ trên, bạn có thể tiến vào 6 chương chuyên sâu:

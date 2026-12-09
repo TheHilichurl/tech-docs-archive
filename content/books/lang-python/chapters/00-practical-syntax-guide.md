@@ -346,26 +346,32 @@ Chương trình xử lý an toàn cả hai dòng lỗi (`"abc"` và `"-50000"`),
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Tra cứu nhanh các mẫu cú pháp cốt lõi để gõ đúng chuẩn Python 3.13/3.14 ngay khi viết mã — lưu ý quy tắc thụt lề 4 dấu cách, `is None` và bắt đúng lớp ngoại lệ.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Chạy file / mở REPL | `python app.py` / `python` | Chạy kịch bản `.py` hoặc mở môi trường gõ thử lệnh |
-| In chuỗi có định dạng | `print(f"{name}: {val:,.2f}")` | Nhúng biến trực tiếp, thêm dấu phẩy và 2 số lẻ |
-| Đọc bàn phím & ép kiểu | `n = int(input("Nhập số: "))` | `input()` trả về `str`, cần `int()`/`float()` để tính |
-| Khai báo biến & hằng | `count = 0` / `MAX_TRY = 3` | Không cần `var`/`let`; hằng quy ước viết HOA |
-| Kiểm tra giá trị rỗng | `if user is None:` | Luôn dùng `is None` / `is not None` thay vì `==` |
-| Chia nguyên & lũy thừa | `7 // 2`, `7 % 2`, `2 ** 3` | `/` luôn ra `float`, `//` chia nguyên, `**` là mũ |
-| Rẽ nhánh điều kiện | `if a > 0: ... elif a == 0: ... else: ...` | Dùng `:` và thụt 4 space; viết gọn `x if cond else y` |
-| Khớp giá trị rời rạc | `match cmd: case "a" \| "b": ... case _: ...` | Thay `switch/case` (Python 3.10+), không cần `break` |
-| Duyệt kèm số thứ tự | `for i, x in enumerate(items, 1):` | Lấy đồng thời chỉ số (từ 1) và phần tử |
-| Vòng lặp có điều kiện | `while ok: ... break / continue` | Dùng khi chưa biết trước số vòng; `break` thoát ngay |
-| Định nghĩa hàm an toàn | `def f(x: int, xs=None) -> int:` | Tránh đặt `[]` làm mặc định; thiếu `return` trả `None` |
-| Tạo & lọc `list` nhanh | `[x * 2 for x in nums if x > 0]` | Biến đổi và lọc danh sách trong 1 dòng |
-| Tra cứu `dict` an toàn | `cfg.get("port", 8080)` | Trả `8080` nếu thiếu khóa `"port"` thay vì báo lỗi |
-| Tạo `set` rỗng & khử trùng | `seen = set(items)` | `{}` là `dict` rỗng; `set()` mới tạo tập rỗng |
-| Đọc/ghi file tự đóng | `with open("a.txt", encoding="utf-8") as f:` | Tự đóng file khi thoát khối `with` hoặc khi gặp lỗi |
-| Bắt & ném lỗi kiểm soát | `try: ... except ValueError as e: ...` | Chỉ bắt đúng loại lỗi dự kiến; dùng `raise` để báo lỗi |
+| Khởi tạo dự án & gói (`CLI`) | `uv init app && uv add httpx` | Tạo dự án chuẩn `pyproject.toml` với `uv` (hoặc dùng `python -m venv .venv && pip install httpx`) |
+| Chạy tệp & mở REPL (`CLI`) | `python app.py` / `uv run app.py` / `python` | Chạy kịch bản `.py` hoặc mở shell tương tác để gõ thử từng dòng lệnh |
+| Chú thích mã nguồn (`Comment`) | `# 1 dòng` / `"""Nhiều dòng (Docstring)"""` | `#` bị bỏ qua khi chạy; chuỗi `"""..."""` đầu tệp/hàm làm mô tả tài liệu |
+| Nhập thư viện / mô-đun | `import math` / `from pathlib import Path` | Nạp cả mô-đun chuẩn hoặc chỉ lấy tên cần dùng; tệp cục bộ dùng `from mod import fn` |
+| Tạo biến & chú thích kiểu | `count = 0` / `name: str = "An"` | Không cần `var`/`let`; kiểu suy luận động, type hint `: str` giúp IDE/linter kiểm tra tĩnh |
+| Khai báo hằng số | `MAX_TRY = 3` / `VER: Final[str] = "v2"` | Python không khóa cứng lúc chạy; quy ước viết `UPPER_CASE`, kết hợp `typing.Final` |
+| Kiểu cơ bản & giá trị rỗng | `int`, `float`, `bool`, `str`, `None` | `None` là giá trị rỗng; luôn kiểm tra bằng `if x is None:` hoặc `is not None` |
+| Ép kiểu & chia số | `int("42")`, `float(s)`, `7 // 2`, `2 ** 3` | Python cấm tự cộng `"3" + 1`; `/` luôn ra `float`, `//` chia nguyên, `**` là lũy thừa |
+| Xuất dữ liệu & định dạng chuỗi | `print(f"{name}: {val:,.2f}")` | Nhúng biến trực tiếp vào f-string, thêm dấu phẩy hàng nghìn và làm tròn 2 số lẻ |
+| Đọc nhập liệu bàn phím (`I/O`) | `n = int(input("Nhập số: "))` | `input()` luôn trả về `str`, cần bọc `int()` hoặc `float()` trước khi tính toán |
+| Rẽ nhánh điều kiện (`if`/`elif`) | `if a > 0: ... elif a == 0: ... else: ...` | Mở khối bằng `:` và thụt lề 4 space; viết gọn 1 dòng: `x if ok else y` |
+| Khớp mẫu (`match`/`case`) | `match cmd: case "a" \| "b": ... case _: ...` | Thay `switch/case` (Python 3.10+), gộp nhánh với `\|`, nhánh mặc định `_`, không cần `break` |
+| Vòng lặp duyệt bộ sưu tập | `for i, x in enumerate(items, 1):` | Lấy đồng thời chỉ số (từ `1`) và phần tử; đếm số dùng `for i in range(0, 10, 2):` |
+| Vòng lặp có điều kiện (`while`) | `while ok: ... break / continue` | Dùng khi chưa biết trước số lượt; `break` thoát ngay, `continue` nhảy sang lượt kế |
+| Định nghĩa hàm & tham số an toàn | `def f(x: int, xs: list[int] \| None = None) -> int:` | Tránh đặt `[]` làm mặc định khả biến; trả nhiều giá trị bằng tuple `return a, b` |
+| Hàm ẩn danh (`Lambda`) & Closure | `sorted(rows, key=lambda r: r[1], reverse=True)` | Viết hàm 1 biểu thức cho `key`/`map`/`filter`; hàm lồng tự nhớ biến ngoài (closure) |
+| Kiểu tự định nghĩa (`@dataclass`/`Enum`) | `@dataclass class Item: sku: str; price: int` | Tự sinh `__init__`, `__repr__`, `==`; tập hằng đóng dùng `class Role(Enum): ADMIN = "admin"` |
+| Danh sách động (`list`) & Comprehension | `nums.append(3); [x * 2 for x in nums if x > 0]` | Mảng động thay đổi kích thước; List Comprehension lọc và biến đổi gọn trong 1 dòng |
+| Từ điển (`dict`) & Tập hợp (`set`) | `cfg.get("port", 8080)` / `seen = set(items)` | `.get()` tránh `KeyError` khi thiếu khóa; `{}` là `dict` rỗng, phải viết `set()` tạo tập rỗng |
+| Xử lý lỗi & ngữ cảnh tự đóng | `with open("a.txt", encoding="utf-8") as f:` / `try: ... except ValueError as e:` | `with` tự đóng tệp khi thoát khối; bắt đúng loại lỗi cụ thể và dùng `raise` để ném lỗi |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm vững cú pháp thực hành ở Chương 0, bạn có thể đọc tiếp theo lộ trình:

@@ -385,24 +385,32 @@ Chạy `wasmtime run grade_report.wat` sẽ in ra `Sum: 350 | Avg: 87`. Nếu s�
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Tra nhanh cú pháp chuẩn **WebAssembly Text Format (WAT)** cùng lệnh kiểm tra/chạy với `wasmtime` và `wasm-tools`, kèm quy tắc stack machine ở cột phải.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Khung module & export | `(module (func (export "f") ...))` | Mọi mã nằm trong `module`; thêm `export` để bên ngoài gọi được. |
-| Comment 1 & nhiều dòng | `;; ghi chú` / `(; khối ;)` | Comment `(; ... ;)` hỗ trợ lồng nhau. |
-| Nhập hàm từ WASI / Host | `(import "m" "f" (func $f ...))` | Xin hàm I/O hoặc thư viện từ môi trường ngoài. |
-| Biến cục bộ & đọc/ghi | `(local $x i32)` / `local.get $x` | Khai báo đầu hàm, tự khởi tạo `0`; `local.tee` vừa lưu vừa trả giá trị. |
-| Hằng số & biến toàn cục | `(global $C i32 ...)` / `(mut i32)` | Thêm `mut` để sửa bằng `global.set`. |
-| Ép kiểu tường minh | `(i64.extend_i32_s (local.get $x))` | Chuyển đổi rõ ràng giữa `i32`, `i64`, `f32`, `f64`. |
-| Số học & so sánh | `(i32.add ...)` / `(i32.lt_s ...)` | `_s` có dấu, `_u` không dấu; `eqz` kiểm tra `== 0`. |
-| Rẽ nhánh `if/else` | `(if (result i32) cond (then a) (else b))` | Có `(result ...)` khi trả giá trị; bỏ khi chỉ chạy lệnh. |
-| Switch nhiều nhánh | `(block $d (block $0 ... (br_table $0 $d)))` | Nhảy theo chỉ số `0, 1, ...` hoặc nhãn mặc định. |
-| Vòng lặp `while` / `for` | `(block $out (loop $in ... (br $in)))` | `br_if $out` để `break`; `br $in` để `continue`. |
-| Hàm & Multi-value | `(func $f (param i32) (result i32 i32))` | Gọi bằng `(call $f arg)`; trả nhiều giá trị cùng lúc. |
-| Callback qua bảng hàm | `(call_indirect $tbl (type $t) arg $idx)` | Gọi hàm tại `$idx` trong `(table $tbl ... funcref)`. |
-| Đọc/ghi mảng & chuỗi | `(i32.load ptr)` / `(i32.load8_u ptr)` | Đọc 4 byte (`i32`) hoặc 1 byte chuỗi trong `memory`. |
-| Ngắt lỗi & chạy CLI | `(unreachable)` / `wasmtime run --invoke f a.wat` | Dừng khi lỗi nặng; chạy `.wat` hoặc dịch bằng `wasm-tools`. |
+| Chạy, kiểm tra & biên dịch (CLI) | `wasmtime run --invoke add app.wat 2 3` · `wasm-tools parse a.wat -o a.wasm && wasm-tools validate a.wasm` | Chạy trực tiếp tệp `.wat` bằng `wasmtime`, hoặc dịch sang nhị phân `.wasm` và xác thực kiểu qua `wasm-tools`. |
+| Khung module & công khai (`export`) | `(module (func (export "_start") ... ) (memory (export "memory") 1))` | Mọi mã WAT nằm trong `(module ...)`; thiếu `(export "...")` thì hàm và vùng nhớ mặc định là riêng tư. |
+| Chú thích mã nguồn (Comment) | `;; Comment 1 dòng` · `(; Comment nhiều (; lồng nhau ;) ;)` | `;;` bỏ qua phần còn lại của dòng; khối `(; ... ;)` hỗ trợ lồng nhiều tầng bên trong nhau. |
+| Nhập hàm/tài nguyên (`import`) | `(import "wasi_snapshot_preview1" "fd_write" (func $fd_write (param i32 i32 i32 i32) (result i32)))` | Khai báo `import` phải đặt ở đầu module để xin hàm I/O hoặc tài nguyên từ Host / WASI. |
+| Tạo biến cục bộ (`local`) & đọc/ghi | `(local $x i32)` · `(local.get $x)` · `(local.set $x ...)` · `(local.tee $x ...)` | Khai báo ngay đầu thân hàm, tự khởi tạo `0`; `local.tee` vừa lưu vào `$x` vừa giữ lại giá trị trên stack. |
+| Hằng số & biến toàn cục (`global`) | `(global $VAT f64 (f64.const 0.1))` · `(global $cnt (mut i32) (i32.const 0))` | Mặc định bất biến (hằng số); thêm `(mut <kiểu>)` khi cần cập nhật bằng `(global.set $cnt ...)`. |
+| Kiểu cơ bản & Ép kiểu tường minh | `(i64.extend_i32_s (local.get $x))` · `(f64.convert_i32_s ...)` · `(i32.trunc_sat_f64_s ...)` | Wasm chỉ có 4 kiểu số gốc (`i32`, `i64`, `f32`, `f64`) và **không tự ép kiểu ngầm** (`_s` có dấu, `_u` không dấu). |
+| Số học, so sánh & Boolean (`i32`) | `(i32.add a b)` · `(i32.div_s a b)` · `(i32.lt_s a b)` · `(i32.eqz v)` | So sánh trả về `i32` (`1` = đúng, `0` = sai); `eqz` kiểm tra `== 0` (dùng thay toán tử phủ định `!`). |
+| Nhập / Xuất (`WASI stdout` & `data`) | `(data (i32.const 8) "Hi\n")` · `(i32.store (i32.const 0) (i32.const 8))` · `(drop (call $fd_write ...))` | Wasm không có `print` sẵn; nạp chuỗi qua `(data ...)` rồi truyền `iovec` `(ptr, len)` cho `fd_write` (và `drop` kết quả thừa). |
+| Rẽ nhánh có điều kiện (`if / else`) | `(if (result i32) cond (then (i32.const 1)) (else (i32.const 0)))` | Bắt buộc ghi `(result <kiểu>)` khi `if` trả giá trị về stack; bỏ `(result ...)` khi chỉ chạy lệnh phụ. |
+| Rẽ nhánh nhiều nhánh (`br_table`) | `(block $d (block $1 (block $0 (local.get $k) (br_table $0 $1 $d)) (return ...)) (return ...))` | Nhảy theo chỉ số `0, 1, ...` tới nhãn tương ứng hoặc nhảy vào nhãn mặc định cuối cùng (`$d`) nếu vượt ngưỡng. |
+| Vòng lặp (`block` + `loop` + `br_if`) | `(block $break (loop $next (br_if $break cond) ... (br $next)))` | Nhảy tới `block` (`$break`) là thoát khối (`break`); nhảy tới `loop` (`$next`) là quay lại đầu vòng lặp (`continue`). |
+| Đệ quy & kết thúc hàm (`return`) | `(func $fact (param $n i32) (result i32) ... (call $fact (i32.sub ...)))` | Giá trị còn lại trên đỉnh stack cuối thân hàm tự động là giá trị trả về; dùng `(return ...)` để thoát sớm. |
+| Định nghĩa hàm & Multi-value | `(func $divmod (param $a i32) (param $b i32) (result i32 i32) ...)` | Một hàm WAT có thể trả về **nhiều giá trị cùng lúc**; mô phỏng tham số mặc định bằng hàm bọc gọi `call`. |
+| Callback / Hàm gián tiếp (`call_indirect`) | `(type $fn (func (param i32) (result i32)))` · `(table $t 2 funcref)` · `(call_indirect $t (type $fn) arg $idx)` | WAT lõi không có lambda nội dòng; đặt hàm vào `(table ...)` qua `(elem ...)` và gọi động theo chỉ số `$idx`. |
+| Kiểu dữ liệu tự định nghĩa (Struct / WIT) | `(type $pt (struct (field $x i32) (field $y i32)))` · `WIT: record pt { x: s32, y: s32 }` | Lõi WAT tự quản lý offset trong `memory`; WasmGC có `(struct ...)`/`(array ...)`; Component Model dùng `.wit`. |
+| Mảng / Danh sách trong `Linear Memory` | `(memory (export "memory") 1)` · `(i32.store addr val)` · `(i32.load addr)` | 1 trang nhớ = `64 KiB`; phần tử `i32` thứ `i` nằm tại `base + i * 4`; đọc/ghi 1 byte chuỗi bằng `i32.load8_u` / `i32.store8`. |
+| Tập hợp Bitmask & Nối chuỗi (`memory.copy`) | `(i32.or $mask (i32.shl (i32.const 1) $id))` · `(memory.copy $dst $src $len)` | Lưu tập ID `0..31` gọn trong 1 biến `i32` bằng phép dịch bit; sao chép/ghép vùng byte nhanh bằng `memory.copy`. |
+| Xử lý lỗi: Mã lỗi / Multi-value Result | `(func $parse (param i32) (result i32 i32) ...)` · `WIT: result<u32, string>` | Mẫu an toàn trong WAT là trả về giá trị kèm cờ hợp lệ `(result val ok)` (hoặc `-1`), không làm ngắt module. |
+| Ngắt khẩn cấp & Ngoại lệ (`unreachable`) | `(unreachable)` · `(try_table (result i32) (catch $err $handler) ...)` | `(unreachable)` gây trap dừng module ngay khi vi phạm bất biến; Wasm 3.0 bổ sung `try_table`/`throw` cho ngoại lệ. |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm vững cú pháp WAT thực tế ở Chương 0, bạn có thể chuyển thẳng sang các chương chuyên sâu tiếp theo:

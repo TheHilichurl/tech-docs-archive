@@ -338,25 +338,31 @@ fn main():
 
 Khi chạy `mojo run expense_report.mojo`, hai dòng sai (`"Mua sắm, abc"` và `"Cafe, -5000"`) bị `parse_expense` ném lỗi và được `except` ghi nhận bỏ qua an toàn; các dòng hợp lệ cộng dồn chính xác (`Ăn uống` đạt `105000 VND`, `3` danh mục hợp lệ, tổng `250000 VND`).
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây tổng hợp các mẫu cú pháp Mojo (thế hệ 24.x–25.x) kèm giải nghĩa ngắn để bạn tra cứu và viết mã ngay.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Chạy / biên dịch tệp | `mojo run app.mojo` / `mojo build app.mojo -o app` | Chạy trực tiếp hoặc xuất tệp thực thi |
-| Điểm vào chương trình | `fn main():` hoặc `fn main() raises:` | Hàm khởi chạy đầu tiên; thêm `raises` nếu có lỗi |
-| Ghi chú / tài liệu | `# ghi chú` / `"""mô tả"""` | Bỏ qua khi chạy; mô tả hàm hoặc tệp |
-| Nhập / xuất chuẩn | `var s = input("Hỏi: ")` / `print(s)` | Đọc 1 dòng chuỗi (cần `raises`) và in kết quả |
-| Biến & hằng số | `var x: Int = 10` / `alias MAX = 100` | `var` đổi được; `alias` cố định (không dùng `let`) |
-| Ép kiểu dữ liệu | `Int("42")`, `atof("3.5")`, `Float64(x)`, `String(x)` | Chuyển tường minh giữa chuỗi, số nguyên, số thực |
-| Kiểu rỗng an toàn | `var opt: Optional[Int] = None` / `opt.or_else(0)` | Bọc giá trị có thể trống và đặt mặc định |
-| Điều kiện rẽ nhánh | `if a > 0 and b > 0: ... elif ... else:` | Logic dùng chữ thường `and`, `or`, `not` |
-| Vòng lặp | `for i in range(5):` / `while cond:` | `for` theo dải/mảng; `while` theo điều kiện dừng |
-| Hàm & sửa biến gốc | `fn f(x: Int, mut a: List[Int], k: Int = 1) -> Int:` | `fn` kiểm kiểu chặt; `mut` cho sửa biến truyền vào |
-| Danh sách (`List`) | `var xs = List[Int](1, 2)` / `xs.append(3)` | Mảng co giãn cùng kiểu; truy cập `xs[0]` |
-| Từ điển (`Dict`) | `var d = Dict[String, Int]()` / `d.get("k").or_else(0)` | Tra cứu khóa–giá trị an toàn bằng `Optional` |
-| Tập hợp & Bộ (`Tuple`) | `var st = Set[String]()` / `var t: Tuple[Int, String] = (1, "A")` | `Set` loại trùng; `Tuple` gom nhiều kiểu khác nhau |
-| Xử lý chuỗi | `s.strip()`, `s.split(",")`, `",".join(xs)`, `s.replace(a, b)` | Làm sạch, tách, ghép và thay thế văn bản |
-| Struct & bắt lỗi | `@fieldwise_init struct User(Copyable, Movable):` / `try: ... except e:` | Đóng gói kiểu dữ liệu riêng và xử lý lỗi an toàn |
+| Khởi chạy, biên dịch & Pixi (`CLI`) | `mojo run app.mojo` / `mojo build app.mojo -o app` / `pixi run mojo run app.mojo` | Chạy trực tiếp, biên dịch ra tệp thực thi hoặc chạy trong môi trường dự án Pixi |
+| Điểm vào chương trình (`main`) | `fn main():` / `fn main() raises:` | Hàm khởi chạy bắt buộc; thêm `raises` nếu bên trong gọi hàm có thể phát sinh lỗi |
+| Chú thích mã nguồn (*Comment*) | `# Ghi chú 1 dòng` / `"""Mô tả nhiều dòng"""` | Trình biên dịch bỏ qua `#`; docstring `"""..."""` mô tả hàm/tệp (Mojo không có `/* ... */`) |
+| Nhập mô-đun & thư viện | `from collections import List, Dict, Optional` / `from my_lib import Wallet` | Nạp cấu trúc từ thư viện chuẩn hoặc từ tệp `.mojo` / thư mục gói có `__init__.mojo` |
+| Tạo biến (`var`) | `var x = 10` / `var rate: Float64 = 0.5` | Bắt buộc dùng `var` trong `fn` (từ khóa `let` đã bị xóa từ Mojo 24.1); hỗ trợ suy luận kiểu |
+| Khai báo hằng số (`alias`) | `alias MAX = 100` / `alias VAT: Float64 = 0.1` | Cố định giá trị tại thời điểm biên dịch, không thể gán lại lúc chạy |
+| Kiểu cơ bản & `Optional[T]` | `Int`, `Float64`, `Bool` (`True`/`False`), `String`, `Optional[Int] = None` | Dùng `.or_else(0)` lấy giá trị dự phòng an toàn từ `Optional` thay cho `null` |
+| Ép kiểu dữ liệu tường minh | `Int("42")` / `atof("3.5")` / `Float64(x)` / `String(x)` | Chuyển tường minh giữa chuỗi, số nguyên và số thực (`Int(3.9)` cắt phần lẻ thành `3`) |
+| Nhập / Xuất chuẩn & định dạng (`I/O`) | `var s = input("Nhập: ")` / `print("{}: {}".format(a, b))` | `input()` đọc 1 dòng chuỗi (cần `raises`); `print` tự xuống dòng và hỗ trợ `.format()` |
+| Xử lý chuỗi (`String`) | `s.strip()` / `s.split(",")` / `",".join(xs)` / `s.replace(a, b)` | Làm sạch khoảng trắng, tách đoạn (bọc `String(p.strip())`), ghép và tìm/thay thế chuỗi |
+| Rẽ nhánh điều kiện (`if / elif`) | `if a > 0 and not b: ... elif c: ... else:` / `a if cond else b` | Toán tử logic viết chữ thường `and`, `or`, `not`; Mojo 25.x chưa có `switch` hay `match/case` |
+| Vòng lặp (`for` & `while`) | `for i in range(1, 6): ...` / `for x in items: ...` / `while cond: ...` | Hỗ trợ `break` và `continue`; thụt lề 4 dấu cách để phân định thân vòng lặp |
+| Định nghĩa hàm (`fn` & `def`) | `fn f(x: Int, mut a: List[Int], k: Int = 1) raises -> Int:` / `def g(x):` | `fn` kiểm kiểu chặt; `mut` sửa trực tiếp biến bên gọi; `def` linh hoạt kiểu Python và ngầm `raises` |
+| Hàm con bao đóng (thay `lambda`) | `@parameter fn scale(x: Int) -> Int: return x * k` | Mojo chưa dùng `lambda` 1 dòng; định nghĩa hàm con `fn` lồng bên trong và gắn `@parameter` để truyền vào hàm khác |
+| Kiểu tự định nghĩa (`struct`) | `@fieldwise_init struct User(Copyable, Movable): var name: String` | Tạo kiểu bản ghi gọn nhẹ; `@fieldwise_init` tự sinh constructor, `self` cho phương thức |
+| Danh sách động (`List[T]`) | `var xs = List[Int](1, 2); xs.append(3); xs[0]; var b = xs.copy()` | Mảng co giãn cùng kiểu (chỉ mục từ `0`); bắt buộc gọi `.copy()` nếu muốn nhân bản thay vì di chuyển |
+| Từ điển (`Dict[K, V]`) | `var d = Dict[String, Int](); d["k"] = 1; d.get("k").or_else(0)` | Bảng khóa–giá trị; `d.get(k)` trả về `Optional[V]` giúp đọc an toàn không lo thiếu khóa |
+| Tập hợp (`Set`) & Bộ (`Tuple`) | `var st = Set[String](); st.add("ai")` / `var t: Tuple[Int, String] = (1, "A")` | `Set` loại bỏ trùng lặp (`x in st`); `Tuple` gói nhiều kiểu và giải nén qua `var a, b = t` |
+| Xử lý lỗi (`raises` & `try/except`) | `raise Error("Sai dữ liệu")` / `try: ... except err: ...` | Hàm có khả năng lỗi phải khai báo `raises`; bên gọi xử lý bằng `try / except` để tránh văng chương trình |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 Khi đã nắm vững cú pháp thực hành ở Chương 0, các chương tiếp theo đi sâu vào sức mạnh kỹ thuật của Mojo:

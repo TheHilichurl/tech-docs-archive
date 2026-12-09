@@ -381,25 +381,32 @@ func main() {
 5. **Thiếu dấu `*` ở method sửa dữ liệu**: Quên pointer receiver `(w *Wallet)` khiến hàm chỉ sửa bản sao.
 :::
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Bảng dưới đây tổng hợp nhanh cú pháp chuẩn **Go (1.23–1.24+)** theo 14 nhóm tác vụ cốt lõi để bạn tra cứu ngay khi lập trình.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Khởi tạo & chạy nhanh | `go mod init app` / `go run main.go` | Tạo `go.mod` một lần, biên dịch và chạy ngay. |
-| Khai báo có zero value | `var count int` | Mặc định `0`, `""`, `false`, `nil`; dùng được ngoài hàm. |
-| Khai báo ngắn trong hàm | `name := "Lan"` | Tự suy luận kiểu, ngắn gọn nhất trong thân hàm. |
-| Nhóm hằng số tăng dần | `const ( A = iota; B )` | Tự gán `0, 1, 2...` lúc biên dịch. |
-| Ép kiểu số tường minh | `float64(a) / float64(b)` | Bắt buộc chuyển rõ khi tính toán khác kiểu. |
-| Đổi số ↔ chuỗi | `strconv.Itoa(n)` / `strconv.Atoi(s)` | Chuyển qua lại giữa `int` và `string`. |
-| Điều kiện kèm biến tạm | `if err := fn(); err != nil { ... }` | Biến `err` chỉ sống trong khối `if/else`. |
-| Rẽ nhánh nhiều giá trị | `switch x { case 1, 2: ... default: ... }` | Không cần `break`; gom nhiều giá trị bằng dấu phẩy. |
-| Lặp `while` & `range` | `for n > 0 { ... }` / `for i, v := range s` | Dùng duy nhất `for`; thay `i` bằng `_` nếu bỏ qua. |
-| Hàm trả nhiều giá trị | `func div(a, b int) (int, error)` | Trả kết quả kèm `error` theo chuẩn Go. |
-| Hàm nhận nhiều đối số | `func sum(nums ...int) int` | Tham số variadic `...T`, dùng như slice. |
-| Thêm & xóa phần tử slice | `s = append(s, x)` / `slices.Delete(s, i, i+1)` | Luôn gán lại `append`; `slices.Delete` có từ Go 1.21+. |
-| Kiểm tra khóa trong map | `v, ok := m[key]` | Phân biệt khóa có giá trị `0` với khóa thiếu. |
-| Đếm ký tự tiếng Việt | `utf8.RuneCountInString(s)` | `len(s)` đếm byte; hàm này đếm ký tự Unicode. |
-| Dọn tài nguyên cuối hàm | `defer file.Close()` | Tự chạy trước khi thoát hàm, kể cả khi gặp lỗi. |
+| Khởi tạo & chạy / biên dịch (CLI) | `go mod init app && go run .` · `go build -o app` · `go fmt ./...` | `go.mod` quản lý mô-đun; `go build` đóng gói tệp chạy độc lập; `go fmt` căn lề chuẩn. |
+| Chú thích mã nguồn (Comment) | `// Ghi chú 1 dòng` · `/* Ghi chú nhiều dòng */` | Đặt `// TenHam ...` ngay phía trên hàm hoặc kiểu để `go doc` sinh tài liệu tự động. |
+| Khai báo gói & nhập thư viện | `package main` · `import ( "fmt"; "strings" )` · `go get pkg@latest` | Mọi tệp bắt đầu bằng `package`; thư viện nhập vào mà không dùng sẽ gây lỗi biên dịch. |
+| Tạo biến, suy luận kiểu & Zero Value | `var n int` · `name, ok := "An", true` · `_, err := fn()` | `var` tự nhận zero value (`0`, `""`, `false`, `nil`); `:=` chỉ dùng trong hàm; `_` bỏ biến thừa. |
+| Khai báo hằng số & nhóm `iota` | `const Max = 100` · `const ( Pending = iota; Running; Done )` | Hằng bất biến lúc biên dịch; `iota` tự tăng `0, 1, 2...` để tạo chuỗi hằng kiểu enum. |
+| Kiểu cơ bản & ép kiểu tường minh | `int, float64, bool, string, rune` · `float64(a) / float64(b)` · `strconv.Atoi(s)` | Go không ép kiểu ngầm định; ký tự Unicode dùng `rune`; đổi số ↔ chuỗi qua gói `strconv`. |
+| Chuỗi & xử lý UTF-8 (`strings`, `utf8`) | `s := "Phở"; strings.Split(strings.TrimSpace(s), ",")` · `utf8.RuneCountInString(s)` | Chuỗi raw nhiều dòng bọc trong `` `...` ``; `len(s)` đếm byte, `RuneCountInString` đếm ký tự. |
+| Nhập / Xuất (`I/O`) & định dạng | `fmt.Printf("%s: %.2f (%T)\n", name, x, x)` · `sc := bufio.NewScanner(os.Stdin); sc.Scan()` | `%v` in mọi kiểu, `%+v` kèm tên trường struct, `%q` bọc ngoặc kép; `Scanner` đọc trọn dòng. |
+| Rẽ nhánh `if` / `else` (kèm biến tạm) | `if v, err := parse(s); err == nil { ... } else { ... }` | Không có ngoặc `()` quanh điều kiện, không có `? :`; biến `v, err` chỉ sống trong khối `if/else`. |
+| Rẽ nhánh nhiều giá trị (`switch`) | `switch x { case 1, 2: ... default: ... }` · `switch { case n < 0: ... }` | Tự ngắt sau mỗi `case` (không cần `break`); `switch` không biểu thức thay thế chuỗi `if / else if`. |
+| Vòng lặp duy nhất (`for`) | `for i := 0; i < n; i++ { ... }` · `for n > 0 { ... }` · `for { ... }` | Go chỉ có từ khóa `for` cho cả vòng đếm, `while` lẫn vòng lặp vô tận (`break`/`continue`). |
+| Duyệt bộ sưu tập (`for range`) | `for i, v := range slice { ... }` · `for k, v := range m { ... }` · `for i := range 5 { ... }` | Thay `i` bằng `_` nếu bỏ qua chỉ số; từ Go 1.22+ hỗ trợ `range` trực tiếp trên số nguyên `5`. |
+| Định nghĩa hàm, đa trị & variadic | `func div(a, b int) (int, error)` · `func sum(nums ...int) int` | Kiểu đặt sau tên; chuẩn Go trả về `(ketQua, error)`; `...T` nhận số đối số tùy ý như slice. |
+| Hàm ẩn danh & Closure | `dbl := func(x int) int { return x * 2 }` · `return func() int { count++; return count }` | Hàm là giá trị bậc nhất, có thể gán biến và hàm con giữ trạng thái biến bao ngoài (closure). |
+| Kiểu tự định nghĩa (`struct` & receiver) | `type Wallet struct { Owner string; bal int }` · `func (w *Wallet) Add(n int) { w.bal += n }` | Tên viết Hoa được xuất ra ngoài package; dùng pointer receiver `(w *T)` khi cần sửa struct gốc. |
+| Giao diện ngầm định (`interface`) | `type Reader interface { Read(p []byte) (int, error) }` | Kiểu cài đủ bộ hàm tự động thỏa `interface` (*duck typing* tĩnh, không cần `implements`). |
+| Mảng cố định & Danh sách động (`Slice`) | `s := []int{1, 2}; s = append(s, 3); s = slices.Delete(s, i, i+1)` | Luôn gán lại kết quả `append`; cắt lát bằng `s[lo:hi]`; gói `slices` (1.21+) có sẵn xóa/tìm/sắp xếp. |
+| Từ điển (`Map`) & Tập hợp (`Set`) | `m := make(map[string]int); m["a"] = 1; v, ok := m["a"]; delete(m, "a")` | Phải khởi tạo bằng `make`/`{}` trước khi ghi; `ok` phân biệt khóa thiếu với `0`; Set dùng `map[T]bool`. |
+| Xử lý lỗi tường minh (`error`) | `if err != nil { return fmt.Errorf("đọc lỗi: %w", err) }` · `errors.Is(err, os.ErrNotExist)` | Go không có `try/catch`; bọc lỗi bằng `%w` để giữ chuỗi nguyên nhân cho `errors.Is` / `errors.As`. |
+| Dọn dẹp & đồng thời (`defer` / `go`) | `defer file.Close()` · `go worker(ch)` | `defer` chạy ngược thứ tự LIFO trước khi thoát hàm; `go` khởi chạy goroutine chạy đồng thời. |
 
 :::note Cách đọc tiếp Chương 1–6 từ nền tảng này
 - **Chương 1–2**: Hiểu sâu lý do đằng sau cú pháp vừa học (*Zero values*, *Value Semantics*, *Structural Interfaces*, *Generics*, *Range-over-Func*).

@@ -378,22 +378,29 @@ Khi chạy `php expense_report.php`, dòng sai định dạng ở vị trí th�
 
 ---
 
-## 7. Bảng Tra cứu Nhanh Cú pháp (Cheat Sheet Hàng ngày)
+## 7. Bảng Tra cứu Nhanh Cú pháp (Viết nhanh theo Ngôn ngữ)
 
-| Mục đích thực tế | Cú pháp mẫu | Giải thích ngắn gọn |
+Tra cứu nhanh các mẫu cú pháp **PHP 8.3 / 8.4** viết chuẩn ngay từ dòng đầu — nhớ luôn bắt đầu bằng `<?php declare(strict_types=1);`, biến có `$`, hằng không có `$` và nối chuỗi bằng dấu `.`.
+
+| Tác vụ | Cú pháp viết nhanh | Giải nghĩa |
 | :--- | :--- | :--- |
-| Mở đầu tệp chuẩn | `<?php declare(strict_types=1);` | Mở tệp PHP và bật kiểm tra kiểu chặt (không đóng `?>`) |
-| Kiểm tra & chạy CLI | `php -l app.php` / `php app.php` | Kiểm tra cú pháp hoặc chạy script trên terminal |
-| Xuất & đọc nhập liệu | `echo $s;` / `trim((string) fgets(STDIN))` | In chuỗi và đọc 1 dòng sạch từ bàn phím |
-| Biến & hằng số | `$count = 0;` / `const MAX = 100;` | Biến luôn có `$`; hằng số dùng `const`, không có `$` |
-| Nối & nội suy chuỗi | `$a . ' ' . $b` / `"Chào {$name}"` | Dấu `.` nối chuỗi; nháy kép `{...}` nội suy biến |
-| Giá trị mặc định khi `null` | `$port = $envPort ?? 8080;` | Lấy vế phải chỉ khi vế trái là `null` hoặc chưa có |
-| So sánh an toàn | `$a === $b` / `$a !== $b` | So sánh cả giá trị lẫn kiểu (tránh `==`) |
-| Rẽ nhánh hiện đại | `$r = match ($c) { 200 => 'OK', default => 'Err' };` | Khớp mẫu PHP 8.0+, dùng `===`, không cần `break` |
-| Duyệt mảng / từ điển | `foreach ($map as $k => $v) { ... }` | Duyệt danh sách và mảng kết hợp chuẩn xác nhất |
-| Hàm & tham số tên | `function add(int $a, int $b = 0): int` | Gắn kiểu rõ ràng; gọi theo tên `add(b: 2, a: 1)` |
-| Arrow function | `fn(int $x): int => $x * $factor` | Tự đọc biến ngoài `$factor`, gọn với `array_map` |
-| CRUD List (chỉ số) | `$arr[] = 'x';` / `in_array('x', $arr, true)` | Thêm cuối bằng `[] =`; tìm kiếm nghiêm ngặt với `true` |
-| CRUD Map (key-value) | `$m['k'] = 1;` / `unset($m['k']);` | Thêm/sửa theo key; xóa hẳn cặp key-value |
-| Chuỗi & tiếng Việt UTF-8 | `explode(',', $s)` / `mb_strlen($s, 'UTF-8')` | Tách chuỗi bằng `explode`; đo/cắt UTF-8 bằng `mb_*` |
-| Record bất biến & Bắt lỗi | `readonly class User { ... }` / `try { ... } catch (Exception $e)` | Đối tượng dữ liệu gọn (8.2+) và xử lý ngoại lệ |
+| Khởi tạo dự án & gói (`CLI`) | `composer init && composer require guzzlehttp/guzzle` | Tạo `composer.json` và tự động nạp lớp PSR-4 qua `vendor/autoload.php` |
+| Kiểm tra & chạy tệp (`CLI`) | `php -l app.php` / `php app.php` / `php -a` | Kiểm tra lỗi cú pháp, chạy script CLI hoặc mở shell tương tác `php -a` |
+| Thẻ mở & chú thích (`Comment`) | `<?php declare(strict_types=1);` / `// 1 dòng` / `/* Nhiều dòng */` | Không đóng `?>` ở cuối tệp thuần PHP; `#` cũng là comment 1 dòng (`#[...]` là Attribute) |
+| Nhập không gian tên & tệp | `use App\Billing\Invoice;` / `require_once __DIR__ . '/vendor/autoload.php';` | `use` rút gọn tên lớp theo `namespace`; `require_once` dừng ngay nếu thiếu tệp |
+| Tạo biến & nối chuỗi | `$count = 0; $msg = 'Hi ' . $name;` | Tên biến luôn bắt đầu bằng `$`; nối chuỗi dùng `.` (không dùng `+`), kết thúc lệnh bằng `;` |
+| Khai báo hằng số | `const MAX_TRY = 3;` / `define('APP_ENV', 'prod');` | Hằng số **không** có dấu `$`; ưu tiên `const` trong `class` và ở đầu tệp |
+| Kiểu cơ bản & kiểu hợp | `int`, `float`, `string`, `bool`, `null` / `int \| string \| null` | Bật `strict_types=1` để chặn tự ép kiểu; dùng `===` / `!==` để so sánh cả kiểu lẫn giá trị |
+| Ép kiểu & toán tử `null` an toàn | `(int) $s`, `(string) $n`, `$p = $env ?? 8080`, `$u?->name` | `??` thay giá trị chỉ khi vế trái là `null` hoặc chưa có; `?->` gọi phương thức/thuộc tính an toàn |
+| Xuất dữ liệu & định dạng chuỗi | `echo "Chào {$name}" . PHP_EOL;` / `printf('%.2f', $val);` | Nháy kép `"{$var}"` nội suy biến, nháy đơn giữ thô; `var_dump($x)` in kiểu và giá trị để debug |
+| Đọc nhập liệu bàn phím (`I/O`) | `$line = trim((string) fgets(STDIN));` | Đọc 1 dòng từ `STDIN`, ép `(string)` phòng luồng đóng và `trim()` để xóa `\n` |
+| Rẽ nhánh điều kiện (`if`/`elseif`) | `if ($a > 0) { ... } elseif ($a === 0) { ... } else { ... }` | `elseif` viết liền; toán tử 3 ngôi gọn: `$tag = $ok ? 'OK' : 'Err';` |
+| Khớp nhánh hiện đại (`match`) | `$r = match ($c) { 200, 201 => 'OK', default => 'Err' };` | PHP 8.0+, so sánh bằng `===`, không rơi xuống nhánh dưới (`fall-through`) và trả về giá trị |
+| Vòng lặp duyệt mảng / từ điển | `foreach ($map as $k => $v) { ... }` / `for ($i = 0; $i < $n; $i++)` | `foreach` duyệt danh sách lẫn mảng kết hợp an toàn ngay cả khi chỉ số không liên tục |
+| Vòng lặp có điều kiện (`while`) | `while ($ok) { ... if ($skip) continue; if ($stop) break; }` | `continue` nhảy sang lượt kế tiếp; `do { ... } while ($cond);` luôn chạy ít nhất 1 lần |
+| Định nghĩa hàm & tham số tên | `function add(int $a, int $b = 0): int { return $a + $b; }` | Gắn kiểu chặt chẽ; gọi theo tên linh hoạt: `add(b: 2, a: 1)` (PHP 8.0+) |
+| Hàm ẩn danh (`Arrow`/`Closure`) | `fn(int $x): int => $x * $k` / `function ($x) use ($k) { ... }` | `fn()` tự đọc biến ngoài theo giá trị; `function()` nhiều dòng cần khai báo `use ($k)` |
+| Kiểu tự định nghĩa (`class`/`enum`) | `readonly class User { public function __construct(public string $name) {} }` | Rút gọn khai báo thuộc tính ngay trong `__construct`; tập hằng đóng dùng `enum Status: string` |
+| Danh sách (`List`) & thao tác mảng | `$arr[] = 'x'; in_array('x', $arr, true); array_map($fn, $arr)` | `[] =` thêm cuối mảng; truyền `true` vào `in_array` để so nghiêm ngặt; lưu ý `array_filter($arr, $fn)` |
+| Mảng kết hợp (`Map`) & UTF-8 | `$m['k'] = 1; unset($m['k']);` / `mb_strlen($s, 'UTF-8')` | Mảng PHP kiêm List và Map; xóa phần tử danh sách dùng `array_splice()`; tiếng Việt dùng `mb_*` |
+| Xử lý lỗi (`try`/`catch`/`finally`) | `try { throw new InvalidArgumentException('Sai'); } catch (Throwable $e) { ... }` | Từ PHP 8.0 `throw` dùng được làm biểu thức sau `??`; khối `finally` luôn chạy để dọn tài nguyên |
